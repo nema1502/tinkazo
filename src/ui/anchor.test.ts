@@ -2290,6 +2290,32 @@ describe("el sorteo que se frena antes de la firma: después de la última esper
     expect(sign).toHaveBeenCalledTimes(1);
   });
 
+  it("con la billetera propia que firma por el kit: si arranca otro sorteo mientras la billetera espera lo suyo, no se abre", async () => {
+    const frenado = new Error("frenado");
+    const { antesDeFirmar, arranca } = frenaSiArranco(frenado);
+    const abrio = vi.fn();
+    const signTransaction = vi.fn(async (xdr: string, opts?: { networkPassphrase?: string; address?: string; justoAntesDeAbrir?: () => void }) => {
+      for (let i = 0; i < 3; i++) await Promise.resolve();
+      arranca();
+      opts?.justoAntesDeAbrir?.();
+      abrio();
+      return { signedTxXdr: xdr };
+    });
+    h.wallet = { kind: "external", address: DIR, signTransaction };
+    const tx = txSimulada();
+    // Como el SDK: `tx.sign(opts)` usa la billetera que recibe en `opts` (o la del cliente).
+    const sign = vi.fn(async (opts?: { signTransaction?: typeof signTransaction }) => {
+      await (opts?.signTransaction ?? signTransaction)("AAAA", { networkPassphrase: "Test SDF Network ; September 2015" });
+      tx.signed = { hash: () => new Uint8Array(32).fill(2), timeBounds: { maxTime: String(cierre() + 60) } };
+    });
+    h.draw.mockImplementation(async () => Object.assign(tx, { sign }));
+    const { drawOnChain } = await import("./anchor");
+    const error = await drawOnChain(5n, new Uint8Array(96), () => undefined, { antesDeFirmar }).catch((e: unknown) => e);
+    expect(error).toBe(frenado);
+    expect(abrio).not.toHaveBeenCalled();
+    expect(entregado(error)).toBe(false);
+  });
+
   /**
    * Una billetera que tarda en su propia espera (armar lo suyo, leer la red): en ese rato arranca el sorteo siguiente
    * (`arranca`), y recién después mira lo que le pasó quien graba justo antes de abrir, y abre.

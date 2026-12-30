@@ -92,8 +92,9 @@ class GuestWallet implements WalletAdapter {
     return network.networkPassphrase;
   }
 
-  async signTransaction(xdr: string, opts?: { networkPassphrase?: string }): Promise<SignedTx> {
+  async signTransaction(xdr: string, opts?: { networkPassphrase?: string; justoAntesDeAbrir?: () => void }): Promise<SignedTx> {
     if (!this.#keypair) throw new Error(WALLET_ERRORS.guestNotConnected);
+    opts?.justoAntesDeAbrir?.();
     const signer = contract.basicNodeSigner(
       this.#keypair,
       opts?.networkPassphrase ?? network.networkPassphrase,

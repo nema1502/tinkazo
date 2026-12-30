@@ -20,7 +20,8 @@ export class Rabet extends BilleteraPropia {
     if (r?.error) throw r.error;
     return r?.publicKey;
   }
-  protected async pedirFirma(xdr: string): Promise<unknown> {
+  protected async pedirFirma(xdr: string, _passphrase: string, _cuenta: string, justoAntesDeAbrir?: () => void): Promise<unknown> {
+    justoAntesDeAbrir?.();
     const r = await extension()?.sign(xdr, network.name === "mainnet" ? "mainnet" : "testnet");
     if (r?.error) throw r.error;
     return r?.xdr;
