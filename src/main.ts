@@ -14,6 +14,7 @@ import { GAME_BUTTONS, cambiarJuego, copyRules, copyRulesPre, elegirJuego, elegi
 import { avisarCambioConQr } from "./ui/espectadores-de-la-sala";
 import { faltaResponderLasComas } from "./ui/pregunta-comas";
 import { initSiguiente } from "./ui/siguiente";
+import { laBarraDespues } from "./ui/barra-despues";
 import { crearBotonesDelKit } from "./ui/botones-kit";
 import { demoQueAbre } from "./games/permite3d";
 import { JUEGOS } from "./games/pixi/kit/catalogo";
@@ -365,10 +366,11 @@ refreshFreezeLabel();
 iniciarElMomento();
 installVersionNotice({ ademas: tuListaSigue, reload: recargarEnSuLugar });
 // Los pasos de arriba y la barra de "lo que sigue", con la herramienta ya armada.
-// La llamada de initEnsayo a cumplirElToqueTemprano ya está en la cola. Abrir Entrar antes de medir la barra.
+// La llamada de initEnsayo a cumplirElToqueTemprano ya está en la cola. Abrir Entrar antes de medir la barra. Sin un toque
+// temprano en cola, la barra espera a que el navegador atienda los botones y nunca corre en pleno sorteo (#1000).
 const iniciarBarra = (): void => initSiguiente({ segundos: secondsToRound });
 if (desdePortada && document.querySelector("[data-tocado][data-cta-entrar]")) setTimeout(iniciarBarra);
-else iniciarBarra();
+else laBarraDespues(iniciarBarra, enPlenoSorteo);
 // "¿Cómo se usa?", que mira en qué paso se está, y lo que se abre y se cierra en la ficha.
 initTutorial();
 // La vitrina de juegos (#626), solo con `?vitrina=1`: moverse en ella elige el juego.
