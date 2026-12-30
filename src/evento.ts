@@ -8,8 +8,7 @@ import { esLineaDePersona } from "./campana/forma-persona";
 import { esCodigo, tieneCodigos } from "./forma-de-codigo";
 import { nombreDePersona } from "./participaciones";
 import { prepararFirma, verifyRoundAsync } from "./protocol/firma";
-import { ofrecerRepeticion } from "./ui/ofrecer-repeticion";
-import { separarShow } from "./ui/repeticion-enlace";
+import { separarShow } from "./ui/separar-show";
 import { comprobanteDe, type Evento, decodeEvento, type SorteoDelEvento } from "./protocol/evento";
 import { esSinSello } from "./protocol/proof";
 import { fetchRound } from "./protocol/quicknet";
@@ -45,7 +44,8 @@ import type { AnclaDeLaNoche, LaNoche, LineaDeLaNoche, Noche, SorteoDelEnlace } 
 import { decirQueNoHay, pintarVolverAMirar } from "./evento-de-ahora";
 import { nocheALaVista } from "./noche-bandera";
 import { videoDescarga } from "./flags";
-import { conTodosSusEstilos } from "./carga-con-salida";
+import { conSalida, conTodosSusEstilos } from "./carga-con-salida";
+import type { SorteoAVer } from "./ui/reproducir-show";
 import { guardarElLugar } from "./ui/video/lugar";
 import { sePuede, tieneVideo, yaSePuede } from "./ui/video/se-puede";
 import { enlacesParaVerificar } from "./evento-verificar";
@@ -732,12 +732,6 @@ function pintarLista(): void {
   $("ev-count").textContent = entran.length === 1 ? t("evUnSorteo") : t("evNSorteos").replace("{n}", String(entran.length));
   contarLasListasDelEvento(entran.map((s) => s.names));
   $("ev-lista").innerHTML = entran.length ? entran.map((s, i) => tarjeta(s, i)).join("") : "";
-  $("ev-lista").querySelectorAll(".ev-sorteo > .body").forEach((caja, i) => {
-    const f = filas[i], s = entran[i];
-    if (s && f && !f.mal && !f.repetido && f.ganador === "ok" && (f.cadena === "ok" || f.cadena === "libre")) {
-      ofrecerRepeticion(caja, f.r, separarShow(s).show, premioDe(f.r, s.prize, []));
-    }
-  });
   // Que con códigos no se puede saber si la misma gente estuvo en otro sorteo se dice a la vista, igual que en Comprobar.
   const conCodigos = entran.some((s) => tieneCodigos(s.names));
   const otros = [hastaDondeSeMiraron(conCodigos), conCodigos ? t(entran.length === 1 ? "otroConCodigos" : "otroConCodigosVarios") : ""].filter(Boolean).join(" ");
@@ -753,6 +747,47 @@ function pintar(): void {
   pintarVeredicto();
   if (evento) pintarVolverAMirar(sinSorteos);
   ofrecerElVideo();
+  ofrecerLosShows();
+}
+
+/**
+ * Ver el show baja aparte, y solo si el enlace dice con qué juego se vio algún sorteo: los demás no pesan más. Se pide mientras se comprueba,
+ * así su lugar es suyo desde que sale el veredicto. `undefined` mientras baja, y `null` si no hace falta o no bajó.
+ */
+let volverAVer: typeof import("./ui/ofrecer-repeticion") | null | undefined = null;
+function traerVolverAVer(): void {
+  if (!entran.some((s) => separarShow(s).show !== undefined)) return;
+  volverAVer = undefined;
+  const sigue = (m: typeof import("./ui/ofrecer-repeticion") | null): void => {
+    volverAVer = m;
+    ofrecerElVideo();
+    ofrecerLosShows();
+  };
+  void conSalida(conTodosSusEstilos(import("./ui/ofrecer-repeticion")), sigue, () => sigue(null));
+}
+
+/** Con qué juegos se vio el sorteo `i` del enlace, si cerró y el enlace lo dice (`ui/ofrecer-repeticion.ts`). */
+function showDelSorteo(i: number): SorteoAVer | null {
+  const f = filas[i], s = entran[i];
+  if (!volverAVer || !s || !f || f.mal || f.repetido || f.ganador !== "ok" || (f.cadena !== "ok" && f.cadena !== "libre")) return null;
+  return volverAVer.elShowDe(f.r, separarShow(s).show, premioDe(f.r, s.prize, (["es", "en"] as const).map((l) => String(textos(l)["defaultMeta"]))));
+}
+
+/** Ver el show ya está en el veredicto, con todos los sorteos uno tras otro. */
+let showArriba = false;
+/**
+ * Si no va arriba, cada sorteo tiene el suyo adentro de Lo que se comprobó. Las tarjetas se escriben de nuevo cada vez que termina uno. Si
+ * esto baja después del último, la cara nueva ya las vistió y lo de adentro está en su plegado (`sitio/evento.ts`).
+ */
+function ofrecerLosShows(): void {
+  $("ev-lista").querySelectorAll<HTMLElement>(".ev-sorteo").forEach((tarjeta, i) => {
+    const show = showArriba ? null : showDelSorteo(i), caja = tarjeta.querySelector<HTMLElement>(".body");
+    if (!show || !caja || caja.querySelector("[data-repeticion]")) return;
+    const comprobante = caja.querySelector(":scope > .row:last-child");
+    volverAVer?.ponerVerElShow(guardarElLugar(caja), [show]);
+    // El renglón con el comprobante, si sigue adentro, queda último: la cara nueva lo reconoce por ese lugar para dejarlo a la vista.
+    if (comprobante) caja.append(comprobante);
+  });
 }
 
 /** Si esta página ofrece el video. Con la variable en `0`, el armado saca lo que sigue. */
@@ -763,12 +798,19 @@ let videoOfrecido = false;
  * lugar se guarda en este mismo paso, con el veredicto: el botón baja después, y lo de abajo no se corre.
  */
 function ofrecerElVideo(): void {
-  if (import.meta.env.VITE_VIDEO_DESCARGA === "0" || revisando || videoOfrecido || !conVideo() || !yaSePuede() || !entran.every(tieneVideo)) return;
+  if (import.meta.env.VITE_VIDEO_DESCARGA === "0" || revisando || videoOfrecido || volverAVer === undefined || !conVideo() || !yaSePuede() || !entran.every(tieneVideo)) return;
   if (!filas.length || !filas.every((f) => !f.mal && f.firma === "ok" && f.ganador === "ok" && (f.cadena === "ok" || f.cadena === "libre"))) return;
   videoOfrecido = true;
   const vistos = filas.map(({ r }, i) => ({ s: entran[i] as SorteoDelEvento, r }));
+  // Si el enlace dice con qué juego se vio cada uno, ese lugar es de Ver el show, y el video va aparte, después de los sorteos.
+  const shows = entran.map((_, i) => showDelSorteo(i)).flatMap((x) => x ?? []);
+  if (volverAVer && !showArriba && shows.length === entran.length) {
+    showArriba = true;
+    volverAVer.ponerVerElShow(guardarElLugar($("ev-veredicto")), shows);
+    for (const b of $("ev-lista").querySelectorAll("[data-repeticion]")) b.parentElement?.remove();
+  }
   // Si no bajó, se prueba de nuevo la próxima vez que se pinta.
-  const lugar = guardarElLugar($("ev-veredicto"));
+  const lugar = guardarElLugar(showArriba && volverAVer ? volverAVer.renglonAparte($("ev-lista")) : $("ev-veredicto"));
   void conTodosSusEstilos(import("./ui/video/en-las-paginas")).then((m) => m.ofrecerEnElEvento($("ev-compartir"), lugar, vistos, () => $("ev-titulo").textContent ?? "", { logo: logoDelEnlace, otras: evento?.otras })).catch(() => (videoOfrecido = false));
 }
 
@@ -806,6 +848,7 @@ async function main(): Promise<void> {
   // La firma de la ronda se verifica en un worker: se levanta ya, mientras se
   // leen los registros y se arman los enlaces de cada sorteo.
   prepararFirma();
+  traerVolverAVer();
   // Si el aparato puede armar el video se pregunta ahora: para cuando salga el veredicto ya se sabe, y no hay nada que esperar.
   if (conVideo()) void sePuede().then(ofrecerElVideo);
   const leer = lectorDeRegistros(entran);

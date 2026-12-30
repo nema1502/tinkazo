@@ -305,7 +305,29 @@ describe("la página del evento con la noche a la vista", () => {
   it.each(["1:wheel.0", "1:wheel.1", undefined])("la escena %s no cambia la revisión y solo se ofrece si corresponde", async show => {
     await abrirEvento({ titulo: "Meetup", consulta: "", todos: [raffle(5, 0)], show });
     await vi.waitFor(() => expect(clase()).toBe("verdict ok"), { timeout: 20_000 });
-    expect(document.querySelectorAll(".ev-sorteo [data-repeticion]")).toHaveLength(show === "1:wheel.0" ? 1 : 0);
+    // Lo de volver a verlo baja aparte. Sin video en este aparato, va adentro de Lo que se comprobó.
+    if (show) await import("./ui/ofrecer-repeticion");
+    await vi.waitFor(() => expect([...document.querySelectorAll(".ev-sorteo [data-repeticion]")].map((b) => b.textContent)).toEqual(show === "1:wheel.0" ? ["Ver el show"] : []));
+    expect(document.querySelector("#ev-veredicto [data-repeticion]")).toBeNull();
+    // Con o sin la repetición, el renglón del comprobante cierra la tarjeta: por ese lugar lo encuentra la cara nueva.
+    expect(document.querySelector(".ev-sorteo > .body")?.lastElementChild?.matches(".row:has(a)")).toBe(true);
+  });
+  it("si Ver el show baja con las tarjetas ya vestidas, igual entra en cada una, y el comprobante sigue a la vista", async () => {
+    let llega = (): void => undefined;
+    const baje = new Promise<void>((r) => (llega = r));
+    vi.doMock("./ui/ofrecer-repeticion", async (de) => (await baje, de()));
+    try {
+      await abrirEvento({ titulo: "Meetup", consulta: "", caraNueva: true, todos: [raffle(5, 0)], show: "1:wheel.0" });
+      await import("./sitio/evento");
+      await vi.waitFor(() => expect(clase()).toBe("verdict ok"), { timeout: 20_000 });
+      await vi.waitFor(() => expect(document.querySelector(".ev-sorteo > details.s-mas > .body")).not.toBeNull());
+      expect(document.querySelector("[data-repeticion]")).toBeNull();
+      llega();
+      await vi.waitFor(() => expect(document.querySelector(".s-mas > .body [data-repeticion]")?.textContent).toBe("Ver el show"));
+      expect(document.querySelector(".ev-sorteo > .row a")).not.toBeNull();
+    } finally {
+      vi.doUnmock("./ui/ofrecer-repeticion");
+    }
   });
   it("con la cara nueva del sitio también llega al veredicto y dice hasta dónde miró", async () => {
     await abrirEvento({ titulo: "Meetup", consulta: "", caraNueva: true, lectura: "cortada", todos: [raffle(5, 0)] });

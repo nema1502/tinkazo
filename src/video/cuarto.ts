@@ -67,7 +67,7 @@ async function correr(p: PedidoAlCuarto): Promise<void> {
   if (p.personajes) ponerPersonajes(p.personajes, p.caras ?? {});
   const figuras = (): FiguraDelJuego[] => figurasDelJuego(p.participantes.length), camara = ponerLaCamara(figuras), lanzar = await JUEGOS[p.juego]();
   alistar(p.idioma);
-  escucharAlJuego((juego) => p.listo({ juego, segundo: 1000 * paceFactor(), figuras, ...camara, cerrar: cerrarElShow }));
+  escucharAlJuego((juego) => p.listo({ juego, segundo: 1000 * paceFactor(), figuras, ...camara, cerrar: () => cerrarElShow() }));
   pedirHorario({ inicio: 0, alcanzar: true });
   await lanzar([...p.participantes], p.ganadores, p.ronda, () => p.fallo(new Error("el juego terminó antes que el video")));
 }

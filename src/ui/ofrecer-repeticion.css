@@ -1,0 +1,21 @@
+/* Ver el show, en el lugar de Ver el video (`video/lugar.css`), y del mismo tamaño. */
+.vd-lugar > button.vd-show.vd-show { box-sizing: border-box; width: 100%; min-height: 54px; margin: 0; }
+.vd-show { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.vd-show::before {
+  content: ""; flex: none; width: 22px; height: 22px; background-color: currentColor; forced-color-adjust: none;
+  --vd-show: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M7 4l12 8-12 8z'/></svg>");
+  -webkit-mask: var(--vd-show) center / contain no-repeat; mask: var(--vd-show) center / contain no-repeat;
+}
+.verdict > .vd-lugar > .vd-show { max-width: 340px; }
+.vd-show[aria-busy] { opacity: .75; cursor: progress; }
+
+/* El renglón de abajo de la escena (`ofrecer-repeticion.ts`): Ver el video y el enlace sin nombres, del ancho de los botones de arriba. Vacío no ocupa. */
+.s-demas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; width: calc(100% - 36px); max-width: 560px; margin: 24px auto 0; }
+.s-demas > .vd-lugar { grid-column: auto; order: -1; }
+.s-demas:not(:has(> button)) > .vd-lugar, .s-demas:not(:has(> .vd-lugar)) > button, .s-demas-dice { grid-column: 1 / -1; }
+.s-demas:empty { display: none; }
+/* No se esconde: con `display: none` el lector de pantalla no lee lo que se escriba después. */
+.s-demas-dice:empty { margin-top: -12px; }
+.s-demas .s-boton.s-boton { padding-inline: 10px; font-size: 17px; }
+.s-demas-dice { font-weight: 700; text-align: center; }
+@media (max-width: 359px) { .s-demas { grid-template-columns: minmax(0, 1fr); } }

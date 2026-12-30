@@ -296,7 +296,8 @@ export function showGameCard(
   // Un diálogo de verdad para el lector de pantalla: se anuncia porque el foco
   // entra, con su título y su regla.
   el.setAttribute("role", "dialog");
-  el.setAttribute("aria-modal", "true");
+  // En la repetición la equis va afuera de la tarjeta, y lo de atrás ya no se lee.
+  if (document.body.dataset.repitiendo === undefined) el.setAttribute("aria-modal", "true");
   el.setAttribute("aria-labelledby", "gc-nombre");
   el.setAttribute("aria-describedby", "gc-regla gc-honesta");
   const total = CARD_SECONDS + cuenta;

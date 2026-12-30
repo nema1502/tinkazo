@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import { decodeProof, proofUrl, type Proof } from "../protocol/proof";
 import { decodeEvento, encodeEvento, verificarUrlDe } from "../protocol/evento";
 import { aSorteoDelEvento } from "./eventos";
+import { SELECTOR } from "./recomendar";
 import { anotarEscena, enlaceConShow, escenas, separarShow } from "./repeticion-enlace";
 
 const p: Proof = { v: 2, names: ["Ana", "Beto", "Cris", "Dani"], round: 45 };
@@ -37,6 +38,20 @@ it("no inventa shows al retomar ni para enlaces viejos, ni publica un plan incom
   expect(await enlaceConShow(p, d, base)).toBe(viejo);
   anotarEscena(d, "race", { lugar: 2 });
   expect(await enlaceConShow(p, d, base)).toBe(viejo);
+});
+
+it("recargar la página entre un premio y otro no pierde con qué juegos se vio", async () => {
+  const guardar = <T>(d: T): T => JSON.parse(JSON.stringify(d)) as T;
+  let d: { winners: number[] } = { winners: [2, 1] };
+  anotarEscena(d, "race", { lugar: 2 });
+  d = guardar(d);
+  anotarEscena(d, "wheel", { lugar: 1, anteriores: [1] });
+  d = guardar(d);
+  expect(separarShow(await leer(await enlaceConShow(p, d, base))).show).toBe("1:race.1:wheel.0");
+});
+
+it("todos los juegos del selector se pueden volver a ver", () => {
+  for (const juego of SELECTOR) expect(escenas(`1:${juego}.0`, 1), juego).toEqual([{ juego, puestos: [0] }]);
 });
 
 it("conserva la escena anterior al dar el último premio sin rival", async () => {

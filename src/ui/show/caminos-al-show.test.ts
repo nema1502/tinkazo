@@ -14,8 +14,8 @@ const AVISA = /\b(?:vieneUnShow|esperarALaGente)\((?!nombres: )/;
 
 it("quien pone un sorteo en la página o pide su show, avisa entre quiénes es", () => {
   const caminos = [...new Set([...con(/\bapp\.frozen = \{/), ...con(/(?<!function )\b(?:showDelEspectador|showALaPar)\(/)])].sort();
-  // El celular de quien mira, solo y con todo el evento, la herramienta (sellar, retomar, el ensayo) y el ejemplo.
-  expect(caminos).toEqual(["juntos/celular.ts", "main.ts", "ui/espectador.ts", "ui/freeze.ts"]);
+  // El celular de quien mira, solo y con todo el evento, la herramienta (sellar, retomar, el ensayo), el ejemplo y volver a ver el show desde un enlace.
+  expect(caminos).toEqual(["juntos/celular.ts", "main.ts", "ui/espectador.ts", "ui/freeze.ts", "ui/reproducir-show.ts"]);
   const avisan = con(AVISA);
   for (const f of caminos) expect(avisan, f).toContain(f);
 });

@@ -37,6 +37,31 @@ it("si la presentación sola hace pasar el tope de un evento indivisible, conser
   }
 });
 
+it("un evento que entra justo en un enlace no se parte en dos por la presentación, y si le entra la lleva", async () => {
+  vi.stubGlobal("CompressionStream", undefined);
+  try {
+    const de = (cuantos: number, id: string) => {
+      const names = Array.from({ length: cuantos }, (_, i) => `Persona ${id} ${i}`);
+      return { v: 2, names, round: 45, ganadores: names.slice(0, 40), show: "1:" + names.slice(0, 40).map((_, i) => "toborochi." + i).join(":") };
+    };
+    const largo = async (n: number, conShow: boolean): Promise<number> =>
+      (await eventoUrl("Sala", ["a", "b"].map((id) => { const { show, ...s } = de(n, id); return conShow ? { ...s, show } : s; }), BASE)).length;
+    let n = 40;
+    while ((await largo(n + 1, false)) <= EVENTO_PRESUPUESTO_CARACTERES) n++;
+    expect(await largo(n, true)).toBeGreaterThan(EVENTO_PRESUPUESTO_CARACTERES);
+    for (const noche of [false, true]) {
+      const justo = await paqueteDeEvento("Sala", [de(n, "a"), de(n, "b")], "es", BASE, noche);
+      expect(justo?.partes).toHaveLength(1);
+      expect(justo?.enlaces.length).toBeLessThanOrEqual(EVENTO_PRESUPUESTO_CARACTERES);
+      const chico = await paqueteDeEvento("Sala", [de(40, "a"), de(40, "b")], "es", BASE, noche);
+      expect(chico?.partes).toHaveLength(1);
+      expect(chico?.partes[0]?.sorteos.every((s) => "show" in s)).toBe(true);
+    }
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 describe("lo que se dibuja en la foto", () => {
   it("empieza a bajar mientras se arma el enlace, sin que nadie pida la foto todavía", async () => {
     const pedidas: string[] = [];

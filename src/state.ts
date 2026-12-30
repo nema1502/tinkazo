@@ -130,6 +130,11 @@ export interface Drawn {
    */
   juego?: Game;
   /**
+   * Con qué juegos se vieron los premios, y cuáles (desde cero) en cada uno: el comprobante lo lleva para Ver el show
+   * (`ui/repeticion-enlace.ts`). Va acá para que siga después de recargar la página. No es parte del sorteo.
+   */
+  escenas?: { juego: Game; puestos: number[] }[];
+  /**
    * Issue #102: con más de un lugar sellado, la sala ve un lugar por show y «Siguiente premio»
    * muestra el lugar que sigue del mismo resultado, con su show y sin sellar de nuevo. Cuántos
    * lugares se mostraron hasta ahora, siempre al menos 1 (en el celular de quien mira, los que la

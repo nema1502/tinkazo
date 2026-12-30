@@ -6,12 +6,13 @@ import "./pagina";
 import "./version-nueva";
 import "./al-imprimir";
 import { $, esc } from "./dom";
-import { ofrecerRepeticion } from "./ui/ofrecer-repeticion";
-import { separarShow } from "./ui/repeticion-enlace";
+import { debajoDeLaEscena, elShowDe, ponerVerElShow } from "./ui/ofrecer-repeticion";
+import { separarShow } from "./ui/separar-show";
 import { filaVisible, htmlDeLosGanadores, lugarDeLaLista } from "./ui/ganadores-de-la-verificacion";
 import { formaDeLista, hayLineasDePersona } from "./campana/forma-de-lista";
 import { esLineaDePersona } from "./campana/forma-persona";
 import { alCopiarOrden, htmlDeTurnos } from "./ui/lista-de-turnos";
+import { cercanosParaAvisar } from "./cercanos";
 import { isSecretSanta } from "./modos/amigo";
 import { isTurnOrder } from "./modos/turnos";
 import { getLang, onLangChange, texto as t, textos } from "./idioma";
@@ -58,7 +59,7 @@ import { guardarElLugar } from "./ui/video/lugar";
 import { hayVideo } from "./ui/video/puerta";
 import { sePuede, tieneVideo, yaSePuede } from "./ui/video/se-puede";
 import { conSalida, conTodosSusEstilos } from "./carga-con-salida";
-import { recargarSolo } from "./sin-vueltas";
+import { laPersonaLoPidio, recargarSolo } from "./sin-vueltas";
 import { sabeDescomprimir } from "./sabe-descomprimir";
 import { recargarPagina } from "./se-va";
 
@@ -264,17 +265,7 @@ function franjaDelLogo(): void {
 /** Lo que se está mostrando, para volver a contarlo en otro idioma o cuando llegan los otros sellos. */
 let actual: { proof: Proof; r: Revision } | null = null;
 
-/**
- * Desde cuántas personas se avisa de un sello cercano: otra cuenta, la misma cantidad de gente, casi a la misma hora.
- * Es la señal de alguien que reordenó la lista para cambiar el resultado. Con listas chicas no dice nada: dos equipos
- * de 5 que sellan con minutos de diferencia se mostraban uno al otro con el aviso. El veredicto no depende de esto.
- */
-export const CERCANOS_DESDE = 20;
-
-/** Los sellos cercanos que merecen el aviso: los de listas de `CERCANOS_DESDE` personas o más. */
-export function cercanosParaAvisar<R extends { count: number }>(cercanos: readonly R[]): R[] {
-  return cercanos.filter((r) => r.count >= CERCANOS_DESDE);
-}
+export { cercanosParaAvisar };
 
 /**
  * El fragmento cambió con la página abierta. Si el nuevo es público o un comprobante (empieza con `#z` o `#r`, como los arma
@@ -322,20 +313,35 @@ function ofrecerLaSala(): void {
   if (contratoV3Activo(network.name) && location.hash.length < 2) void conSalida(import("./verify-v3"), (m) => m.ofrecerLaSala(), () => undefined);
 }
 
+/** La página del enlace sin nombres no bajó: el cartel de Comprobar lo dice, con la tecla para mirar otra vez. */
+function noBajoSinNombres(): void {
+  const otraVez = document.createElement("button");
+  otraVez.type = "button";
+  otraVez.className = document.querySelector("main .s-fiesta") ? "s-tecla" : "primary cta";
+  otraVez.addEventListener("click", () => {
+    laPersonaLoPidio();
+    recargarPagina();
+  });
+  const decirlo = (): void => {
+    const es = getLang() !== "en";
+    verdict("partial", "vCannotFinish", es ? "Fijate si tenés internet." : "Check your internet connection.");
+    $("verdict-kicker").textContent = t("vEventoRotulo");
+    otraVez.textContent = es ? "Probar de nuevo" : "Try again";
+  };
+  decirlo();
+  onLangChange(decirlo);
+  $("verdict").append(otraVez);
+}
+
 async function main(): Promise<void> {
   const fragmento = location.hash;
   if (fragmento.startsWith("#publico/")) {
+    // Sin la lista no hay dónde buscarse ni lista que marcar: mientras se consulta, eso no aparece (`sitio/comprobar.css`).
+    document.body.classList.add("s-sin-nombres");
     window.addEventListener("hashchange", () => recargarSolo());
-    return conSalida(import("./redes"), (m) => m.abrirRedes(fragmento), () => {
-      document.querySelector("main")!.textContent = getLang() === "en" ? "Could not load the draw." : "No se pudo cargar el sorteo.";
-    });
+    return conSalida(import("./redes"), (m) => m.abrirRedes(fragmento), noBajoSinNombres);
   }
   let proof: Proof | null = null;
-  let show: unknown;
-  const repetir = (p: Proof, r: Revision): void => {
-    const fila = $("btn-compartir").parentElement;
-    if (fila && show) ofrecerRepeticion(fila, r, show, premioDe(r, p.prize, []));
-  };
   // Esa noche aparece vacía antes de que llegue lo que dice: así el lector de pantalla la anuncia cuando cambia.
   if (conNoche) $("v-noche").hidden = false;
   // Los textos, el tema, la cabecera y el idioma ya los puso `pagina.ts`. Las
@@ -347,11 +353,7 @@ async function main(): Promise<void> {
   onLangChange(() => {
     pintarLaLeyenda();
     repintarDetalles();
-    if (actual) {
-      contar(actual.proof, actual.r);
-      document.querySelector("[data-repeticion]")?.remove();
-      repetir(actual.proof, actual.r);
-    }
+    if (actual) contar(actual.proof, actual.r);
     pintarSellos();
     pintarNoche();
   });
@@ -371,7 +373,7 @@ async function main(): Promise<void> {
   enlaceVerificado = withMode(location.origin + location.pathname + location.hash, modoDelEnlace);
 
   try {
-    ({ proof, show } = separarShow(await decodeProof(location.hash, conNoche)));
+    ({ proof, show: showDelEnlace } = separarShow(await decodeProof(location.hash, conNoche)));
   } catch {
     if (await traeUnEvento(location.hash)) return abrirElEvento();
     // Una dirección escrita a mano no trae ningún enlace: no se le dice que se cortó. Uno que llegó cortado no es una trampa: falta una parte.
@@ -413,7 +415,6 @@ async function main(): Promise<void> {
   actual = { proof, r: revision };
   pintarComprobaciones(proof, revision);
   contar(proof, revision);
-  repetir(proof, revision);
   if (ref && preguntaConResultado(revision)) montarConfianza($("confianza"), ref);
   // Después del resultado y de las comprobaciones, la leyenda del juego (si el enlace trae `?juego=`).
   pintarLaLeyenda();
@@ -723,11 +724,6 @@ function contar(proof: Proof, r: Revision): void {
       ...(atestiguado && proof.id && proof.net && !delHistorial ? { numero: proof.id, red: proof.net } : {}),
       ...(delHistorial && proof.net ? { red: proof.net } : {}),
     });
-    const ancla = r.ancla;
-    if (r.veredicto === "verde" && r.fuente === "estado" && ancla.tipo === "oficial" && r.registro?.resultado && sello &&
-        !isSecretSanta(sello.count, sello.numWinners, sello.meta) && !isSecretSanta(r.nombres.length, r.ganadores.length, premio)) {
-      void conSalida(import("./redes"), (m) => m.ofrecerRedes($("btn-compartir"), ancla), () => undefined);
-    }
     pintarPagos(r, premio);
     // Los otros sellos se traen al final y sin bloquear. Si muestran la misma
     // lista sellada más de una vez, el verde baja a amarillo (`pintarSellos`).
@@ -781,7 +777,10 @@ function contar(proof: Proof, r: Revision): void {
       pintarTecnico(detalleDelHistorial(r, proof));
     }
     // En testnet se dice: Stellar la borra entera cada tanto.
-    else verdict("ok", "vVerdictOkChain", t(proof.net === "testnet" ? "vVerdictOkChainDetailTest" : "vVerdictOkChainDetail"));
+    else {
+      verdict("ok", "vVerdictOkChain", t(proof.net === "testnet" ? "vVerdictOkChainDetailTest" : "vVerdictOkChainDetail"));
+      ofrecerElEnlaceSinNombres(r, premio);
+    }
     if (!verdeContado) contarFin(sellosRepetidos || numero !== null ? "yellow" : "green");
     verdeContado = true;
   } else if (r.veredicto === "pendiente") {
@@ -797,20 +796,40 @@ function contar(proof: Proof, r: Revision): void {
   if (primeraVez) ofrecerElVideo(proof, r, premio);
 }
 
+let sinNombresOfrecido = false;
+/**
+ * El enlace sin nombres, recién con el verde dicho: ya se miró si con la misma lista se hizo otro sorteo. Con uno en amarillo no se ofrece,
+ * así nadie reparte limpio el resultado que le convino. En un orden de turnos salen todos los lugares, y sin los nombres no se entiende.
+ */
+function ofrecerElEnlaceSinNombres(r: Revision, premio: string): void {
+  const { ancla } = r, sello = r.registro?.sello;
+  if (sinNombresOfrecido || r.fuente !== "estado" || ancla.tipo !== "oficial" || !r.registro?.resultado || !sello ||
+      isTurnOrder(sello.count, sello.numWinners, sello.meta) || isSecretSanta(sello.count, sello.numWinners, sello.meta) || isSecretSanta(r.nombres.length, r.ganadores.length, premio)) return;
+  sinNombresOfrecido = true;
+  void conSalida(import("./redes"), (m) => m.ofrecerRedes(debajoDeLaEscena($("btn-compartir")), ancla, { lugares: r.ganadores.map((i) => i + 1), total: r.nombres.length }), () => undefined);
+}
+
+/** Con qué juego se vio, si el enlace lo dice. Es presentación: no entra en lo que se comprueba. */
+let showDelEnlace: unknown;
+
 /** Lo de Compartir, con lo que se comprobó. Con `true`, abre directo en el video (#748). Lo pone `renderResult`. */
 let mandarLoComprobado: ((enVideo: boolean) => void) | null = null;
 
 /**
  * Ver el video (#748), con los botones de un sorteo que cerró. El premio es el del sello: el del enlace se puede cambiar a mano. Su lugar
  * se guarda en este mismo paso, con el resultado: el botón baja después, y lo de abajo no se corre.
+ *
+ * Si el enlace dice con qué juego se vio, ese lugar es de Ver el show, y el video va en el renglón de abajo de la escena.
  */
 function ofrecerElVideo(proof: Proof, r: Revision, premio: string): void {
+  const boton = $("btn-compartir"), elShow = elShowDe(r, showDelEnlace, premio);
+  if (elShow && boton.parentElement) ponerVerElShow(guardarElLugar(boton.parentElement), [elShow]);
   if (import.meta.env.VITE_VIDEO_DESCARGA === "0" || !hayVideo()) return;
   const visto = { ...proof, names: r.nombres, ganadores: r.ganadores.map((i) => r.nombres[i] ?? ""), prize: premio, signature: r.firma };
   const compartir = $("btn-compartir"), fila = compartir.parentElement;
   if (!fila || !visto.signature || !tieneVideo(visto)) return;
   const poner = (): void => {
-    const lugar = guardarElLugar(fila);
+    const lugar = guardarElLugar(elShow ? debajoDeLaEscena(compartir) : fila);
     void conTodosSusEstilos(import("./ui/video/en-las-paginas")).then((m) => m.ofrecerEnElComprobante(compartir, lugar, visto, () => mandarLoComprobado?.(true))).catch(() => undefined);
   };
   if (yaSePuede()) poner();

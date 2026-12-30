@@ -31,7 +31,7 @@ VITE_MUNDO=1 VITE_SITIO_NUEVO=1 VITE_ANOTARSE_NUEVO=1 VITE_NOMBRES=1 pnpm build
 pnpm preview
 ```
 
-Abrí la dirección que imprime `pnpm preview` y entrá a la herramienta desde la portada. Si ves la cara anterior, volvé a armar: poner las variables solo al servir no cambia lo ya construido.
+Abrí la dirección que imprime `pnpm preview` y entrá a la herramienta desde la portada. Si ves la cara anterior, volvé a armar: poner las variables solo al servir no cambia lo ya construido. `node scripts/audit-ui.mjs --exigir-mundo --sin-juegos` revisa lo que se ve, y falla si el armado trae la cara anterior.
 
 En Windows, escribí las cuatro en `.env.local`, una por renglón, y ejecutá los comandos sin el prefijo. Podés cotejar esas cuatro con [las banderas públicas](https://tinkazo.app/banderas.json). No hace falta copiar las de otros servicios.
 

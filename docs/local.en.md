@@ -31,7 +31,7 @@ VITE_MUNDO=1 VITE_SITIO_NUEVO=1 VITE_ANOTARSE_NUEVO=1 VITE_NOMBRES=1 pnpm build
 pnpm preview
 ```
 
-Open the URL printed by `pnpm preview` and go to the draw tool from the home page. If you see the previous design, rebuild: setting variables only when serving cannot change an existing build.
+Open the URL printed by `pnpm preview` and go to the draw tool from the home page. If you see the previous design, rebuild: setting variables only when serving cannot change an existing build. `node scripts/audit-ui.mjs --exigir-mundo --sin-juegos` checks what people see, and fails if the build has the previous design.
 
 On Windows, put the four variables in `.env.local`, one per line, then run the commands without the prefix. You can compare those four with the [public flags](https://tinkazo.app/banderas.json). You don't need to copy flags for other services.
 

@@ -32,6 +32,18 @@ export function deOtraCuenta<S extends SelloDeLaLista & { id: string }>(propio: 
   return { antes: suyos.filter(vinoAntes), despues: suyos.filter((x) => !vinoAntes(x)) };
 }
 
+/**
+ * Desde cuántas personas se avisa de un sello cercano: otra cuenta, la misma cantidad de gente, casi a la misma hora.
+ * Es la señal de alguien que reordenó la lista para cambiar el resultado. Con listas chicas no dice nada: dos equipos
+ * de 5 que sellan con minutos de diferencia se mostraban uno al otro con el aviso. El veredicto no depende de esto.
+ */
+export const CERCANOS_DESDE = 20;
+
+/** Los sellos cercanos que merecen el aviso: los de listas de `CERCANOS_DESDE` personas o más. */
+export function cercanosParaAvisar<R extends { count: number }>(cercanos: readonly R[]): R[] {
+  return cercanos.filter((r) => r.count >= CERCANOS_DESDE);
+}
+
 /** Diez minutos de rondas de quicknet: lo que se mira para el aviso de otra cuenta, como en `seals.ts`. */
 export const RONDAS_CERCANAS = 200;
 

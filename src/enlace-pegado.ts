@@ -18,6 +18,8 @@ const CLAVE = /^[A-Za-z0-9_-]{22}(?![_-]*[A-Za-z0-9])/, CLAVE_DE_NOCHE = /^[A-Za
 /** Con lo que puede empezar o terminar un enlace. Lo demás que quede pegado (comillas, paréntesis, puntos, un emoji) es del mensaje. */
 const EMPIEZA = /[\p{L}\p{N}]/u, TERMINA = /[\p{L}\p{N}_/-]/u;
 const ES_COMPROBANTE = /^[A-Za-z0-9_-]{8,}$/;
+/** El enlace sin nombres (`redes.ts`): la red, el contrato y el número del sorteo. Lo que le siga es del mensaje. */
+const SIN_NOMBRES = /^publico\/(?:testnet|mainnet)\/C[A-Z2-7]{55}\/[1-9]\d{0,19}(?!\w)/;
 
 /** Una parte del mensaje, como dirección. Sin `https://` también vale: así se dicta y así la escriben algunos chats. */
 function direccion(parte: string, aqui: string): URL | null {
@@ -44,6 +46,9 @@ function deTinkazo(u: URL): Pegado {
     return clave && ES_ID.test(id) ? { ir: `/${carpeta}/${encodeURIComponent(id)}#${encodeURIComponent(clave)}` } : { mal: "cortado" };
   }
   if (pagina === "/verificar" || pagina === "/evento") {
+    const [publico] = (pagina === "/verificar" && SIN_NOMBRES.exec(trae)) || [];
+    // Son solo letras, números y barras, y las barras separan sus partes: va tal cual.
+    if (publico) return { ir: `/verificar.html#${publico}` };
     if (!ES_COMPROBANTE.test(trae)) return { mal: "cortado" };
     // Con qué forma se hizo y con qué juego se vio: la página los usa para contarlo igual.
     const q = new URLSearchParams();

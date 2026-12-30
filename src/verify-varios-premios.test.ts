@@ -64,10 +64,10 @@ describe("un sorteo sin sello en Comprobar", () => {
     expect(jugar).not.toHaveBeenCalled();
     const boton = document.querySelector<HTMLButtonElement>("[data-repeticion]");
     if (!show?.startsWith("1:")) return expect(boton).toBeNull();
-    expect(boton?.textContent).toContain("Repetición");
+    expect(boton?.textContent).toBe("Ver el show");
     boton!.click();
     await vi.waitFor(() => expect(jugar).toHaveBeenCalledTimes(1));
-    expect(jugar.mock.calls[0]?.[0]).toMatchObject({ nombres: V.list, ganadores: V.cases.find(c => c.k === 1)?.winners, firma: V.quicknet.signature });
+    expect(jugar.mock.calls[0]?.[0]).toMatchObject([{ r: { nombres: V.list, ganadores: V.cases.find(c => c.k === 1)?.winners, firma: V.quicknet.signature }, premio: "Una mochila" }]);
   });
   it("con un premio por lugar salen todas las personas que ganaron, cada una con el suyo", async () => {
     const [a, b, c] = salen(3);

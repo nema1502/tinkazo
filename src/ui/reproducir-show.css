@@ -1,18 +1,31 @@
-/* Comprobar y el evento también se arman sin los estilos de la herramienta. Solo al pedir el show. */
-#stadium.st-vivo { position: fixed; inset: 0; z-index: 1000; display: none; background: #10101c; touch-action: none; }
-#stadium canvas { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; }
-#stadium .st-top {
-  position: absolute; inset: env(safe-area-inset-top, 0) 0 auto; z-index: 2;
-  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
-  gap: 6px; padding: 10px; pointer-events: none;
+/* La repetición del show en Comprobar y en el evento. El estadio, sus botones, la tarjeta y la escena de quien ganó son los de la herramienta
+   (`hoja-de-la-herramienta.ts` y `show/show.css`). Acá va solo lo que allá no existe. */
+
+/* Lo que tapa la página entre que se toca y sale el juego, y entre un premio y otro. */
+.st-telon { position: fixed; inset: 0; z-index: 40; background: #171126; }
+/* Que es una repetición, al lado de la llama. */
+.st-brand > .st-repeticion { padding: 0 8px 1px 0; font-size: 16px; font-weight: 800; letter-spacing: 0; line-height: 1.2; text-transform: none; }
+
+/* Por encima de la tarjeta, del juego y de quien ganó (66 la más alta), y debajo de los cuadritos: qué es esto, y la equis. */
+body[data-repitiendo] { --rep-lado: clamp(48px, 5.4vh, 80px); --rep-borde: max(12px, env(safe-area-inset-right, 0px)); }
+.rep-arriba { position: fixed; inset: 0 0 auto; z-index: 67; display: flex; justify-content: space-between; align-items: center; pointer-events: none; padding: max(12px, env(safe-area-inset-top, 0px)) var(--rep-borde) 0 max(12px, env(safe-area-inset-left, 0px)); }
+.rep-x {
+  --ico-lado: max(24px, 2.6vh);
+  display: grid; flex: none; place-content: center; width: var(--rep-lado); height: var(--rep-lado); min-height: 0; margin: 0; padding: 0;
+  border: 0; border-radius: 14px; background: rgb(23 17 38 / .72); color: #f6efe2; cursor: pointer; pointer-events: auto;
 }
-#stadium .st-brand, #stadium button, #stadium .commentary {
-  background: #fff; color: #191919; font-weight: 800; border: 2px solid; padding: 6px;
-}
-#stadium #st-round, #stadium .commentary:empty { display: none; }
-#stadium .st-actions { display: flex; gap: 6px; pointer-events: auto; }
-#stadium button { min-height: 44px; font-size: 15px; cursor: pointer; }
-#stadium .commentary {
-  position: absolute; bottom: 24px; left: 50%; transform: translateX(-50%); z-index: 2;
-  width: max-content; max-width: 90%; overflow-wrap: anywhere; white-space: normal;
-}
+.rep-x:hover { background: rgb(50 40 67 / .96); }
+.rep-x:active { transform: translateY(2px); }
+.rep-x:focus-visible { outline: 3px solid #f6efe2; outline-offset: 3px; }
+/* El sonido va al lado de la equis, en los tres. */
+body[data-repitiendo] .stadium .st-top { justify-content: flex-end; padding-top: max(12px, env(safe-area-inset-top, 0px)); padding-right: calc(var(--rep-borde) + var(--rep-lado) + 8px); }
+body[data-mundo][data-repitiendo] :is(.game-card, .sg) > #st-sound#st-sound { right: calc(var(--rep-borde) + var(--rep-lado) + 8px); }
+/* Los dos del mismo tamaño, también en una pantalla grande. */
+body[data-mundo][data-repitiendo] #st-sound#st-sound { min-height: var(--rep-lado); }
+body[data-repitiendo] .sg:has(> #st-sound) { --sg-lado-x: var(--rep-lado); }
+body[data-repitiendo] .stadium .st-actions { align-items: center; }
+/* En un celular parado los cuatro no entran en un renglón: Saltar, que se ve un rato, va debajo de la equis. */
+@media (max-width: 520px) { body[data-repitiendo] .stadium #st-skip { position: absolute; top: calc(max(12px, env(safe-area-inset-top, 0px)) + var(--rep-lado) + 8px); right: var(--rep-borde); } }
+/* Con varios que ganaron, el título arranca arriba a la izquierda: baja, como con el aviso del ejemplo (`show.css`). Acostado va al lado. */
+html body[data-repitiendo] .sg-todos .sg-titulo { margin-top: calc(var(--rep-lado) - 10px) !important; }
+@media (max-height: 520px) { html body[data-repitiendo] .sg-todos .sg-titulo { margin-top: 0 !important; padding-left: calc(164px - var(--sg-lado, 14px)) !important; } }
