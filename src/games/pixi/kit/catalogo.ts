@@ -155,8 +155,8 @@ export const CATALOGO = [
   },
   // --- /autos
   // --- bolillas
-  // Bolillas: canicas de vidrio en un círculo de tiza, en el Salar de Uyuni. Por turnos, una saca a otra, y la última que queda
-  // adentro es quien ganó el sorteo. En el selector desde el 23 de diciembre de 2026, como octavo juego.
+  // Bolillas: un hoyo en la tierra donde entra una sola bolilla. De a una, cada persona tira la suya: si saca a la que está adentro, se queda
+  // en su lugar, y si no, se va. Quien se queda en el hoyo es quien ganó el sorteo. En el selector desde el 23 de diciembre de 2026, como octavo juego.
   // También abre con ?demo=bolillas y ?pose=bolillas.
   {
     id: "bolillas",
@@ -164,17 +164,16 @@ export const CATALOGO = [
     // La forma decide la pregunta propia de la prueba del niño: "carrera", "de-pie", "rueda" o "acumulacion".
     forma: "de-pie",
     selector: true,
-    // Hasta once premios: el círculo lleva doce canicas, y con once premios queda una sola que sacar.
+    // Hasta once premios: de a una tiran doce, y con once premios queda una sola que sacar.
     rango: { minimo: 2, ideal: [5, 12], maximo: 200, premios: 11 },
     captura: true,
-    // La fuente: "bolilla. I. 2. f. pl. Bo, Ar. Juego de niños que se hace con bolas pequeñas de barro, vidrio u otra
-    // materia dura. 3. f. Bo, Ar. Pequeña esfera, generalmente de vidrio, que se usa en este juego." (leído el 13 de
-    // diciembre de 2026). Las cuatro líneas de abajo van seguidas: `check-lore` las lee así (`scripts/lib/tarjetas.mjs`).
+    // La fuente: el libro de Antonio Paredes Candia (La Paz, 1998), páginas 71 y 72, escaneado por el Archivo de Folklore Boliviano (leído el
+    // 25 de diciembre de 2026). Las cuatro líneas de abajo van seguidas: `check-lore` las lee así (`scripts/lib/tarjetas.mjs`).
     historia: {
       q: "loreBolillasQ",
       a: "loreBolillasA",
-      href: "https://www.asale.org/damer/bolilla",
-      src: "Diccionario de americanismos (asale.org)",
+      href: "https://archivodefolkloreboliviano.org/wp-content/uploads/2021/04/Juegos_Tradicionales_Bolivianos_Antonio_Paredes_Candia.pdf",
+      src: "Juegos tradicionales bolivianos, A. Paredes Candia",
       hue: "teal",
     },
   },

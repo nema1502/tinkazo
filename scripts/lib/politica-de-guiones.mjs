@@ -47,6 +47,7 @@ export const ORIGENES_QUE_NO_SE_CARGAN = new Map([
   ["https://numberphile.com", "el video de la idea de los papelitos, desde una guía del blog: otra pestaña"],
   ["https://support.microsoft.com", "la ayuda de Excel, desde una guía del blog: otra pestaña"],
   ["https://support.google.com", "la ayuda de Google Forms, desde una guía del blog: otra pestaña"],
+  ["https://archivodefolkloreboliviano.org", "el libro donde está el juego que inspira Bolillas, desde su tarjeta de historia: otra pestaña"],
   ["https://www.random.org", "la manera gratis de sortear a mano, desde una guía del blog: otra pestaña"],
   ["https://wheelofnames.com", "la ayuda de otra ruleta, desde una guía del blog: otra pestaña"],
   ["https://help.instagram.com", "las reglas de Instagram, desde dos guías del blog: otra pestaña"],

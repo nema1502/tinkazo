@@ -1,105 +1,90 @@
+// @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { writeStory } from "../drama";
-import { planNombres } from "../nombres";
-import { azarDe, sembrar } from "./kit/azar";
-import { haciaAdentro, ladosDe, lugarDelNombre, type CanicaConNombre, type Zona } from "./bolillas-nombres";
-import { CANICA_R, planBolillas } from "./bolillas-plan";
-import { TEXTOS } from "./bolillas-textos";
+import { golpesDePremios } from "./kit/golpes";
+import { caraDe, masTapada, nombreAdelante } from "./bolillas-nombres";
+import { antesVa, pareceDeOtro, rotulosDe } from "./bolillas-nombres-3d";
+import { estanciaDe, salidaDe } from "./bolillas-plan";
+import { planDePrueba } from "./bolillas-de-prueba";
 
-const RONDA = "6e049991d7e23bdc566d3adfff08cd81798c644bc54dd5daa18eb0a8938b2829";
-const siembraDe = (n: number, semilla: number): { x: number; y: number }[] => {
-  const rng = sembrar(semilla);
-  return planBolillas({
-    nombres: Array.from({ length: n }, (_, i) => `Persona ${i}`), ganadores: [0], ronda: RONDA, rng, idioma: "es",
-    txt: (clave) => (TEXTOS.es as unknown as Record<string, string>)[clave] ?? clave,
-    azar: (etiqueta) => azarDe(RONDA, etiqueta),
-    historia: (actores, ganador) => writeStory(rng, actores, ganador),
-  }).datos.posiciones;
-};
+/** Los nombres de Bolillas, sin PixiJS: quiénes llevan el suyo, dónde, y cuándo no va. */
+describe("quiénes llevan su nombre", () => {
+  const en = (n: number, m: number, s: number, banco = true) => {
+    const d = planDePrueba(n, m, s).datos, sentados = new Set(d.finalistas.slice(0, 6));
+    return { d, a: (t: number) => rotulosDe(d, t, banco, sentados) };
+  };
 
-const encima = (a: Zona, b: Zona): number =>
-  Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) * Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0));
-
-/** Las pantallas: el círculo (centro y unidad), la zona libre y lo que mide un nombre ahí. */
-const PANTALLAS = [
-  { nombre: "proyector", cx: 640, cy: 348, e: 239, zona: { x0: 8, y0: 82, x1: 1272, y1: 610 }, w: 158, h: 35 },
-  { nombre: "celular", cx: 195, cy: 413, e: 178, zona: { x0: 4, y0: 100, x1: 386, y1: 720 }, w: 106, h: 35 },
-];
-
-describe("de qué lado va cada nombre", () => {
-  it("con una canica sola va arriba, y si arriba no hay lugar, abajo", () => {
-    const zona = { x0: 0, y0: 0, x1: 400, y1: 400 };
-    expect(ladosDe([{ x: 200, y: 200, r: 20, w: 100, h: 30 }], zona, 4)).toEqual([{ sx: 0, sy: -1 }]);
-    expect(ladosDe([{ x: 200, y: 20, r: 20, w: 100, h: 30 }], zona, 4)).toEqual([{ sx: 0, sy: 1 }]);
-  });
-
-  it("no pisa lo que no se tapa, como el contador", () => {
-    const c = { x: 200, y: 100, r: 20, w: 100, h: 30 };
-    const [l] = ladosDe([c], { x0: 0, y0: 0, x1: 400, y1: 400 }, 4, [{ x0: 100, y0: 40, x1: 300, y1: 79 }]);
-    expect(l?.sy).not.toBe(-1);
-  });
-
-  it("un nombre que no molesta se queda en el lado que tenía en el turno de antes", () => {
-    const zona = { x0: 0, y0: 0, x1: 900, y1: 600 };
-    const cs = [{ x: 200, y: 300, r: 20, w: 100, h: 30 }, { x: 600, y: 300, r: 20, w: 100, h: 30 }];
-    const derecha = { sx: 1, sy: 0 };
-    expect(ladosDe(cs, zona, 4, [], [derecha, undefined])).toEqual([derecha, { sx: 0, sy: -1 }]);
-    // Si ahí tapa a otra canica, se corre.
-    expect(ladosDe([cs[0] as CanicaConNombre, { x: 290, y: 300, r: 20, w: 100, h: 30 }], zona, 4, [], [derecha, undefined])[0]).not.toEqual(derecha);
-  });
-
-  it("con el cartel a la vista, el nombre que iba arriba pasa a donde entra, y no tapa a la canica del primero, que va sin nombre", () => {
-    const zona = { x0: 4, y0: 320, x1: 1362, y1: 662 };
-    const primera = { x: 743, y: 430, r: 20, w: 0, h: 0 };
-    const [l, sinNombre] = ladosDe([{ x: 743, y: 355, r: 20, w: 160, h: 40 }, primera], zona, 5);
-    expect(sinNombre).toEqual({ sx: 0, sy: -1 });
-    const q = lugarDelNombre({ x: 743, y: 355, r: 20, w: 160, h: 40 }, l ?? { sx: 0, sy: 0 }, 5);
-    expect(q.y - 20).toBeGreaterThanOrEqual(zona.y0);
-    expect(encima({ x0: q.x - 80, x1: q.x + 80, y0: q.y - 20, y1: q.y + 20 }, { x0: 723, x1: 763, y0: 410, y1: 450 })).toBe(0);
-  });
-
-  it("el de la última va por dentro del círculo", () => {
-    expect(haciaAdentro({ x: 0.1, y: -0.9 }).sy).toBe(1);
-    expect(haciaAdentro({ x: 0.1, y: 0.9 }).sy).toBe(-1);
-  });
-
-  it.each(PANTALLAS)("en $nombre, con dos a doce canicas, casi ningún nombre tapa a otro ni a una canica ajena", ({ cx, cy, e, zona, w, h }) => {
-    let tapados = 0;
-    let total = 0;
-    for (const n of [2, 5, 8, 12]) {
-      for (let semilla = 1; semilla <= 12; semilla++) {
-        const cs: CanicaConNombre[] = siembraDe(n, semilla).map((p) => ({ x: cx + p.x * e, y: cy + p.y * e, r: CANICA_R * e, w, h }));
-        const lados = ladosDe(cs, zona, 4);
-        expect(ladosDe(cs, zona, 4)).toEqual(lados);
-        const cajas = cs.map((c, i) => {
-          const q = lugarDelNombre(c, lados[i] as (typeof lados)[number], 4);
-          return { x0: q.x - w / 2, x1: q.x + w / 2, y0: q.y - h / 2, y1: q.y + h / 2 };
-        });
-        cajas.forEach((a, i) => {
-          total++;
-          expect(encima(a, zona)).toBeGreaterThan(0.9 * w * h);
-          // Ninguna canica queda debajo de un nombre: a lo sumo un tercio.
-          const canica = cs.reduce((m, c, j) => (j === i ? m : Math.max(m, encima(a, { x0: c.x - c.r, x1: c.x + c.r, y0: c.y - c.r, y1: c.y + c.r }) / (4 * c.r * c.r))), 0);
-          const nombre = cajas.reduce((m, b, j) => (j === i ? m : Math.max(m, encima(a, b) / (w * h))), 0);
-          if (canica > 1 / 3 || nombre > 0.1) tapados++;
-        });
+  it("quien tira y quien va ganando lo llevan siempre, en cualquier pantalla", () => {
+    for (const banco of [true, false]) for (const s of [1, 2, 3]) {
+      const { d, a } = en(12, 1, s, banco);
+      for (const x of d.tiros.filter((y) => !y.practica && y.seVa >= 0)) {
+        const van = a(x.tTira), suyo = van.find((r) => r.quien === x.quien);
+        expect(suyo?.donde, `ronda ${s}`).toBe("pies");
+        expect(suyo?.alfa).toBeGreaterThan(0.9);
       }
+      const t = (d.tiros.at(-1)?.tTira ?? 0) - 0.05, dueno = d.finalistas.find((i) => estanciaDe(d, i, t).ahora.donde === "hoyo");
+      expect(a(t).find((r) => r.quien === dueno)?.alfa).toBeGreaterThan(0.9);
     }
-    expect(tapados / total).toBeLessThan(0.03);
+  });
+
+  it("en una pantalla ancha también quienes esperan, y quien se fue lo pierde un segundo después", () => {
+    const { d, a } = en(12, 1, 4), primero = d.tiros.find((x) => x.seVa >= 0), t = (primero?.t ?? 0) + 0.2 * d.E;
+    expect(a(1.5 * d.E)).toHaveLength(12);
+    for (const i of d.finalistas) if (estanciaDe(d, i, t).ahora.donde === "banco") expect(a(t).some((r) => r.quien === i)).toBe(true);
+    const seFue = primero?.seVa ?? -1, sale = salidaDe(d, seFue) ?? 0;
+    expect(a(sale + 0.9 * d.E).some((r) => r.quien === seFue)).toBe(true);
+    expect(a(sale + 1.6 * d.E).some((r) => r.quien === seFue)).toBe(false);
+  });
+
+  it("mientras tiran los grupos nadie lleva el suyo encima: van en el cielo", () => {
+    const { d, a } = en(60, 1, 1);
+    for (const y of d.tandas) expect(a(y.t)).toEqual([]);
+    expect(a(d.tTroya).length).toBeGreaterThan(6);
+  });
+
+  it("no depende de quién gana, hasta que una cae", () => {
+    for (const m of [1, 3]) for (const s of [1, 2, 3, 4]) {
+      const { d, a } = en(12, m, s), otro = { ...d, ganador: d.rival, ganadores: [d.rival, ...d.ganadores.slice(1)], final: { ...d.final, pierde: d.ganador } }, sentados = new Set(d.finalistas.slice(0, 6));
+      for (let t = 0; t < d.final.tCae; t += 0.1) expect(rotulosDe(otro, t, true, sentados)).toEqual(a(t));
+    }
+  });
+
+  it("si dos se pisan queda el que cuenta lo que pasa: primero quien tira, después quien va ganando", () => {
+    const { d, a } = en(12, 1, 2), x = d.tiros.filter((y) => !y.practica && y.seVa >= 0)[3], t = x?.tTira ?? 0, orden = antesVa(d, t);
+    const van = a(t).map((r) => ({ quien: r.quien, va: orden(r) })).sort((p, q) => p.va - q.va);
+    expect(van[0]?.quien).toBe(x?.quien);
+    expect(van[1]?.va).toBe(1);
   });
 });
 
-describe("lo que dice cada nombre", () => {
-  it.each([
-    ["apellidos parecidos y uno repetido", ["Ana Paz", "Ana Pérez", "Ana Paz"]],
-    ["los números que ya traía la lista", ["Sol Vargas", "Sol Vargas 10", "Sol Vargas 11"]],
-    ["el mismo apellido con otro segundo nombre", ["Florentina María Fernández", "Florentina Victoria Fernández"]],
-    ["la misma tilde escrita de dos maneras", ["Ana Ávila", "Ana A\u0301vila"]],
-  ])("dos canicas nunca dicen lo mismo, con el apellido o con la inicial: %s", (_, parecidos) => {
-    // Con cuatro juegan todos en el círculo. Con dieciocho y doscientos, los nombres pasan antes por la lista del cielo.
-    for (const n of [4, 18, 200]) {
-      const { formas } = planNombres([...parecidos, ...Array.from({ length: n - parecidos.length }, (_, i) => `Equipo${i}`)]);
-      for (const nivel of [2, 3]) expect(new Set(formas.map((f) => (f[nivel - 1] as string).normalize("NFC").toLowerCase())).size, `con ${n}`).toBe(n);
+describe("el nombre de quien ganó, con varios premios", () => {
+  it("aparece una sola vez, con su dueño ya adelante: ni parpadea ni vuelve", () => {
+    for (const [premios, n] of [[2, 12], [6, 12], [10, 60], [11, 12]] as const) {
+      const golpes = golpesDePremios(premios, n).en;
+      for (let lugar = 1; lugar < premios; lugar++) {
+        const suyo = golpes[lugar] as number;
+        expect(nombreAdelante(lugar, suyo - 0.01, golpes)).toBeNull();
+        let antes = 0;
+        for (let real = suyo; real < 5; real += 1 / 60) {
+          const alfa = nombreAdelante(lugar, real, golpes) as number;
+          expect(alfa).toBeGreaterThanOrEqual(antes);
+          antes = alfa;
+        }
+        expect(antes).toBe(1);
+      }
+      expect(nombreAdelante(0, 9, golpes)).toBeNull();
     }
+  });
+
+  it("encima de quien ya ganó, o justo a sus pies, un nombre se lee como si fuera el suyo: ahí no va", () => {
+    const cayo = [{ x: 200, y: 200, alto: 100 }], caja = (x: number, y: number) => ({ x0: x - 40, x1: x + 40, y0: y - 12, y1: y + 12 });
+    for (const [x, y] of [[200, 230], [150, 290], [210, 318]] as const) expect(pareceDeOtro(caja(x, y), cayo, 5)).toBe(true);
+    for (const [x, y] of [[280, 250], [200, 350], [200, 180]] as const) expect(pareceDeOtro(caja(x, y), cayo, 5)).toBe(false);
+    expect(pareceDeOtro(caja(200, 230), [], 5)).toBe(false);
+  });
+
+  it("cuánto tapa una caja a una cara", () => {
+    const cara = caraDe({ x: 100, y: 0, alto: 100 });
+    expect(masTapada(cara, [cara])).toBe(1);
+    expect(masTapada({ x0: 200, x1: 260, y0: 0, y1: 20 }, [cara])).toBe(0);
   });
 });

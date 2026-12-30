@@ -157,7 +157,7 @@ describe("playableGame", () => {
     expect(s.playableGame("bolillas", 200)).toBe("bolillas");
     expect(s.playableGame("bolillas", 20, undefined, premios(12))).toBe("wheel");
     expect(s.playableGame("bolillas", 250, undefined, premios(12))).toBe("pinata");
-    // Es el mismo tope del plan (doce canicas, una para sacar) y del rango del catálogo.
+    // Es el mismo tope del plan (tiran doce de a una, y queda una para sacar) y del rango del catálogo.
     const { CANICAS_MAX } = await import("./games/pixi/bolillas-plan");
     const { entradaDe } = await import("./games/pixi/kit/catalogo");
     expect(s.BOLILLAS_PREMIOS).toBe(CANICAS_MAX - 1);

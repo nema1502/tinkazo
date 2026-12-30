@@ -97,8 +97,10 @@ export const MARCADORES = {
   tobColibri: /^¡Vuela el colibrí!$/u,
   tobHilo: /^¡.+ cuelga de un pétalo!$/u,
   tobEngancha: /^¡.+ se agarró más abajo!$/u,
-  // Bolillas: el último turno (desde ahí se ve quién empuja a quién).
-  bolUltimo: /^¡Último tiro!$/u,
+  // Bolillas: el último tiro (desde ahí las que quedan dan vueltas por el borde), quién entró primero al hoyo y a quién nadie saca.
+  bolUltimo: /^¡(Quedan dos|El último tiro)!$/u,
+  bolAdelante: /^¡.+ va adelante!$/u,
+  bolFirme: /^¡Nadie saca a .+!$/u,
   // El teleférico.
   cTelDoor: /^(¡Se abre la puerta de .+!|¿Se baja .+\?|¡.+ está en la puerta!)$/u,
   cTelSlip: /^¡(SE SUELTA LA DE .+|.+ se va cable abajo|Resbala la cabina de .+)!$/u,
@@ -1120,13 +1122,15 @@ export const JUEGOS = {
     siguen: true,
     especificas: [linea("hilo", ["tobHilo"]), linea("engancha", ["tobEngancha"]), senalesFinalista],
   },
-  // Bolillas: decide el último turno, que el relator anuncia sin decir a quién; hasta ahí, nada tiene que adivinar a
-  // quien gana: ni dónde está su canica, ni qué nombre queda en el centro. `siguen`: el nombre de la que sale vuelve con ella a la
-  // mano de su dueño y el relator lo dice, y por la pantalla contaba como en juego.
+  // Bolillas: decide el último tiro, que el relator anuncia sin decir de quién es. Hasta ahí, nada tiene que adivinar a quien gana: ni quién
+  // entró primero al hoyo, ni a quién no saca nadie después de cuatro tiros. `siguen`: el nombre de quien se va lo dice el relator, y por la
+  // pantalla contaba como en juego. Lo que sí se sabe antes es que a quien tira de los primeros casi siempre le toca irse (de los ocho
+  // primeros gana cerca del 2 %): se ve recién al tirar y dura menos de dos segundos, y su número está en `docs/juegos/bolillas.md`.
   bolillas: {
     candidatos: "visibles",
     corte: { clave: "bolUltimo" },
     siguen: true,
+    especificas: [linea("adelante", ["bolAdelante"]), linea("firme", ["bolFirme"])],
   },
   // El Guajojó: el farolito de cada persona, anotado por el juego, no puede decir quién gana.
   guajojo: {

@@ -5,7 +5,7 @@ import type { ControlPrevia } from "../../ui/vistas-previas";
  * Escenas pequeñas del panel de elección, una por juego del selector, sin estadio, sonido ni datos del sorteo.
  * Son demostraciones dibujadas cuadro a cuadro, no capturas desplazadas: cada una muestra la acción de su juego.
  * La carrera reutiliza el dibujo de la llama del motor 2D. Las demás reducen su escena a la mecánica visible
- * (la argolla, los trompos, los papelitos, los gajos, el monte, las flores y las canicas).
+ * (la argolla, los trompos, los papelitos, los gajos, el monte, las flores y las bolillas).
  *
  * Muestran la acción y nunca un resultado, porque el show no decide nada y la vista previa no puede parecer que elige.
  * Nadie llega a la meta, la ruleta no termina de frenar y ningún carril, color ni persona va adelante de forma fija.
@@ -64,159 +64,70 @@ export function wheelRotation(seconds: number, turn: number): number {
   return (turn * 7 * TAU) / WHEEL_SLICES + 0.45 * t + (4.6 / 0.55) * (1 - Math.exp(-0.55 * t));
 }
 
-/** El círculo de tiza de Bolillas en el dibujo de 320 x 180: centro y radios, visto un poco de costado como en el juego. */
-export const BOLILLAS_CENTER = { x: 160, y: 102 } as const;
-export const BOLILLAS_RX = 116;
-export const BOLILLAS_RY = 58;
-/** El radio de una canica y el de la que tira la mano, en el dibujo. */
+/** El hoyo de Bolillas en el dibujo de 320 x 180: dónde está y su radio a lo ancho. Entra una sola bolilla. */
+export const BOLILLAS_HOLE = { x: 166, y: 116 } as const;
+export const HOLE_RX = 12;
+/** El radio de una bolilla en la tierra y en la mano de su dueño. */
 export const MARBLE_R = 8;
-export const SHOOTER_R = 7;
-/** Cuántos tiros entran antes del corte: salen tres de las seis y quedan tres en el círculo, nunca una sola. */
+export const HELD_R = 6;
+/** Las seis personas, cuántas llegan a tirar antes del corte y cada cuánto. Quedan tres sin tirar y una en el hoyo: nadie ganó. */
+export const BOLILLAS_PEOPLE = 6;
 export const BOLILLAS_SHOTS = 3;
-/** Cada cuánto entra un tiro, lo que vuela la canica de la mano y lo que rueda la que sale, en segundos. */
 const SHOT_EVERY = 2.6;
-const SHOT_FLIGHT = 0.9;
-const SHOT_ROLL = 1;
-/** Las seis canicas en ronda, a siete décimos de la tiza: entre vecinas queda lugar para que pase la de la mano. */
-const RING_INSET = 0.7;
-const RING_ANGLES = [-60, 0, 60, 120, 180, 240].map((g) => (g * Math.PI) / 180);
-/** En qué orden salen, salteando de un lado al otro del círculo. `turn` cambia por cuál empieza. */
-const KNOCK_ORDER = [0, 3, 1, 4, 2, 5];
+/** Cuándo suelta la primera, lo que rueda hasta el hoyo, lo que tarda alguien en caminar y lo que rueda la que sale. */
+const SHOT_AT = 0.15, SHOT_ROLL = 0.6, WALK = 0.7, OUT_ROLL = 0.55;
 
-/** Una canica de la escena: dónde está, su radio, cuánto se ve y cuál es (0 a 5 en la ronda, -1 la de la mano). */
+/** Una bolilla de la escena: dónde está, su radio y de quién es. `air`: está en la mano de su dueño, no apoya en la tierra. */
 export interface PreviewMarble {
   x: number;
   y: number;
   r: number;
-  alpha: number;
   who: number;
-  /** Va por el aire o está en la mano de su dueño: no apoya en la sal. */
   air?: boolean;
 }
-
 type Spot = { x: number; y: number };
-const ringSpot = (i: number): Spot => {
-  const a = RING_ANGLES[i]!;
-  return { x: BOLILLAS_CENTER.x + RING_INSET * BOLILLAS_RX * Math.cos(a), y: BOLILLAS_CENTER.y + RING_INSET * BOLILLAS_RY * Math.sin(a) };
-};
-/** Cuánto hay desde `p`, yendo por `d` (unitario), hasta la tiza: la raíz positiva de la elipse. */
-function toChalk(p: Spot, d: Spot): number {
-  const px = (p.x - BOLILLAS_CENTER.x) / BOLILLAS_RX, py = (p.y - BOLILLAS_CENTER.y) / BOLILLAS_RY;
-  const dx = d.x / BOLILLAS_RX, dy = d.y / BOLILLAS_RY;
-  const a = dx * dx + dy * dy, b = 2 * (px * dx + py * dy), c = px * px + py * py - 1;
-  return (-b + Math.sqrt(b * b - 4 * a * c)) / (2 * a);
-}
-/**
- * El tiro `k` de la apertura `turn`: a qué canica va y por dónde. Entra de costado desde afuera de la tiza, por la
- * tangente de la ronda, así pasa lejos de las demás; toca a la canica con los dos vidrios pegados y ella sigue de largo
- * hasta salir del círculo.
- */
-function shot(k: number, turn: number): { target: number; from: Spot; touch: Spot; dir: Spot; out: number; chalk: number } {
-  const target = KNOCK_ORDER[(k + turn) % KNOCK_ORDER.length]!;
-  const p = ringSpot(target);
-  const a = RING_ANGLES[target]!;
-  const side = (k + turn) % 2 === 0 ? 1 : -1;
-  const tx = -BOLILLAS_RX * Math.sin(a) * side, ty = BOLILLAS_RY * Math.cos(a) * side;
-  const length = Math.hypot(tx, ty);
-  const dir = { x: tx / length, y: ty / length };
-  const back = toChalk(p, { x: -dir.x, y: -dir.y }) + 30;
-  const contact = MARBLE_R + SHOOTER_R;
-  return {
-    target,
-    from: { x: p.x - dir.x * back, y: p.y - dir.y * back },
-    touch: { x: p.x - dir.x * contact, y: p.y - dir.y * contact },
-    dir,
-    out: toChalk(p, dir) + OUT_PAST,
-    chalk: toChalk(p, dir),
-  };
-}
+const between = (a: Spot, b: Spot, u: number): Spot => ({ x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u });
 const easeOut = (u: number): number => 1 - (1 - u) * (1 - u);
+const smooth = (u: number): number => u * u * (3 - 2 * u);
+const benchSpot = (k: number): Spot => ({ x: 92 + k * 28, y: 66 });
+const LINE: Spot = { x: 46, y: 138 }, BY_HOLE: Spot = { x: 206, y: 112 };
+const grassSpot = (k: number): Spot => ({ x: 262 + (k % 2) * 28, y: 138 + 14 * Math.floor(k / 2) });
+/** Desde dónde sale la bolilla, para dónde va, y cuánto hay hasta el hoyo. */
+const FROM: Spot = { x: 66, y: 136 }, FAR = Math.hypot(BOLILLAS_HOLE.x - FROM.x, BOLILLAS_HOLE.y - FROM.y), DIR: Spot = { x: (BOLILLAS_HOLE.x - FROM.x) / FAR, y: (BOLILLAS_HOLE.y - FROM.y) / FAR };
+/** La que falla pasa por al lado, sin tocar a la que está adentro. */
+const MISS: Spot = { x: BOLILLAS_HOLE.x - DIR.y * 21, y: BOLILLAS_HOLE.y + DIR.x * 21 };
+const shotAt = (k: number): number => k * SHOT_EVERY + SHOT_AT;
+/** La primera entra, la segunda le pega y se queda en su lugar, y la tercera pasa de largo. */
+const hitAt = (k: number): number => shotAt(k) + SHOT_ROLL;
 
-/** Hasta dónde rodaría la que sale si no rebotara en la tiza: de acá sale con cuánta velocidad llega. */
-const OUT_PAST = 2.6 * MARBLE_R;
-/** Lo que tarda la que rebota en llegar a la mano de su dueño, y lo que mide ahí. */
-const BOUNCE = 0.75;
-export const HELD_R = 6;
-/** Lo que mide el color de la que salió y lo que tarda en abrirse. */
-export const STAIN_R = 15;
-const STAIN_TIME = 0.5;
-
-/** Los seis dueños, detrás del círculo: el de la canica `i`, del lado por donde sale la suya. */
-const OWNER_ANGLES = [-25, -51, -103, -77, -129, -155].map((g) => (g * Math.PI) / 180);
-const ownerSpot = (i: number, away: number): Spot => {
-  const a = OWNER_ANGLES[i]!;
-  return { x: BOLILLAS_CENTER.x + (BOLILLAS_RX + 1.4 * away) * Math.cos(a), y: BOLILLAS_CENTER.y + (BOLILLAS_RY + away) * Math.sin(a) };
-};
-/** Donde la levanta su dueño: arriba de su cabeza. */
-const heldSpot = (i: number): Spot => {
-  const p = ownerSpot(i, 10);
-  return { x: p.x, y: p.y - 27 };
-};
-/** Para qué lado se abre el arco de cada una, así pasa por donde no hay otra canica. */
-const BOUNCE_BEND = [14, 30, 34, -34, -30, -14];
-/** Cuándo toca la tiza la que sale en el tiro `k`: la cuenta de `easeOut` al revés. */
-const chalkTime = (k: number, s: ReturnType<typeof shot>): number => k * SHOT_EVERY + SHOT_FLIGHT + SHOT_ROLL * (1 - Math.sqrt(1 - s.chalk / s.out));
-
-/** Los seis dueños a los `seconds` segundos: dónde pisan y cuánto levantaron la mano, de 0 a 1. La levantan cuando la suya vuelve. */
-export function bolillasOwners(seconds: number, turn: number): { x: number; y: number; who: number; raised: number }[] {
-  return RING_ANGLES.map((_, i) => {
-    const k = Array.from({ length: BOLILLAS_SHOTS }, (_x, j) => j).find((j) => shot(j, turn).target === i);
-    const raised = k === undefined ? 0 : clamp((seconds - chalkTime(k, shot(k, turn)) - BOUNCE + 0.35) / 0.3);
-    return { ...ownerSpot(i, 10), who: i, raised };
+/** Las seis personas a los `seconds` segundos: en el banco, en la raya, al lado del hoyo o en el pasto. `turn` cambia quién es quién. */
+export function bolillasPeople(seconds: number, turn: number): (Spot & { who: number; place: "bench" | "line" | "hole" | "grass" })[] {
+  const t = Math.max(0, seconds);
+  return Array.from({ length: BOLILLAS_PEOPLE }, (_, k) => {
+    const who = (k + turn) % BOLILLAS_PEOPLE, goes = shotAt(k) - WALK - 0.35;
+    if (k >= BOLILLAS_SHOTS || (t < goes && k > 0)) return { ...benchSpot(k), who, place: "bench" as const };
+    const leaves = hitAt(k) + 0.1;
+    if (t < leaves) return { ...between(benchSpot(k), LINE, k ? smooth(clamp((t - goes) / WALK)) : 1), who, place: "line" as const };
+    const missed = k === BOLILLAS_SHOTS - 1, out = missed ? leaves : hitAt(k + 1) + 0.1, at = between(LINE, missed ? grassSpot(k) : BY_HOLE, smooth(clamp((t - leaves) / WALK)));
+    if (missed || k === BOLILLAS_SHOTS - 2 || t < out) return { ...at, who, place: missed ? ("grass" as const) : ("hole" as const) };
+    return { ...between(BY_HOLE, grassSpot(k), smooth(clamp((t - out) / WALK))), who, place: "grass" as const };
   });
 }
 
-/** El color de cada canica que volvió a su dueño: se abre en la sal, delante de él, y se queda hasta el corte, como en el juego. */
-export function bolillasStains(seconds: number, turn: number): { x: number; y: number; r: number; who: number }[] {
-  const out: { x: number; y: number; r: number; who: number }[] = [];
-  for (let k = 0; k < BOLILLAS_SHOTS; k++) {
-    const s = shot(k, turn), u = clamp((seconds - chalkTime(k, s) - BOUNCE) / STAIN_TIME);
-    if (u > 0) out.push({ ...ownerSpot(s.target, 4), r: STAIN_R * easeOut(u), who: s.target });
-  }
-  return out;
-}
-
-/**
- * Lo que se ve a los `seconds` segundos de la apertura `turn`: las seis canicas (la que sale rebota en la tiza y vuelve a la mano
- * de su dueño, que la levanta) y la de la mano mientras tira. Nadie desaparece: quien sale deja el lugar más lindo. Tres tiros y nada
- * más: al corte quedan tres adentro, y cuáles cambia con la apertura. Sin azar: todo sale de la hora y del contador.
- */
+/** La bolilla de cada persona a los `seconds` segundos: en su mano, rodando, en el hoyo, o de vuelta en su mano. Sin azar: todo sale de la hora. */
 export function bolillasMarbles(seconds: number, turn: number): PreviewMarble[] {
   const t = Math.max(0, seconds);
-  const out: PreviewMarble[] = [];
-  const knocked = new Map<number, { k: number; s: ReturnType<typeof shot> }>();
-  for (let k = 0; k < BOLILLAS_SHOTS; k++) {
-    const s = shot(k, turn);
-    knocked.set(s.target, { k, s });
-  }
-  for (let i = 0; i < RING_ANGLES.length; i++) {
-    const p = ringSpot(i);
-    const hit = knocked.get(i);
-    if (!hit) {
-      out.push({ ...p, r: MARBLE_R, alpha: 1, who: i });
-      continue;
-    }
-    const u = clamp((t - (hit.k * SHOT_EVERY + SHOT_FLIGHT)) / SHOT_ROLL);
-    const d = Math.min(hit.s.chalk, easeOut(u) * hit.s.out);
-    const x = p.x + hit.s.dir.x * d, y = p.y + hit.s.dir.y * d, back = clamp((t - chalkTime(hit.k, hit.s)) / BOUNCE);
-    if (back <= 0) {
-      out.push({ x, y, r: MARBLE_R, alpha: 1, who: i });
-      continue;
-    }
-    const held = heldSpot(i), bend = 4 * back * (1 - back) * BOUNCE_BEND[i]!;
-    out.push({ x: x + (held.x - x) * back + bend, y: y + (held.y - y) * back, r: MARBLE_R + (HELD_R - MARBLE_R) * back, alpha: 1, who: i, air: true });
-  }
-  // La de la mano: vuela hasta tocar a la que va a salir, se queda donde tocó y se apaga.
-  const k = Math.floor(t / SHOT_EVERY);
-  if (k < BOLILLAS_SHOTS) {
-    const s = shot(k, turn);
-    const local = t - k * SHOT_EVERY;
-    if (local <= SHOT_FLIGHT + 0.6) {
-      const f = easeOut(clamp(local / SHOT_FLIGHT));
-      out.push({ x: s.from.x + (s.touch.x - s.from.x) * f, y: s.from.y + (s.touch.y - s.from.y) * f, r: SHOOTER_R, alpha: 1 - clamp((local - SHOT_FLIGHT) / 0.6), who: -1 });
-    }
-  }
-  return out;
+  return bolillasPeople(t, turn).map((p, k): PreviewMarble => {
+    const hand: PreviewMarble = { x: p.x + 7, y: p.y - 11, r: HELD_R, who: p.who, air: true };
+    if (k >= BOLILLAS_SHOTS || t < shotAt(k) - 0.25) return hand;
+    const missed = k === BOLILLAS_SHOTS - 1, hit = hitAt(k), touch: Spot = { x: BOLILLAS_HOLE.x - DIR.x * 2 * MARBLE_R, y: BOLILLAS_HOLE.y - DIR.y * 2 * MARBLE_R };
+    if (t < hit) return { ...between(FROM, missed ? MISS : touch, clamp((t - shotAt(k)) / SHOT_ROLL)), r: MARBLE_R, who: p.who };
+    const out = missed ? hit : k ? Infinity : hitAt(k + 1);
+    if (t < out) return { ...between(touch, BOLILLAS_HOLE, clamp((t - hit) / 0.18)), r: MARBLE_R, who: p.who };
+    // Sale rodando y su dueño la recoge.
+    const from = missed ? MISS : BOLILLAS_HOLE, far = missed ? 44 : 62, lies = { x: from.x + DIR.x * far * easeOut(clamp((t - out) / OUT_ROLL)), y: from.y + (DIR.y * far + (missed ? 4 : 16)) * easeOut(clamp((t - out) / OUT_ROLL)) }, back = smooth(clamp((t - out - OUT_ROLL) / 0.35));
+    return { ...between(lies, hand, back), r: MARBLE_R + (HELD_R - MARBLE_R) * back, who: p.who, ...(back > 0 ? { air: true } : {}) };
+  });
 }
 
 function oval(c: Context, x: number, y: number, rx: number, ry: number, fill: string): void {
@@ -233,18 +144,19 @@ function line(c: Context, x: number, y: number, xx: number, yy: number, ink: str
   c.lineTo(xx, yy);
   c.stroke();
 }
-/** Una persona de Bolillas, parada en la sal. Levanta el brazo cuando su canica vuelve. */
-function owner(c: Context, x: number, y: number, i: number, raised: number): void {
-  const skin = ["#f4d7aa", "#c98d62", "#e3b184"][i % 3]!, hair = ["#3a2b22", "#1f1a24", "#7a4a2c"][(i * 2) % 3]!;
-  oval(c, x + 2, y + 1, 9, 3, "#a58cb8");
-  line(c, x - 3, y - 5, x - 3, y, "#3b3350", 3);
-  line(c, x + 3, y - 5, x + 3, y, "#3b3350", 3);
-  oval(c, x, y - 8, 6, 6.5, color(i));
-  for (const side of [-1, 1]) line(c, x + side * 5, y - 11, x + side * (8 - 4 * raised), y - 6 - 16 * raised, skin, 2.6);
-  oval(c, x, y - 17.5, 6.2, 6, skin);
-  oval(c, x, y - 20.4, 6.4, 3.8, hair);
-  oval(c, x - 2.2, y - 16.8, 0.9, 1.2, "#231c2e");
-  oval(c, x + 2.2, y - 16.8, 0.9, 1.2, "#231c2e");
+/** Una persona de Bolillas: en la raya, agachada y con el brazo adelante. */
+function player(c: Context, x: number, y: number, i: number, crouch: number): void {
+  const skin = ["#f4d7aa", "#c98d62", "#e3b184"][i % 3]!, hair = ["#3a2b22", "#1f1a24", "#7a4a2c"][(i * 2) % 3]!, h = y + 5 * crouch, lean = 4 * crouch;
+  oval(c, x + 2, y + 1, 9, 3, "#7a3a22");
+  line(c, x - 3, h - 5, x - 3 - lean, y, "#3b3350", 3);
+  line(c, x + 3, h - 5, x + 3 + lean, y, "#3b3350", 3);
+  oval(c, x + lean / 2, h - 8, 6, 6.5, color(i));
+  line(c, x + 5 + lean / 2, h - 10, x + 8 + 6 * crouch, y - 8 + 4 * crouch, skin, 2.6);
+  line(c, x - 5, h - 11, x - 7, h - 5, skin, 2.6);
+  oval(c, x + lean, h - 17.5, 6.2, 6, skin);
+  oval(c, x + lean, h - 20.4, 6.4, 3.8, hair);
+  oval(c, x + lean - 1.6, h - 16.8, 0.9, 1.2, "#231c2e");
+  oval(c, x + lean + 2.6, h - 16.8, 0.9, 1.2, "#231c2e");
 }
 /** Una persona con su vela, parada en su hoja. Dormida, se acurruca bajo las luciérnagas. */
 function vigil(c: Context, x: number, y: number, i: number, t: number, asleep: number): void {
@@ -387,35 +299,28 @@ const scenes: Record<string, Scene> = {
     oval(c, x - 3, y - 5, 4, 4 + Math.abs(Math.sin(t * 30)) * 6, "#8bcbb9");
   },
   bolillas(c, t, ink, turn) {
-    // El círculo de tiza en el Salar, seis canicas en ronda y, detrás, sus dueños. Desde afuera entra la de la mano, toca a una
-    // de costado y la saca: rebota en la tiza y vuelve a la mano de su dueño, que la levanta, y su color se abre en la sal delante
-    // de él. Tres tiros y nada más: al corte quedan tres adentro, y cuáles cambia con la apertura.
-    oval(c, BOLILLAS_CENTER.x, BOLILLAS_CENTER.y + 4, BOLILLAS_RX + 34, BOLILLAS_RY + 22, "#ecd6e2");
-    for (const s of bolillasStains(t, turn)) {
-      c.globalAlpha = 0.8;
-      oval(c, s.x, s.y, s.r, s.r * 0.6, color(s.who));
-      c.globalAlpha = 0.55;
-      oval(c, s.x, s.y, s.r * 0.66, s.r * 0.4, "#ffffff");
-      c.globalAlpha = 0.9;
-      oval(c, s.x, s.y, s.r * 0.42, s.r * 0.25, color(s.who));
-    }
-    c.globalAlpha = 1;
-    c.strokeStyle = "#d42a86";
-    c.lineWidth = 3;
-    c.beginPath(); c.ellipse(BOLILLAS_CENTER.x, BOLILLAS_CENTER.y, BOLILLAS_RX, BOLILLAS_RY, 0, 0, TAU); c.stroke();
-    for (const p of bolillasOwners(t, turn)) owner(c, p.x, p.y, p.who, p.raised);
-    // La que va por el aire, encima de las demás.
+    // Un claro de tierra con su hoyo. Quienes esperan están en el banco, uno tira desde la raya, quien tiene la suya adentro se para al
+    // lado del hoyo, y quien ya tiró va al pasto. La primera entra, la segunda la saca y la tercera pasa de largo.
+    c.fillStyle = "#8fb25a";
+    c.fillRect(0, 0, 320, 180);
+    oval(c, 136, 124, 128, 50, "#c96f48");
+    // La sombra de las hojas del árbol, que se mece.
+    for (const [i, [x, y, r]] of ([[44, 118, 9], [62, 104, 6], [112, 158, 10], [138, 150, 6], [214, 146, 9]] as const).entries()) oval(c, x + Math.sin(t * 1.3 + i) * 3, y + Math.cos(t * 1.1 + i) * 1.2, r, r * 0.42, "#b45f3c");
+    line(c, 84, 116, 74, 158, "#7a3a22", 3);
+    c.fillStyle = "#9a6240";
+    c.fillRect(74, 60, 180, 8);
+    oval(c, BOLILLAS_HOLE.x, BOLILLAS_HOLE.y, HOLE_RX + 5, 9.5, "#e6a27c");
+    oval(c, BOLILLAS_HOLE.x, BOLILLAS_HOLE.y, HOLE_RX, 6.5, "#5c2615");
+    const people = bolillasPeople(t, turn);
+    for (const p of [...people].sort((a, b) => a.y - b.y)) player(c, p.x, p.y, p.who, p.place === "line" && p.x < LINE.x + 2 ? 1 : 0);
     for (const m of bolillasMarbles(t, turn).sort((a, b) => Number(a.air ?? false) - Number(b.air ?? false))) {
-      if (m.alpha <= 0) continue;
-      c.globalAlpha = m.alpha;
-      if (!m.air) oval(c, m.x + 1.5, m.y + m.r * 0.75, m.r * 0.9, m.r * 0.4, "#a58cb8");
-      oval(c, m.x, m.y, m.r, m.r, m.who < 0 ? "#e8f1f4" : color(m.who));
+      if (!m.air) oval(c, m.x + 1.5, m.y + m.r * 0.75, m.r * 0.9, m.r * 0.4, "#7a3a22");
+      oval(c, m.x, m.y, m.r, m.r, color(m.who));
       c.strokeStyle = ink;
       c.lineWidth = 1;
       c.stroke();
       oval(c, m.x - m.r * 0.35, m.y - m.r * 0.35, m.r * 0.3, m.r * 0.3, "#ffffff");
     }
-    c.globalAlpha = 1;
   },
 };
 
