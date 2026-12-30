@@ -64,6 +64,8 @@ import { practicarEnPrueba } from "./modo-ui";
 export interface OpcionesDeSellado {
   /** Seguir sin sello: modo libre con la ronda a 90 s, intentando sellar la misma ronda hasta el último momento. */
   sinSello?: boolean;
+  /** Sin sello, la llave no toma el toque (`sellarConLlave` en `llave-sello.ts` devuelve null): va el modo libre de hoy. */
+  sinLlave?: boolean;
   /** Ya se miró la red: que el sellado no vuelva a frenar por lo mismo. */
   saltarChequeo?: boolean;
   /** La comisión la paga la cuenta de la persona, no el patrocinador. */
@@ -339,8 +341,8 @@ function cargaEnCamino(): boolean {
  * si tomó la tecla para decir que está cargando: la cuenta paga por sí misma y el saldo no le alcanzaba para sellar.
  */
 async function recargarAntes(d: Diagnostico): Promise<boolean> {
-  // Desde el toque de Sellar no arranca nada nuevo.
-  if (enElMomento() || !enPruebaConGrifo(d)) return false;
+  // Desde el toque de Sellar no arranca nada nuevo, y la cuenta que sella con su llave no carga saldo del camino de hoy.
+  if (enElMomento() || enElCaminoDeLaLlave() || !enPruebaConGrifo(d)) return false;
   const s = currentSession();
   if (!s) return false;
   const direccion = s.address;
@@ -831,6 +833,10 @@ async function contextoDe(d: Diagnostico): Promise<ContextoDelPanel> {
 /** Pone en pantalla lo que dice un diagnóstico y arma lo que sigue. */
 async function mostrar(medido: Diagnostico, como: "panel" | "respuesta"): Promise<Panel> {
   detenerReloj();
+  // Con la cuenta que sella con su llave, la revisión de antes del toque solo dice lo que es de la red (que no contesta): lo demás
+  // que mide es del camino de hoy (el patrocinio, el saldo de la cuenta), y esa caja no es de esta cuenta (#593). La de un toque,
+  // que cuenta algo que la persona espera, se queda.
+  if (como === "panel" && origen !== "sellar" && enElCaminoDeLaLlave()) medido = loDeLaRedParaLaLlave(medido);
   const contexto = await contextoDe(medido);
   const deSiempre = panelDe(medido, contexto);
   const p = import.meta.env.VITE_PRECIO_EMPRESA === "1" ? sinPruebaEnUnEvento(deSiempre) : deSiempre;
@@ -1067,7 +1073,9 @@ function hacer(a: AccionRed): void {
 async function seguirSinSello(): Promise<void> {
   anotar({ red: network.name, paso: "sin-sello", accion: NOMBRE_DE_ACCION["seguir-sin-sello"], final: "confirmado" });
   ver({ tipo: "nada" });
-  await sellarFn?.({ sinSello: true, saltarChequeo: true });
+  // `sinLlave`: seguir sin sello es el modo libre de hoy, también con la cuenta que sella con su llave. Sin esto, la llave tomaba
+  // el toque y sellaba (o abría preparar el aparato) en vez de seguir sin sello.
+  await sellarFn?.({ sinSello: true, saltarChequeo: true, sinLlave: true });
 }
 
 /* ------------------------------------------------- lo que usa el resto de la página */
@@ -1087,10 +1095,12 @@ export const hayAccionDeRed = (): boolean => alApretar !== null || vista.tipo ==
 
 /**
  * La caja la puso la revisión previa, sola, sin que nadie tocara Sellar la lista. Con el camino de la llave esa caja sobra y se va:
- * habla de la comisión del camino de hoy. La que salió después de un toque (un sello que no entró, la red que no dejó) cuenta algo
- * que la persona está esperando saber, y se queda con su acción.
+ * habla de la comisión del camino de hoy. La excepción es la de la red que no contesta (#593): esa le dice a la cuenta que sella con
+ * su llave lo mismo que le dice la tecla, y se queda con ella. La que salió después de un toque (un sello que no entró, la red que
+ * no dejó) cuenta algo que la persona está esperando saber, y se queda con su acción.
  */
-export const cajaDeLaRevisionPrevia = (): boolean => hayAccionDeRed() && origen === "chequeo";
+export const cajaDeLaRevisionPrevia = (): boolean =>
+  hayAccionDeRed() && origen === "chequeo" && !(enElCaminoDeLaLlave() && vista.tipo === "panel" && vista.p.caso === "rpc-caido");
 
 /** `freeze.ts` está sellando de verdad: el botón es suyo. Al terminar sin sellar (un error), vuelve a pintarse. */
 export function marcarSellado(v: boolean): void {
@@ -1273,7 +1283,7 @@ function mostrarElBoton(): void {
 /**
  * Con la llave de quien organiza (detrás de VITE_LLAVE): el botón de sellar va por la llave (`llave-sello.ts` lo marca con su
  * camino). Lo que mira esta caja es el camino de hoy (el patrocinio, el saldo de la cuenta): con la llave no aplica, y la caja no
- * toma el botón. La revisión de la llave mira lo suyo.
+ * toma el botón. La revisión de la llave mira lo suyo; lo único que esta caja le dice es que la red no contesta (#593).
  *
  * Con el ingreso propio, preparar el aparato no se ofrece en el toque (`sellarConLlave` en `llave-sello.ts` devuelve null): ese
  * toque sella por el camino de hoy, y la red se mira como siempre.
@@ -1285,6 +1295,20 @@ const sellaConLaLlave = (): boolean => {
   if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && ingresoPropioEn(network.name)) return false;
   return true;
 };
+
+/** La cuenta sella con su llave: la que el botón marca con su camino, o la sesión propia de Tinkazo (aunque lo de la llave no haya bajado). */
+const enElCaminoDeLaLlave = (): boolean => {
+  if ((import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") && sellaConLaLlave()) return true;
+  if (!(import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) return false;
+  const s = currentSession();
+  return s?.label === "Tinkazo" && s.address.startsWith("tk:");
+};
+
+/**
+ * Lo que la revisión de la red le dice a la cuenta que sella con su llave: que la red no contesta (o anda lenta). Lo demás que mide
+ * es del camino de hoy (el patrocinio, el saldo de la cuenta), y esa caja no es de esta cuenta.
+ */
+const loDeLaRedParaLaLlave = (d: Diagnostico): Diagnostico => (d.caso === "rpc-caido" ? d : diagnosticoRoto(new Error("de-la-llave")));
 
 let pendiente: ReturnType<typeof setTimeout> | undefined;
 /** Algún llamado de los que se juntaron en el `pendiente` pidió medir aunque lo medido sea reciente: no se pierde. */
@@ -1304,18 +1328,6 @@ function programar(forzar = false): void {
     forzarPendiente = false;
     // Con un toque de Sellar en curso no se mide ni se pinta: el toque mira la red con lo suyo.
     if (sellando || seTocoSellar() || pidiendo || vista.tipo === "confirmar" || vista.tipo === "ocupado" || vista.tipo === "sin-sello") return;
-    if ((import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") && sellaConLaLlave()) {
-      // Lo medido es del camino de hoy: si el toque vuelve a él (una lista de campaña, por ejemplo), no frena con algo viejo.
-      chequeo.olvidar();
-      if (vista.tipo !== "nada") ver({ tipo: "nada" });
-      return;
-    }
-    // Con el ingreso propio (#557), la sesión propia sella solo con la llave, que paga el servicio: la caja de la red de hoy (pagar con
-    // la cuenta, cargar saldo) no es de ella, tampoco antes de que baje lo de la llave. Lo que falta lo dice la tecla.
-    if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && currentSession()?.label === "Tinkazo" && currentSession()?.address.startsWith("tk:")) {
-      if (vista.tipo !== "nada") ver({ tipo: "nada" });
-      return;
-    }
     if (!puedeMirar()) {
       if (vista.tipo !== "nada") ver({ tipo: "nada" });
       return;
@@ -1329,12 +1341,8 @@ function programar(forzar = false): void {
       // Volver a la pestaña o a la conexión no borra el motivo de un sello que no entró ni su acción: la persona lo está leyendo,
       // como en `vigilar`. Lo medido queda para el toque.
       if (forzarAhora && esMotivoDelSello()) return;
-      // Mientras se miraba, el botón pasó a la llave (su módulo llegó): lo que dijo la red de hoy ya no es de ese botón, y la caja
-      // que había dejado una mirada de antes tampoco. La de un sello que no entró se queda: la persona está leyendo por qué.
-      if ((import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") && sellaConLaLlave()) {
-        if (vista.tipo === "panel" && origen !== "sellar") ver({ tipo: "nada" });
-        return;
-      }
+      // Con la cuenta que sella con su llave, la revisión también mira: `mostrar` deja pasar solo lo que es de la red (que no
+      // contesta), así el corte se sabe antes de tocar Sortear (#593).
       // No pisa "sellar": al fallar el sello, la lista se vuelve a dibujar y este chequeo corre solo; la persona
       // sigue queriendo sellar, y si la red vuelve se sigue (`volverAMirar`).
       if (origen !== "sellar") origen = "chequeo";
@@ -1368,14 +1376,10 @@ function vigilar(porPedido = true): void {
   if (vigilando !== undefined) return;
   vigilando = setInterval(() => {
     if (document.visibilityState === "hidden" || !puedeMirar() || enElMomento() || vista.tipo === "ocupado" || vista.tipo === "confirmar" || vista.tipo === "sin-sello") return;
-    // La sesión propia sella con la llave: la red de hoy no es de ella (como en `programar`).
-    if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && currentSession()?.label === "Tinkazo" && currentSession()?.address.startsWith("tk:")) return;
     // El motivo de un sello que no entró (sin quien pague, sin saldo, costo alto) y su acción se quedan: no son de la red.
     if (esMotivoDelSello()) return;
-    if ((import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") && sellaConLaLlave()) {
-      chequeo.olvidar();
-      return;
-    }
+    // Con la cuenta que sella con su llave también se vigila: la red que no contesta se dice antes del toque (#593), y `mostrar`
+    // deja pasar solo eso.
     void chequeo.verificar({ forzar: true }).then(async (medido) => {
       // Medir tarda: si mientras tanto se tocó Sellar, no se arranca ni se pinta nada nuevo (docs/ux.md, principio 9). Tampoco si la persona
       // pasó a la pregunta de Seguir sin sello: se le iba mientras la leía.
