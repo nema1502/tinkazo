@@ -52,6 +52,7 @@ import { comoSeSello } from "./lugares-de-meta";
 import { olvidarLosBorrados, ponerLosDelHistorial, tomarLosDelSello } from "./nombres-de-premios";
 import { premiosEnLaEspera } from "./orden-de-premios";
 import { di } from "./quien-no-esta-textos";
+import { repartir } from "../suplentes";
 import { deSuDireccion } from "./textos-de-su-direccion";
 import { ponerVerElVideo } from "./video/puerta";
 import type { SorteosDe } from "./video/ver";
@@ -319,6 +320,41 @@ function ganadoresDe(e: Entry): string[] {
     return nombre === "" && typeof lugar === "number" && lugar >= 0 ? lugarEnLaLista(lugar) : nombre;
   });
 }
+
+/**
+ * Pasa los lugares que salieron por `repartir()` de `suplentes.ts`: la regla escrita en el texto sellado decide cuáles
+ * son de quienes ganan y cuáles de los suplentes, nunca el enlace. Devuelve los mismos lugares, en su orden.
+ */
+function separarEnReparto<T>(sellado: string, lugares: readonly T[]): { ganan: T[]; suplentes: T[] } {
+  const { ganan, suplentes } = repartir(sellado, lugares.map((_, i) => i));
+  const delLugar = (i: number): T => lugares[i] as T;
+  return { ganan: ganan.map(delLugar), suplentes: suplentes.map(delLugar) };
+}
+
+/**
+ * Los lugares que salieron en un sorteo, ya repartidos entre quienes ganan y quienes quedan de suplentes. Con nombres
+ * (`indice: false`) son posiciones en `ganadoresDe`; si no, los puestos de la lista que trajo la cadena, contando desde
+ * cero (`indice: true`). Sin regla en el texto sellado ganan todos y no hay suplentes, como en la página.
+ */
+function repartoDe(e: Entry): { ganan: number[]; suplentes: number[]; indice: boolean } {
+  const todos = ganadoresDe(e), porNombre = todos.length > 0;
+  const lugares = porNombre ? todos.map((_, i) => i) : (e.winnerIdx ?? []);
+  return { ...separarEnReparto(e.prize, lugares), indice: !porNombre };
+}
+
+/** Los puestos en la lista, contando desde uno, dichos como en la tarjeta: «nº 2, 5 de la lista». */
+const puestosDeLaLista = (idx: readonly number[]): string => t("histWinnerAt").replace("{n}", idx.map((i) => i + 1).join(", "));
+
+/** «Suplente: Ana» o «Suplentes: Ana, Beto», aparte de quienes ganaron. Vacío si no hay. */
+function textoDeSuplentes(e: Entry): string {
+  const todos = ganadoresDe(e), { suplentes, indice } = repartoDe(e);
+  if (!suplentes.length) return "";
+  const dichos = indice ? puestosDeLaLista(suplentes) : suplentes.map((i) => todos[i] ?? "").join(", ");
+  return `${t(suplentes.length === 1 ? "vSuplente" : "vSuplentes")}: ${dichos}`;
+}
+
+/** Quiénes ganaron y quiénes quedaron de suplentes, con sus nombres: vacío lo que no se sepa. */
+const nombresDelReparto = (e: Entry): { ganan: string[]; suplentes: string[] } => separarEnReparto(e.prize, ganadoresDe(e));
 
 /**
  * Junta lo que recuerda este equipo con lo que trajo la cadena.
@@ -699,9 +735,9 @@ function turnosDe(e: Entry): string {
 export function winnerLabel(e: Entry): string {
   if (esDeTurnos(e) && (e.winners?.length || e.winnerIdx?.length)) return turnosDe(e);
   if (esDeAmigo(e) && (e.winners?.length || e.winnerIdx?.length || e.drawTx)) return turnosDe(e);
-  const ganadores = ganadoresDe(e);
-  if (ganadores.length) return ganadores.join(", ");
-  if (e.winnerIdx?.length) return t("histWinnerAt").replace("{n}", e.winnerIdx.map((i) => i + 1).join(", "));
+  const todos = ganadoresDe(e), { ganan, indice } = repartoDe(e);
+  if (todos.length) return ganan.map((i) => todos[i] ?? "").join(", ");
+  if (indice && ganan.length) return puestosDeLaLista(ganan);
   return t("histPending");
 }
 
@@ -1190,7 +1226,10 @@ function enlazarRearmado(): void {
     const compartir = el.closest<HTMLButtonElement>("[data-compartir]");
     if (compartir) {
       const fila = pintadas[Number(compartir.dataset.compartir)];
-      if (fila?.proof && fila.winners?.length) void compartirSorteo(fila.proof, ganadoresDe(fila), getLang(), logoPorHuella(fila.logo), { alAbrir: enVideo(compartir), evento: eventoDelEnlace.get(fila.proof)?.nombre, ausentes: fila.ausentes, ...empresaDe(fila) });
+      if (fila?.proof && fila.winners?.length) {
+        const { ganan, suplentes } = nombresDelReparto(fila);
+        void compartirSorteo(fila.proof, ganan, getLang(), logoPorHuella(fila.logo), { alAbrir: enVideo(compartir), evento: eventoDelEnlace.get(fila.proof)?.nombre, ausentes: fila.ausentes, ...(suplentes.length ? { suplentes } : {}), ...empresaDe(fila) });
+      }
       return;
     }
     const b = el.closest<HTMLElement>("[data-rearmar]");
@@ -1567,7 +1606,11 @@ function enlazarEventos(): void {
     if (compartirEnlace) {
       const r = sorteoDeClave(compartirEnlace.dataset.compartirEnlace ?? "");
       const suya = r ? entradaDelEnlace(r.s.enlace) : undefined;
-      if (r && !enlaceEnDuda(r.s.enlace)) void compartirSorteo(r.s.enlace, r.s.ganadores, getLang(), logoPorHuella(suya?.logo), { alAbrir: enVideo(compartirEnlace), evento: r.ev.nombre, ausentes: suya?.ausentes, ...empresaDe(suya) });
+      if (r && !enlaceEnDuda(r.s.enlace)) {
+        // Los suplentes salen de la regla sellada de su fila, si este equipo todavía la tiene.
+        const { ganan, suplentes } = suya ? separarEnReparto(suya.prize, r.s.ganadores) : { ganan: r.s.ganadores, suplentes: [] };
+        void compartirSorteo(r.s.enlace, ganan, getLang(), logoPorHuella(suya?.logo), { alAbrir: enVideo(compartirEnlace), evento: r.ev.nombre, ausentes: suya?.ausentes, ...(suplentes.length ? { suplentes } : {}), ...empresaDe(suya) });
+      }
     }
   });
   // Al salir del campo con un nombre nuevo, se guarda sin repintar: lo escrito no se pierde aunque no se toque "Guardar".
@@ -1731,7 +1774,8 @@ let eventoDe = new Map<Entry, number>();
 
 /** Quién ganó, en la tarjeta: con un premio por lugar, cada uno con el suyo y en el orden en que salieron. */
 function quienesYQue(e: Entry): string {
-  const nombres = ganadoresDe(e), suyos = cadaUnoConLoSuyo(e.prize, nombres.length) ?? (e.ausentes?.length ? nombres.map((_, lugar) => ({ lugar, premio: "" })) : null);
+  const todos = ganadoresDe(e), nombres = repartoDe(e).ganan.map((i) => todos[i] ?? "");
+  const suyos = cadaUnoConLoSuyo(e.prize, nombres.length) ?? (e.ausentes?.length ? nombres.map((_, lugar) => ({ lugar, premio: "" })) : null);
   // Al lado de su nombre, quien no estaba: su premio lo tiene otra persona, en otro sorteo.
   const dice = (lugar: number, premio: string): string => [premio, e.ausentes?.includes(lugar) ? di("noEstaba") : ""].filter(Boolean).join(", ");
   return suyos ? suyos.map(({ lugar, premio }) => `${nombres[lugar] ?? ""}${dice(lugar, premio) ? ` (${dice(lugar, premio)})` : ""}`).join(", ") : winnerLabel(e);
@@ -1740,8 +1784,10 @@ function quienesYQue(e: Entry): string {
 /** El detalle de la tarjeta, después del número: cuántas personas y, en un sorteo común ya hecho, quién ganó. */
 function detalleDeLaTarjeta(e: Entry, hecho: boolean): string {
   if (hecho && (esDeTurnos(e) || esDeAmigo(e))) return `<b>${esc(winnerLabel(e))}</b>`;
-  const gano = hecho ? `, ${esc(t((e.winners?.length ?? 0) > 1 ? "histWonMany" : "histWon"))} <b>${esc(quienesYQue(e))}</b>` : "";
-  return `${esc(cuentaDeLaEntrada(e))}${gano}`;
+  const gano = hecho ? `, ${esc(t(repartoDe(e).ganan.length > 1 ? "histWonMany" : "histWon"))} <b>${esc(quienesYQue(e))}</b>` : "";
+  // Los suplentes van aparte de quienes ganaron, con su rótulo: nunca se cuentan entre los que ganaron.
+  const aparte = hecho ? textoDeSuplentes(e) : "";
+  return `${esc(cuentaDeLaEntrada(e))}${gano}${aparte ? `, <b>${esc(aparte)}</b>` : ""}`;
 }
 
 /** Lo que hace falta para volver a armar los enlaces de un Amigo secreto: su lista y sus lugares, en este equipo. */
@@ -1821,7 +1867,12 @@ function armarTarjeta(e: Entry, i: number): string {
   const sinNombres = faltanLugaresDe(e);
   // En duda ya no hay nada en curso: esos lugares no se muestran más.
   const enCurso = sinNombres && !e.noCoincide;
-  const ganaron = (e.winners ?? []).filter(Boolean), sinQuienGano = esDeAmigo(e) || esDeTurnos(e);
+  const reparto = repartoDe(e);
+  // Solo quienes ganaron, con el premio de su lugar: los suplentes no entran al dibujo.
+  const suLugar = premioDeCadaUno(e.prize, (e.winners ?? []).length);
+  const ganaron = (e.winners ?? []).flatMap((w, k) => (reparto.ganan.includes(k) && w ? [w] : []));
+  const premios = (e.winners ?? []).flatMap((w, k) => (reparto.ganan.includes(k) && w ? [suLugar[k] ?? e.prize] : []));
+  const sinQuienGano = esDeAmigo(e) || esDeTurnos(e);
   const hecho = sinNombres || !!(e.winners?.length || e.winnerIdx?.length || e.drawTx);
   const titulo = (e.prize && premiosEnLaEspera(e.prize, T[getLang()].losPremios)) || (e.id ? `${t("histDraw")} #${e.id}` : t("histDraw"));
   const id = e.id ? `#${esc(e.id)}` : t("histLocal");
@@ -1866,7 +1917,7 @@ function armarTarjeta(e: Entry, i: number): string {
     `<article class="hist-card${hecho ? " hecho" : ""}">` +
     // Con la cara nueva, el dibujo de quien ganó con su premio. Turnos y Amigo secreto no muestran a nadie, igual que su detalle, y uno
     // que no coincide con lo que se vio no se festeja: va su aviso.
-    (caraDeMisSorteos()?.dibujar({ premio: e.prize, premios: premioDeCadaUno(e.prize, e.winners?.length ?? 0).filter((_, k) => e.winners?.[k]), ganaron: e.noCoincide || sinNombres || sinQuienGano ? [] : ganaron, suGente: suGenteDe(e) }) ?? "") +
+    (caraDeMisSorteos()?.dibujar({ premio: e.prize, premios, ganaron: e.noCoincide || sinNombres || sinQuienGano ? [] : ganaron, suGente: suGenteDe(e) }) ?? "") +
     `<div class="hc-top"><span class="hc-estado">${esc(t(falta ? "histStateSinGuardar" : enCurso ? "histStateEnCurso" : hecho ? "histStateDone" : "histStatePending"))}</span>` +
     `<span class="hc-fecha">${esc(fmtDate(e.sealedAt))}</span></div>` +
     `<h3>${esc(titulo)}</h3>` +
@@ -1910,7 +1961,7 @@ function cabeceraDeEvento(g: Entry[], gi: number): string {
  */
 export function toCsv(organizer: string): string {
   const head = [
-    "id", "fecha", "cuenta", "list_hash", "participantes", "ganadores",
+    "id", "fecha", "cuenta", "list_hash", "participantes", "ganadores", "suplentes",
     "ronda", "premio", "tx_sello", "tx_sorteo", "comprobante", "origen", "contrato", "no_estaban",
   ];
   // Una planilla toma por fórmula lo que empieza con =, +, -, @, una tabulación o un retorno de carro, y la ejecuta al abrir
@@ -1926,7 +1977,11 @@ export function toCsv(organizer: string): string {
     const q = (v: string | number | undefined): string => qBase(v, false);
     // Sin nombres, el puesto en la lista, contado desde uno como lo cuenta una persona. En un Amigo secreto, nada: los puestos son el
     // reparto. El comprobante sí queda, como registro de quien organiza, y lo dice su aviso en la pantalla del resultado.
-    const nombres = ganadoresDe(e), ganaron = esDeAmigo(e) ? [] : nombres.some(Boolean) ? nombres : (e.winnerIdx ?? []).map((i) => `#${i + 1}`);
+    // Los suplentes van en su columna, aparte de quienes ganaron: lo decide la regla escrita en el texto sellado.
+    const nombres = ganadoresDe(e), { ganan, suplentes, indice } = repartoDe(e);
+    const dicho = (lugares: readonly number[]): string[] =>
+      nombres.some(Boolean) ? lugares.map((i) => nombres[i] ?? "") : indice ? lugares.map((i) => `#${i + 1}`) : [];
+    const ganaron = esDeAmigo(e) ? [] : dicho(ganan), quedaron = esDeAmigo(e) ? [] : dicho(suplentes);
     return [
       q(e.id ?? ""),
       q(new Date(e.sealedAt * 1000).toISOString()),
@@ -1934,6 +1989,7 @@ export function toCsv(organizer: string): string {
       q(e.listHash),
       q(e.count),
       qBase(ganaron.join(" | "), conLineas),
+      qBase(quedaron.join(" | "), conLineas),
       q(e.round),
       // Con sus nombres enteros, si este aparato los tiene: en el orden de los ganadores, y vacío el lugar sin premio.
       q(e.premios?.join(" | ") ?? e.prize),
