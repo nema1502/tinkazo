@@ -15,6 +15,9 @@ export function cerrarLaCuentaDeEsteNavegador(): void {
   // El pase con que preguntaba por sus premios, y los que esperaba (`ui/premio-esperando-guardado.ts`).
   localStorage.removeItem("tinkazo.premio-pase");
   localStorage.removeItem("tinkazo.premio-esperando");
+  // La lista y los nombres que la herramienta guarda un día en el aparato, y que se tocó Salir, para sus pestañas abiertas (`ui/cambio-de-cuenta.ts`).
+  for (const suyo of ["lista-un-dia", "nombres-por-ver", "cuentas-cambiadas"]) localStorage.removeItem(`tinkazo.${suyo}`);
+  localStorage.setItem("tinkazo.ultimo-salir", String(Date.now()));
   for (const red of REDES) {
     localStorage.removeItem(`tinkazo.ingreso.sesion.${red}`);
     const entro = `tinkazo.session.kind.${red}`;

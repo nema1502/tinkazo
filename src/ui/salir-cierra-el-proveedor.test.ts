@@ -38,6 +38,7 @@ const h = vi.hoisted(() => ({
   cerrando: null as Promise<boolean> | null,
   salidas: 0,
   puente: null as null | import("../ingreso/entrada").PuenteDelSitio,
+  pedido: undefined as undefined | { alQuedarAfuera?: () => void },
   /** La página está en el momento del sorteo (lista sellada, sello en curso o un toque que espera). */
   momento: false,
   /** Las veces que esta pestaña soltó la cuenta del proveedor que tenía en memoria porque se salió en otra, sin red. */
@@ -52,6 +53,8 @@ const h = vi.hoisted(() => ({
   ocupada: null as Promise<void> | null,
   /** Entrar con el proveedor no termina hasta que la prueba lo suelta. */
   entrando: null as Promise<void> | null,
+  /** La lista que se estaba armando. */
+  lista: "",
   /** La red de la página. */
   red: "mainnet" as "mainnet" | "testnet",
   /**
@@ -166,7 +169,7 @@ vi.mock("../stellar/pollar-ocupada", async (orig) => ({ ...(await orig<typeof im
 vi.mock("../stellar/seals", () => ({ sealsOfAccount: async () => null }));
 vi.mock("./freeze", () => ({ refreshFreezeLabel: () => undefined }));
 vi.mock("./anchor", () => ({ precalentarSello: () => undefined }));
-vi.mock("./participants", () => ({ guardarBorrador: () => undefined }));
+vi.mock("./participants", () => ({ guardarBorrador: () => undefined, loQueSeArmaba: () => h.lista }));
 vi.mock("../ensayo-modo", () => ({ enPractica: () => false, sinGrabar: () => false }));
 vi.mock("../contar", () => ({ contarEntrada: () => undefined, contarUnaVez: () => undefined, origenActual: () => "home", marcarEntrada: () => undefined, tomarEntrada: () => undefined }));
 vi.mock("./modo-ui", () => ({
@@ -176,8 +179,9 @@ vi.mock("./modo-ui", () => ({
   practicarEnPrueba: () => true,
 }));
 vi.mock("../ingreso/entrada", () => ({
-  abrirLaVentana: (p: NonNullable<typeof h.puente>) => {
+  abrirLaVentana: (p: NonNullable<typeof h.puente>, _modo?: string, _aTiempo?: unknown, pedido?: { alQuedarAfuera?: () => void }) => {
     h.puente = p;
+    h.pedido = pedido;
   },
   retomar: (p: NonNullable<typeof h.puente>) => {
     h.puente = p;
@@ -230,6 +234,7 @@ beforeEach(() => {
   h.ocupada = null;
   h.entrando = null;
   h.red = "mainnet";
+  h.lista = "";
   localStorage.clear();
   sessionStorage.clear();
   vi.stubGlobal("fetch", async () => new Response(null, { status: 200 }));
@@ -2206,5 +2211,192 @@ describe("Salir con la campaña de esa cuenta guardada en este aparato (#845)", 
     await conTodoBajado();
     expect(ui.currentSession()).toBeNull();
     expect(pregunta()).toBeNull();
+  });
+});
+
+describe("lo que quedó guardado de su gente, al salir y al cambiar de cuenta (#744)", () => {
+  const PERSONA = `tk:${"a".repeat(64)}`;
+  const BORRAR = "tinkazo:borrar-lo-suyo";
+  const oir = (): string[][] => {
+    const avisos: string[][] = [];
+    document.addEventListener(BORRAR, (e) => void avisos.push((e as CustomEvent<string[]>).detail));
+    return avisos;
+  };
+  const conLaPropia = async (): Promise<Ui> => {
+    localStorage.setItem(CLAVE_PROPIA, JSON.stringify(sesionDe("Ana", "a")));
+    const ui = await cargar(), suya = await import("./lo-de-este-aparato");
+    expect(ui.currentSession()?.address).toBe(PERSONA);
+    // De lo que baja con la página abierta (`en-este-aparato.ts`), lo que mira Salir.
+    suya.conQueSeTrae(async () => ({ ...(await import("./salir-con-lista")), ...(await import("./cambio-de-cuenta")) }) as unknown as typeof import("./en-este-aparato"));
+    await suya.loDeEsteAparato();
+    return ui;
+  };
+  /** Otra pestaña borró la sesión de esta, o la reemplazó por la de otra persona. */
+  const enOtraPestana = (nueva: string | null): void => {
+    const oldValue = localStorage.getItem(CLAVE_PROPIA);
+    if (nueva === null) localStorage.removeItem(CLAVE_PROPIA);
+    else localStorage.setItem(CLAVE_PROPIA, nueva);
+    dispatchEvent(new StorageEvent("storage", { key: CLAVE_PROPIA, oldValue, newValue: nueva }));
+  };
+
+  const unRato = (): Promise<void> => new Promise((r) => setTimeout(r, 5));
+  /** Lo que hace Salir en la otra pestaña, justo antes de cerrar la sesión, un rato después de que esta entró. */
+  const seTocaSalir = async (): Promise<void> => {
+    await unRato();
+    (await import("./cambio-de-cuenta")).anotarElSalir();
+    await unRato();
+  };
+
+  it("Salir desde la cuenta del proveedor se lleva también lo de la sesión propia de la misma persona", async () => {
+    const q = await import("./cuenta-que-paga");
+    localStorage.setItem(CLAVE_PROPIA, JSON.stringify(sesionDe("Ana", "a")));
+    localStorage.setItem(INTENCION, "google");
+    localStorage.setItem(FILA_DEL_KIT, JSON.stringify({ clientSessionId: "de-ana" }));
+    const ui = await cargar(), avisos = oir();
+    expect(await q.retomarLaQuePaga(() => true)).toBe(G);
+    await ui.cerrarSesion();
+    expect(avisos.flat()).toEqual(expect.arrayContaining([G, PERSONA]));
+  });
+
+  it("entrar con otra cuenta no borra nada, y el próximo Salir se lleva también lo de la que había cambiado", async () => {
+    const ui = await conLaPropia(), avisos = oir();
+    await ui.cerrarSesion({ paraCambiar: true });
+    expect(avisos).toEqual([]);
+    h.puente?.ponerSesion(sesionDe("Nora", "b"));
+    await calma();
+    await ui.cerrarSesion();
+    expect(avisos.flat()).toEqual(expect.arrayContaining([PERSONA, `tk:${"b".repeat(64)}`]));
+  });
+
+  it("en otra pestaña, Salir lo borra y cambiar de cuenta no", async () => {
+    await conLaPropia();
+    let avisos = oir();
+    enOtraPestana(JSON.stringify(sesionDe("Nora", "b")));
+    await calma();
+    expect(avisos).toEqual([]);
+    // Lo que hace Entrar con otra cuenta: lo anota y recién después cierra la que está.
+    (await import("./cambio-de-cuenta")).anotarElCambio([`tk:${"b".repeat(64)}`]);
+    enOtraPestana(null);
+    await calma();
+    expect(avisos).toEqual([]);
+    vi.resetModules();
+    localStorage.clear();
+    await conLaPropia();
+    avisos = oir();
+    await seTocaSalir();
+    enOtraPestana(null);
+    await calma();
+    expect(avisos.flat()).toContain(PERSONA);
+  });
+
+  it("si el servicio cortó la sesión, o venció y otro la borró antes, nadie tocó Salir: la lista queda", async () => {
+    const ui = await conLaPropia(), avisos = oir();
+    enOtraPestana(null);
+    await calma();
+    expect(ui.currentSession()).toBeNull();
+    expect(avisos).toEqual([]);
+    // Un Salir de antes no cuenta: la persona volvió a entrar, y después se cortó sola.
+    await seTocaSalir();
+    h.puente?.ponerSesion(sesionDe("Ana", "a"));
+    expect(ui.currentSession()?.address).toBe(PERSONA);
+    enOtraPestana(null);
+    await calma();
+    expect(ui.currentSession()).toBeNull();
+    expect(avisos).toEqual([]);
+  });
+
+  it.each([["se eligió otra cuenta de Google para un premio", false], ["se tocó Salir", true]])("con la cuenta del proveedor en esta, si en otra pestaña %s, lo suyo se borra: %s", async (_que, borra) => {
+    // Un Salir de hace rato no cuenta: esta cuenta entró después.
+    await seTocaSalir();
+    const ui = await cargar(), suya = await import("./lo-de-este-aparato"), avisos = oir();
+    suya.conQueSeTrae(async () => (await import("./cambio-de-cuenta")) as unknown as typeof import("./en-este-aparato"));
+    await suya.loDeEsteAparato();
+    await ui.entrar({ soloGoogle: true });
+    await vi.waitFor(() => expect(ui.currentSession()?.address).toBe(G), { timeout: 5_000 });
+    if (borra) await seTocaSalir();
+    seSalioEnOtraPestana();
+    await vi.waitFor(() => expect(ui.currentSession()).toBeNull());
+    expect(avisos.flat()).toEqual(borra ? [G] : []);
+  });
+
+  it.each([["queda colgada", () => new Promise<never>(() => undefined)], ["no baja", () => Promise.reject(new TypeError("sin red"))]])("si la parte que pregunta %s, Salir sale igual y se lleva lo guardado", async (_que, traer) => {
+    localStorage.setItem(CLAVE_PROPIA, JSON.stringify(sesionDe("Ana", "a")));
+    const ui = await cargar(), antes = Date.now() - 1;
+    (await import("./lo-de-este-aparato")).conQueSeTrae(traer);
+    for (const k of ["tinkazo.lista-un-dia", "tinkazo.nombres-por-ver"]) localStorage.setItem(k, "Nora");
+    await ui.salirPreguntando();
+    expect(ui.currentSession()).toBeNull();
+    expect(JSON.stringify({ ...localStorage })).not.toContain("Nora");
+    expect((await import("./cambio-de-cuenta")).seTocoSalir(antes)).toBe(true);
+  });
+
+  it("Salir queda anotado para las otras pestañas antes de cerrar la sesión, sin decir quién salió", async () => {
+    const ui = await conLaPropia(), { seTocoSalir } = await import("./cambio-de-cuenta"), orden: boolean[] = [], antes = Date.now() - 1;
+    const quitar = Storage.prototype.removeItem;
+    const espia = vi.spyOn(Storage.prototype, "removeItem").mockImplementation(function (this: Storage, k: string) {
+      if (k === CLAVE_PROPIA) orden.push(seTocoSalir(antes));
+      quitar.call(this, k);
+    });
+    await ui.cerrarSesion();
+    espia.mockRestore();
+    expect(orden[0]).toBe(true);
+    expect(JSON.stringify({ ...localStorage })).not.toContain(PERSONA);
+  });
+
+  it("si se tocó Salir y entró otra persona mientras esta pestaña sorteaba, es Salir", async () => {
+    await conLaPropia();
+    const avisos = oir();
+    h.momento = true;
+    await seTocaSalir();
+    enOtraPestana(null);
+    enOtraPestana(JSON.stringify(sesionDe("Nora", "b")));
+    await calma();
+    expect(avisos).toEqual([]);
+    h.momento = false;
+    document.dispatchEvent(new CustomEvent("tinkazo:paso"));
+    await calma();
+    expect(avisos.flat()).toContain(PERSONA);
+  });
+
+  it("con una lista a medio armar, Salir pregunta antes. Cambiar de cuenta la conserva, y cerrar la pregunta no hace nada", async () => {
+    const ui = await conLaPropia(), avisos = oir(), ta = document.createElement("textarea");
+    ta.id = "ta";
+    document.body.append(ta);
+    await ui.salirPreguntando();
+    expect(ui.currentSession()).toBeNull();
+    expect(document.querySelector(".dlg-card")).toBeNull();
+    expect(avisos).toHaveLength(1);
+    h.puente?.ponerSesion(sesionDe("Ana", "a"));
+    h.lista = "Eva\nDani";
+    const pregunta = async (): Promise<HTMLElement> => {
+      await ui.salirPreguntando();
+      return document.querySelector(".dlg-card") as HTMLElement;
+    };
+    // Tu cuenta se cerró sin devolver el foco.
+    (document.activeElement as HTMLElement | null)?.blur();
+    const card = await pregunta();
+    expect(card.textContent).toContain("Al salir se borra de este aparato.");
+    // La ventana que tenía Salir ya se cerró: el foco vuelve a la cuenta de la cabecera, y no se pierde.
+    const box = document.getElementById("wallet-box") ?? document.body.appendChild(Object.assign(document.createElement("div"), { id: "wallet-box" }));
+    const chip = box.querySelector<HTMLElement>(".hello") ?? box.appendChild(Object.assign(document.createElement("button"), { className: "hello" }));
+    card.querySelector<HTMLElement>(".acct-x")?.click();
+    expect(document.activeElement).toBe(chip);
+    await calma();
+    expect(ui.currentSession()?.address).toBe(PERSONA);
+    (await pregunta()).querySelector<HTMLElement>(".dlg-main")?.click();
+    await vi.waitFor(() => expect(ui.currentSession()).toBeNull());
+    expect(avisos).toHaveLength(1);
+    // Se arrepintió y cerró la ventana de entrar: sin nadie adentro no hay botón Salir, así que se vuelve a preguntar.
+    await vi.waitFor(() => expect(h.pedido?.alQuedarAfuera).toBeTypeOf("function"));
+    h.pedido?.alQuedarAfuera?.();
+    await vi.waitFor(() => expect(document.querySelector(".dlg-card [data-salir-y-borrar]")).not.toBeNull());
+    document.querySelector<HTMLElement>(".dlg-card [data-salir-y-borrar]")?.click();
+    await vi.waitFor(() => expect(avisos).toHaveLength(2));
+    expect(avisos[1]).toContain(PERSONA);
+    // Con la cuenta nueva, Salir y borrar la lista sale.
+    h.puente?.ponerSesion(sesionDe("Nora", "b"));
+    (await pregunta()).querySelector<HTMLElement>("[data-salir-y-borrar]")?.click();
+    await vi.waitFor(() => expect(avisos).toHaveLength(3));
+    expect(ui.currentSession()).toBeNull();
   });
 });

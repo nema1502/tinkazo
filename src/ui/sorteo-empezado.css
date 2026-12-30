@@ -1,0 +1,32 @@
+/* Seguir un sorteo empezado (#744): lo trae Mis sorteos (history.ts), que arma el aviso y las ventanas. */
+
+/* El aviso en una fila: qué sorteo es, en dos renglones como mucho, Retomarlo y Ahora no. Lo que no se pudo va debajo. */
+#pendiente { gap: 6px 8px; padding: 3px 3px 3px 12px; }
+#pendiente > span { display: -webkit-box; flex: 1 1 0; min-width: 0; overflow: hidden; line-height: 1.25; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+#pendiente > .mini { min-height: 44px; }
+#pendiente > [data-ahora-no] { min-width: 44px; padding: 0; }
+#pendiente > .hc-grab-nota { flex: 1 1 100%; order: 1; margin: 0; }
+body[data-mundo-vivo] main #sec-participants #pendiente > .mini { min-height: 44px; }
+@media (max-width: 359px) { body[data-mundo-vivo] main #sec-participants #pendiente > [data-retomar-pendiente] { padding-inline: 8px; } }
+@media (max-width: 259px) { #pendiente > span { flex-basis: 100%; } }
+/* En el celular y en la tablet toma el lugar del nombre del evento, que vuelve al retomarlo o al cerrarlo: lo de abajo no se corre y los
+   personajes se ven igual que sin aviso. Si es más alto, porque dice por qué no se pudo, la escena empieza debajo de él. */
+@media (max-width: 1099px) {
+  body[data-mundo-vivo] main #sec-participants aside#pendiente { left: 12px; right: 12px; width: auto; max-width: 560px; margin-inline: auto; }
+  #pendiente:not([style*="none"]) ~ .mu-hoja .mu-escena > .ea-lugar { display: none; }
+  #pendiente:not([style*="none"]) ~ .mu-hoja > .mu-escena { padding-top: calc(62px + var(--mu-encima, 0px)); }
+}
+@media (min-width: 700px) and (max-width: 1099px) { #pendiente:not([style*="none"]) ~ .mu-hoja > .mu-escena { padding-top: calc(74px + var(--mu-encima, 0px)); } }
+/* Acostado, el nombre va en la fila de la cabecera, y el aviso también. */
+@media (max-height: 480px) and (min-width: 741px) and (max-width: 1099px) {
+  body[data-mundo-vivo] main #sec-participants aside#pendiente { top: calc(5px + var(--cinta-cabecera-alto, 0px)); left: 216px; right: 224px; }
+  #pendiente:not([style*="none"]) ~ .mu-hoja > .mu-escena { padding-top: calc(3px + var(--mu-encima, 0px)); }
+}
+
+/* Con un premio por sortear de nuevo, quienes ganaron van más bajos: el botón queda a la vista sin bajar. */
+.hist-card.de-nuevo > .vn-escena.vn-escena { height: 120px; }
+
+/* Seguirlo en otro aparato (seguir-en-otro-aparato.ts): qué premio sigue, uno por renglón, y por qué una lista no es. */
+.seguir-cual { display: grid; gap: 12px; }
+.modal-card .seguir-cual > button { width: 100%; min-height: 52px; overflow-wrap: anywhere; }
+.modal-card .seguir-motivo { color: var(--ink); font-weight: 700; }

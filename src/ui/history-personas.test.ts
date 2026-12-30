@@ -105,6 +105,93 @@ describe("Mis sorteos con una lista de personas", () => {
     expect(tarjeta().innerHTML).not.toContain("p1:");
   });
 
+  it("si se cerró la pestaña y se siguió después sin los nombres, los de quienes ganaron no se pierden", async () => {
+    const { ponerEtiquetas } = await import("../equipos/etiquetas");
+    ponerEtiquetas(new Map([[LINEAS[2] as string, "Nora"], [LINEAS[0] as string, "Beto"]]), "personas");
+    await pintar(sorteoDePersonas({ vistos: 0 }));
+    sessionStorage.clear();
+    vi.resetModules();
+    await pintar(sorteoDePersonas({ vistos: 2 }));
+    expect(tarjeta().textContent).toContain("Nora, Beto");
+  });
+
+  describe("los nombres de una campaña con el sorteo sin terminar", () => {
+    const GENTE = ["Ana", "Beto", "Nora", "Eva"], CLAVE = "tinkazo.nombres-por-ver", fila = { listHash: "ab".repeat(32), round: 77 };
+    /** Sella con los nombres a mano y cierra la pestaña. */
+    const sellarYCerrar = async (): Promise<void> => {
+      const { ponerEtiquetas } = await import("../equipos/etiquetas");
+      ponerEtiquetas(new Map(LINEAS.map((l, i): [string, string] => [l, GENTE[i] as string])), "personas");
+      await pintar(sorteoDePersonas({ winners: undefined, proof: undefined }));
+      sessionStorage.clear();
+      vi.resetModules();
+    };
+    const vuelven = async (): Promise<string[]> => {
+      await import("../i18n");
+      (await import("./nombres-por-ver")).reponerLosNombres({ ...fila, names: LINEAS });
+      return (await import("../equipos/etiquetas")).paraMostrar(LINEAS);
+    };
+    const LUGARES = ["Lugar 1", "Lugar 2", "Lugar 3", "Lugar 4"];
+
+    it("vuelven al seguirlo en otra pestaña, y se borran cuando la sala vio todo", async () => {
+      await sellarYCerrar();
+      expect(await vuelven()).toEqual(GENTE);
+      expect((await import("../equipos/etiquetas")).etiquetasSonDePersonas()).toBe(true);
+      await pintar(sorteoDePersonas({ vistos: 1 }));
+      expect(localStorage.getItem(CLAVE)).toContain("Eva");
+      await pintar(sorteoDePersonas({ vistos: 2 }));
+      expect(localStorage.getItem(CLAVE) ?? "").not.toContain("Eva");
+    });
+
+    it("siguen ahí si el sorteo se terminó de guardar con el juego en marcha: a la sala le faltaba ver quién ganó", async () => {
+      await sellarYCerrar();
+      expect(await vuelven()).toEqual(GENTE);
+      await pintar(sorteoDePersonas({ vistos: 0, porGrabar: true, proof: undefined }));
+      // La grabación contesta sin decir cuánto vio la sala.
+      await pintar(sorteoDePersonas({ porGrabar: false, proof: undefined }));
+      sessionStorage.clear();
+      vi.resetModules();
+      expect(await vuelven()).toEqual(GENTE);
+      await pintar(sorteoDePersonas({ vistos: 2 }));
+      expect(localStorage.getItem(CLAVE) ?? "").not.toContain("Eva");
+    });
+
+    it("si salieron todos y alguien no estaba, quedan hasta que se deja ese resultado", async () => {
+      await sellarYCerrar();
+      expect(await vuelven()).toEqual(GENTE);
+      await pintar(sorteoDePersonas({ vistos: 2 }));
+      const h1 = await import("./history");
+      h1.anotarQuienNoEsta(fila.listHash, fila.round, [1]);
+      expect(localStorage.getItem(CLAVE)).toContain("Eva");
+      document.dispatchEvent(new CustomEvent("tinkazo:se-deja", { detail: { frozen: fila, drawn: { ausentes: [1] }, faltaron: [], enlace: "" } }));
+      expect(localStorage.getItem(CLAVE) ?? "").not.toContain("Eva");
+    });
+
+    it("pasado un día no quedan, y nadie sale con nombre: con solo los de quienes ganaron se sabría antes quién gana", async () => {
+      await sellarYCerrar();
+      vi.setSystemTime((AHORA + 25 * 3600) * 1000);
+      expect(await vuelven()).toEqual(LUGARES);
+      expect(localStorage.getItem(CLAVE) ?? "").not.toContain("Eva");
+      await pintar(sorteoDePersonas({ winners: ["Nora", "Ana"], winnerSpots: [2, 0], vistos: 0 }));
+      expect(await vuelven()).toEqual(LUGARES);
+    });
+
+    it("se borran al salir de la cuenta y al borrar el historial, y la lista de siempre no guarda nada ahí", async () => {
+      await sellarYCerrar();
+      const h1 = await import("./history"), { alSalirDeLaCuenta } = await import("./noche-guardada");
+      alSalirDeLaCuenta(WHO, false, { borra: false });
+      expect(await vuelven()).toEqual(GENTE);
+      (await import("../equipos/etiquetas")).ponerEtiquetas(new Map(), "personas");
+      // Salió con otra cuenta puesta: la que había cambiado antes se va con ella.
+      alSalirDeLaCuenta("otra-cuenta", false, { ademas: [WHO] });
+      expect(await vuelven()).toEqual(LUGARES);
+      await sellarYCerrar();
+      (await import("./history")).forget(WHO);
+      expect(await vuelven()).toEqual(LUGARES);
+      h1.remember(sorteoDePersonas({ names: ["Ana", "Beto"], winners: ["Ana"], count: 2 }) as never);
+      expect(localStorage.getItem(CLAVE) ?? "").not.toContain("Ana");
+    });
+  });
+
   it("nada de lo guardado en el navegador lleva una línea", async () => {
     await pintar(sorteoDePersonas());
     const guardado = JSON.stringify(JSON.parse(localStorage.getItem(Object.keys(localStorage)[0] ?? "") ?? "[]"), (k, v) =>

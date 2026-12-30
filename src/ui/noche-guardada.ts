@@ -12,6 +12,11 @@ export const CLAVE_DE_LA_NOCHE = "tinkazo.mundo.noche";
 export const AVISO_SALIO = "tinkazo:salio";
 /** Y salió a propósito: alguien tocó Salir, acá o en otra pestaña, y no es que su sesión venció. El detalle es la cuenta. */
 export const AVISO_SE_FUE = "tinkazo:se-fue";
+/**
+ * Y lo que quedó guardado de su gente se borra (#744). Sale solo si alguien tocó Salir, acá o en otra pestaña. El detalle son las cuentas: la que
+ * salió, la otra dirección de la misma persona y las que habían cambiado en este navegador.
+ */
+export const AVISO_BORRAR_LO_SUYO = "tinkazo:borrar-lo-suyo";
 
 interface Un {
   sello?: { names?: string[]; sinCuenta?: boolean; numWinners?: number; raffleId?: string };
@@ -87,10 +92,12 @@ export function traerLaApartada(red: string, cuenta: string, cuadro: readonly st
 
 /**
  * La persona salió de su cuenta: la pantalla suelta el sorteo, si está puesta, y lo guardado no espera a quien venga después. `vencio`: no
- * lo pidió, su sesión se terminó sola. El sorteo en vivo que ya mandó sigue (`../juntos/sala.ts`).
+ * lo pidió, su sesión se terminó sola. El sorteo en vivo que ya mandó sigue (`../juntos/sala.ts`). `borra`: alguien tocó Salir, y lo
+ * guardado de su gente se va. `ademas`: otras cuentas que se van con ella.
  */
-export function alSalirDeLaCuenta(cuenta: string | null, vencio = false): void {
+export function alSalirDeLaCuenta(cuenta: string | null, vencio = false, { borra = !vencio, ademas = [] }: { borra?: boolean; ademas?: readonly string[] } = {}): void {
   document.dispatchEvent(new CustomEvent<string | null>(AVISO_SALIO, { detail: cuenta }));
   if (!vencio) document.dispatchEvent(new CustomEvent<string | null>(AVISO_SE_FUE, { detail: cuenta }));
+  if (borra) document.dispatchEvent(new CustomEvent<string[]>(AVISO_BORRAR_LO_SUYO, { detail: [...new Set([...(cuenta === null ? [] : [cuenta]), ...ademas])] }));
   apartarLaNoche(cuenta);
 }

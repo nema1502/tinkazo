@@ -2126,6 +2126,8 @@ function paginaDelSello(): PaginaDelSello {
             sealedAt: d.ts,
             prize: d.prize,
             names: d.names,
+            // La sala no vio nada todavía: si el sorteo sale en otro lado, este aparato sabe que falta mostrarlo (#744).
+            vistos: 0,
             id: String(d.raffleId),
             ...(network.contractId ? { contract: network.contractId } : {}),
             ...(d.sealTx ? { sealTx: d.sealTx } : {}),
@@ -2991,6 +2993,7 @@ async function sellar(opciones: OpcionesDeSellado, alConfirmar?: () => void): Pr
         sealedAt: ts,
         prize,
         names,
+        vistos: 0,
         ...(raffleId !== undefined ? { id: String(raffleId) } : {}),
         // El número solo no dice de qué contrato es (cada uno arranca en 1).
         ...(raffleId !== undefined && network.contractId ? { contract: network.contractId } : {}),

@@ -1,11 +1,11 @@
 import { readFileSync } from "node:fs";
+import { T } from "./i18n";
 import { describe, expect, it } from "vitest";
 
 /**
  * El auditor de detallitos no se corre acá (pide un navegador y producción):
- * esta prueba cuida que no se despegue del sitio. D06 espera el aviso con coma
- * ("Termo, 18 personas"), que es lo que arma `cuenta-entrada.ts` (el punto medio se
- * sacó de todo lo visible). D08 mide la regla de hoy del ejemplo
+ * esta prueba cuida que no se despegue del sitio. D06 espera el aviso corto
+ * ("Sin terminar: Termo"), que es lo que arma `history.ts`. D08 mide la regla de hoy del ejemplo
  * (`participants.ts`): con el cuadro vacío se ofrece uno, el de la red, con
  * nombres no, y al vaciarlo vuelve, abriendo en limpio y esperando a que la
  * herramienta lo pinte.
@@ -13,12 +13,9 @@ import { describe, expect, it } from "vitest";
 describe("el auditor de detallitos acompaña al sitio", () => {
   const auditor = readFileSync(new URL("../scripts/audit-detalles.mjs", import.meta.url), "utf8");
   const participantes = readFileSync(new URL("./ui/participants.ts", import.meta.url), "utf8");
-  const historial = readFileSync(new URL("./ui/cuenta-entrada.ts", import.meta.url), "utf8");
 
-  it("D06 espera el aviso con coma, como lo arma el sitio", () => {
-    expect(historial).toContain('${personas} ${t("histPeople")}');
-    expect(auditor).toContain("Termo, 18 personas");
-    expect(auditor).not.toContain("Termo · 18 personas");
+  it("D06 espera el aviso corto, como lo arma el sitio", () => {
+    expect(auditor).toContain(String(T.es.pendienteT).replace("{que}", "Termo"));
   });
 
   it("D08 abre en limpio y espera a que aparezca la oferta antes de medirla", () => {
