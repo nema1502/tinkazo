@@ -129,6 +129,9 @@ export function premioDeLugarEn(meta: string, lugar: number): string | null {
   return lugares.find((l) => l.lugar === lugar)?.premio ?? "";
 }
 
+/** Lo que se lleva quien salió en esos lugares, contando desde cero. Uno que quedó sin nombre en lo sellado no se cambia por el texto entero, que trae los de los demás. */
+export const loQueSeLleva = (meta: string, lugares: readonly number[]): string => (lugaresDeMeta(meta) ? lugares.map((k) => premioDeLugarEn(meta, k + 1)).filter(Boolean).join(", ") : meta);
+
 /**
  * Lo que se vuelve a sortear cuando no está quien ganó en los lugares `lugares` («No está»): el premio de cada uno de
  * esos lugares, en el orden dado, y "" si ninguno tiene premio. Sin lugares es `null`: se vuelve a sortear el premio

@@ -1,6 +1,6 @@
 import type { Texture } from "pixi.js";
 import { writeStory } from "../../drama";
-import { tiemposDelGolpe } from "../foco";
+import { tiemposDelGolpe, trasLaCorona } from "../foco";
 import { CHIP_SCALE, anfitrionTinkazo, type Anfitrion, type Enfoque } from "./anfitrion";
 import { azarDe } from "./azar";
 import { crearDirector, type Pantalla } from "./director";
@@ -100,6 +100,7 @@ export function crearJuego<P, E>(def: DefJuego<P, E>, anf: Anfitrion = anfitrion
     let escena: E | undefined;
     // El momento decisivo del plan, en la hora del juego: el celular de quien mira no pasa de ahí sin soltarlo (`en-hora.ts`).
     if (plan.decisivo !== undefined) S.decisivoEn?.(() => t, plan.decisivo, plan.video);
+    S.coronaEn?.(() => plan.seVe ?? plan.duracion);
     // `?auditar=nino`: la verdad del plan en cada instante, para la prueba del niño (`audit-nino`).
     // `duracion` es la hora del golpe (el 100 %): `audit-nino` para al 25 % y al 60 % de ella.
     // Si la escena sabe dónde cae en la pantalla quien va adelante (`puntoDelFrente`), la zona de la verdad es esa y no una que declaró el plan.
@@ -200,7 +201,7 @@ export function crearJuego<P, E>(def: DefJuego<P, E>, anf: Anfitrion = anfitrion
       }
       guion.avanzar(t, ejecutor);
       if (t >= plan.duracion) {
-        tHold += dt * anf.ritmo();
+        tHold += trasLaCorona(dt, t - plan.duracion) * anf.ritmo();
         if (tHold >= F.golpe) corona();
       }
       director.cuadro(t);
