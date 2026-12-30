@@ -24,7 +24,16 @@ Se prende con cuatro variables. Sin ellas se ve la anterior.
 VITE_MUNDO=1 VITE_SITIO_NUEVO=1 VITE_ANOTARSE_NUEVO=1 VITE_NOMBRES=1 pnpm dev
 ```
 
-En Windows, escribí las cuatro en `.env.local`, una por renglón.
+Para revisar el armado que vas a capturar o auditar, usá las mismas cuatro variables al construir:
+
+```bash
+VITE_MUNDO=1 VITE_SITIO_NUEVO=1 VITE_ANOTARSE_NUEVO=1 VITE_NOMBRES=1 pnpm build
+pnpm preview
+```
+
+Abrí la dirección que imprime `pnpm preview` y entrá a la herramienta desde la portada. Si ves la cara anterior, volvé a armar: poner las variables solo al servir no cambia lo ya construido.
+
+En Windows, escribí las cuatro en `.env.local`, una por renglón, y ejecutá los comandos sin el prefijo. Podés cotejar esas cuatro con [las banderas públicas](https://tinkazo.app/banderas.json). No hace falta copiar las de otros servicios.
 
 ### Antes de mandar un cambio
 

@@ -62,6 +62,8 @@ pnpm test
 pnpm build
 ```
 
+Para revisar lo que se ve, armá con [las variables del sitio publicado](docs/en-tu-compu.md#la-cara-del-sitio-publicado) en lugar de usar `pnpm build` solo.
+
 Según lo que tocaste:
 
 - Texto que lee la gente: `pnpm check:escritura`, `pnpm check:glosario` y `pnpm audit:palabras`.
