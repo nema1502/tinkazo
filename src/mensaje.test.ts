@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { T } from "./i18n";
-import { amigoMessage, lineaParaQuienGano, mensajeDeEvento, mensajeDeSorteo, mensajeParaQuienGano, nombreDePila, type SorteoDelMensaje, turnNotice } from "./modos/mensajes";
+import { amigoMessage, lineaDeMiFoto, lineaParaQuienGano, mensajeDeEvento, mensajeDeSorteo, mensajeParaQuienGano, nombreDePila, type SorteoDelMensaje, turnNotice } from "./modos/mensajes";
 
 /**
  * Lo que sale hacia un chat: una línea y el enlace en el renglón de abajo, en los dos idiomas. Una línea larga queda tapada, y un
@@ -17,22 +17,19 @@ const CAFE = { nombre: "Café del Centro" };
 /** El punto y coma, las comillas angulares, el punto medio, la raya larga y la flecha se arman con su código. */
 const PROHIBIDOS = new RegExp(`[;${String.fromCharCode(0xab, 0xbb, 0xb7, 0x2014, 0x2192)}]|\\b(rifa|raffle|apuesta|ticket|boleto)\\b`, "i");
 
-describe("el mensaje para el grupo: una línea y el enlace", () => {
+describe("el mensaje para el grupo: invita a verlo, y no dice quién ganó", () => {
   it.each<[string, SorteoDelMensaje, string, string]>([
-    ["un ganador", base(1), "Ganó Gabriela Flores", "Gabriela Flores won"],
-    ["dos", base(2), "Ganaron Gabriela Flores y Beto Mamani", "Gabriela Flores and Beto Mamani won"],
-    ["tres", base(3), "Ganaron Gabriela Flores, Beto Mamani y María José Gutiérrez", "Gabriela Flores, Beto Mamani and María José Gutiérrez won"],
-    ["cuatro o más: cuántas son", base(8), "Ganaron 8 personas", "8 people won"],
-    // De prueba, y no Prueba sola: al lado de ganó se leería como la prueba de que ganó.
-    ["de Prueba", base(1, { red: "testnet" }), "Sorteo de prueba: ganó Gabriela Flores", "Test draw: Gabriela Flores won"],
-    ["varios de Prueba", base(8, { red: "testnet" }), "Sorteo de prueba: ganaron 8 personas", "Test draw: 8 people won"],
-    ["sin sello", base(1, { sinSello: true }), "Ganó Gabriela Flores, sin sello", "Gabriela Flores won, unsealed draw"],
-    ["de una empresa", base(1, { empresa: CAFE }), "Café del Centro: ganó Gabriela Flores", "Café del Centro: Gabriela Flores won"],
-    ["de una empresa, en Prueba", base(1, { empresa: CAFE, red: "testnet" }), "Sorteo de prueba, Café del Centro: ganó Gabriela Flores", "Test draw, Café del Centro: Gabriela Flores won"],
-    ["equipos", base(2, { ganadores: ["Los Cóndores", "Las Vicuñas"], equipos: true }), "Ganaron Los Cóndores y Las Vicuñas", "Los Cóndores and Las Vicuñas won"],
-    ["muchos equipos", base(5, { equipos: true }), "Ganaron 5 equipos", "5 teams won"],
-    ["quien salió más de una vez va una sola vez", base(1, { ganadores: ["Ana", "Beto", "Ana"], total: 5, personas: 3 }), "Ganaron Ana (2 veces) y Beto", "Ana (2 times) and Beto won"],
-    ["y si se llevó todo, en singular", base(1, { ganadores: ["Ana", "Ana"], total: 5, personas: 3 }), "Ganó Ana (2 veces)", "Ana (2 times) won"],
+    ["un sorteo, con su día", base(1), "Mirá cómo salió el sorteo del 16 de diciembre", "See how the December 16 draw turned out"],
+    ["con ocho es el mismo: tampoco dice cuántas personas ganaron", base(8), "Mirá cómo salió el sorteo del 16 de diciembre", "See how the December 16 draw turned out"],
+    ["de Prueba", base(1, { red: "testnet" }), "Mirá cómo salió el sorteo de prueba del 16 de diciembre", "See how the December 16 test draw turned out"],
+    ["sin sello", base(1, { sinSello: true }), "Mirá cómo salió el sorteo sin sello del 16 de diciembre", "See how the unsealed December 16 draw turned out"],
+    ["de una empresa", base(1, { empresa: CAFE }), "Mirá cómo salió el sorteo de Café del Centro", "See how the Café del Centro draw turned out"],
+    ["de una empresa, en Prueba", base(1, { empresa: CAFE, red: "testnet" }), "Mirá cómo salió el sorteo de prueba de Café del Centro", "See how the Café del Centro test draw turned out"],
+    ["de un evento con nombre", base(1, { evento: "Meetup de diciembre" }), "Mirá cómo salió el sorteo. Meetup de diciembre", "See how the draw turned out. Meetup de diciembre"],
+    ["de un evento, en Prueba", base(1, { evento: "Meetup de diciembre", red: "testnet" }), "Mirá cómo salió el sorteo de prueba. Meetup de diciembre", "See how the test draw turned out. Meetup de diciembre"],
+    ["con empresa manda la empresa", base(1, { evento: "Meetup", empresa: CAFE }), "Mirá cómo salió el sorteo de Café del Centro", "See how the Café del Centro draw turned out"],
+    ["sin saber el día", base(1, { fecha: 0 }), "Mirá cómo salió el sorteo", "See how the draw turned out"],
+    // En un orden de turnos el resultado es para usarlo: queda como siempre.
     ["los turnos", base(1, { ganadores: g(3), total: 3, premio: "Turnos de limpieza" }), "Orden de los turnos", "Turn order"],
     ["los turnos de Prueba", base(1, { ganadores: g(3), total: 3, premio: "Turnos", red: "testnet" }), "Sorteo de prueba: orden de los turnos", "Test draw: turn order"],
   ])("%s", (_caso, d, es, en) => {
@@ -40,58 +37,41 @@ describe("el mensaje para el grupo: una línea y el enlace", () => {
     expect(mensajeDeSorteo("en", d)).toBe(`${en}\n${E}`);
   });
 
-  it("lleva un solo enlace y ni el premio ni explicaciones: eso lo dice la foto", () => {
+  it("nunca lleva un nombre, un premio, ni cuántas personas ganaron: eso se descubre viendo el show", () => {
+    const equipos = { ganadores: ["Los Cóndores", "Las Vicuñas"], equipos: true }, repetida = { ganadores: ["Ana Paz", "Ana Paz"], total: 5, personas: 3 };
     for (const lang of ["es", "en"] as const) {
-      for (const n of [1, 3, 8]) {
-        const m = mensajeDeSorteo(lang, base(n));
+      for (const d of [...[1, 2, 3, 5, 8].map((n) => base(n)), base(2, equipos), base(1, repetida), base(2, { premio: "1.er premio: Una bici, 2.º premio: Un termo" })]) {
+        const m = mensajeDeSorteo(lang, d), [linea = ""] = m.split("\n");
         expect(m.match(/https?:/g)).toHaveLength(1);
         expect(m.split("\n")).toHaveLength(2);
-        expect(m).not.toContain("mochila");
+        for (const nombre of d.ganadores) for (const parte of nombre.split(" ")) expect(linea.split(/[^\p{L}]+/u), linea).not.toContain(parte);
+        expect(linea).toBe(mensajeDeSorteo(lang, base(1)).split("\n")[0]);
+        expect(linea).not.toMatch(/gan[óoae]|\bw[io]n|premio|prize|persona|people|equipo|team|mochila|bici|termo/i);
       }
     }
   });
 
   it("sin enlace, la línea sola", () => {
-    expect(mensajeDeSorteo("es", base(1, { enlace: "" }))).toBe("Ganó Gabriela Flores");
+    expect(mensajeDeSorteo("es", base(1, { enlace: "" }))).toBe("Mirá cómo salió el sorteo del 16 de diciembre");
   });
 });
 
-describe("el aviso a quien ganó: dice de qué sorteo es, para que no parezca una estafa", () => {
+describe("el aviso a quien ganó: lo invita a verlo, y dice de qué sorteo es para que no parezca una estafa", () => {
   it.each<[string, SorteoDelMensaje, string, string]>([
-    ["de una empresa", base(1, { empresa: CAFE }), "Gabriela, ganaste una mochila en el sorteo de Café del Centro", "Gabriela, you won in the Café del Centro draw: Una mochila"],
-    ["sin saber quién organiza, el día", base(1), "Gabriela, ganaste una mochila en el sorteo del 16 de diciembre", "Gabriela, you won in the December 16 draw: Una mochila"],
-    ["un premio sin artículo va al final, como se escribió", base(1, { empresa: CAFE, premio: "iPhone 17" }), "Gabriela, ganaste en el sorteo de Café del Centro: iPhone 17", "Gabriela, you won in the Café del Centro draw: iPhone 17"],
-    ["sin premio", base(1, { premio: "" }), "Gabriela, ganaste el sorteo del 16 de diciembre", "Gabriela, you won the December 16 draw"],
-    ["sin sello", base(1, { sinSello: true }), "Gabriela, ganaste una mochila en el sorteo sin sello del 16 de diciembre", "Gabriela, you won in the unsealed December 16 draw: Una mochila"],
+    ["de una empresa", base(1, { empresa: CAFE }), "Gabriela, tenés que ver cómo salió el sorteo de Café del Centro", "Gabriela, you have to see how the Café del Centro draw turned out"],
+    ["sin saber quién organiza, el día", base(1), "Gabriela, tenés que ver cómo salió el sorteo del 16 de diciembre", "Gabriela, you have to see how the December 16 draw turned out"],
+    ["de un evento con nombre", base(1, { evento: "Meetup de diciembre" }), "Gabriela, tenés que ver cómo salió el sorteo. Meetup de diciembre", "Gabriela, you have to see how the draw turned out. Meetup de diciembre"],
+    ["sin premio es el mismo", base(1, { premio: "" }), "Gabriela, tenés que ver cómo salió el sorteo del 16 de diciembre", "Gabriela, you have to see how the December 16 draw turned out"],
+    ["sin sello", base(1, { sinSello: true }), "Gabriela, tenés que ver cómo salió el sorteo sin sello del 16 de diciembre", "Gabriela, you have to see how the unsealed December 16 draw turned out"],
     // En Prueba armar un sorteo no cuesta nada: el aviso dice que es de prueba, como el mensaje al grupo.
-    ["de Prueba", base(1, { red: "testnet" }), "Gabriela, ganaste una mochila en el sorteo de prueba del 16 de diciembre", "Gabriela, you won in the December 16 test draw: Una mochila"],
-    ["de una empresa, en Prueba", base(1, { empresa: CAFE, red: "testnet" }), "Gabriela, ganaste una mochila en el sorteo de prueba de Café del Centro", "Gabriela, you won in the Café del Centro test draw: Una mochila"],
-    ["varios de Prueba", base(8, { red: "testnet" }), "Ganaron 8 personas en el sorteo de prueba del 16 de diciembre: Una mochila", "8 people won in the December 16 test draw: Una mochila"],
-    ["sin sello, aunque traiga la red de Prueba", base(1, { sinSello: true, red: "testnet" }), "Gabriela, ganaste una mochila en el sorteo sin sello del 16 de diciembre", "Gabriela, you won in the unsealed December 16 draw: Una mochila"],
-    ["varios", base(2), "Gabriela y Beto, ganaron en el sorteo del 16 de diciembre: Una mochila", "Gabriela and Beto, you won in the December 16 draw: Una mochila"],
-    ["varios sin premio", base(2, { premio: "" }), "Gabriela y Beto, ganaron el sorteo del 16 de diciembre", "Gabriela and Beto, you won the December 16 draw"],
-    ["dos con el mismo nombre van enteros", base(1, { ganadores: ["Ana Quispe", "Ana Mamani"], premio: "" }), "Ana Quispe y Ana Mamani, ganaron el sorteo del 16 de diciembre", "Ana Quispe and Ana Mamani, you won the December 16 draw"],
-    ["muchos", base(8), "Ganaron 8 personas en el sorteo del 16 de diciembre: Una mochila", "8 people won in the December 16 draw: Una mochila"],
-    ["un equipo va con su nombre entero", base(1, { ganadores: ["Cóndores del Sur"], equipos: true }), "Cóndores del Sur, ganaste una mochila en el sorteo del 16 de diciembre", "Cóndores del Sur, you won in the December 16 draw: Una mochila"],
-    [
-      "con un premio por lugar, el de los lugares que sacó",
-      base(1, { ganadores: ["Ana Paz", "Ana Paz"], total: 5, personas: 3, premio: "1.er premio: Una polera, 2.º premio: Un termo" }),
-      "Ana, ganaste una polera y un termo en el sorteo del 16 de diciembre",
-      "Ana, you won in the December 16 draw: Una polera and Un termo",
-    ],
-    [
-      "varios con un premio por lugar: los premios, sin los rótulos",
-      base(2, { premio: "1.er premio: Una bici, 2.º premio: Un termo" }),
-      "Gabriela y Beto, ganaron en el sorteo del 16 de diciembre: Una bici y un termo",
-      "Gabriela and Beto, you won in the December 16 draw: Una bici and Un termo",
-    ],
-    ["varios con el mismo premio en cada lugar, una vez", base(2, { premio: "1.er premio: Una mochila, 2.º premio: Una mochila" }), "Gabriela y Beto, ganaron en el sorteo del 16 de diciembre: Una mochila", "Gabriela and Beto, you won in the December 16 draw: Una mochila"],
-    [
-      "con más premios distintos de los que se leen en una línea, sin el premio: lo dice la foto",
-      base(5, { premio: "1.er premio: Bici, 2.º premio: Termo, 3.er premio: Libro, 4.º premio: Taza, 5.º premio: Gorra" }),
-      "Ganaron 5 personas en el sorteo del 16 de diciembre",
-      "5 people won in the December 16 draw",
-    ],
+    ["de Prueba", base(1, { red: "testnet" }), "Gabriela, tenés que ver cómo salió el sorteo de prueba del 16 de diciembre", "Gabriela, you have to see how the December 16 test draw turned out"],
+    ["sin sello, aunque traiga la red de Prueba", base(1, { sinSello: true, red: "testnet" }), "Gabriela, tenés que ver cómo salió el sorteo sin sello del 16 de diciembre", "Gabriela, you have to see how the unsealed December 16 draw turned out"],
+    ["varios", base(2), "Gabriela y Beto, tienen que ver cómo salió el sorteo del 16 de diciembre", "Gabriela and Beto, you have to see how the December 16 draw turned out"],
+    ["dos con el mismo nombre van enteros", base(1, { ganadores: ["Ana Quispe", "Ana Mamani"] }), "Ana Quispe y Ana Mamani, tienen que ver cómo salió el sorteo del 16 de diciembre", "Ana Quispe and Ana Mamani, you have to see how the December 16 draw turned out"],
+    ["quien salió dos veces, una sola vez", base(1, { ganadores: ["Ana Paz", "Ana Paz"], total: 5, personas: 3 }), "Ana, tenés que ver cómo salió el sorteo del 16 de diciembre", "Ana, you have to see how the December 16 draw turned out"],
+    // Con más de los que se leen en una línea, la invitación de todos.
+    ["muchos", base(8), "Mirá cómo salió el sorteo del 16 de diciembre", "See how the December 16 draw turned out"],
+    ["un equipo va con su nombre entero", base(1, { ganadores: ["Cóndores del Sur"], equipos: true }), "Cóndores del Sur, tenés que ver cómo salió el sorteo del 16 de diciembre", "Cóndores del Sur, you have to see how the December 16 draw turned out"],
   ])("%s", (_caso, d, es, en) => {
     expect(mensajeParaQuienGano("es", d)).toBe(`${es}\n${E}`);
     expect(mensajeParaQuienGano("en", d)).toBe(`${en}\n${E}`);
@@ -100,12 +80,14 @@ describe("el aviso a quien ganó: dice de qué sorteo es, para que no parezca un
     expect(lineaParaQuienGano("en", d)).toBe(en);
   });
 
-  it("siempre nombra el sorteo, con la empresa o con la fecha", () => {
+  it("siempre nombra el sorteo, con la empresa o con la fecha, y nunca dice que ganó ni qué", () => {
     for (const lang of ["es", "en"] as const) {
       for (const n of [1, 2, 5]) {
         for (const premio of ["", "Una mochila", "iPhone 17"]) {
-          expect(lineaParaQuienGano(lang, base(n, { premio })), `${lang} ${n} ${premio}`).toMatch(/16 de diciembre|December 16/);
-          expect(lineaParaQuienGano(lang, base(n, { premio, empresa: CAFE })), `${lang} ${n} ${premio}`).toContain("Café del Centro");
+          const linea = lineaParaQuienGano(lang, base(n, { premio })), cual = `${lang} ${n} ${premio}`;
+          expect(linea, cual).toMatch(/16 de diciembre|December 16/);
+          expect(linea, cual).not.toMatch(/gan[óoae]|\bw[io]n|premio|prize|mochila|iphone/i);
+          expect(lineaParaQuienGano(lang, base(n, { premio, empresa: CAFE })), cual).toContain("Café del Centro");
         }
       }
     }
@@ -117,25 +99,34 @@ describe("el aviso a quien ganó: dice de qué sorteo es, para que no parezca un
   });
 });
 
+describe("la foto que manda quien ganó", () => {
+  it("dice que es suya y de qué sorteo es, sin invitar a abrir nada", () => {
+    expect(lineaDeMiFoto("es", base(1))).toBe("Mi foto en el sorteo del 16 de diciembre");
+    expect(lineaDeMiFoto("en", base(1))).toBe("My photo from the December 16 draw");
+    expect(lineaDeMiFoto("es", base(1, { red: "testnet" }))).toBe("Mi foto en el sorteo de prueba del 16 de diciembre");
+    expect(lineaDeMiFoto("es", base(1, { evento: "Meetup de diciembre" }))).toBe("Mi foto en el sorteo. Meetup de diciembre");
+  });
+});
+
 describe("el mensaje de un evento", () => {
   const ev = (mas: Partial<Parameters<typeof mensajeDeEvento>[1]> = {}): Parameters<typeof mensajeDeEvento>[1] => ({ titulo: "Meetup de diciembre", sorteos: 3, enlaces: E, ...mas });
   it.each<[string, Partial<Parameters<typeof mensajeDeEvento>[1]>, string, string]>([
-    ["su nombre y cuántos sorteos", {}, "Meetup de diciembre: 3 sorteos", "Meetup de diciembre: 3 draws"],
-    ["uno solo", { sorteos: 1 }, "Meetup de diciembre: 1 sorteo", "Meetup de diciembre: 1 draw"],
-    ["de Prueba: lo dice al contar", { prueba: true }, "Meetup de diciembre: 3 sorteos de prueba", "Meetup de diciembre: 3 test draws"],
-    ["uno solo de Prueba", { prueba: true, sorteos: 1 }, "Meetup de diciembre: 1 sorteo de prueba", "Meetup de diciembre: 1 test draw"],
-    ["de Prueba y alguno sin sello", { prueba: true, sinSello: 1 }, "Meetup de diciembre: 3 sorteos de prueba, 1 sin sello", "Meetup de diciembre: 3 test draws, 1 unsealed"],
-    ["alguno sin sello", { sinSello: 1 }, "Meetup de diciembre: 3 sorteos, 1 sin sello", "Meetup de diciembre: 3 draws, 1 unsealed"],
-    ["todos sin sello", { sinSello: 3 }, "Meetup de diciembre: 3 sorteos, sin sello", "Meetup de diciembre: 3 draws, unsealed"],
+    ["su nombre y cuántos sorteos", {}, "Mirá cómo salió. Meetup de diciembre: 3 sorteos", "See how it turned out. Meetup de diciembre: 3 draws"],
+    ["uno solo", { sorteos: 1 }, "Mirá cómo salió. Meetup de diciembre: 1 sorteo", "See how it turned out. Meetup de diciembre: 1 draw"],
+    ["de Prueba: lo dice al contar", { prueba: true }, "Mirá cómo salió. Meetup de diciembre: 3 sorteos de prueba", "See how it turned out. Meetup de diciembre: 3 test draws"],
+    ["uno solo de Prueba", { prueba: true, sorteos: 1 }, "Mirá cómo salió. Meetup de diciembre: 1 sorteo de prueba", "See how it turned out. Meetup de diciembre: 1 test draw"],
+    ["de Prueba y alguno sin sello", { prueba: true, sinSello: 1 }, "Mirá cómo salió. Meetup de diciembre: 3 sorteos de prueba, 1 sin sello", "See how it turned out. Meetup de diciembre: 3 test draws, 1 unsealed"],
+    ["alguno sin sello", { sinSello: 1 }, "Mirá cómo salió. Meetup de diciembre: 3 sorteos, 1 sin sello", "See how it turned out. Meetup de diciembre: 3 draws, 1 unsealed"],
+    ["todos sin sello", { sinSello: 3 }, "Mirá cómo salió. Meetup de diciembre: 3 sorteos, sin sello", "See how it turned out. Meetup de diciembre: 3 draws, unsealed"],
   ])("%s", (_caso, d, es, en) => {
     expect(mensajeDeEvento("es", ev(d))).toBe(`${es}\n${E}`);
     expect(mensajeDeEvento("en", ev(d))).toBe(`${en}\n${E}`);
   });
 
   it("el nombre por defecto ya dice que son sorteos: no se repite", () => {
-    expect(mensajeDeEvento("es", ev({ titulo: "Sorteos del 20 de octubre de 2026" }))).toBe(`Sorteos del 20 de octubre de 2026\n${E}`);
-    expect(mensajeDeEvento("es", ev({ titulo: "Sorteos del 20 de octubre de 2026", prueba: true }))).toBe(`De prueba: Sorteos del 20 de octubre de 2026\n${E}`);
-    expect(mensajeDeEvento("en", ev({ titulo: "Draws from October 20, 2026" }))).toBe(`Draws from October 20, 2026\n${E}`);
+    expect(mensajeDeEvento("es", ev({ titulo: "Sorteos del 20 de octubre de 2026" }))).toBe(`Mirá cómo salió. Sorteos del 20 de octubre de 2026\n${E}`);
+    expect(mensajeDeEvento("es", ev({ titulo: "Sorteos del 20 de octubre de 2026", prueba: true }))).toBe(`Mirá cómo salió. De prueba: Sorteos del 20 de octubre de 2026\n${E}`);
+    expect(mensajeDeEvento("en", ev({ titulo: "Draws from October 20, 2026" }))).toBe(`See how it turned out. Draws from October 20, 2026\n${E}`);
   });
 });
 
@@ -153,6 +144,9 @@ describe("los demás", () => {
     expect(aviso("es", turnos({ red: "testnet" }))).toBe(`Te toca el turno 3 de 8 en el sorteo de prueba del 16 de diciembre\n${E}`);
     expect(aviso("en", turnos({ red: "testnet" }))).toBe(`Your turn is 3 of 8 in the December 16 test draw\n${E}`);
     expect(aviso("es", turnos({ empresa: CAFE, red: "testnet" }))).toBe(`Te toca el turno 3 de 8 en el sorteo de prueba de Café del Centro\n${E}`);
+    // De un evento con nombre, el nombre en vez del día: nunca queda sin decir de cuál es.
+    expect(aviso("es", turnos({ evento: "Meetup de diciembre" }))).toBe(`Te toca el turno 3 de 8 en el sorteo. Meetup de diciembre\n${E}`);
+    expect(aviso("en", turnos({ evento: "Meetup de diciembre", red: "testnet" }))).toBe(`Your turn is 3 of 8 in the test draw. Meetup de diciembre\n${E}`);
     // Sin sello no hay enlace que lo muestre: la línea lo dice.
     expect(aviso("es", turnos({ sinSello: true }))).toBe("Te toca el turno 3 de 8 en el sorteo sin sello del 16 de diciembre");
     expect(aviso("en", turnos({ sinSello: true }))).toBe("Your turn is 3 of 8 in the unsealed December 16 draw");
@@ -168,7 +162,7 @@ describe("los demás", () => {
 
   it("ningún texto de los mensajes lleva signos ni palabras que no van, y los fijos en inglés van sin tildes", () => {
     const claves = Object.keys(T.es).filter((k) => /^(msg[A-Z]|turnsMsg|turnsTell|amigoMsg|amigoEnlaceMsg)/.test(k));
-    expect(claves.length).toBeGreaterThan(18);
+    expect(claves.length).toBeGreaterThan(14);
     for (const k of claves) {
       expect(String(T.es[k]), k).not.toMatch(PROHIBIDOS);
       expect(String(T.en[k]), k).not.toMatch(PROHIBIDOS);

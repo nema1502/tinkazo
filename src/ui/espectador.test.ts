@@ -1152,6 +1152,9 @@ describe("compartir el sorteo desde la vista en vivo", () => {
     return (share.mock.calls[0]?.[0] as ShareData).text ?? "";
   };
 
+  /** Quién ganó, como lo dice la foto. */
+  const quienesEnLaFoto = (): string => dialogo().querySelector<HTMLImageElement>("img.pco-png")?.alt ?? "";
+
   /** El camino de todos, hasta ver Lo que salió en la vista del espectador. */
   const hastaElFin = async (op: OpcionesDeLaVista = {}): Promise<void> => {
     abrir(datos(), op);
@@ -1170,8 +1173,8 @@ describe("compartir el sorteo desde la vista en vivo", () => {
     expect(dialogo().querySelector("h2")?.textContent).toBe(T.es.cmpSorteo);
     // La pantalla completa: la acción principal y lo demás, listo, con la foto a la vista.
     const mandar = dialogo().querySelector<HTMLButtonElement>("[data-mandar]");
-    expect(mandar?.textContent).toBe(T.es.cmpMandar);
     await vi.waitFor(() => expect(mandar?.disabled).toBe(false));
+    expect(mandar?.textContent).toBe("Mandar el enlace");
     expect(dialogo().querySelector<HTMLButtonElement>("[data-bajar]")?.disabled).toBe(false);
     expect(dialogo().querySelector<HTMLButtonElement>("[data-copiar]")?.disabled).toBe(false);
     expect(dialogo().querySelector(".pco-png")).toBeTruthy();
@@ -1209,7 +1212,7 @@ describe("compartir el sorteo desde la vista en vivo", () => {
     expect(txt).toBe(esperado);
   });
 
-  it("con quién ganó cada premio, el mensaje nombra a los que ya salieron y nada de lo que falta", async () => {
+  it("con dos premios, el mensaje invita y no nombra a nadie: quiénes ganaron lo dice la foto, que queda en este celular", async () => {
     // Un espectador de un sorteo con dos premios: la vista es la misma, con la lista de los dos. La cadena de prueba
     // graba el sorteo con sus dos ganadores, para que el celular se adelante a jugar.
     abrir(datos({ z: "Vinos del valle", w: 2 }), { leer: async () => registro({ grabado: true, n: NOMBRES, numWinners: 2, winners: ganadores(NOMBRES, 2), meta: "Vinos del valle" }) });
@@ -1220,8 +1223,11 @@ describe("compartir el sorteo desde la vista en vivo", () => {
     await vi.waitFor(() => expect(dialogo()).toBeTruthy());
     const esperados = ganadores(NOMBRES, 2).map((i) => NOMBRES[i] ?? "");
     const txt = await mensajeQueSeManda();
-    for (const nombre of esperados) expect(txt).toContain(nombre);
-    expect(txt).toMatch(/ganaron /);
+    for (const nombre of esperados) {
+      expect(txt).not.toContain(nombre);
+      expect(quienesEnLaFoto()).toContain(nombre);
+    }
+    expect(txt).toMatch(/^Mirá cómo salió el sorteo de prueba del .+\nhttp/);
   });
 
   it("al cerrar el diálogo se vuelve a la vista con su estado: Lo que salió y «otro premio? escaneá el QR nuevo»", async () => {
@@ -1373,7 +1379,7 @@ describe("compartir el sorteo desde la vista en vivo", () => {
     expect(txt).toMatch(/https?:\/\/\S+\/verificar\.html#\S+/);
   });
 
-  describe("quién va en el mensaje según de quién son las etiquetas", () => {
+  describe("a quién nombra la foto según de quién son las etiquetas, y el mensaje a nadie", () => {
     const cuentas = ["G" + "A".repeat(55), "G" + "B".repeat(55), "G" + "C".repeat(55)];
     const etiquetas: [string, string][] = [[cuentas[0]!, "Ana R."], [cuentas[1]!, "Beto S."], [cuentas[2]!, "Nora T."]];
     beforeEach(() => ponerEtiquetas(new Map()));
@@ -1391,15 +1397,16 @@ describe("compartir el sorteo desde la vista en vivo", () => {
     it("en una campaña de empresa viajan las cuentas acortadas y nunca los nombres de las personas", async () => {
       const txt = await compartirYLeer({ q: 1 });
       const gana = cuentas[ganadores(cuentas)[0] ?? 0] ?? "";
-      expect(txt).toContain(cuentaCorta(gana));
-      for (const [, nombre] of etiquetas) expect(txt).not.toContain(nombre);
+      expect(txt).not.toContain(cuentaCorta(gana));
+      expect(quienesEnLaFoto()).toContain(cuentaCorta(gana));
+      for (const [, nombre] of etiquetas) expect(txt + quienesEnLaFoto()).not.toContain(nombre);
       // La lista del comprobante son las cuentas sellada, sin los nombres: los nombres nunca estuvieron en ella.
       const pieza = txt.match(/https?:\/\/\S+\/verificar\.html#\S+/)?.[0] ?? "";
       const comprobante = await decodeProof("#" + new URL(pieza).hash.slice(1));
       expect(comprobante.names).toEqual(cuentas);
     });
 
-    it("en una campaña el mensaje cuenta personas, no equipos, y es el de siempre con las cuentas acortadas", async () => {
+    it("en una campaña el mensaje es el de siempre", async () => {
       const txt = await compartirYLeer({ q: 1 });
       const pieza = txt.match(/https?:\/\/\S+\/verificar\.html#\S+/)?.[0] ?? "";
       const gana = cuentas[ganadores(cuentas)[0] ?? 0] ?? "";
@@ -1418,15 +1425,17 @@ describe("compartir el sorteo desde la vista en vivo", () => {
     it("un enlace de una sala anterior, con etiquetas y sin marca, no lleva ningún nombre: no se sabe de qué son", async () => {
       const txt = await compartirYLeer({});
       const gana = cuentas[ganadores(cuentas)[0] ?? 0] ?? "";
-      expect(txt).toContain(cuentaCorta(gana));
-      for (const [, nombre] of etiquetas) expect(txt).not.toContain(nombre);
+      expect(txt).not.toContain(cuentaCorta(gana));
+      expect(quienesEnLaFoto()).toContain(cuentaCorta(gana));
+      for (const [, nombre] of etiquetas) expect(txt + quienesEnLaFoto()).not.toContain(nombre);
     });
 
     it("con equipos de un evento sigue siendo el nombre del equipo, que la sala ya mostró a todos", async () => {
       const txt = await compartirYLeer({ q: 0 });
       const gana = cuentas[ganadores(cuentas)[0] ?? 0] ?? "";
       const nombre = etiquetas.find(([c]) => c === gana)?.[1] ?? "";
-      expect(txt).toContain(nombre);
+      expect(quienesEnLaFoto()).toContain(nombre);
+      expect(txt).not.toContain(nombre);
     });
   });
 });

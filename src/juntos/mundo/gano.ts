@@ -223,5 +223,5 @@ export async function mandarMiFoto(s: LoQueSalio, nombre: string, premio: string
   const [{ abrirSorteo }, [{ gentioDe }]] = await Promise.all([conSusEstilos(import("../../ui/compartir")), bajarLaEscena()]);
   if (!sigue()) return;
   const g = gentioDe(s.nombres), gente = [...new Set(s.nombres.map((n) => g.persona(n)))];
-  abrirSorteo({ enlace: "", ganadores: [nombre], total: s.personas ?? gente.length, premio, gente, ...(app.frozen ? { fecha: app.frozen.ts } : {}), ...(red ? { red } : {}) }, getLang(), { corto: false });
+  abrirSorteo({ enlace: "", ganadores: [nombre], total: s.personas ?? gente.length, premio, gente, ...(app.frozen ? { fecha: app.frozen.ts } : {}), ...(red ? { red } : {}) }, getLang(), { corto: false, miFoto: true });
 }

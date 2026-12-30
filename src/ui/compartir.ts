@@ -1,6 +1,6 @@
 import { getLang, textos, type Lang } from "../idioma";
 import { acortar, ponerLogoDeRuta, rutaDe } from "../enlace-corto";
-import { A_NOMBRAR, amigoMessage, mensajeDeEvento, mensajeDeSorteo, premioConArticulo, type SorteoDelMensaje } from "../modos/mensajes";
+import { amigoMessage, lineaDeMiFoto, mensajeDeEvento, mensajeDeSorteo, mensajeParaQuienGano, premioConArticulo, type SorteoDelMensaje } from "../modos/mensajes";
 import { isSecretSanta } from "../modos/amigo";
 import { isTurnOrder, ordenSinComprobante } from "../modos/turnos";
 import type { Logo } from "../logo";
@@ -43,8 +43,12 @@ import type { NombreDelEvento } from "../nombre/en-compartir";
  * leería. Un evento va entero en un solo enlace corto. Si no sale, en las partes de siempre, cada una con su enlace largo en el
  * mensaje. La foto es una sola en los dos casos.
  *
- * Son tres fotos con los mismos datos (`foto.ts`): la que se manda, con el QR; la que se baja, sin QR, porque termina donde la ve
- * cualquiera y el enlace abre la lista entera; y la vertical para historias, también sin QR.
+ * El mensaje invita a verlo y va solo, con su enlace: la foto dice quién ganó, y eso se descubre en el show (`soloEnlace`). Queda a la
+ * vista de quien organiza, para bajarla o para la historia. Viajan con su mensaje la de un orden de turnos, que es para usarla, y la que
+ * manda quien ganó desde su celular, que es la suya (`miFoto`).
+ *
+ * Son dos fotos con los mismos datos (`foto.ts`): la que se baja, sin QR, porque termina donde la ve cualquiera y el enlace abre la
+ * lista entera, y la vertical para historias, también sin QR. La de un orden de turnos que va con el mensaje lleva el QR.
  *
  * Lo usan el resultado del sorteo (`draw.ts`), Mis sorteos (con la lista del historial) y la página de verificación (con lo que
  * ella misma rehizo). Por eso no importa `i18n.ts`: los textos salen de `textos(lang)`, el diccionario de la página, y las claves
@@ -102,12 +106,8 @@ export interface DatosSorteo extends SorteoDelMensaje {
   empresa?: Empresa;
   /** La lista entera en su orden, con cada nombre como se muestra: de ahí salen los personajes de la foto. */
   gente?: readonly string[];
-  /** El nombre del evento, si tiene: va arriba en la foto. */
-  evento?: string;
   /** Los lugares, desde cero, de quienes no estaban: su premio se sorteó de nuevo, así que no llevan tarjeta. */
   ausentes?: readonly number[];
-  /** Quienes quedaron de suplentes, aparte de quienes ganaron: se dicen en el mensaje, no en la foto. */
-  suplentes?: readonly string[];
 }
 
 /** Lo que hace falta de un sorteo del evento para saber si se hizo sin sello (`esSinSello`). */
@@ -401,7 +401,11 @@ export interface Listo {
   enlace: string;
   /** Lo que copia Copiar enlace, si no es ese: los de todas las partes de un evento. */
   enlaces?: string;
-  /** Si la foto que se manda lleva el QR de ese enlace: la de un sorteo sin sello, no. */
+  /** El mensaje va solo, sin la foto: la de un sorteo o un evento dice quién ganó. */
+  soloEnlace?: true;
+  /** No hay enlace y el mensaje solo no lleva a ningún lado: sin la foto no se manda nada. */
+  soloFoto?: true;
+  /** Si ese enlace se puede poner en un QR, en el video o en la foto que va con el mensaje: el de un sorteo sin sello, no. */
   conQr: boolean;
   /** Cuántos nombres de personas muestra la lista que abre el enlace. */
   nombres: number;
@@ -441,14 +445,17 @@ function aLaPantalla(l: Listo, lang: Lang): ParaCompartir {
     enlace: l.enlaces ?? l.enlace,
     archivo: l.archivo,
     nombres: l.nombres,
+    ...(l.soloEnlace ? { soloEnlace: true } : {}),
+    ...(l.soloFoto ? { soloFoto: true } : {}),
     qr: l.conQr ? l.enlace : "",
     ...(l.nombre ? { nombre: l.nombre, corto: l.enlace } : {}),
     ...(l.alMandar ? { alMandar: l.alMandar } : {}),
     alt: altDeLaFoto(lang, l.foto),
     // De a una, y cada una se entrega apenas está: Mandar no espera a las que no manda.
     fotos: () => {
-      const mandar = fotoParaMandar(l.foto, l.conQr ? l.enlace : "");
-      const bajar = mandar.then(() => fotoParaBajar(l.foto));
+      // La que no va con el mensaje es la que se baja: la misma a la vista y en la carpeta.
+      const mandar = l.soloEnlace ? fotoParaBajar(l.foto) : fotoParaMandar(l.foto, l.conQr ? l.enlace : "");
+      const bajar = l.soloEnlace ? mandar : mandar.then(() => fotoParaBajar(l.foto));
       return { mandar, bajar, historia: bajar.then(() => fotoParaHistoria(l.foto)) };
     },
     tarde: (lugar) => premiosTarde(l.foto, lugar),
@@ -479,6 +486,8 @@ interface OpcionesDelSorteo {
   video?: (m: ModuloDelVideo) => VideosPosibles;
   /** Se abre directo en el video. */
   alAbrir?: "video";
+  /** La manda quien ganó, desde su celular: su foto, con una línea suya. */
+  miFoto?: true;
   alMostrar?: Paquete["alMostrar"];
 }
 
@@ -498,19 +507,6 @@ const conVideo = (posibles: ((m: ModuloDelVideo) => VideosPosibles) | undefined,
     };
   });
 };
-
-/**
- * Los suplentes se dicen aparte, así nadie los cuenta entre quienes ganaron: una frase después de la línea y antes del
- * enlace, como en el enlace sin nombres (`redes.ts`). Con más de los que se nombran, va cuántos son, igual que quienes ganaron.
- */
-function conSuplentes(mensaje: string, lang: Lang, suplentes: readonly string[] | undefined): string {
-  if (!suplentes?.length) return mensaje;
-  const lista = new Intl.ListFormat(lang === "es" ? "es" : "en-GB", { type: "conjunction" }).format(suplentes);
-  const rotulo = suplentes.length === 1 ? cad(lang, "vSuplente") : cad(lang, "vSuplentes");
-  const aparte = suplentes.length > A_NOMBRAR ? `${cad(lang, "vSuplentesCuantos").replace("{n}", String(suplentes.length))}.` : `${rotulo}: ${lista}.`;
-  const corte = mensaje.indexOf("\n"), linea = corte < 0 ? mensaje : mensaje.slice(0, corte), resto = corte < 0 ? "" : mensaje.slice(corte);
-  return `${linea}${linea ? ". " : ""}${aparte}${resto}`;
-}
 
 /** Lo que se comparte de un sorteo: intenta el enlace corto y, si no sale, usa el largo. */
 export const prepararSorteo = async (d: DatosSorteo, lang: Lang = getLang(), op: OpcionesDelSorteo = {}): Promise<Listo> => (await armarSorteo(d, lang, op)).listo;
@@ -537,17 +533,21 @@ async function armarSorteo(d: DatosSorteo, lang: Lang, op: OpcionesDelSorteo): P
   const datos = { ...d, ...campana, enlace };
   // Sin el modo Oficial todo es de Prueba y no hay qué distinguir: como en el evento, las bases y la verificación, no se marca.
   if (!hayModoOficial) delete datos.red;
-  const mensaje = amigo ? amigoMessage(lang, { prize: d.premio }) : conSuplentes(mensajeDeSorteo(lang, datos), lang, datos.suplentes);
-  return { listo: { mensaje, foto: fotoDeSorteo(lang, datos), enlace, conQr: !d.sinSello && !amigo, nombres, archivo: archivoDe(d.numero, d.fecha) }, datos };
+  const mensaje = op.miFoto ? lineaDeMiFoto(lang, datos) : amigo ? amigoMessage(lang, { prize: d.premio }) : mensajeDeSorteo(lang, datos);
+  // Sin un enlace no hay nada para ver: lo que se manda es la foto.
+  const que = deTurnos || amigo ? {} : enlace ? { soloEnlace: true as const } : { soloFoto: true as const };
+  return { listo: { mensaje, foto: fotoDeSorteo(lang, datos), enlace, conQr: !d.sinSello && !amigo, ...que, nombres, archivo: archivoDe(d.numero, d.fecha) }, datos };
 }
 
 /**
- * Una tarjeta por lugar, y nunca con el enlace que abriría toda la lista. Solo si ganaron dos o más y lo sellado dice qué le tocó a cada
- * lugar: con una sola persona la foto del resultado ya es la suya, y de un premio escrito para todos no se sabe qué se lleva cada una.
+ * Una tarjeta por lugar: la foto de cada quien, para bajarla o para su historia, y su invitación, con el mismo enlace del grupo. La foto no
+ * va con el mensaje: dice que ganó y qué, y se enteraría en la notificación, sin ver el show. Solo si ganaron dos o más y lo sellado
+ * dice qué le tocó a cada lugar: con una sola persona la foto del resultado ya es la suya, y de un premio escrito para todos no se sabe
+ * qué se lleva cada una.
  */
 function conTarjetas(sellado: string, grupo: Listo, d: DatosSorteo, lang: Lang): ParaCompartir {
   const pantalla = aLaPantalla(grupo, lang);
-  if (new Set(d.ganadores).size < 2 || !lugaresDeMeta(sellado)) return pantalla;
+  if (!grupo.soloEnlace || new Set(d.ganadores).size < 2 || !lugaresDeMeta(sellado)) return pantalla;
   const premios = premioDeCadaUno(d.premio, d.ganadores.length), hechas = new Set<string>();
   pantalla.tarjetas = d.ganadores.flatMap((nombre, i) => {
     const premio = premios[i]?.trim();
@@ -561,12 +561,11 @@ function conTarjetas(sellado: string, grupo: Listo, d: DatosSorteo, lang: Lang):
     return [{
       rotulo,
       preparar: () => {
-        const suyo = { ...d, enlace: "", ganadores: [nombre], premio };
+        const suyo = { ...d, ganadores: [nombre], premio };
         const foto = fotoDeSorteo(lang, suyo);
         // Conserva el personaje de quien ganó, sin dibujar al resto como público.
         delete foto.gente;
-        const mensaje = `${mensajeDeSorteo(lang, suyo)}: ${premio}`;
-        return aLaPantalla({ mensaje, foto, enlace: "", conQr: false, nombres: 0, archivo: `${grupo.archivo}-${i + 1}` }, lang);
+        return aLaPantalla({ ...grupo, mensaje: mensajeParaQuienGano(lang, suyo), foto, archivo: `${grupo.archivo}-${i + 1}` }, lang);
       },
     }];
   });
@@ -630,10 +629,10 @@ function modoVariasDelEnlace(enlace: string): boolean {
 }
 
 /** Desde Mis sorteos y la verificación: el comprobante trae el número de personas, el premio, la fecha y el número del sorteo. */
-export async function compartirSorteo(enlace: string, ganadores: string[], lang: Lang = getLang(), logo?: Logo | null, op: { alAbrir?: "video" | undefined; evento?: string | undefined; empresa?: Empresa; ausentes?: readonly number[] | undefined; suplentes?: readonly string[] | undefined } = {}): Promise<void> {
+export async function compartirSorteo(enlace: string, ganadores: string[], lang: Lang = getLang(), logo?: Logo | null, op: { alAbrir?: "video" | undefined; evento?: string | undefined; empresa?: Empresa; ausentes?: readonly number[] | undefined } = {}): Promise<void> {
   const comprobante = await decodeProof(enlace.slice(enlace.indexOf("#")));
   const datos = datosDeComprobante(comprobante, enlace, ganadores);
-  abrirSorteo({ ...datos, ...(logo ? { logo } : {}), ...(op.empresa ? { empresa: op.empresa } : {}), ...(op.ausentes ? { ausentes: op.ausentes } : {}), ...(op.suplentes?.length ? { suplentes: op.suplentes } : {}) }, lang, {
+  abrirSorteo({ ...datos, ...(logo ? { logo } : {}), ...(op.empresa ? { empresa: op.empresa } : {}), ...(op.ausentes ? { ausentes: op.ausentes } : {}) }, lang, {
     video: (m) => m.videosDelComprobante(comprobante, ganadores, { evento: op.evento ?? "", ...comoSeLee(comprobante.names, modoVariasDelEnlace(enlace)) }),
     ...(op.alAbrir ? { alAbrir: op.alAbrir } : {}),
   });
@@ -779,6 +778,7 @@ export async function prepararEvento(
 ): Promise<Listo> {
   sorteos = enOrdenDeSalida(sorteos);
   const comun = {
+    soloEnlace: true as const,
     foto: fotoDeEvento(lang, titulo, sorteos, op.logo, marcaDePrueba(sorteos)),
     nombres: nombresALaVista([...new Set(sorteos.flatMap((s) => s.names))]),
     archivo: archivoDe(undefined, sorteos.map((s) => s.sealedAt ?? 0).find((x) => x > 0)),

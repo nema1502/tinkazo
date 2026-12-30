@@ -270,6 +270,15 @@ describe.each(IDIOMAS)("la guía de Amigo secreto (%s)", (i) => {
 });
 
 describe.each(IDIOMAS)("la guía de WhatsApp (%s)", (i) => {
+  it("dice los botones de la pantalla de compartir, y que lo que llega al grupo y a quien ganó no cuenta quién ganó", () => {
+    const doc = documento(pagina("whatsapp.html", i)), cinco = doc.querySelector("#paso-5")?.textContent ?? "", seis = doc.querySelector("#paso-6")?.textContent ?? "";
+    for (const clave of ["cmpBtn", "cmpMandarEnlace"]) expect(cinco, clave).toContain(T[i][clave] as string);
+    expect(cinco).toContain(i === "es" ? "sin decir quién ganó" : "without saying who won");
+    expect(cinco).not.toMatch(/foto|picture|photo/i);
+    expect(seis).not.toMatch(/con su premio|with their prize/);
+    expect(seis).toContain(i === "es" ? "Cuando ya vieron el sorteo, mandale este." : "Once everyone has seen the draw, send this one.");
+  });
+
   it("avisarle a quien ganó se hace antes de cerrar el resultado, y dice qué hacer si ya se cerró", () => {
     const paso = documento(pagina("whatsapp.html", i)).querySelector("#paso-6")?.textContent ?? "";
     expect(paso).toContain(i === "es" ? "Antes de cerrar el resultado, tocá Más y después WhatsApp." : "Before you close the result, tap More, then WhatsApp.");

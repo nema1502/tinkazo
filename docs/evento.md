@@ -44,13 +44,13 @@ Un comprobante se puede compartir cuantas veces haga falta, desde Mis sorteos (*
 
 Lo que se comparte es lo mismo que sale en la pantalla del sorteo:
 
-- **El mensaje**, en el idioma de quien comparte: quién ganó y el enlace en el renglón de abajo ([ux.md](ux.md), "Los mensajes").
-- **La foto**, cuadrada para el chat y vertical para historias, con quién ganó en grande ([ux.md](ux.md), "Las fotos para compartir" y "La pantalla de compartir"). Se dibuja en el navegador, como el QR, sin servicios de afuera. Solo la que se manda con el mensaje lleva el QR del enlace.
+- **El mensaje**, en el idioma de quien comparte: una invitación a verlo, sin decir quién ganó, y el enlace en el renglón de abajo ([ux.md](ux.md), "Los mensajes").
+- **La foto**, cuadrada para el chat y vertical para historias, con quién ganó en grande ([ux.md](ux.md), "Las fotos para compartir" y "La pantalla de compartir"). Se dibuja en el navegador, como el QR, sin servicios de afuera. No va con el mensaje: queda para bajarla o para mandársela a quien ganó, y no lleva QR.
 - **El logo de la comunidad**, si quien organiza puso uno: va en la foto, abajo, y dentro del enlace corto, cifrado. En un evento, la página y la foto llevan el logo solo si todos sus sorteos se sellaron con el mismo; si difieren, ninguno. Un enlace largo no lo lleva.
 
-Un QR con un enlace demasiado largo no se leería desde una foto: ahí la foto sale sin QR, y el mensaje trae el enlace igual.
+La de un orden de turnos sí viaja con su mensaje, y con el QR del enlace, porque ahí el resultado es para usarlo. También la que manda quien ganó desde su celular, que es la suya y va sin enlace ni QR. Un QR con un enlace demasiado largo no se leería desde una foto: ahí sale sin QR, y el mensaje trae el enlace igual.
 
-Un evento de varias partes tiene una sola foto, sin QR: uno solo mostraría algunos sorteos y no todos.
+Un evento de varias partes tiene una sola foto.
 
 ## Qué se comprueba sin la cadena
 
@@ -98,16 +98,16 @@ No junta cuentas: lo que otra cuenta selló esa noche no entra, y para eso sigue
 ## Privacidad
 
 - El enlace lleva **los nombres de todas las personas** de cada sorteo que trae, y los ganadores. Quien lo recibe ve las listas completas. Compartilo solo con quien tenga que revisar esos sorteos, igual que un comprobante.
-- La foto que se manda con el mensaje (`src/ui/foto.ts`) lleva el QR del enlace: quien la tenga abre el comprobante, con la lista entera de cada sorteo. La pantalla de compartir dice, arriba del botón, cuántos nombres muestra ese enlace. La que se baja y la vertical para historias van sin QR desde el 16 de diciembre de 2026. La foto del evento es una sola, también cuando el mensaje lleva varios enlaces: ahí va sin QR, porque uno solo mostraría algunos sorteos y no todos.
+- La pantalla de compartir dice, arriba del botón, cuántos nombres muestra el enlace. La foto del evento no lleva QR y no va con el mensaje: quien la reciba no abre ninguna lista. Es una sola, también cuando el mensaje lleva varios enlaces.
 - Compartir intenta primero el enlace corto (`tinkazo.app/c/…`, [workers/enlaces](../workers/enlaces/README.md)): el evento entero va en un solo enlace, y en Cloudflare queda una copia cifrada en el navegador, con la clave solo en el enlace, que Tinkazo no puede leer. No vence, para que el evento se pueda volver a revisar, y Mis sorteos no lo borra: si alguien necesita que se borre, lo pide a hola@tinkazo.app. Si el servicio no contesta, el evento va en las partes de siempre.
 - La página del evento no guarda nada y no envía ningún nombre. Sí lee la red: el registro de cada sorteo en el contrato, la transacción de su sello en el historial cuando el contrato ya no lo guarda, los sorteos del contrato y, si hace falta, las transacciones de las cuentas que pagan y sellan (La noche). Esas lecturas piden números de sorteo, hashes de transacción y direcciones públicas, nunca una lista.
 - Revisar un evento es gratis y no hace falta cuenta.
 
 ## Un sorteo para redes sin los nombres
 
-Abrí el comprobante de un sorteo en Comprobar y tocá **Enlace sin nombres**, debajo de quien ganó. En el celular abre el menú de compartir. En la compu abre WhatsApp con el mensaje escrito, que además queda copiado. Aparece con el verde ya dicho, si se pudo comprobar con el sello y el resultado que todavía guarda el contrato. Si con esa lista hay otro sorteo, no se ofrece. No se ofrece en Amigo secreto porque el orden revela el reparto, ni en un orden de turnos, donde salen todos los lugares y sin los nombres no se entiende. No es el botón de compartir el evento: ese sí incluye las listas.
+Abrí el comprobante de un sorteo en Comprobar y tocá **Enlace sin nombres**, debajo de quien ganó. En el celular abre el menú de compartir. En la compu abre WhatsApp con el mensaje escrito, que además queda copiado. El mensaje invita y no adelanta qué lugar salió: lo dice la página, después de abrirla. Aparece con el verde ya dicho, si se pudo comprobar con el sello y el resultado que todavía guarda el contrato. Si con esa lista hay otro sorteo, no se ofrece. No se ofrece en Amigo secreto porque el orden revela el reparto, ni en un orden de turnos, donde salen todos los lugares y sin los nombres no se entiende. No es el botón de compartir el evento: ese sí incluye las listas.
 
-El enlace lleva solo la red, el contrato y el número. Al abrirlo, Tinkazo consulta el registro público y contrasta los puestos con la huella sellada y la ronda firmada. Los puestos empiezan en 1. Si lo sellado dice que hay suplentes, van aparte, también en el mensaje. La página dice arriba qué lugar salió (Salió el lugar 7 de 18) o todos, en su orden, y lo técnico queda plegado en Todo lo que se comprobó. El texto del premio no aparece, porque puede nombrar a alguien: solo su dibujo. No comprueba los nombres y no da el verde de un comprobante completo. Mira los otros sellos del contrato, como Comprobar: si hay otro con la misma lista, lo dice y no festeja. Si no los pudo mirar, tampoco festeja, lo dice arriba y ofrece Probar de nuevo, igual que sin internet o con un sorteo que todavía no salió. Uno con la misma cantidad de personas queda dicho en Todo lo que se comprobó. Si el contrato no es de Tinkazo o ese número nunca se dio, dice eso. Si el registro dejó de estar disponible, pedí el comprobante completo. Pegado en Comprobar también abre.
+El enlace lleva solo la red, el contrato y el número. Al abrirlo, Tinkazo consulta el registro público y contrasta los puestos con la huella sellada y la ronda firmada. Los puestos empiezan en 1. Si lo sellado dice que hay suplentes, van aparte. La página dice arriba qué lugar salió (Salió el lugar 7 de 18) o todos, en su orden, y lo técnico queda plegado en Todo lo que se comprobó. El texto del premio no aparece, porque puede nombrar a alguien: solo su dibujo. No comprueba los nombres y no da el verde de un comprobante completo. Mira los otros sellos del contrato, como Comprobar: si hay otro con la misma lista, lo dice y no festeja. Si no los pudo mirar, tampoco festeja, lo dice arriba y ofrece Probar de nuevo, igual que sin internet o con un sorteo que todavía no salió. Uno con la misma cantidad de personas queda dicho en Todo lo que se comprobó. Si el contrato no es de Tinkazo o ese número nunca se dio, dice eso. Si el registro dejó de estar disponible, pedí el comprobante completo. Pegado en Comprobar también abre.
 
 ## Límites
 

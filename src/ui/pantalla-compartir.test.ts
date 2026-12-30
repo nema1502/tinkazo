@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // El diccionario entero, como en la página del sorteo: la pantalla lee sus textos de ahí.
 import { T } from "../i18n";
-import { abrirSorteo } from "./compartir";
+import type { SorteoDelEvento } from "../protocol/evento";
+import { abrirSorteo, compartirEvento } from "./compartir";
 import * as foto from "./foto";
 import * as proof from "../protocol/proof";
 import {
@@ -107,7 +108,7 @@ describe("tarjetas por premio", () => {
     vi.spyOn(foto, "premiosTarde").mockResolvedValue(false);
   });
 
-  it.each(["es", "en"] as const)("manda y copia solo lo de su lugar y vuelve al grupo (%s)", async (lang) => {
+  it.each(["es", "en"] as const)("manda su invitación con el enlace para verlo, sin la foto que ya lo cuenta, y vuelve al grupo (%s)", async (lang) => {
     const writeText = vi.fn(), share = vi.fn();
     tactil = true;
     navegador({ writeText, share });
@@ -118,31 +119,48 @@ describe("tarjetas por premio", () => {
     expect(dlg().querySelector(".pco-ve")?.hasAttribute("hidden")).toBe(false);
     await elegir(3);
     expect(dlg().querySelector("img")?.alt).toContain("Mar");
-    expect(foto.fotoParaMandar).toHaveBeenLastCalledWith(expect.objectContaining({ filas: [expect.objectContaining({ nombre: "Mar" })], premio: "Termo" }), "");
-    expect(b("copiar").hidden).toBe(true);
-    await tocar("mensaje");
-    const texto = writeText.mock.calls[0]?.[0];
-    expect(texto).toContain(lang === "es" ? "Ganó Mar" : "Mar won");
-    expect(texto).toContain(lang === "es" ? "sin sello" : "unsealed draw");
-    expect(texto).toContain("Termo");
-    expect(texto).not.toMatch(/Sol|Luz|Paz|https|Bici/);
+    expect(foto.fotoParaBajar).toHaveBeenLastCalledWith(expect.objectContaining({ filas: [expect.objectContaining({ nombre: "Mar" })], premio: "Termo" }));
+    // El enlace es el mismo del grupo, y se dice igual cuántos nombres muestra.
+    expect([b("copiar").hidden, b("copiar").disabled, dlg().querySelector(".pco-ve")?.hasAttribute("hidden")]).toEqual([false, false, false]);
+    // La foto dice que ganó y qué: si fuera con el mensaje, se enteraría en la notificación. Queda en Historia y en Bajar la foto.
+    expect(b("mandar").textContent).toBe(T[lang].cmpMandarEnlace);
+    expect([b("historia").disabled, b("bajar").disabled]).toEqual([false, false]);
     await tocar("mandar");
-    expect(share).toHaveBeenCalledWith({ text: texto, files: [expect.objectContaining({ name: "tinkazo-sorteo-28-4-chat.png" })] });
+    const texto = lang === "es" ? "Mar, tenés que ver cómo salió el sorteo sin sello" : "Mar, you have to see how the unsealed draw turned out";
+    expect(share).toHaveBeenLastCalledWith({ text: `${texto}\n${ENLACE}` });
+    expect(foto.fotoParaMandar).not.toHaveBeenCalled();
+    await tocar("bajar");
+    expect(bajadas).toEqual([["tinkazo-sorteo-28-4.png", SIN_QR]]);
     await elegir(0);
+    expect(b("mandar").textContent).toBe(T[lang].cmpMandarEnlace);
+    await tocar("mandar");
+    expect(share).toHaveBeenLastCalledWith({ text: `${lang === "es" ? "Mirá cómo salió el sorteo sin sello" : "See how the unsealed draw turned out"}\n${ENLACE}` });
     await tocar("copiar");
     expect(writeText).toHaveBeenLastCalledWith(ENLACE);
     expect(b("mandar").getAttribute("aria-describedby")).toBe("pco-ve");
   });
 
-  it("al cambiar de tarjeta no dice que ya copió el mensaje de la nueva", async () => {
+  it("sin su foto, la invitación y el enlace salen igual", async () => {
+    navegador();
+    abrirSorteo(datos, "es", { corto: false });
+    await asentar();
+    vi.mocked(foto.fotoParaMandar).mockResolvedValue(null);
+    vi.mocked(foto.fotoParaBajar).mockResolvedValue(null);
+    await elegir(2);
+    expect(cartel()).toBe("");
+    await tocar("mandar");
+    expect(abiertas).toEqual([`https://web.whatsapp.com/send?text=${encodeURIComponent(`Paz, tenés que ver cómo salió el sorteo\n${ENLACE}`)}`]);
+  });
+
+  it("al cambiar de tarjeta no dice que ya bajó la nueva", async () => {
     navegador();
     abrirSorteo(datos, "es", { corto: false });
     await asentar();
     await elegir(2);
-    await tocar("mensaje");
-    expect(b("mensaje").textContent).toBe(T.es.copied);
+    await tocar("bajar");
+    expect(b("bajar").textContent).toBe(T.es.cmpBajada);
     await elegir(3);
-    expect(b("mensaje").textContent).toBe("Copiar mensaje");
+    expect(b("bajar").textContent).toBe("Bajar la foto");
   });
 
   it("una foto que llega tarde no sustituye a la elegida ni se descarga", async () => {
@@ -150,11 +168,11 @@ describe("tarjetas por premio", () => {
     abrirSorteo(datos, "es", { corto: false });
     await asentar();
     let resolver!: (foto: Blob | null) => void;
-    vi.mocked(foto.fotoParaMandar).mockReturnValueOnce(new Promise((r) => { resolver = r; }));
+    vi.mocked(foto.fotoParaBajar).mockReturnValueOnce(new Promise((r) => { resolver = r; }));
     await elegir(1);
     expect(b("mandar").disabled).toBe(true);
     await elegir(2);
-    resolver(FOTOS.mandar);
+    resolver(FOTOS.bajar);
     await asentar();
     expect(dlg().querySelector("img")?.alt).toContain("Paz");
     await tocar("bajar");
@@ -201,20 +219,20 @@ describe("tarjetas por premio", () => {
     await asentar();
     expect(dlg().querySelectorAll("option")[2]?.textContent).toBe("20 digital dollars, Luz");
     await elegir(2);
-    expect(foto.fotoParaMandar).toHaveBeenLastCalledWith(expect.objectContaining({ empresa, premio: "20 digital dollars" }), "");
+    expect(foto.fotoParaBajar).toHaveBeenLastCalledWith(expect.objectContaining({ empresa, premio: "20 digital dollars" }));
   });
 
   it("pasar por varias con las flechas hace las fotos de la última, y nada más", async () => {
     abrirSorteo(datos, "es", { corto: false });
     await asentar();
-    vi.mocked(foto.fotoParaMandar).mockClear();
+    vi.mocked(foto.fotoParaBajar).mockClear();
     for (const i of [1, 2, 3]) {
       pasarPor(i);
       await vi.advanceTimersByTimeAsync(HASTA_QUEDARSE / 2);
       expect(b("mandar").disabled).toBe(true);
     }
     await vi.advanceTimersByTimeAsync(HASTA_QUEDARSE);
-    expect(foto.fotoParaMandar).toHaveBeenCalledTimes(1);
+    expect(foto.fotoParaBajar).toHaveBeenCalledTimes(1);
     expect(dlg().querySelector("img")?.alt).toContain("Mar");
   });
 
@@ -597,6 +615,133 @@ describe("Mandar", () => {
     await vi.advanceTimersByTimeAsync(10_000);
     expect([abiertas, bajadas]).toEqual([[], []]);
     expect(document.querySelector("dialog")).toBeNull();
+  });
+});
+
+describe("al grupo va la invitación con su enlace, y nunca la foto con quien ganó", () => {
+  const INVITA = `Mirá cómo salió el sorteo del 16 de diciembre\n${ENLACE}`;
+  const alGrupo = (cambios: Partial<ParaCompartir> = {}, lang: "es" | "en" = "es"): Promise<void> => abrir({ mensaje: INVITA, soloEnlace: true, ...cambios }, lang);
+
+  it("el botón dice lo que manda, y la foto sigue a la vista para bajarla", async () => {
+    navegador();
+    await alGrupo();
+    expect(["mandar", "copiar", "historia", "bajar"].map((x) => b(x).textContent)).toEqual(["Mandar el enlace", "Copiar enlace", "Historia", "Bajar la foto"]);
+    expect(dlg().querySelector("img.pco-png")).not.toBeNull();
+    await tocar("bajar");
+    expect(bajadas).toEqual([["tinkazo-sorteo-1.png", SIN_QR]]);
+    await alGrupo({}, "en");
+    expect(b("mandar").textContent).toBe("Send the link");
+  });
+
+  it("en el celular, la hoja del teléfono lleva el mensaje solo", async () => {
+    tactil = true;
+    const share = vi.fn(async (_d: ShareData) => undefined);
+    navegador({ share });
+    await alGrupo();
+    await tocar("mandar");
+    expect(share.mock.calls).toEqual([[{ text: INVITA }]]);
+    expect([canales, abiertas, bajadas]).toEqual([["native"], [], []]);
+  });
+
+  it("en la compu abre WhatsApp en el mismo toque: no copia ni baja la foto, ni pide pegarla", async () => {
+    const write = vi.fn(async (_i: unknown[]) => undefined);
+    vi.stubGlobal("ClipboardItem", class { constructor(public datos: Record<string, Blob>) {} });
+    navegador({ write });
+    await alGrupo();
+    b("mandar").click();
+    // Un toque doble abre una sola pestaña.
+    b("mandar").click();
+    expect(abiertas).toEqual([`https://web.whatsapp.com/send?text=${encodeURIComponent(INVITA)}`]);
+    await asentar();
+    expect([write.mock.calls.length, bajadas, cartel(), canales]).toEqual([0, [], "", ["whatsapp"]]);
+    expect(dlg().classList.contains("pco-pegar")).toBe(false);
+    await vi.advanceTimersByTimeAsync(ANTES_DE_ABRIR_WHATSAPP);
+    await tocar("mandar");
+    expect(abiertas).toHaveLength(2);
+  });
+
+  it("si el navegador no deja abrir WhatsApp, el botón pasa a ser WhatsApp, y al abrirlo vuelve a decir lo suyo", async () => {
+    navegador();
+    vi.stubGlobal("open", () => null);
+    await alGrupo();
+    await tocar("mandar");
+    expect([b("mandar").textContent, canales, bajadas]).toEqual(["WhatsApp", [], []]);
+    vi.stubGlobal("open", abrirPestana);
+    await tocar("mandar");
+    expect(abiertas).toHaveLength(1);
+    expect(b("mandar").textContent).toBe("Mandar el enlace");
+  });
+
+  it("si la hoja del teléfono no deja, sigue por WhatsApp, también sin la foto", async () => {
+    tactil = true;
+    navegador({ share: fallaCon("NotAllowedError") });
+    await alGrupo();
+    await tocar("mandar");
+    expect([abiertas, bajadas, cartel()]).toEqual([[`https://wa.me/?text=${encodeURIComponent(INVITA)}`], [], ""]);
+  });
+
+  describe("cada uno que manda", () => {
+    const uno = { enlace: ENLACE, ganadores: ["Ana Quispe"], total: 5, premio: "Una bici", fecha: Date.UTC(2026, 11, 16, 16) / 1000 };
+    beforeEach(() => {
+      vi.spyOn(proof, "decodeProof").mockResolvedValue({ names: ["Ana Quispe"] } as proof.Proof);
+      vi.spyOn(foto, "traerDibujos").mockResolvedValue(null);
+      vi.spyOn(foto, "fotoParaMandar").mockResolvedValue(FOTOS.mandar);
+      vi.spyOn(foto, "fotoParaBajar").mockResolvedValue(FOTOS.bajar);
+      vi.spyOn(foto, "fotoParaHistoria").mockResolvedValue(FOTOS.historia);
+      vi.spyOn(foto, "premiosTarde").mockResolvedValue(false);
+      tactil = true;
+    });
+    const loQueSale = async (abre: () => unknown): Promise<ShareData | undefined> => {
+      const share = vi.fn(async (_d: ShareData) => undefined);
+      navegador({ share });
+      abre();
+      await vi.waitFor(() => expect(b("mandar").disabled).toBe(false));
+      await tocar("mandar");
+      return share.mock.calls[0]?.[0];
+    };
+
+    it("un sorteo: el mensaje solo, y la foto a la vista es la misma que se baja, sin el QR que abre la lista", async () => {
+      expect(await loQueSale(() => abrirSorteo(uno, "es", { corto: false }))).toEqual({ text: INVITA });
+      expect(foto.fotoParaMandar).not.toHaveBeenCalled();
+      expect(dlg().querySelector("img")?.src).toContain(`/${SIN_QR}`);
+    });
+
+    it("un evento, igual", async () => {
+      const s = { v: 2, names: ["Ana Quispe", "Beto Paz"], round: 7, signature: "ab", prize: "Bici", ganadores: ["Ana Quispe"] } as unknown as SorteoDelEvento;
+      const sale = await loQueSale(() => compartirEvento("Meetup", [s], "es", null, undefined, { enlace: ENLACE }));
+      expect(sale?.files).toBeUndefined();
+      expect(sale?.text).toMatch(/^Mirá cómo salió\. Meetup: 1 sorteo\nhttps/);
+      expect(foto.fotoParaMandar).not.toHaveBeenCalled();
+    });
+
+    it.each([["es", "Mandar", "Mi foto en el sorteo del 16 de diciembre"], ["en", "Send", "My photo from the December 16 draw"]] as const)("Mandar mi foto, de quien ganó: va su foto, con una línea que no invita a abrir nada (%s)", async (lang, tecla, texto) => {
+      const { enlace: _, ...suyo } = uno;
+      const sale = await loQueSale(() => abrirSorteo({ ...suyo, enlace: "" }, lang, { corto: false, miFoto: true }));
+      expect([sale?.text, sale?.files?.map((f) => f.size)]).toEqual([texto, [CON_QR]]);
+      expect(foto.fotoParaMandar).toHaveBeenLastCalledWith(expect.anything(), "");
+      expect([b("mandar").textContent, b("copiar").hidden]).toEqual([tecla, true]);
+    });
+
+    it("Mandar mi foto sin la foto no manda una línea suelta: lo dice, y Mandar queda apagado", async () => {
+      navegador();
+      vi.mocked(foto.fotoParaMandar).mockResolvedValue(null);
+      vi.mocked(foto.fotoParaBajar).mockResolvedValue(null);
+      abrirSorteo({ ...uno, enlace: "" }, "es", { corto: false, miFoto: true });
+      await vi.waitFor(() => expect(cartel()).toBe("La foto no salió"));
+      expect(b("mandar").disabled).toBe(true);
+    });
+
+    it("sin un enlace no dice Mandar el enlace: va la foto", async () => {
+      const sale = await loQueSale(() => abrirSorteo({ ...uno, enlace: "" }, "es", { corto: false }));
+      expect([sale?.files?.length, b("mandar").textContent]).toEqual([1, "Mandar"]);
+    });
+
+    it("un orden de turnos queda como siempre: la foto del orden con su mensaje, porque es para usarlo", async () => {
+      const sale = await loQueSale(() => abrirSorteo({ ...uno, ganadores: ["Ana", "Beto", "Sol"], total: 3, premio: "Turnos" }, "es", { corto: false }));
+      expect(sale?.files?.map((f) => f.size)).toEqual([CON_QR]);
+      expect(sale?.text).toBe(`Orden de los turnos\n${ENLACE}`);
+      expect(b("mandar").textContent).toBe("Mandar");
+    });
   });
 });
 

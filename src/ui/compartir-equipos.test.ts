@@ -4,7 +4,7 @@ import { mensajeDeSorteo } from "../modos/mensajes";
 import { fotoDeSorteo } from "./compartir";
 
 /**
- * Con una lista de equipos, lo que se pega en el grupo y el texto de la foto dicen equipos y no personas. Quien
+ * Con una lista de equipos, el texto de la foto dice equipos y no personas, y lo que se pega en el grupo invita a verlo. Quien
  * llama sabe si la lista sellada es de equipos y lo avisa con `equipos`. Sin ese dato, todo sigue igual que antes.
  */
 
@@ -13,19 +13,16 @@ const enlace = "https://tinkazo.app/verificar.html#rEJEMPLO";
 describe("el mensaje del sorteo con una lista de equipos", () => {
   const diez = Array.from({ length: 10 }, (_, i) => `Equipo ${i + 1}`);
 
-  it("nombra a los equipos que ganaron, y con muchos dice cuántos equipos son, nunca personas", () => {
+  it("es la misma invitación: ni qué equipo ganó ni cuántos", () => {
     const uno = { ganadores: ["Los Cóndores"], total: 12, premio: "Pizza", enlace, equipos: true };
-    expect(mensajeDeSorteo("es", uno)).toBe(`Ganó Los Cóndores\n${enlace}`);
-    expect(mensajeDeSorteo("en", uno)).toBe(`Los Cóndores won\n${enlace}`);
-    expect(mensajeDeSorteo("es", { ...uno, ganadores: diez })).toBe(`Ganaron 10 equipos\n${enlace}`);
-    expect(mensajeDeSorteo("en", { ...uno, ganadores: diez })).toBe(`10 teams won\n${enlace}`);
+    for (const ganadores of [uno.ganadores, diez]) {
+      expect(mensajeDeSorteo("es", { ...uno, ganadores })).toBe(`Mirá cómo salió el sorteo\n${enlace}`);
+      expect(mensajeDeSorteo("en", { ...uno, ganadores })).toBe(`See how the draw turned out\n${enlace}`);
+    }
   });
 
-  it("sin el dato de equipos, o con varias participaciones por persona, cuenta personas", () => {
+  it("con varias participaciones por persona, la foto cuenta personas", () => {
     const d = { ganadores: diez, total: 12, premio: "", enlace };
-    expect(mensajeDeSorteo("es", d)).toContain("Ganaron 10 personas");
-    expect(mensajeDeSorteo("en", d)).toContain("10 people won");
-    expect(mensajeDeSorteo("es", { ...d, total: 20, personas: 12, equipos: true })).toContain("Ganaron 10 personas");
     expect(fotoDeSorteo("es", { ...d, total: 20, personas: 12, equipos: true }).entre).toBe("entre 12 personas");
   });
 });
