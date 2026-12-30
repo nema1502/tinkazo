@@ -23,15 +23,21 @@ export function anotarEscena(d: Resultado, juego: Game, extra: {
 
 // El campo adicional vive solo en la copia de transporte, como los ganadores que añade el evento.
 // Los lectores viejos lo ignoran. La versión es de escena, no del comprobante.
-export async function enlaceConShow(p: Proof, d: Resultado, base = location.origin): Promise<string> {
+export async function enlaceConShow(p: Proof, d: Resultado, base = location.origin, decorar = (url: string) => url): Promise<string> {
   const plan = planes.get(d);
-  if (plan && plan.flatMap(e => e.puestos).length === d.winners.length) {
-    const show = "1:" + plan.map(e => [e.juego, ...e.puestos].join(".")).join(":");
+  if (plan) {
+    const vistos = new Set(plan.flatMap(e => e.puestos));
+    const partes = plan.map(e => [e.juego, ...e.puestos].join("."));
+    // Cuando todos ganan el último lugar no tuvo rival ni escena.
+    if (vistos.size + 1 === p.names.length && d.winners.length === p.names.length) {
+      partes.push("sin." + d.winners.findIndex((_, i) => !vistos.has(i)));
+    } else if (vistos.size !== d.winners.length) return decorar(await proofUrl(p, base));
+    const show = "1:" + partes.join(":");
     const transporte = { ...p, show };
-    const link = await proofUrl(transporte, base);
+    const link = decorar(await proofUrl(transporte, base));
     if (link.length <= EVENTO_PRESUPUESTO_CARACTERES) return link;
   }
-  return proofUrl(p, base);
+  return decorar(await proofUrl(p, base));
 }
 
 export function separarShow<T extends Proof>(datos: T): { proof: T; show: unknown } {
@@ -41,22 +47,25 @@ export function separarShow<T extends Proof>(datos: T): { proof: T; show: unknow
   return { proof, show };
 }
 
-const admitidos: readonly Game[] = ["race", "sapo", "trompo", "pinata", "wheel", "guajojo", "toborochi", "bolillas"];
+// Catálogo estable de la escena 1. No importar el kit y sus leyendas en la lectura.
+const admitidos: readonly Game[] = ["race", "salar", "sapo", "trompo", "pinata", "wheel", "guajojo", "toborochi", "bolillas"];
 
-export function escenas(show: unknown, total: number): Escena[] {
-  if (typeof show !== "string" || show.length > 8000 || !show.startsWith("1:")) return [];
+export function escenas(show: unknown, total: number, personas?: number): Escena[] {
+  if (typeof show !== "string" || show.length > EVENTO_PRESUPUESTO_CARACTERES || !show.startsWith("1:")) return [];
   const vistos = new Set<number>();
   const plan: Escena[] = [];
   for (const parte of show.slice(2).split(":")) {
     const [id, ...indices] = parte.split(".");
     const juego = admitidos.find(j => j === id);
-    if (!juego || !indices.length || indices.length > total) return [];
+    const sinRival = personas === total && vistos.size === total - 1;
+    if (sinRival ? id !== "sin" : !juego) return [];
+    if (!indices.length || indices.length > total) return [];
     const puestos = indices.map(Number);
     for (const [i, k] of puestos.entries()) {
       if (!Number.isInteger(k) || k < 0 || k >= total || String(k) !== indices[i] || vistos.has(k)) return [];
       vistos.add(k);
     }
-    plan.push({ juego, puestos });
+    if (juego) plan.push({ juego, puestos });
   }
   return vistos.size === total ? plan : [];
 }

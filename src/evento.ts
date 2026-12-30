@@ -6,6 +6,8 @@ import { HUELLAS_DE_EJEMPLO } from "./ejemplo";
 import { esLineaDePersona } from "./campana/forma-persona";
 import { nombreDePersona } from "./participaciones";
 import { prepararFirma, verifyRoundAsync } from "./protocol/firma";
+import { ofrecerRepeticion } from "./ui/ofrecer-repeticion";
+import { separarShow } from "./ui/repeticion-enlace";
 import { comprobanteDe, type Evento, decodeEvento, type SorteoDelEvento } from "./protocol/evento";
 import { esSinSello } from "./protocol/proof";
 import { fetchRound } from "./protocol/quicknet";
@@ -208,7 +210,7 @@ function lectorDeRegistros(sorteos: SorteoDelEvento[]): (c: ContratoOficial, id:
 async function revisar(s: SorteoDelEvento, leer: (c: ContratoOficial, id: string) => Promise<Registro>): Promise<Fila> {
   const ganadoresDelEnlace = Array.isArray(s.ganadores) ? s.ganadores : [];
   const r = await revisarComprobante(
-    comprobanteDe(s),
+    comprobanteDe(separarShow(s).proof),
     {
       verificarFirma: verifyRoundAsync,
       traerFirma: async (round) => (await fetchRound(round, { attempts: 3, delayMs: 1500 })).signature,
@@ -726,6 +728,12 @@ function pintarLista(): void {
   $("ev-count").textContent = entran.length === 1 ? t("evUnSorteo") : t("evNSorteos").replace("{n}", String(entran.length));
   contarLasListasDelEvento(entran.map((s) => s.names));
   $("ev-lista").innerHTML = entran.length ? entran.map((s, i) => tarjeta(s, i)).join("") : "";
+  $("ev-lista").querySelectorAll(".ev-sorteo > .body").forEach((caja, i) => {
+    const f = filas[i], s = entran[i];
+    if (s && f && !f.mal && !f.repetido && f.ganador === "ok" && (f.cadena === "ok" || f.cadena === "libre")) {
+      ofrecerRepeticion(caja, f.r, separarShow(s).show, premioDe(f.r, s.prize, []));
+    }
+  });
   const mirados = hastaDondeSeMiraron();
   $("ev-otros").textContent = mirados;
   $("ev-otros").hidden = !mirados;

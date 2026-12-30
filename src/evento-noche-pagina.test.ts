@@ -228,6 +228,7 @@ async function abrirEvento(o: {
   otras?: SorteoDeOtraParte[];
   /** La lista de cada número del enlace; sin ella, la de siempre. */
   listas?: Record<number, string[]>;
+  show?: string;
   /** Con el cuerpo de la cara nueva del sitio. */
   caraNueva?: boolean;
 }): Promise<void> {
@@ -248,6 +249,7 @@ async function abrirEvento(o: {
   for (const id of ids) h.sellos.set(String(id), { organizer: ANA, listHash: huella(id), round: 30_000_000 + id, sealedAt: T0 + (id - 5) * 600 });
   const { encodeEvento } = await import("./protocol/evento");
   const sorteo = (id: number) => ({
+    show: o.show,
     v: 1,
     names: o.listas?.[id] ?? NOMBRES,
     round: 30_000_000 + id,
@@ -297,6 +299,11 @@ afterEach(() => {
 });
 
 describe("la página del evento con la noche a la vista", () => {
+  it.each(["1:wheel.0", "1:wheel.1", undefined])("la escena %s no cambia la revisión y solo se ofrece si corresponde", async show => {
+    await abrirEvento({ titulo: "Meetup", consulta: "", todos: [raffle(5, 0)], show });
+    await vi.waitFor(() => expect(clase()).toBe("verdict ok"), { timeout: 20_000 });
+    expect(document.querySelectorAll(".ev-sorteo [data-repeticion]")).toHaveLength(show === "1:wheel.0" ? 1 : 0);
+  });
   it("con la cara nueva del sitio también llega al veredicto y dice hasta dónde miró", async () => {
     await abrirEvento({ titulo: "Meetup", consulta: "", caraNueva: true, lectura: "cortada", todos: [raffle(5, 0)] });
     expect(document.getElementById("s-escena")).not.toBeNull();

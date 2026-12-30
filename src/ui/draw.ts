@@ -5131,7 +5131,8 @@ async function buildProof(names: string[], winners: number[], roundLink: string)
   let link: string;
   try {
     // Sin los modos a la vista el enlace queda como siempre, también el de un orden de turnos (`modoDelComprobante`).
-    link = withMode(await enlaceConShow(proof, d), modoDelComprobante(names, winners.length, f.prize, modesVisible()));
+    const modo = modoDelComprobante(names, winners.length, f.prize, modesVisible());
+    link = await enlaceConShow(proof, d, location.origin, url => withMode(url, modo));
   } catch {
     // Sin comprobante, el QR al menos lleva a la ronda del faro.
     link = roundLink;

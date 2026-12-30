@@ -39,6 +39,17 @@ it("no inventa shows al retomar ni para enlaces viejos, ni publica un plan incom
   expect(await enlaceConShow(p, d, base)).toBe(viejo);
 });
 
+it("conserva la escena anterior al dar el último premio sin rival", async () => {
+  const d = { winners: [1, 0] };
+  const proof = { ...p, names: ["Ana", "Beto"], numWinners: 2 };
+  anotarEscena(d, "race", { lugar: 1 });
+  const limpio = separarShow(await leer(await enlaceConShow(proof, d, base)));
+  expect(limpio.proof).toEqual(proof);
+  expect(limpio.show).toBe("1:race.0:sin.1");
+  expect(escenas(limpio.show, 2, 2)).toEqual([{ juego: "race", puestos: [0] }]);
+  expect(escenas(limpio.show, 2, 3)).toEqual([]);
+});
+
 it("con 300 premios no repite las exclusiones y si no entra conserva el enlace original", async () => {
   const winners = Array.from({ length: 300 }, (_, i) => i);
   const d = { winners };
