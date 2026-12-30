@@ -46,12 +46,14 @@ const comparable = (s: string): string => s.normalize("NFD").replace(/\p{M}/gu, 
  * pintar en medio de ese toque, y ni el foco ni el toque se pierden.
  */
 function igualar(viejo: Element, nuevo: Element): void {
-  for (const { name } of [...viejo.attributes]) if (!nuevo.hasAttribute(name)) viejo.removeAttribute(name);
-  for (const { name, value } of nuevo.attributes) viejo.setAttribute(name, value);
+  for (const a of viejo.getAttributeNames()) if (!nuevo.hasAttribute(a)) viejo.removeAttribute(a);
+  // La foto de una carta que ya se pidió sin esperar (`../show/carta-juego.ts`) sigue así: con la espera de nuevo, en un iPhone quedaba sin foto.
+  for (const a of nuevo.getAttributeNames()) if (a !== "loading") viejo.setAttribute(a, nuevo.getAttribute(a) as string);
   // Lo que se está escribiendo no se pisa.
   if (viejo instanceof HTMLInputElement && viejo !== document.activeElement) viejo.value = (nuevo as HTMLInputElement).value;
   // Un dibujo se cambia entero, y lo que tiene otra forma también.
-  if (nuevo.children.length && nuevo.children.length === viejo.children.length && nuevo.className !== "mu-cosa") [...nuevo.children].forEach((h, i) => igualar(viejo.children[i] as Element, h));
+  const van = nuevo.children;
+  if (van.length && van.length === viejo.children.length && nuevo.className !== "mu-cosa") [...van].forEach((h, i) => igualar(viejo.children[i] as Element, h));
   else if (!viejo.isEqualNode(nuevo)) viejo.replaceChildren(...nuevo.childNodes);
 }
 

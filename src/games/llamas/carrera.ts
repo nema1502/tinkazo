@@ -32,7 +32,7 @@ import { INTERLINEA, tarjetaApaisada, tarjetaRetrato, type DisenoTarjeta } from 
 import { relatoQueCede } from "./carrera-relato";
 import { tiemposFoco } from "../pixi/foco";
 import { enLaFoto, encendidosEn, estadoFoto, franjasDeLaFoto, horaDeLaEscena, quienesSeEncienden, type EstadoFoto } from "./foto-de-llegada";
-import { ECHADA_DUR, FONDO_CARTEL, arribaDelCartel, carrilesDe, hudDe, vistaDelCorral, type Carriles, type Forma, type Pantalla } from "./carrera-forma";
+import { ECHADA_DUR, FONDO_CARTEL, LLEGA_A_LA_PISTA, arribaDelCartel, bajoDelMarcador, carrilesDe, hudDe, vistaDelCorral, vistasAlLargar, type Carriles, type Forma, type Pantalla } from "./carrera-forma";
 import { formaDelGrupo } from "./carrera-filas";
 import { ANTES_DEL_CARTEL, ECHADA_VISIBLE, LLEGADA_TARDE, apareceTanda, crearCaminata, enTanda, ubicarTandas, type Caminata } from "./carrera-caminata";
 import { BAJA, picnicDe, tendido, type Picnic } from "./carrera-picnic";
@@ -1821,11 +1821,7 @@ const MARGEN_LETRERO_Y = 0.3;
       return { persona: q, x: p.x, y: p.y, esc: p.esc, salto: q === d.campeona ? saltoFestejo(tt - golpe) : 0 };
     });
     const puestos = puestosEn(real);
-    // La hora del golpe es la del kit (`crear.ts`): lo que tarda el foco, en segundos reales, pasa a hora de juego dividido por el ritmo.
-    director3D ??= crearCamara3D({
-      marco: { w: P.w, h: P.h, u: P.u }, tAbre: d.tAbre, tCrown: d.tCrown, tGolpe, metaX,
-      carriles: { y0: carr.y0, y1: carr.y1, n: carr.n, esc: carr.esc },
-    });
+    director3D ??= otroDirector();
     // En el cierre, la cámara deja lugar para el cartel (con su rebote de entrada), debajo la ficha con el nombre de la ganadora y debajo su llama entera.
     const fichaGana = fichas.find((f) => f.persona === d.campeona);
     // El piso es el relator con el texto que tenga: si cambia de renglones, la cámara lo sigue de a poco.
@@ -2023,13 +2019,13 @@ const MARGEN_LETRERO_Y = 0.3;
     }
     return cercaALaHora(cercaMemo.van, t - d.tSalida);
   }
-  function vistaGrupo(t: number) {
+  function vistaGrupo(t: number, en3D = !!tres) {
     // Sin 3D las llamas llegan hasta arriba: la cámara le hace lugar a la cara grande de quien se queda.
-    const g = tres || !ventanas.length ? { x: camX(t), y: P.h / 2, z: 1 } : vistaConMedallon(P, forma, { camX: camX(t), atras: forma.profundidad + (forma.arriba ? nombreW / 2 + forma.largo / 2 : nombreW + forma.largo), asoma: forma.arriba ? Math.max(0, nombreW - forma.largo) / 2 : 0, m: medallonPlano(), letra: minimoPx("nombre", P.w, P.h) });
+    const g = en3D || !ventanas.length ? { x: camX(t), y: P.h / 2, z: 1 } : vistaConMedallon(P, forma, { camX: camX(t), atras: forma.profundidad + (forma.arriba ? nombreW / 2 + forma.largo / 2 : nombreW + forma.largo), asoma: forma.arriba ? Math.max(0, nombreW - forma.largo) / 2 : 0, m: medallonPlano(), letra: minimoPx("nombre", P.w, P.h) });
     if (d.tandas.length || d.nueva) return g;
     // Pasa del corral bajo la tarjeta al plano de siempre sin sacudón: dos segundos, con la tarjeta ya apagada.
     const c = vistaCorral();
-    const k = suave((t - d.tSalida) / 2.2);
+    const k = suave((t - d.tSalida) / LLEGA_A_LA_PISTA);
     return { x: g.x, y: lerp(c.y, g.y, k), z: lerp(c.z, g.z, k) };
   }
   /** Los cuerpos (y sus nombres) de las ocho en la recta. */
@@ -2188,6 +2184,22 @@ const MARGEN_LETRERO_Y = 0.3;
     }
   }
 
+  // La hora del golpe es la del kit (`crear.ts`): lo que tarda el foco, en segundos reales, pasa a hora de juego dividido por el ritmo.
+  const otroDirector = (): Camara3D => crearCamara3D({
+    marco: { w: P.w, h: P.h, u: P.u }, tAbre: d.tAbre, tCrown: d.tCrown, tGolpe, metaX,
+    carriles: { y0: carr.y0, y1: carr.y1, n: carr.n, esc: carr.esc },
+  });
+  /** En una pantalla parada, desde dónde se mira desde que largan hasta que la cámara llega a la pista: para ubicar el letrero de la largada (`dibujar3D`). */
+  function posesAlLargar(): Pick<Geometria3D, "posesAlLargar"> {
+    if (P.w >= P.h) return {};
+    const director = otroDirector(), puestosEn = (tt: number): Puesto[] => d.lanes.map((q) => { const p = posicion(q, tt); return { persona: q, x: p.x, y: p.y, esc: p.esc }; });
+    return { posesAlLargar: vistasAlLargar(d.tandas.length ? vistaTanda() : vistaCorral(), (s) => vistaGrupo(d.tSalida + s, true)).map(({ s, x, y, z }) => {
+      const t = d.tSalida + s, cerca = cercaEnLaPista(t), base = camara3D({ x, y: y + (P.retrato ? cerca.baja : (0.03 * P.h) / z), zoom: z * cerca.k, rot: 0 }, P.w, P.h, P.u, forma.esc);
+      const va = director.cuadro({ t, puestos: puestosEn(t), puestosEn, base, ganadora: d.campeona, golpeEn: null });
+      return va.plano === "base" ? base : va.pose;
+    }) };
+  }
+
   /** El mundo 2D que el prototipo 3D tiene que vestir: lo mismo que pinta `pintarSuelo` y `pintarMarcas`. */
   function geometria3D(): Geometria3D {
     const zonas: ZonaSuelo[] = [{ desde: -1e9, hasta: 0, tipo: "corral", color: TERRENO_COLOR.corral, acento: TERRENO_ACENTO.corral }];
@@ -2200,7 +2212,7 @@ const MARGEN_LETRERO_Y = 0.3;
       pasoPostes: 0.2 * P.w, conPorton: d.tandas.length > 0, conPortonesRecta: d.tiempos.echadas.length > 0,
       tAbre: d.tAbre,
       corral: corralAncho,
-      escRecta: carr.esc, rotuloMeta: k.txt("carRotuloMeta"), rotuloSalida: k.txt("carSalida").replace(/[¡!]/g, "").toUpperCase(),
+      escRecta: carr.esc, rotuloMeta: k.txt("carRotuloMeta"), rotuloSalida: k.txt("carSalida").replace(/[¡!]/g, "").toUpperCase(), arribaHay: bajoDelMarcador(P), ...posesAlLargar(),
       vallas: vallasDelPlan(),
       // La piedrita del tropiezo se mueve: no va con las fijas, el 3D la pone en cada cuadro (`Entrada3D.piedrita`).
       rocas: [...listaRocas(), ...listaPiedritas().filter((_, k) => k !== tropiezoDe()?.piedrita)],
@@ -2477,7 +2489,7 @@ const MARGEN_LETRERO_Y = 0.3;
       anotarEncuadre(t);
     },
     vistaPresentacion,
-    vistaGrupo,
+    vistaGrupo: (t: number) => vistaGrupo(t),
     cajaCarriles,
     cajasDelFrente,
     caja,

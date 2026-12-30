@@ -141,6 +141,14 @@ export function meter(c: Caja, zona: Zona): { dx: number; dy: number; s: number 
   return dx === 0 && dy === 0 && s === 1 ? null : { dx, dy, s };
 }
 
+/** Lo que tapa la muesca del celular a cada costado, en píxeles. */
+export interface Lados {
+  readonly izq: number;
+  readonly der: number;
+}
+/** Dónde empieza una ficha de ese ancho para quedar entera, a `borde` de cada costado y fuera de la muesca. */
+export const aLoAncho = (x: number, w: number, ancho: number, borde: number, lados?: Lados): number => Math.max(borde + (lados?.izq ?? 0), Math.min(ancho - (lados?.der ?? 0) - w - borde, x));
+
 /** Lo que hace la guardia con un nombre en un cuadro: nada, correrlo lo justo, o no dibujarlo. */
 export type Guardia = { tipo: "nada" } | { tipo: "tapar" } | { tipo: "correr"; dx: number; dy: number; s: number };
 

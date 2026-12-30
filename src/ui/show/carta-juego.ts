@@ -37,13 +37,14 @@ const CON_FOTO: readonly string[] = ["race", "sapo", "trompo", "pinata", "wheel"
 export const fotoDelJuego = (g: Game, deDia = false): string => (CON_FOTO.includes(g) ? `/juegos/carta/${g}` : `/juegos/portada/${g}-360`) + `${deDia ? "-light" : ""}.webp`;
 export const nombreDelJuego = (g: Game): string => t(claveNombre(g));
 
-/** Las dos fotos, de noche y de día: la hoja de estilos muestra la que va, y la otra no baja. */
+/** Las dos fotos, de noche y de día: la hoja de estilos muestra la que va, y la otra no baja. La que va no espera: en un iPhone el botón quedaba sin foto. */
 const fotos = (g: Game): HTMLImageElement[] =>
   [false, true].map((deDia) => {
     const img = nodo("img", deDia ? "cj-cla" : "cj-osc");
     img.alt = "";
     img.loading = "lazy";
     img.src = fotoDelJuego(g, deDia);
+    requestAnimationFrame(() => img.getClientRects().length && (img.loading = "eager"));
     return img;
   });
 

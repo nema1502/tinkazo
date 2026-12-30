@@ -14,6 +14,8 @@ export interface BordesDelMundo {
   bordePista: Bordes;
   /** El alto de la llama más grande que corre en esta ronda, en píxeles del mundo 2D: por encima van las vigas de los arcos. */
   altoLlama: number;
+  /** Cuánto se escala el dibujo de las que salen juntas: a esa altura mira la cámara en la largada. */
+  escGrupo: number;
 }
 
 export interface CaminoDeLaRonda {
@@ -45,5 +47,6 @@ export function bordesDelMundo(o: CaminoDeLaRonda): BordesDelMundo {
     bordeCorral, bordeMeta,
     bordePista: { arriba: Math.min(bordeCorral.arriba, bordeMeta.arriba - sube), abajo: Math.max(bordeCorral.abajo, bordeMeta.abajo + baja) },
     altoLlama: ALTO_CON_OREJAS * TAM3D * Math.max(o.grupo.esc, o.carr.esc, o.tanda?.esc ?? 0),
+    escGrupo: o.grupo.esc,
   };
 }

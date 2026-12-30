@@ -216,14 +216,16 @@ describe("la lista de ejemplo con cantidad (?n=)", () => {
     for (const bueno of ["2", "6", "7", "18", "150", "300", "2000"]) expect(s.cantidadDeLaDemo(bueno)).toBe(Number(bueno));
   });
 
-  it("arma una lista de ese largo con los nombres de ejemplo numerados, igual que la escena fija", async () => {
+  it("arma una lista de ese largo con nombres distintos y sin números, igual que la escena fija", async () => {
     const s = await load();
     expect(s.nombresDeEjemplo(2)).toEqual(s.SAMPLE.slice(0, 2));
     expect(s.nombresDeEjemplo(18)).toEqual(s.SAMPLE);
     const ciento50 = s.nombresDeEjemplo(150);
     expect(ciento50).toHaveLength(150);
-    expect(ciento50[18]).toBe(`${s.SAMPLE[0]} 2`);
+    expect(ciento50.slice(0, 18)).toEqual(s.SAMPLE);
     expect(new Set(ciento50).size).toBe(150);
-    expect(s.nombresDeEjemplo(300)).toHaveLength(300);
+    for (const nombre of ciento50) expect(nombre).toMatch(/^\p{L}+ \p{L}+$/u);
+    // Con muchísimas ya no quedan distintos: ahí sí van con su número, y siguen sin repetirse.
+    expect(new Set(s.nombresDeEjemplo(2000)).size).toBe(2000);
   });
 });

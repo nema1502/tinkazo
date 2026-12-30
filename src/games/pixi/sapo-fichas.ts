@@ -13,6 +13,9 @@ export function puntoDelNombre(h: Point, holeR: number, parado: boolean): Point 
   return { x: h.x * k, y: h.y * k };
 }
 
+/** El agujero del fondo, al medio: su nombre no va al costado de la ranita, va sobre su cabeza. */
+export const nombreSobreLaCabeza = (h: Point): boolean => h.y < -0.6 && Math.abs(h.x) <= 0.35;
+
 /**
  * El mismo lugar con su altura, para la cámara del 3D: el del fondo, al medio, va sobre la cabeza de su ranita. Los demás, al costado de la
  * suya, y los de atrás a la altura de la cabeza.
@@ -20,7 +23,7 @@ export function puntoDelNombre(h: Point, holeR: number, parado: boolean): Point 
 export function nombreEnEl3D(h: Point, holeR: number, parado: boolean): Point & { alto: number } {
   const p = puntoDelNombre(h, holeR, parado), R = holeR * tamDeRanita(parado);
   if (h.y >= -0.6) return { ...p, alto: 0 };
-  return Math.abs(h.x) <= 0.35 ? { x: p.x, y: h.y, alto: R * 2.05 } : { ...p, alto: R * 0.9 };
+  return nombreSobreLaCabeza(h) ? { x: p.x, y: h.y, alto: R * 2.05 } : { ...p, alto: R * 0.9 };
 }
 
 /**
@@ -49,6 +52,65 @@ export function apartarDelMedio(fichas: readonly (Point & { ax: number; ay: numb
     return aire;
   });
 }
+
+/** La grilla de los nombres del principio, sin escalar: cuántas columnas, en qué celda va cada quien, dónde está el medio de cada fila y lo que miden todas juntas. */
+export interface Grilla {
+  readonly cols: number;
+  readonly escala: number;
+  readonly celda: readonly number[];
+  readonly medios: readonly number[];
+  readonly alto: number;
+}
+/** Con más personas que estas, las columnas se eligen con una cuenta corta: ordenarlas a todas para cada cantidad de filas trababa el celular al girarlo. */
+const MUCHAS = 200;
+/**
+ * En cuántas columnas van los nombres para que entren todos en `w` por `h` lo más grandes que se pueda. `altos` es lo que mide cada uno y `cw` el más
+ * ancho. Cada fila mide lo que su nombre más alto: con todas del alto del que va en dos renglones, uno solo le achicaba la letra a los demás.
+ */
+export function grillaDeNombres(altos: readonly number[], w: number, h: number, cw: number, enCeldas: (cols: number, rows: number) => readonly number[]): Grilla {
+  const n = altos.length;
+  const con = (cols: number, rows: number): Grilla => {
+    const celda = enCeldas(cols, rows), filas = new Array<number>(rows).fill(0), medios: number[] = [];
+    celda.forEach((at, i) => { const f = Math.floor(at / cols); filas[f] = Math.max(filas[f]!, altos[i]!); });
+    let alto = 0;
+    for (const f of filas) {
+      medios.push(alto + f / 2);
+      alto += f;
+    }
+    return { cols, escala: Math.min(1.2, w / (cols * cw), h / alto), celda, medios, alto };
+  };
+  let mejor: Grilla = { cols: 1, escala: 0, celda: [], medios: [], alto: 0 };
+  const masAlto = n > MUCHAS ? altos.reduce((a, b) => Math.max(a, b), 0) : 0;
+  for (let cols = 1, antes = 0; cols <= n; cols++) {
+    const rows = Math.ceil(n / cols);
+    // Con las mismas filas y una columna más quedan más chicos.
+    if (rows === antes) continue;
+    antes = rows;
+    const esta = masAlto ? { ...mejor, cols, escala: Math.min(1.2, w / (cols * cw), h / (rows * masAlto)) } : con(cols, rows);
+    if (esta.escala > mejor.escala) mejor = esta;
+  }
+  return masAlto ? con(mejor.cols, Math.ceil(n / mejor.cols)) : mejor;
+}
+/**
+ * En qué celda de la grilla va cada nombre: en la que mira hacia su agujero, así los vuelos no se cruzan en el medio de la mesa. Las columnas de la
+ * izquierda para los agujeros de la izquierda y, en cada columna, de arriba abajo. Quien no llega a la mesa (`suAgujero` no lo tiene) se reparte
+ * entre los mismos agujeros: todos juntos en el medio, se sabía quién quedaba afuera antes de la primera oleada.
+ */
+export function celdasDeLaGrilla(n: number, cols: number, rows: number, suAgujero: ReadonlyMap<number, number>, agujeros: readonly { x: number; y: number }[]): number[] {
+  const destino = Array.from({ length: n }, (_, i) => agujeros[suAgujero.get(i) ?? i % agujeros.length] ?? { x: 0, y: 0 }), celda: number[] = [];
+  const porX = destino.map((_, i) => i).sort((a, b) => destino[a]!.x - destino[b]!.x || a - b);
+  for (let c = 0; c < cols; c++) porX.slice(c * rows, (c + 1) * rows).sort((a, b) => destino[a]!.y - destino[b]!.y || a - b).forEach((i, r) => void (celda[i] = r * cols + c));
+  return celda;
+}
+
+/**
+ * Dónde va «¡Casi!»: arriba de la ranita, que tiene la argolla en su borde, con el aire de lo que se inclina. Encima le tapaba la cara justo cuando
+ * todos la miran. Con el nombre sobre la cabeza (`nombreSobreLaCabeza`) arriba lo tapaba entero: ahí va debajo, sobre la madera. Mide `w` por `h`.
+ */
+export const lugarDelCasi = (rana: Lugar, w: number, h: number, k: number, nombreArriba = false): Lugar => {
+  const x = (rana.x0 + rana.x1) / 2, aire = 0.05 * w + 2 * k, y0 = nombreArriba ? rana.y1 + aire : rana.y0 - aire - h;
+  return { x0: x - w / 2, x1: x + w / 2, y0, y1: y0 + h };
+};
 
 /* ============================================================================ las de las coronadas */
 
