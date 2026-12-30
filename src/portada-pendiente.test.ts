@@ -29,6 +29,7 @@ const NO_HACE_FALTA: Readonly<Record<string, readonly RegExp[]>> = {
     /^tinkazo\.juntos\.(marca|por-nombre|soy)$/,
   ],
   "acompaña a la marca del stand, que sí se mira": [/^tinkazo\.stand-de-guia$/],
+  "es de la carga: dice que esta pestaña ya volvió a cargarse sola, y no hay nada que mostrar": [/^tinkazo\.se-curo$/],
   "es el principio con que se arman otras": [/^tinkazo\.$/],
 };
 

@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-const h = vi.hoisted(() => ({ avisarError: vi.fn() }));
+const h = vi.hoisted(() => ({ avisarError: vi.fn(), recargarUnaVez: vi.fn<(antes: () => void) => Promise<boolean>>() }));
 vi.mock("./errores/aviso", () => ({ avisarError: h.avisarError }));
+vi.mock("./cura-de-la-carga", async (real) => ({ ...(await real<typeof import("./cura-de-la-carga")>()), recargarUnaVez: h.recargarUnaVez }));
 import { alAbrir, esperarHerramienta, laDireccionLaPide, necesitaHerramienta, POR_DETRAS_MS, vaALaHerramienta, type Esperar } from "./portada-carga";
 
 const nunca = () => new Promise<unknown>(() => {});
@@ -19,6 +20,8 @@ beforeEach(async () => {
   for (let i = 0; i < 5; i++) await new Promise((listo) => setTimeout(listo));
   vi.stubGlobal("scrollTo", vi.fn());
   h.avisarError.mockClear();
+  // Ya se curó una vez, o no hay señal: la descarga que falla es un fallo.
+  h.recargarUnaVez.mockReset().mockResolvedValue(false);
   history.replaceState(null, "", "/");
   document.getElementById("aviso-carga")?.remove();
   sessionStorage.clear();
@@ -306,6 +309,57 @@ describe("si la herramienta no llega", () => {
     expect(encargos).toHaveLength(1);
   });
 
+  /** Una descarga cortada, con la página curándose hasta que la prueba lo diga. */
+  const cortada = (error: unknown = new TypeError("Failed to fetch dynamically imported module")) => {
+    let antes!: () => void, termina!: (si: boolean) => void;
+    h.recargarUnaVez.mockImplementation((f) => {
+      antes = f;
+      return new Promise((r) => (termina = r));
+    });
+    const alFallar = vi.fn();
+    abrirPortada({ abrir: () => Promise.reject(error), alFallar });
+    return { alFallar, seVa: () => (antes(), termina(true)), noPudo: () => termina(false) };
+  };
+
+  it.each(["Failed to fetch dynamically imported module: /assets/main-1.js", "Unable to preload CSS for /assets/main-1.css"])("una descarga cortada se cura sola (%s): nadie se entera, y lo tocado antes o mientras tanto se cumple al volver", async (mensaje) => {
+    const { alFallar, seVa } = cortada(new Error(mensaje));
+    tocar("#ejemplo");
+    await vi.waitFor(() => expect(h.recargarUnaVez).toHaveBeenCalledTimes(1));
+    expect([esperando(), voz()]).toEqual([["ejemplo"], "Cargando..."]);
+    // Cambió de idea mientras tanto: vale lo último, con su señal.
+    tocar("#stand");
+    expect([esperando(), voz(), encargos.length]).toEqual([["stand"], "Cargando...", 1]);
+    const termino = vi.fn();
+    void encargos[0]!.then(termino, termino);
+    seVa();
+    for (let i = 0; i < 5; i++) await new Promise((listo) => setTimeout(listo));
+    // El vigía no oye ningún fallo, así que no hay aviso.
+    expect([termino.mock.calls.length, alFallar.mock.calls.length, h.avisarError.mock.calls.length]).toEqual([0, 0, 0]);
+    otraPagina();
+    expect([esperando(), voz()]).toEqual([["stand"], "Cargando..."]);
+  });
+
+  it("si no se pudo curar, el fallo sigue como siempre y no queda nada guardado", async () => {
+    const { alFallar, noPudo } = cortada();
+    tocar("#entrar");
+    await vi.waitFor(() => expect(h.recargarUnaVez).toHaveBeenCalledTimes(1));
+    noPudo();
+    await vi.waitFor(() => expect(alFallar).toHaveBeenCalledTimes(1));
+    await expect(encargos[0]).rejects.toThrow("dynamically imported");
+    expect([esperando(), voz(), sessionStorage.length]).toEqual([[], "", 0]);
+  });
+
+  it("un error del código o un navegador viejo no se curan recargando", async () => {
+    for (const error of [new TypeError("Cannot read properties of null (reading 'append')"), new TypeError("Intl.Segmenter is not a constructor"), new SyntaxError("Unexpected token")]) {
+      const alFallar = vi.fn();
+      abrirPortada({ abrir: () => Promise.reject(error), alFallar });
+      tocar("#ejemplo");
+      await vi.waitFor(() => expect(alFallar).toHaveBeenCalledTimes(1));
+      alAbrir.escuchando?.();
+    }
+    expect(h.recargarUnaVez).not.toHaveBeenCalled();
+  });
+
   const falla = async (): Promise<void> => {
     const alFallar = vi.fn();
     abrirPortada({ abrir: () => Promise.reject(new TypeError("Failed to fetch dynamically imported module")), alFallar });
@@ -321,6 +375,54 @@ describe("si la herramienta no llega", () => {
     encargos = [];
     abrirPortada(op);
   };
+
+  it("lo tocado en Prueba u Oficial también vuelve: con su ruedita en la cabecera nueva, y se cumple al llegar la herramienta", async () => {
+    for (const hash of ["", "#sortear"]) {
+      const { seVa } = cortada();
+      tocar("#modo");
+      await vi.waitFor(() => expect(h.recargarUnaVez).toHaveBeenCalled());
+      seVa();
+      h.recargarUnaVez.mockClear();
+      history.replaceState(null, "", "/" + hash);
+      let llega!: () => void;
+      const caja = document.getElementById("wallet-box")!;
+      caja.replaceChildren();
+      otraPagina({ abrir: () => new Promise<void>((r) => (llega = r)) });
+      expect([voz(), encargos.length]).toEqual(["Cargando...", 1]);
+      // La cabecera se pinta después, con otro botón.
+      caja.innerHTML = '<button id="modo" class="netbadge">Oficial</button><button id="cuenta" class="cuenta-chip fuera">Entrar</button>';
+      alAbrir.pintada!();
+      expect(esperando()).toEqual(["modo"]);
+      const abre = vi.fn();
+      document.getElementById("modo")!.addEventListener("click", abre);
+      llega();
+      await vi.waitFor(() => expect(abre).toHaveBeenCalledTimes(1));
+      expect([esperando(), voz(), sessionStorage.length]).toEqual([[], "", 0]);
+    }
+  });
+
+  it("Sortear y después la cuenta: la página que vuelve va a la herramienta, y al llegar se cumple la cuenta", async () => {
+    history.replaceState(null, "", "/#sortear");
+    const { seVa } = cortada();
+    tocar("#cuenta");
+    await vi.waitFor(() => expect(h.recargarUnaVez).toHaveBeenCalled());
+    seVa();
+    const prepararIngreso = vi.fn(), abre = vi.fn();
+    let llega!: () => void;
+    otraPagina({ abrir: () => new Promise<void>((r) => (llega = r)), prepararIngreso });
+    expect([vista(), prepararIngreso.mock.calls.length]).toEqual(["cargando", 1]);
+    document.getElementById("cuenta")!.addEventListener("click", abre);
+    llega();
+    await vi.waitFor(() => expect(abre).toHaveBeenCalledTimes(1));
+  });
+
+  it("la cabecera que se pinta de nuevo (otro idioma) no pierde la ruedita de lo tocado en ella", () => {
+    abrirPortada();
+    tocar("#cuenta");
+    document.getElementById("wallet-box")!.innerHTML = '<button id="cuenta" class="cuenta-chip fuera">Sign in</button>';
+    alAbrir.pintada!();
+    expect(esperando()).toEqual(["cuenta"]);
+  });
 
   it.each([["entrar", "entrar"], ["cuenta", "entrar"], ["ejemplo", "ejemplo"], ["stand", "stand"]])("Recargar conserva lo tocado (%s): la página nueva lo cumple como un toque en %s, una sola vez", async (tocado, cumple) => {
     document.getElementById("cuenta")!.className = "cuenta-chip fuera";

@@ -319,6 +319,10 @@ jobs:
       # entera y los nombres, que es lo que se publica: sin los nombres, la página que decide adónde va una dirección no está.
       - name: Ninguna dirección se queda dando vueltas
         run: node scripts/check-vueltas.mjs --dist dist-cara-nombres
+      # Un archivo que no baja se vuelve a pedir solo, y la herramienta abre igual (issue 999): se corta una vez cada uno de los
+      # principales, en seis entradas del sitio, y uno que no baja nunca tiene que terminar en el aviso, sin dar vueltas.
+      - name: Un corte mientras carga se cura solo
+        run: node scripts/check-carga.mjs --dist dist-cara-nombres --rapido
       # Un aviso alto o crítico en una dependencia de producción frena `calidad` y con ella `web` (issue 273). Las de
       # desarrollo no viajan al sitio ni a los servicios y no se miran acá. Va al final para que los tipos, la construcción
       # y las comprobaciones de arriba se vean siempre. La base de avisos cambia sola: un aviso nuevo frena el primer pedido

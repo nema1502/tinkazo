@@ -1,8 +1,8 @@
 import { cargaOpcional } from "./carga-opcional";
+import { noLlego, recargarUnaVez } from "./cura-de-la-carga";
 import { avisarError } from "./errores/aviso";
 import { initialLang } from "./idioma";
 import { MARCA_INGRESAR } from "./ui/cuenta-estado";
-import { isStaleChunkError } from "./version-nueva";
 
 /**
  * La portada y la herramienta viven en la misma dirección, y la herramienta es casi todo el peso. Acá se decide cuándo baja y qué se ve
@@ -15,12 +15,15 @@ import { isStaleChunkError } from "./version-nueva";
  *  - Lo demás: baja con el primer toque que la pide, o sola cuando la portada ya se ve y el celular está libre (`portada-adelanta.ts`). La
  *    portada sigue a la vista, y lo tocado lleva una ruedita hasta que llegue.
  *
- * Si no llega, el aviso con Recargar lo pone el vigía, que cuida toda la carga: se le avisa con `tinkazo:baja`.
+ * Si no llega, la página se cura sola una vez (`cura-de-la-carga.ts`), y si tampoco así, el aviso con Recargar lo pone el vigía, que cuida toda
+ * la carga: se le avisa con `tinkazo:baja`.
  */
 export const alAbrir: {
   /** La portada nueva puede pedir un juego. Sin su bandera no se incluye el selector. */
   juego?: (armada: Promise<unknown>) => void;
   escuchando?: () => void;
+  /** La cabecera se volvió a pintar: lo que se había tocado en ella recupera su ruedita. */
+  pintada?: () => void;
   temblor?: () => void;
   /** La portada ya arrancó lo suyo (el tema, las palabras que rotan, el conteo de la visita): la herramienta no lo repite. */
   portada?: boolean;
@@ -99,13 +102,18 @@ export const necesitaHerramienta = (): boolean => laDireccionLaPide() || hayAlgo
 const TEMPRANOS = "[data-cta-entrar], [data-entrar-ensayo], [data-entrar-stand]";
 const DE_LA_CUENTA = "#wallet-box button";
 
-/** Lo tocado que Recargar conserva. Se escribe recién con ese toque y se lee una sola vez, así no queda para otra visita. */
+/** El modo (Prueba u Oficial) y la cuenta que dice Entrar, en la cabecera de ahora: cada vez que se pinta son otros botones. */
+const EL_MODO = "#wallet-box .netbadge";
+const LA_CUENTA = "#wallet-box .cuenta-chip.fuera";
+
+/** Lo tocado que se conserva al volver a cargar, con Recargar o sola. Se escribe recién con ese toque y se lee una sola vez, así no queda para otra visita. */
 const LO_TOCADO = "tinkazo.lo-tocado";
 /** El botón de la cuenta que dice Entrar vale por el grande: los dos abren la misma ventana. */
 const SE_CONSERVA: Readonly<Record<string, string>> = {
   entrar: "[data-cta-entrar], .cuenta-chip.fuera",
   ejemplo: "[data-entrar-ensayo]",
   stand: "[data-entrar-stand]",
+  modo: EL_MODO,
 };
 const queEs = (boton: Element | null): string | undefined => Object.keys(SE_CONSERVA).find((k) => boton?.matches(SE_CONSERVA[k]!));
 
@@ -117,16 +125,20 @@ function conservar(que: string | undefined): void {
   }
 }
 
-/** El botón de esta página que cumple lo que se tocó antes de Recargar. */
-function loTraido(): HTMLElement | undefined {
+/** Lo que se tocó antes de volver a cargar. */
+function loTraido(): string | null {
   try {
     const que = sessionStorage.getItem(LO_TOCADO);
     sessionStorage.removeItem(LO_TOCADO);
-    const botones = [...document.querySelectorAll<HTMLElement>(TEMPRANOS)].filter((b) => queEs(b) === que);
-    return botones.find((b) => b.getClientRects().length) ?? botones[0];
+    return que;
   } catch {
-    return undefined;
+    return null;
   }
+}
+/** El botón de la portada que lo cumple. */
+function elTemprano(que: string | null): HTMLElement | undefined {
+  const botones = [...document.querySelectorAll<HTMLElement>(TEMPRANOS)].filter((b) => queEs(b) === que);
+  return botones.find((b) => b.getClientRects().length) ?? botones[0];
 }
 
 /** Lo más que la herramienta de quien ya entró espera a que la portada termine de verse. */
@@ -149,7 +161,7 @@ export interface Esperar {
  * `version-nueva.ts` no lo ven. Una descarga que no llegó no es un error del código, y de ella se ocupa el vigía.
  */
 export function avisarSiSeRompio(error: unknown): void {
-  if (isStaleChunkError(error) || (error instanceof Error && error.message.startsWith("Unable to preload CSS"))) return;
+  if (noLlego(error)) return;
   avisarError("SITIO-01", "", error);
 }
 
@@ -157,8 +169,8 @@ export function avisarSiSeRompio(error: unknown): void {
 export function esperarHerramienta({ abrir, guardada, prepararIngreso, verPortada, alFallar }: Esperar): () => void {
   let carga: Promise<unknown> | undefined;
   let fallo = false;
-  /** El botón de la cuenta que se tocó: al llegar la herramienta se toca el suyo. */
-  let pendiente: HTMLElement | null = null;
+  /** El botón de la cabecera que se tocó, por cómo se lo encuentra: al llegar la herramienta se toca el suyo. */
+  let pendiente: string | null = null;
   /** El último enlace tocado, y si con él se va a la herramienta mientras la portada sigue a la vista. */
   let enlace: HTMLAnchorElement | null = null;
   let yendo = false;
@@ -181,6 +193,7 @@ export function esperarHerramienta({ abrir, guardada, prepararIngreso, verPortad
     removeEventListener("popstate", navegar);
     removeEventListener("storage", sesion);
     delete alAbrir.escuchando;
+    delete alAbrir.pintada;
   };
   const cargando = (): string => (initialLang() === "en" ? "Loading..." : "Cargando...");
   /** La palabra para quien no ve la pantalla, o nada. */
@@ -205,9 +218,14 @@ export function esperarHerramienta({ abrir, guardada, prepararIngreso, verPortad
   };
   const cargar = (): void => {
     if (carga) return;
-    carga = abrir();
+    const baja = abrir();
     // El aviso de que no llegó es uno solo, el del vigía: sin esto salía también la cinta de versión nueva.
-    void cargaOpcional(carga);
+    void cargaOpcional(baja);
+    // Una descarga cortada se cura sola. Mientras tanto sigue en camino: lo que se toque lleva su ruedita y lo cumple la página que vuelve.
+    carga = baja.catch(async (error: unknown) => {
+      if (noLlego(error) && (await recargarUnaVez(() => conservar(ultimo)))) return new Promise(() => {});
+      throw error;
+    });
     document.dispatchEvent(new CustomEvent("tinkazo:baja", { detail: carga }));
     carga.then(
       () => {
@@ -219,7 +237,7 @@ export function esperarHerramienta({ abrir, guardada, prepararIngreso, verPortad
         // También si mientras tanto pasó a la herramienta: el botón está en las dos. Con algo ya abierto encima, no.
         if (!boton || document.querySelector("dialog[open], .modal-back, .ent-velo")) return;
         // La cuenta se vuelve a pintar con la sesión real: el botón original ya no existe.
-        document.querySelector<HTMLElement>(`#wallet-box ${boton.matches(".netbadge") ? ".netbadge" : ".cuenta-chip.fuera"}`)?.click();
+        document.querySelector<HTMLElement>(boton)?.click();
       },
       (error: unknown) => {
         fallo = true;
@@ -232,8 +250,8 @@ export function esperarHerramienta({ abrir, guardada, prepararIngreso, verPortad
     );
   };
   /**
-   * Ya falló: el navegador recuerda el fallo hasta recargar. No se promete nada de nuevo, se lleva a la salida. El aviso de actualizar el
-   * navegador no tiene botón: ahí el foco va al aviso, que se vuelve a leer y se ve marcado.
+   * Ya falló, y curarse sola no alcanzó. No se promete nada de nuevo, se lleva a la salida. El aviso de actualizar el navegador no tiene
+   * botón: ahí el foco va al aviso, que se vuelve a leer y se ve marcado.
    */
   const aRecargar = (): void => {
     const aviso = document.getElementById("aviso-carga");
@@ -314,12 +332,16 @@ export function esperarHerramienta({ abrir, guardada, prepararIngreso, verPortad
       boton.dataset.tocado = "";
       decir(cargando());
     } else {
-      pendiente = boton;
+      pendiente = boton.matches(EL_MODO) ? EL_MODO : LA_CUENTA;
       ocupar(boton);
     }
     cargar();
   };
   alAbrir.escuchando = soltar;
+  alAbrir.pintada = () => {
+    const boton = pendiente && document.querySelector(pendiente);
+    if (boton) ocupar(boton);
+  };
   document.addEventListener("pointerdown", adelantar, { passive: true });
   document.addEventListener("click", tocar, true);
   addEventListener("hashchange", navegar);
@@ -331,14 +353,20 @@ export function esperarHerramienta({ abrir, guardada, prepararIngreso, verPortad
   const directa = vaALaHerramienta();
   ver(directa ? "cargando" : "portada");
   const traido = loTraido();
-  if (traido && !directa && !document.querySelector("[data-tocado]")) {
-    traido.dataset.tocado = "";
-    decir(cargando());
+  if (!document.querySelector("[data-tocado]")) {
+    const boton = directa ? undefined : elTemprano(traido);
+    if (boton) boton.dataset.tocado = "";
+    // Lo de la cabecera lo cumple la herramienta en cualquier vista. En la portada, Entrar lo cumple el botón grande.
+    else if (traido === "modo" || (directa && traido === "entrar")) pendiente = traido === "modo" ? EL_MODO : LA_CUENTA;
+    if (boton || pendiente) {
+      ultimo = traido!;
+      decir(cargando());
+    }
   }
-  ultimo = queEs(document.querySelector("[data-tocado]"));
+  ultimo ??= queEs(document.querySelector("[data-tocado]"));
   // El vigía ya registró un toque: lo cumple ui/toque-temprano.ts con sus comprobaciones habituales.
-  if (document.querySelector("[data-tocado][data-cta-entrar]")) preparar();
-  if (document.querySelector("[data-tocado]") || necesitaHerramienta()) cargar();
+  if (pendiente === LA_CUENTA || document.querySelector("[data-tocado][data-cta-entrar]")) preparar();
+  if (pendiente || document.querySelector("[data-tocado]") || necesitaHerramienta()) cargar();
   else if (guardada()) porDetras();
   return cargar;
 }

@@ -58,6 +58,7 @@ function cabecera(): void {
     if (vuelve) boton.setAttribute("aria-busy", "true");
     else boton.removeAttribute("aria-busy");
   }
+  alAbrir.pintada?.();
 }
 const pintar = (): void => {
   if (alAbrir.escuchando) cabecera();

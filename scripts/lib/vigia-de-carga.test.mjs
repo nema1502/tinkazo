@@ -29,6 +29,7 @@ async function abrir({ antes = () => {}, url = "https://tinkazo.app/", pagina = 
   let reloj = null;
   let alAvanzar = null;
   let recargas = 0;
+  let esperas = 0;
   const dom = new JSDOM(conVigia(html, pagina, herramienta, despues), {
     url,
     runScripts: "dangerously",
@@ -42,6 +43,12 @@ async function abrir({ antes = () => {}, url = "https://tinkazo.app/", pagina = 
       w.setInterval = (f) => {
         reloj = f;
         return 7;
+      };
+      // El segundo que espera antes de pedir algo otra vez: acá pasa en un turno, y se cuenta.
+      const deVerdad = w.setTimeout;
+      w.setTimeout = (f, ms, ...resto) => {
+        if (ms === 1000) esperas++;
+        return deVerdad.call(w, f, ms === 1000 ? 0 : ms, ...resto);
       };
       w.clearInterval = (n) => {
         if (n === 7) reloj = null;
@@ -75,6 +82,11 @@ async function abrir({ antes = () => {}, url = "https://tinkazo.app/", pagina = 
   });
   const de = (nombre) => d.querySelector(`link[rel=stylesheet][href*="${nombre}"], script[src*="${nombre}"]`);
   await unTurno();
+  const falla = async (n) => {
+    de(n).dispatchEvent(new w.Event("error"));
+    await unTurno();
+    await unTurno();
+  };
   const pagina_ = {
     w,
     d,
@@ -88,11 +100,13 @@ async function abrir({ antes = () => {}, url = "https://tinkazo.app/", pagina = 
       }
       await unTurno();
     },
-    falla: async (n) => {
-      de(n).dispatchEvent(new w.Event("error"));
-      await unTurno();
-      await unTurno();
+    falla,
+    /** Un módulo que no llega tampoco la segunda vez. */
+    noLlega: async (n) => {
+      await falla(n);
+      await falla(n);
     },
+    esperas: () => esperas,
     segundos: async (n) => {
       for (let i = 0; i < n; i++) reloj?.();
       await unTurno();
@@ -199,7 +213,7 @@ describe("el vigía de la carga", () => {
   it.each(["no bajó", "error propio", "método presente"])("conserva Recargar: %s", async (caso) => {
     const p = await abrir();
     delete p.w.AbortSignal.timeout;
-    if (caso === "no bajó") await p.falla("index.js");
+    if (caso === "no bajó") await p.noLlega("index.js");
     else {
       errorDeGuion(p.w, caso === "error propio" ? "app.iniciar is not a function" : "Object.hasOwn is not a function");
       await p.llega("index.js");
@@ -368,14 +382,44 @@ describe("el vigía de la carga", () => {
     expect(p.pedidos).toHaveLength(1);
   });
 
-  it("un módulo que falla saca el aviso en el acto, sin pedirlo de nuevo, y tapa la portada sin vida", async () => {
+  it("el módulo de la página que falla se pide una vez más con otra etiqueta, y si llega nadie se entera", async () => {
     const p = await abrir();
     await p.llega(...HOJAS.map((h) => `${h}.css`));
+    const primera = p.de("index.js");
     await p.falla("index.js");
+    const otra = p.de("index.js");
+    // Una etiqueta que ya se pidió no vuelve a pedir nada, aunque se la copie.
+    expect(otra).not.toBe(primera);
+    expect([otra.type, otra.getAttribute("crossorigin"), otra.src, p.esperas()]).toEqual(["module", "", "https://tinkazo.app/assets/index.js", 1]);
+    expect([p.aviso(), p.d.querySelectorAll('script[src*="index.js"]').length]).toEqual([null, 1]);
+    p.d.body.dataset.vista = "portada";
+    await p.llega("index.js");
+    expect([p.aviso(), p.apagado(), p.recargas()]).toEqual([null, true, 0]);
+  });
+
+  it("si el módulo falla también la segunda vez, sale el aviso en el acto, no se pide más, y tapa la portada sin vida", async () => {
+    const p = await abrir();
+    await p.llega(...HOJAS.map((h) => `${h}.css`));
+    await p.noLlega("index.js");
     expect(p.pedidos).toEqual([]);
+    expect(p.esperas()).toBe(1);
     expect(p.carga()).toBe("tapada");
     expect(p.aviso()?.className).toBe("");
     expect(p.d.body.inert).toBe(true);
+  });
+
+  it("sin señal, una hoja insiste una vez por segundo: si vuelve a tiempo entra sola, y si no, sale el aviso", async () => {
+    let cortes = 2;
+    const p = await abrir({ red: () => (cortes-- > 0 ? Promise.reject(new TypeError("Failed to fetch")) : css(".menu{}")) });
+    await p.falla("menu");
+    await muchosTurnos();
+    expect([p.pedidos.length, p.esperas(), p.aviso()]).toEqual([3, 2, null]);
+    await p.llega("logo.css", "index.css");
+    expect(p.carga()).not.toBe("cruda");
+    const q = await abrir({ red: () => Promise.reject(new TypeError("Failed to fetch")) });
+    await q.falla("menu");
+    for (let i = 0; i < 3; i++) await muchosTurnos();
+    expect([q.pedidos.length, q.aviso()?.className]).toEqual([4, ""]);
   });
 
   it("una red lenta que avanza no lo despierta; quieta, sí, y si al final llega todo el aviso se va solo", async () => {
@@ -411,7 +455,7 @@ describe("el vigía de la carga", () => {
     expect(p.d.body.inert).toBe(false);
     expect(p.carga()).toBeUndefined();
     // Si después algo falla de verdad, ahí sí tapa la portada sin vida.
-    await p.falla("index.js");
+    await p.noLlega("index.js");
     expect(p.aviso()?.className).toBe("");
     expect(p.d.body.inert).toBe(true);
   });
@@ -441,7 +485,7 @@ describe("el vigía de la carga", () => {
     await p.llega(...HOJAS.map((h) => `${h}.css`));
     await p.segundos(60);
     expect(p.aviso()).toBeNull();
-    await p.falla("index.js");
+    await p.noLlega("index.js");
     expect(p.aviso()).not.toBeNull();
   });
 
@@ -449,7 +493,7 @@ describe("el vigía de la carga", () => {
     const html = PAGINA.replace(' class="app-only"', "");
     const p = await abrir({ html, pagina: "/juegos.html" });
     await p.llega("menu", "logo");
-    await p.falla("index.js");
+    await p.noLlega("index.js");
     expect(p.de("index.css").hasAttribute("disabled")).toBe(false);
     await p.llega("index.css");
     expect(p.aviso()?.className).toBe("abajo");
@@ -466,7 +510,7 @@ describe("el vigía de la carga", () => {
     const html = PAGINA.replace(' class="app-only"', "");
     const p = await abrir({ html, pagina: "/juegos.html" });
     await p.llega(...HOJAS.map((h) => `${h}.css`));
-    await p.falla("index.js");
+    await p.noLlega("index.js");
     expect(p.aviso()?.className).toBe("abajo");
     expect(p.d.body.inert).toBe(false);
     expect(p.carga()).toBeUndefined();
@@ -596,7 +640,7 @@ describe("el vigía de la carga", () => {
   it("habla en el idioma de la dirección, del guardado o del navegador, y en el tema pedido", async () => {
     const dice = async (op) => {
       const p = await abrir(op);
-      await p.falla("index.js");
+      await p.noLlega("index.js");
       return [p.aviso()?.lang, p.aviso()?.querySelector("button")?.textContent, p.d.documentElement.dataset.theme, p.d.head.querySelector("style")?.textContent.includes("#171126")];
     };
     expect(await dice({ url: "https://tinkazo.app/?lang=en&theme=dark", guardado: "es" })).toEqual(["en", "Reload", "dark", true]);
@@ -722,13 +766,13 @@ describe("el vigía de la carga", () => {
     await p.segundos(5);
     expect(p.tocados()).toEqual(["entrar"]);
     // Un archivo que falla lo suelta en el acto, con la tarjeta puesta o sin ella.
-    await p.falla("index.js");
+    await p.noLlega("index.js");
     expect(p.aviso()?.className).toBe("");
     expect(p.tocados()).toEqual([]);
     expect(p.voz.textContent).toBe("");
     const q = await portadaSinCodigo();
     q.tocar("#uno");
-    await q.falla("index.js");
+    await q.noLlega("index.js");
     expect(q.tocados()).toEqual([]);
   });
 
@@ -741,7 +785,7 @@ describe("el vigía de la carga", () => {
     });
     await p.llega(...HOJAS.map((h) => `${h}.css`));
     p.w.sessionStorage.setItem("tinkazo.borrador", "Ana");
-    await p.falla("index.js");
+    await p.noLlega("index.js");
     const boton = p.aviso().querySelector("button");
     expect(p.recargas()).toBe(0);
     boton.click();
