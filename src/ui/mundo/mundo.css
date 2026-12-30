@@ -301,15 +301,17 @@ body[data-mundo-vivo] main #sec-participants .mu-hoja > :is(.mu-tecla, .mu-cuant
 @media (min-width: 260px) and (max-width: 699px) { .mu-hoja .red-estado .red-sub:has([data-i="selloNoAhora"] + .mini) { align-items: stretch; } :is(.mu-hoja, #_#_) .red-estado .red-sub:has([data-i="selloNoAhora"] + .mini) .mini { flex: 1 1 0; width: auto; min-width: 0; padding-inline: 6px; white-space: normal; line-height: 1.15; } }
 /* En un celular corto, un aviso de la red cede Ver detalle, y siguen a la vista Cambiar juego, Sorprendeme y el nombre del evento: nadie tocó
    Sortear y se puede querer cambiar. Con los botones de dejarlo o de seguir sin sello, o su pregunta, ceden ellos, y vuelven con la caja cerrada.
-   Más corto, con cualquier aviso cede el nombre del evento, y recién en el más bajo de todos los dos botones. Nada llega a las caras. */
-@media (max-width: 699px) and (max-height: 660px) {
+   Más corto, con cualquier aviso cede el nombre del evento, y recién en el más bajo de todos los dos botones. Nada llega a las caras.
+   Acostado (844 x 390, el celular de costado) hay ancho de sobra pero el alto es el de una pantalla de 480: la misma escalera, porque en
+   el alto manda el aviso y no lo de alrededor. */
+@media (max-width: 699px) and (max-height: 660px), (max-height: 480px) and (min-width: 600px) and (max-width: 1099px) {
   .mu-hoja #red-estado + .txdetalle { display: none; }
   .mu-hoja:has(#tecla :is([data-i="selloNoAhora"], [data-i="redAccSinSello"], [data-i="redConfirmaSi"])) :is(.mu-abajo, .ea-lugar) { display: none; }
 }
-@media (max-width: 699px) and (max-height: 630px) { .mu-hoja:has(#red-estado > *, #tecla > .txstatus.bad) .ea-lugar { display: none; } }
-@media (max-width: 699px) and (max-height: 560px) { .mu-hoja:has(#red-estado > *, #tecla > .txstatus.bad) :is(.mu-abajo) { display: none; } }
-/* Con el zoom al doble, la caja roja queda encima de los premios y de cómo salen: mientras decide, ceden ellos y el teclado no entra a lo tapado. */
-@media (max-width: 699px) and (max-height: 480px) { .mu-hoja:has(#red-estado.rojo > *) .mu-escena :is(.mu-repisa, .mu-cortas) { visibility: hidden; } }
+@media (max-width: 699px) and (max-height: 630px), (max-height: 480px) and (min-width: 600px) and (max-width: 1099px) { .mu-hoja:has(#red-estado > *, #tecla > .txstatus.bad) .ea-lugar { display: none; } }
+@media (max-width: 699px) and (max-height: 560px), (max-height: 480px) and (min-width: 600px) and (max-width: 1099px) { .mu-hoja:has(#red-estado > *, #tecla > .txstatus.bad) :is(.mu-abajo) { display: none; } }
+/* Con el zoom al doble, y acostado, la caja roja queda encima de los premios y de cómo salen: mientras decide, ceden ellos y el teclado no entra a lo tapado. */
+@media (max-width: 699px) and (max-height: 480px), (max-height: 480px) and (min-width: 600px) and (max-width: 1099px) { .mu-hoja:has(#red-estado.rojo > *) .mu-escena :is(.mu-repisa, .mu-cortas) { visibility: hidden; } }
 /* En uno acostado con la letra agrandada los modos van en la fila de la cabecera: con el nombre escrito, el botón de Prueba tapaba el último. */
 @media (max-width: 359px), (max-width: 699px) and (max-height: 480px) { body[data-mundo-vivo][data-mundo][data-vista][data-tab] header .wm-text { display: none; } }
 /* Pantallas bajas: el mundo cede, la gente y la tecla no. */
