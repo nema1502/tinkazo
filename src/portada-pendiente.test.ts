@@ -17,6 +17,7 @@ const NO_HACE_FALTA: Readonly<Record<string, readonly RegExp[]>> = {
   "es lo que se estaba armando, y se repone cuando se abre la herramienta": [
     /^tinkazo\.(borrador|premios|premios-por-sellar|como-salen|en-un-juego|juego-por-premio|lugares-por-ver\.|marca\.v1|amigoEnviados|ya-ganaron|comas-no|modo|traer|stand-cuadro|stand-terminado|equipos\.etiquetas|equipos\.palabra|espectadores|evento|mundo\.noche)$/,
   ],
+  "es a quién ya se le avisó su turno, y se lee con ese orden a la vista": [/^tinkazo\.turnosAvisados$/],
   "es cómo se ve o se oye la herramienta": [
     /^tinkazo\.(lang|pace|muted|musica|musica-modo|vibrar|grande|grande-practica|compartir|ficha|mundo|vitrina|sin3d|mov\.vistas|espera|video|video\.juegos)$/,
   ],
