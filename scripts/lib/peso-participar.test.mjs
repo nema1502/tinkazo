@@ -55,6 +55,8 @@ describe("la prueba de peso de la página del celular", () => {
   it("cuenta como del celular solo lo que no trae nada de la herramienta", () => {
     expect(esSoloDelCelular(["../src/campana/textos.ts"])).toBe(true);
     expect(esSoloDelCelular(["../src/sala/campana.ts", "../src/campana/sesion.ts"])).toBe(true);
+    // Comprobar trae la prueba del navegador viejo en su mismo trozo: sin esto, el trozo entero dejaba de contar.
+    expect(esSoloDelCelular(["../src/metodos-que-faltan.ts", "../src/campana/comprobar-abrir.ts"])).toBe(true);
     expect(esSoloDelCelular(["../src/campana/comision.ts", "../src/idioma.ts"])).toBe(false);
     expect(esSoloDelCelular(["../node_modules/x/y.js"])).toBe(false);
     expect(esSoloDelCelular([])).toBe(false);

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { CABECERAS_DE_SEGURIDAD, POLITICA_DE_JSON } from "../../workers/cabeceras";
 import { montarMundo, type SalaDeCampana } from "./mundo-sala";
@@ -32,13 +33,26 @@ describe("las cabeceras de seguridad de la sala (issue 269)", () => {
     const mundo = await montarMundo();
     mundo.env.CUPOS = {
       idFromName: () => "cupos",
-      get: () => ({ permitir: async () => { throw new Error("fallo simulado"); } }),
+      get: () => ({ permitir: async () => { throw new Error("fallo simulado de ana@example.org"); } }),
     };
+    const registro = vi.spyOn(console, "error").mockImplementation(() => {});
     const r = await mundo.pedir("/v1/sala", { metodo: "POST" });
+    // Queda anotado con su motivo y con el mismo nombre que en el portero, sin lo privado que traiga el mensaje.
+    expect(registro).toHaveBeenCalledTimes(1);
+    const linea = String(registro.mock.calls[0]?.[0]);
+    expect(JSON.parse(linea)).toEqual({ evento: "error-interno", datos: { donde: "fetch", error: expect.stringMatching(/^Error: fallo simulado de \[correo\]\n\s+at /u) as string } });
+    expect(linea).not.toContain("ana@");
+    registro.mockRestore();
     expect(r.status).toBe(500);
     expect(await r.json()).toEqual({ error: "interno" });
     expect(deSeguridad(r)).toEqual(CABECERAS_DE_SEGURIDAD);
     expect(r.headers.get("Content-Security-Policy")).toBe(POLITICA_DE_JSON);
+  });
+
+  it("lo que anota queda guardado, sin la línea de cada pedido, que llevaría la dirección de red de quien se anota", () => {
+    const toml = readFileSync("workers/sala/wrangler.toml", "utf8").split("\r\n").join("\n");
+    expect(toml).toMatch(/^\[observability\]\nenabled = true$/mu);
+    expect(toml).toMatch(/^\[observability\.logs\]\nenabled = true\ninvocation_logs = false$/mu);
   });
 
   it("la página del celular conserva su propia política", async () => {
@@ -47,6 +61,7 @@ describe("las cabeceras de seguridad de la sala (issue 269)", () => {
     const r = await mundo.pedir(`/${id}`, { metodo: "GET" });
     expect(r.status).toBe(200);
     expect(r.headers.get("Content-Security-Policy")).toContain("script-src 'unsafe-inline'");
+    expect(r.headers.get("Cache-Control")).toBe("public, max-age=60");
     expect(deSeguridad(r)).toEqual(CABECERAS_DE_SEGURIDAD);
   });
 });

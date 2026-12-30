@@ -19,14 +19,15 @@ export const RPC_FALSO = "https://rpc.prueba.invalid";
 export { buscarWrangler, puertoLibre };
 
 /**
- * La configuración de la prueba, hecha de la de verdad: sin la cuenta ni el dominio (nada se publica), con otro programa
- * principal, el RPC apuntando a uno que no existe (lo imita `entrada.mjs`) y las variables de prueba.
+ * La configuración de la prueba, hecha de la de verdad: sin la cuenta ni el dominio (nada se publica) ni el registro que guarda
+ * Cloudflare, con otro programa principal, el RPC apuntando a uno que no existe (lo imita `entrada.mjs`) y las variables de prueba.
  */
 export function configuracionDePrueba({ main, extra = {} }) {
   let toml = readFileSync(join(SALA, "wrangler.toml"), "utf8").replace(/\r\n/g, "\n");
   toml = toml
     .replace(/^account_id = .*\n/m, "")
     .replace(/^routes = .*\n/m, "")
+    .replace(/^\[observability(?:\.logs)?\]\n(?:\w+ = .*\n)*/gm, "")
     .replace(/^main = .*\n/m, `main = "${derecha(main)}"\n`)
     .replace(/^RPC_MAINNET = .*\n/m, `RPC_MAINNET = "${RPC_FALSO}"\n`);
   // Una variable que ya está se cambia en su renglón (repetirla no es un toml válido) y una nueva va al final.

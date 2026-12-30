@@ -15,6 +15,7 @@ import { cuentaValida } from "../sala/campana";
 import type { LecturaDelHistorial } from "../stellar/historial";
 import { contratoOficial, type ContratoOficial } from "../stellar/oficiales";
 import { avisarError } from "../errores/aviso";
+import { sabeDescomprimir } from "../sabe-descomprimir";
 import type { TandaQueSeComprueba } from "./comprobar-tanda";
 import { leerRepartido } from "./comprobar-registro";
 import { esLineaDePersona } from "./forma-persona";
@@ -71,6 +72,8 @@ export interface Dictamen {
   porDatos?: true;
   /** Con `porDatos`: puede ser que el servicio que se leyó vaya atrasado, y dentro de un rato alcance. */
   atrasado?: true;
+  /** Con `porDatos`: el enlace va comprimido y este navegador es viejo para abrirlo. La página del comprobante tampoco lo abre acá. */
+  viejo?: true;
 }
 
 export const SIN_LEER: Dictamen = {
@@ -131,7 +134,9 @@ async function sorteoDe(c: Consulta): Promise<Sorteo | Dictamen> {
   }
   const corte = c.comprobante?.indexOf("#") ?? -1;
   if (corte < 0) return SIN_DATOS;
-  const p = await decodeProof(c.comprobante?.slice(corte) ?? "").catch(() => null);
+  const enlace = c.comprobante?.slice(corte) ?? "";
+  if (enlace.startsWith("#z") && !sabeDescomprimir()) return { ...SIN_DATOS, viejo: true };
+  const p = await decodeProof(enlace).catch(() => null);
   if (!p) return SIN_DATOS;
   const ancla = anclaDe(p);
   if (ancla.tipo === "ajeno" || ancla.tipo === "deforme") return AJENO;

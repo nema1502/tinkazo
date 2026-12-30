@@ -31,6 +31,14 @@ describe("la cuenta de quien gana en los Términos", () => {
     expect(String(T.en[CLAVE_DE_LA_CUENTA])).toMatch(/^[\x20-\x7e]+$/);
   });
 
+  it("si la sala guarda su registro, dicen qué queda de un premio y cuántos días", () => {
+    const sala = readFileSync(new URL("../workers/sala/wrangler.toml", import.meta.url), "utf8");
+    expect(sala).toMatch(/^\[observability\]\r?\nenabled = true$/m);
+    expect(String(T.es.tmCampEnvioB)).toContain("Su registro guarda hasta 7 días tu puesto y el comienzo del código del pago.");
+    expect(String(T.en.tmCampEnvioB)).toContain("Its log keeps your spot and the start of the payment's code for up to 7 days.");
+    expect(readFileSync(new URL("../docs/privacidad.md", import.meta.url), "utf8")).toContain("Hasta 7 días desde cada anotación");
+  });
+
   it("dice cuánto espera el premio de cada quien, y qué se consulta al entrar", () => {
     expect(String(T.es[CLAVE_DE_LA_CUENTA])).toContain("lo recibís entrando con esa misma cuenta, también desde otro celular.");
     expect(String(T.en[CLAVE_DE_LA_CUENTA])).toContain("you get it by signing in with that same account, from another phone too.");

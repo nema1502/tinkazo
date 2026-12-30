@@ -48,7 +48,7 @@ const PROHIBIDOS: readonly Prohibido[] = [
 const MIRA_HACIA_ATRAS: Prohibido = { buscar: /\(\?<[=!]/, usar: "una función en el reemplazo, o un recorrido a mano," };
 
 /** Archivos sueltos de la herramienta que se miran además de las carpetas. */
-const SUELTOS: readonly string[] = ["logo-guardado.ts", "pedido-con-plazo.ts"];
+const SUELTOS: readonly string[] = ["logo-guardado.ts", "pedido-con-plazo.ts", "../workers/cuenta/src/pagos.ts"];
 
 /** Un import sin `import()` y sin `type`, y un `import("./algo")` que no es un tipo: los mismos de `campana/partes-del-celular.test.ts`. */
 const ESTATICO = /^\s*(?:import|export)\s+(?!type\b)(?:[^"';]*?\sfrom\s*)?["'](\.{1,2}\/[^"']+)["']/gmu;
@@ -360,7 +360,7 @@ describe("los métodos que los Safari viejos no traen", () => {
   });
 
   it("lo que abre un enlace con nombre y lo que baja el celular que sigue la noche tampoco miran hacia atrás: en un iPhone viejo no cargarían", () => {
-    for (const entrada of ["n.ts", "vivo.ts", "juntos/mundo/noche.ts"]) {
+    for (const entrada of ["n.ts", "vivo.ts", "noche.ts", "juntos/mundo/noche.ts"]) {
       const { archivos } = alAbrir(entrada);
       const encontrados = archivos.flatMap((ruta) =>
         soloCodigo(readFileSync(ruta, "utf8"), true, true).split("\n").flatMap((linea, i) => (MIRA_HACIA_ATRAS.buscar.test(linea) ? [`${relative(SRC, ruta).split(sep).join("/")}:${i + 1}`] : [])),
@@ -494,6 +494,20 @@ describe("docs/architecture.md: desde qué navegadores anda cada página", () =>
     const target = /build:\s*\{[^}]*?target:\s*"([^"]+)"/.exec(config)?.[1];
     expect(target, "el target de build en vite.config.ts").toBeDefined();
     expect(seccion()).toContain(`build.target: "${target}"`);
+  });
+
+  it("nombra los archivos que miran hacia atrás, todos y ninguno más, en la fila de la herramienta y en la nota", () => {
+    const miran = archivosTs(SRC)
+      .filter((ruta) => MIRA_HACIA_ATRAS.buscar.test(soloCodigo(readFileSync(ruta, "utf8"), true, true)))
+      .map((ruta) => `src/${relative(SRC, ruta).split(sep).join("/")}`).sort();
+    const lineas = seccion().split("\n");
+    const nombra = (texto: string | undefined): string[] => [...(texto ?? "").matchAll(/`(src\/[\w/-]+\.ts)`/g)].map((m) => m[1] ?? "").sort();
+    // La fila nombra después la prueba que vigila los métodos, que es otra cosa.
+    expect(nombra(lineas.find((l) => l.startsWith("| Herramienta"))?.split("al pagar un premio")[0])).toEqual(miran);
+    expect(nombra(lineas.find((l) => l.startsWith("- **Por qué la herramienta pide"))?.split("La página del celular")[0])).toEqual(miran);
+    // Y es cierto cuál baja al abrirla y cuál después.
+    const alAbrirla = new Set(alAbrir("main.ts").archivos.map((ruta) => `src/${relative(SRC, ruta).split(sep).join("/")}`));
+    expect(miran.filter((ruta) => alAbrirla.has(ruta))).toEqual(["src/ui/premio-publico.ts"]);
   });
 
   it("la tabla da una versión de Safari, de Chrome y de Firefox en cada fila", () => {

@@ -10,6 +10,7 @@
 import hoja from "./comprobar-panel.css?inline";
 import type { Lang } from "../idioma";
 import { cerrarAlTocarElFondo, frenarElSegundoToque } from "../ui/fondo";
+import { dejarElegido } from "../ui/copiar-texto";
 import { mandarTexto } from "../ui/mandar";
 import { comprobar, SIN_DATOS, SIN_LEER, type Consulta, type Dictamen, type Renglon } from "./comprobar";
 import { TEXTOS_COMPROBAR, type ClaveDeComprobar } from "./textos-comprobar";
@@ -170,6 +171,14 @@ export function abrirPanel(para: ParaComprobar, volverA: HTMLElement): () => voi
     linea.textContent = como === "copy" ? x("copiado") : mensaje;
     linea.hidden = false;
   };
+  /** Este navegador no abre el comprobante, y otro sí: se manda entero, que es lo que hay que abrir allá. */
+  const mandarEnlace = async (enlace: string): Promise<void> => {
+    const como = await mandarTexto(enlace);
+    if (!abierta || (como !== "copy" && como !== null)) return;
+    if (como === "copy") linea.textContent = x("enlaceCopiado");
+    // Puede ser largo: queda en un renglón, ya elegido para copiarlo a mano, y al volver a tocar no se repite.
+    else if (!caja.querySelector("input")) dejarElegido(enlace, x("mandar"), voz);
+  };
   const conPersona = para.quien === "cuenta" || para.quien === "nombre";
   const poner = (d: Dictamen | null): void => {
     const buscarme = para.quien === "sin-decir" ? (para.buscarme?.() ?? null) : null;
@@ -209,6 +218,12 @@ export function abrirPanel(para: ParaComprobar, volverA: HTMLElement): () => voi
     // menos si el registro va atrasado.
     const porDatos = estado === "sin-leer" && d?.porDatos;
     const suPagina = porDatos ? detalles("primary") : null;
+    if (d?.viejo && para.detalles) {
+      const enlace = new URL(para.detalles, location.href).href;
+      linea.textContent = x("viejoB");
+      linea.hidden = false;
+      return ponerAcciones(boton(x("mandar"), "primary", () => void mandarEnlace(enlace)), elCerrar());
+    }
     linea.textContent = clave === "bien" ? "" : x(ajeno ? "ajenoB" : quizasSalio ? "fueraNombreB" : suPagina ? "sinDatosB" : porDatos ? "pendienteB" : `${clave}B`);
     linea.hidden = clave === "bien";
     const denuevo = (clase: string): HTMLButtonElement => boton(x("denuevo"), clase, () => {

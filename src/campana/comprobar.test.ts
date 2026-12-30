@@ -40,6 +40,11 @@ async function caso(names = cuentas, id = "7") {
   return { datos, sello, guardado, historial, registro };
 }
 
+/** El comprobante de `caso()` como lo escribe un navegador que no comprime. */
+const sinComprimir = (c: Awaited<ReturnType<typeof caso>>): string => btoa(JSON.stringify({
+  v: 2, names: cuentas, net: contrato.red, contract: contrato.contractId, id: c.datos.sorteo, round, signature: "0".repeat(96), stx: hash,
+})).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/u, "");
+
 it("con una sola lectura dice las tres cosas, el lugar de la persona y cuánto pasó entre el sello y el número", async () => {
   const c = await caso();
   expect(await comprobar(c.datos, c)).toEqual({
@@ -65,6 +70,23 @@ it("las líneas anónimas comprueban la lista y el resultado, sin decir nada de 
 it("quien no está en la lista se entera, y el resultado se comprueba igual", async () => {
   const c = await caso();
   expect(await comprobar({ ...c.datos, persona: `G${"C".repeat(55)}` }, c)).toMatchObject({ estado: "fuera", renglones: ["si", "no-se-supo", "si"], lugar: null });
+});
+
+it("un navegador que no abre el enlace comprimido lo dice, y no lo confunde con un enlace roto", async () => {
+  const c = await caso(Array.from({ length: 30 }, (_, i) => `p1:${String(i).padStart(26, "a")}`));
+  const datos = { ...c.datos, persona: null };
+  expect(datos.comprobante).toContain("#z");
+  // En Safari antes de 16.4 no está, y Chrome antes de 103 la trae sin este formato.
+  for (const falta of [undefined, class { constructor() { throw new TypeError("deflate-raw"); } }]) {
+    vi.stubGlobal("DecompressionStream", falta);
+    expect(await comprobar(datos, c)).toMatchObject({ estado: "sin-leer", porDatos: true, viejo: true });
+  }
+  // Uno sin comprimir se lee igual en ese navegador.
+  const crudo = await caso();
+  expect((await comprobar({ ...crudo.datos, comprobante: "/verificar.html#r" + sinComprimir(crudo) }, crudo)).estado).toBe("bien");
+  vi.unstubAllGlobals();
+  expect((await comprobar(datos, c)).viejo).toBeUndefined();
+  expect(await comprobar({ ...datos, comprobante: "/verificar.html#zroto" }, c)).not.toHaveProperty("viejo");
 });
 
 it("con la lista en la mano comprueba sin comprobante, por nombre", async () => {

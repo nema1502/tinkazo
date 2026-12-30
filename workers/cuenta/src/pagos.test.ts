@@ -25,6 +25,18 @@ describe("la primera carga", () => {
     expect(await buscarCarga(YO, ctx(poco))).toEqual({ ok: true, valor: null });
   });
 
+  it("se lee también donde no está AbortSignal.timeout, que Chrome trae desde la 103", async () => {
+    const suyo = Object.getOwnPropertyDescriptor(AbortSignal, "timeout") as PropertyDescriptor;
+    Reflect.deleteProperty(AbortSignal, "timeout");
+    try {
+      const h = horizonFalso({ pagos: { [YO]: [pago()] } });
+      expect(await buscarCarga(YO, ctx(h))).toMatchObject({ ok: true, valor: { monto: 50_000_000n } });
+      expect((await cuentaExiste(YO, ctx(h))).ok).toBe(true);
+    } finally {
+      Object.defineProperty(AbortSignal, "timeout", suyo);
+    }
+  });
+
   it("no cuenta lo que no es una carga", async () => {
     const casos: Record<string, PagoFalso> = {
       "USDC de otro emisor": pago({ emisor: Keypair.random().publicKey() }),

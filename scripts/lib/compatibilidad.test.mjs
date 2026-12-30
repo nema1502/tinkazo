@@ -1,5 +1,9 @@
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { minifySync, transformWithOxc } from "vite";
 import { expect, it } from "vitest";
-import { analyze, audit, classify } from "./compatibilidad.mjs";
+import { analyze, audit, classify, provides } from "./compatibilidad.mjs";
+import { known } from "./compatibilidad-pendientes.mjs";
 
 const entry = '<script type="module" src="/assets/app.js"></script>';
 const inspect = (code, files = {}, html = entry) => {
@@ -34,6 +38,29 @@ it("una prueba de disponibilidad solo cubre su rama y su método", () => {
   expect(features(inspect(`if(typeof AbortSignal.timeout===\`function\`) returnSignal(AbortSignal.timeout(ms));
     if(Object.hasOwn) Object.hasOwn(x,k); s.at?.(1); if(ok) xs.at(-1); AbortSignal.timeout(ms)`)))
     .toEqual([".at", "AbortSignal.timeout"]);
+});
+
+it("preguntar con in cuenta como respaldo, solo del mismo método y el mismo objeto", () => {
+  expect(inspect(`const s = "timeout" in AbortSignal ? AbortSignal.timeout(ms) : undefined; if("hasOwn" in Object && x) Object.hasOwn(x,k);
+    "timeout" in AbortSignal && AbortSignal.timeout(ms)`)).toEqual([]);
+  expect(features(inspect(`if("any" in AbortSignal) AbortSignal.timeout(ms); if("timeout" in otro) AbortSignal.timeout(ms);
+    if(!("timeout" in AbortSignal)) AbortSignal.timeout(ms); "timeout" in AbortSignal ? 0 : AbortSignal.timeout(ms)`)))
+    .toEqual(Array(4).fill("AbortSignal.timeout"));
+});
+
+it("una salida temprana o una condición negada también son respaldo, solo para lo que viene después", () => {
+  expect(inspect(`function a(x,k){ if(!Object.hasOwn) return propio(x,k); return Object.hasOwn(x,k) }
+    function b(ms){ if(typeof AbortSignal.timeout !== "function"){ avisar(); throw new Error("falta") } const s = AbortSignal.timeout(ms); return s }
+    const c = !("timeout" in AbortSignal) ? undefined : AbortSignal.timeout(ms);
+    if(!Object.hasOwn || !x) propio(x,k); else Object.hasOwn(x,k); !Object.hasOwn || Object.hasOwn(x,k)`)).toEqual([]);
+  // Sin salir, saliendo por otra cosa, con el uso antes, en la rama equivocada, con las dos condiciones a la vez o en otra función.
+  expect(features(inspect(`function a(x,k){ if(!Object.hasOwn) avisar(); return Object.hasOwn(x,k) }
+    function b(x,k){ if(!x) return; return Object.hasOwn(x,k) }
+    function c(x,k){ const s = Object.hasOwn(x,k); if(!Object.hasOwn) return; return s }
+    function d(x,k){ if(!Object.hasOwn) return Object.hasOwn(x,k) }
+    if(!Object.hasOwn && !x) propio(x,k); else Object.hasOwn(x,k);
+    function e(){ if(!Object.hasOwn) return } function f(x,k){ return Object.hasOwn(x,k) }`)))
+    .toEqual(Array(6).fill("Object.hasOwn"));
 });
 
 it("el relleno del vigía se necesita antes de las dependencias, no en el cuerpo del módulo", () => {
@@ -80,12 +107,53 @@ it("distingue métodos propios y conserva el piso más estricto en trozos compar
   expect(rows.every(row => row.phase === "diferido")).toBe(true);
 });
 
-it("rechaza más usos con la misma huella y cambios de página, fase o argumentos", () => {
-  const [old] = inspect('Object.hasOwn(x,"a")');
-  const current = inspect('Object.hasOwn(y,"a"); Object.hasOwn(y,"a"); Object.hasOwn(y,"b")');
-  const known = [[old.page, old.phase, old.feature, old.fingerprint, 1]];
-  expect(classify([...current, { ...old, phase: "pago" }, { ...old, page: "otra.html" }], known).map(x => x.pending))
-    .toEqual([true, false, false, false, false]);
+it("un pendiente vale por su causa, esté donde esté, y nunca en lo que corre al abrir", () => {
+  const later = code => inspect(code).map(row => ({ ...row, phase: "diferido" }));
+  const [old] = later('function f(x){Object.hasOwn(x,"a");x.deLaLibreria()}');
+  const known = [{ feature: old.feature, fingerprints: [old.fingerprint], marks: ["deLaLibreria"] }];
+  const [same, other] = later('const g=y=>{Object.hasOwn(y,"a"); Object.hasOwn(y,"b"); y.deLaLibreria()}');
+  // La cantidad, la página y el trozo cambian solos: no frenan a nadie.
+  const rows = [old, same, { ...same, page: "otra.html", file: "assets/otro.js" }, { ...same, phase: "pago" }];
+  expect(classify(rows, known).map(x => x.pending)).toEqual([true, true, true, true]);
+  // Otro uso, otro método o el mismo al abrir la página, sí.
+  expect(classify([other, { ...old, feature: ".at" }, { ...old, phase: "entrada" }], known).map(x => x.pending)).toEqual([false, false, false]);
+});
+
+it("lo nuestro escrito igual que lo de una librería es nuevo: la huella sola no alcanza", () => {
+  // La función de verdad, de la librería instalada, y una línea corta como la que escribiría cualquiera.
+  const require = createRequire(import.meta.url);
+  const sdk = createRequire(require.resolve("@stellar/stellar-sdk"));
+  const library = readFileSync(sdk.resolve("feaxios"), "utf8");
+  const ours = "export async function leer(o,p){ if(o.timeout) p.signal=AbortSignal.timeout(o.timeout); return fetch(o.url,p) }";
+  const lazy = code => audit(["participar.html", "assets/app.js", "assets/x.js"], p => p.endsWith(".html") ? entry : p.endsWith("app.js") ? "import('./x.js')" : code);
+  const fromLibrary = lazy(library), own = lazy(ours);
+  expect(own).toHaveLength(1);
+  expect(fromLibrary.map(x => x.fingerprint)).toContain(own[0].fingerprint);
+  expect(classify(fromLibrary, known).map(x => x.pending)).toEqual(fromLibrary.map(() => true));
+  expect(classify(own, known).map(x => x.pending)).toEqual([false]);
+  // Un pendiente sin marcas, o un uso suelto en el módulo, no se da por conocido.
+  expect(classify(fromLibrary, known.map(({ marks, ...k }) => k)).some(x => x.pending)).toBe(false);
+  expect(classify(lazy("if(o.timeout) p.signal=AbortSignal.timeout(o.timeout)"), known).map(x => x.pending)).toEqual([false]);
+});
+
+const vigia = readFileSync(new URL("../../src/vigia-de-carga.js", import.meta.url), "utf8");
+const { code: faltan } = await transformWithOxc(readFileSync(new URL("../../src/metodos-que-faltan.ts", import.meta.url), "utf8"), "f.ts");
+
+it("reconoce el vigía de verdad, y que un guion que llega tarde a ponerlo no cuenta", () => {
+  expect(provides(vigia)).toEqual(["Object.hasOwn"]);
+  expect(provides(minifySync("vigia.js", vigia, { compress: false }).code)).toEqual(["Object.hasOwn"]);
+  expect(provides(`document.title; ${vigia}`)).toEqual([]);
+  expect(inspect("import './dep.js'", { "assets/dep.js": "Object.hasOwn(x,k)" }, `<script>${vigia}</script>` + entry)).toEqual([]);
+});
+
+it("lo que pone un módulo de la entrada sirve para lo que baja después, y no para lo que baja con él", () => {
+  const files = { "assets/faltan.js": minifySync("f.js", faltan, { module: true }).code, "assets/panel.js": "import './sdk.js'", "assets/sdk.js": "Object.hasOwn(x,k); xs.at(-1)" };
+  expect(inspect("import './faltan.js'; import('./panel.js')", files)).toEqual([]);
+  expect(features(inspect("import './faltan.js'; import './sdk.js'", files))).toEqual([".at", "Object.hasOwn"]);
+  // Si solo se precarga o se pide después, no corrió.
+  const preload = '<link rel="modulepreload" href="/assets/faltan.js">';
+  expect(features(inspect("import('./panel.js')", files, preload + entry))).toEqual([".at", "Object.hasOwn"]);
+  expect(features(inspect("import('./faltan.js'); import('./panel.js')", files))).toEqual([".at", "Object.hasOwn"]);
 });
 
 it("sigue el módulo en otro hilo sin prestar el relleno de la página", () => {
@@ -122,6 +190,45 @@ it("detecta un método pasado como función a una biblioteca", () => {
   expect(features(inspect("[obj].map(Object.hasOwn)"))).toEqual(["Object.hasOwn"]);
 });
 
+// Guardado así, el que no lo trae recibe undefined y rompe más tarde, al llamarlo.
+it.each([
+  "const m={own:Object.hasOwn}", "const m=[Object.hasOwn]", "function f(){return Object.hasOwn}", "const f=()=>Object.hasOwn",
+  "const own=propio||Object.hasOwn", "const own=viejo?propio:Object.hasOwn", "(viejo?propio:Object.hasOwn)(x,k)", "const own=listo&&Object.hasOwn",
+  "class A{own=Object.hasOwn}", "function f(own=Object.hasOwn){own(x,k)}", "export default Object.hasOwn", "if(viejo) m={own:Object.hasOwn}",
+])("cuenta el método que se pasa de mano en mano: %s", code => {
+  expect(features(inspect(code))).toEqual(["Object.hasOwn"]);
+  expect(features(inspect(code.replaceAll("Object.hasOwn", "AbortSignal.timeout")))).toEqual(["AbortSignal.timeout"]);
+});
+
+it.each([
+  "if(Object.hasOwn) f()", "const hay=!!Object.hasOwn", "const hay=typeof Object.hasOwn==='function'", "const hay=Object.hasOwn!==undefined",
+  "const own=Object.hasOwn||propio", "const own=Object.hasOwn??propio", "const own=Object.hasOwn?Object.hasOwn:propio", "const m={own:Object.hasOwn||propio}",
+  "function f(){return 'hasOwn' in Object?Object.hasOwn:propio}", "Object.hasOwn&&f()", "Object.hasOwn=propio", "Object.hasOwn||=propio", "Object.hasOwn?.call(null,x,k)",
+])("preguntar si el método está, o traer con qué reemplazarlo, no cuenta: %s", code => {
+  expect(inspect(code)).toEqual([]);
+});
+
 it("un campo de datos llamado at no implica una llamada a un método", () => {
   expect(inspect("const cuando=e=>P('at', L(e.at))")).toEqual([]);
+});
+
+it.each([
+  "function f(fila){const {at}=fila; return new Date(at)}",
+  "function f(fila){const {at:t=0,...o}=fila; return [t,o]}",
+  "function f(fila){const t=fila.at; return t>1}",
+  "function f(fila){let t; t=fila.at; this.at=fila.at; return t}",
+  // Al minificar los nombres se repiten: el que se llama es otro.
+  "function f(e){const t=e.at; return [t, g(({t})=>t()), g(t=>t()), ()=>{function t(){} t()}, ()=>{for(const t of e.x) t()}]}",
+  "function f(e){const t=e.at; try{ return t }catch(t){ t.call(e) }}",
+])("un campo de datos llamado at tampoco cuenta al guardarlo en una variable: %s", code => {
+  expect(inspect(code)).toEqual([]);
+});
+
+it.each([
+  "const {at}=Array.prototype", "const t=String.prototype.at", "x.at=[].at", "const {at}=''", "const t=`a`.at",
+  "function f(xs){const {at}=xs; return at.call(xs,-1)}", "function f(xs){const {at:t=g}=xs; return ()=>t.apply(xs,[1])}",
+  "function f(xs){const t=xs.at; return t(1)}", "function f(xs){let t; t=xs.at; return t.bind(xs)}",
+  "function f(xs){ if(xs){ var t=xs.at } return t.call(xs,0) }", "const g=()=>t.call(y,0); const t=y.at",
+])("el método at guardado en una variable cuenta si sale de una lista o si después se llama: %s", code => {
+  expect(features(inspect(code))).toEqual([".at"]);
 });

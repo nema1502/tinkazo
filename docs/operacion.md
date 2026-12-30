@@ -1143,6 +1143,7 @@ En cada paso, mirar `estado` del portero (la sección de los pagos explica sus r
 
 - `estado` del portero, como en Durante el evento, y el bloque `pagos`. El margen, contando cada persona que todavía puede anotarse como un curioso (15) y cada ganadora con cuenta nueva como 50, más lo que cobre el proveedor por su línea y 15 por cada una que nunca entró a Oficial. Si el margen baja de eso, se carga otro tramo o se cierra la lista antes.
 - **Los créditos del proveedor de cuentas y el tope de usuarios de su plan**, en el panel del proveedor. Cada cuenta nueva que entra con Google gasta créditos y ocupa un lugar del plan, se anote o no. Una sala admite 300 personas y el plan puede tener un tope más bajo: si quedan pocos lugares, se cierra la lista con quienes ya están antes de que alguien se quede afuera sin saber por qué.
+- **Las fallas de la sala y del portero**, en su registro y no en el gráfico de errores de Cloudflare: los dos atrapan lo inesperado para contestar un `500` propio, y eso ya no suma en ese gráfico. Desde `workers/sala`, `npx wrangler@4.160.0 tail --config wrangler.toml --search error-interno`, o en el panel (Workers, el servicio, Observability) buscando `error-interno`. Cada línea dice qué pasó y en qué parte.
 - El panel: el contador, de dónde entraron (`vias`, que solo ve quien organiza) y, en el estado público de la sala, `"correo"`.
 
 ### Cómo cortar una campaña

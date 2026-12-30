@@ -90,7 +90,7 @@
  * Comprobar un sorteo no depende de este servicio.
  */
 import { DurableObject } from "cloudflare:workers";
-import { conSeguridad } from "../../cabeceras";
+import { conSeguridad, rastroDe } from "../../cabeceras";
 import { type PedidoDeOrganizadora, atenderEventoDevuelto, atenderOrganizadora } from "./acceso-organizadora";
 import { atenderGanadora } from "./acceso-ganadora";
 import { type AccionAdmin, Administracion, atenderAdmin } from "./admin";
@@ -1936,12 +1936,16 @@ const rutas = {
   },
 };
 
+/**
+ * Toda respuesta sale con las cabeceras de seguridad de los servicios (`workers/cabeceras.ts`). Si algo falla sin que una ruta lo
+ * espere, queda anotado y contesta un 500 con ellas, sin las de CORS.
+ */
 export default {
   async fetch(request: Request, env: EnvPortero, ctx?: ExecutionContext): Promise<Response> {
     try {
       return conSeguridad(await rutas.fetch(request, env, ctx));
-    } catch {
-      registrar("error-interno", { donde: "fetch", error: "inesperado" });
+    } catch (e) {
+      registrar("error-interno", { donde: "fetch", error: rastroDe(e) });
       return conSeguridad(json({ motivo: "interno" }, 500));
     }
   },

@@ -48,10 +48,22 @@ describe("cabeceras del portero", () => {
   });
 
   it("un fallo del entorno da un 500 protegido sin detalles", async () => {
-    const roto = { get PATROCINIO(): never { throw new Error("fallo simulado"); } };
-    const r = await worker.fetch(new Request("http://localhost/"), roto as typeof env);
-    expect(r.status).toBe(500);
-    expect(await r.json()).toEqual({ motivo: "interno" });
-    jsonSeguro(r);
+    const registro = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const roto = { get PATROCINIO(): never { throw new Error("fallo simulado de ana@example.org"); } };
+      const r = await worker.fetch(new Request("http://localhost/"), roto as typeof env);
+      expect(r.status).toBe(500);
+      expect(await r.json()).toEqual({ motivo: "interno" });
+      expect(r.headers.get("Access-Control-Allow-Origin")).toBeNull();
+      jsonSeguro(r);
+      // Queda anotado qué falló y dónde, con lo privado tapado.
+      const linea = JSON.parse(String(registro.mock.calls[0]?.[0])) as Record<string, string>;
+      expect(registro).toHaveBeenCalledTimes(1);
+      expect(linea).toMatchObject({ evento: "error-interno", donde: "fetch" });
+      expect(linea.error).toContain("fallo simulado de [correo]");
+      expect(linea.error).toContain("PATROCINIO");
+    } finally {
+      registro.mockRestore();
+    }
   });
 });

@@ -9,6 +9,18 @@ workers_dev = false
 # Dominio propio: Cloudflare crea el registro DNS y el certificado al desplegar.
 routes = [{ pattern = "s.tinkazo.app", custom_domain = true }]
 
+# El registro queda guardado hasta 7 días en el panel de Cloudflare, y no solo en `wrangler tail`: una excepción que la sala atrapa
+# para contestar su 500 ya no cuenta como error en la analítica, y se busca ahí como `error-interno`. Las líneas llevan códigos fijos,
+# nunca un nombre, un correo ni una cuenta. Las de un premio llevan su puesto y el comienzo del hash de su pago, que es público: los
+# Términos (`tmCampEnvioB`) y docs/privacidad.md lo dicen, y dicen los 7 días. Si acá cambia, cambia allá.
+[observability]
+enabled = true
+
+# Sin la línea que Cloudflare agrega por cada pedido: guardaría la dirección de red y el navegador de quien se anota.
+[observability.logs]
+enabled = true
+invocation_logs = false
+
 # Un objeto por sala, con SQLite y una alarma a las 10 h que borra todo.
 [[durable_objects.bindings]]
 name = "SALA"
