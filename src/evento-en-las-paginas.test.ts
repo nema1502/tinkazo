@@ -252,6 +252,9 @@ it("lo que está escrito en Términos es lo mismo que manda el servicio, con los
     const [a, c] = LO_QUE_ES_UN_EVENTO[l].terminos.map((x) => conNumeros(x, regla, l));
     expect([T[l].tmUnoT, T[l].tmUnoA, T[l].tmUnoC], l).toEqual([LO_QUE_ES_UN_EVENTO[l].titulo, a, c]);
     expect(String(T[l].tmUnoC), l).toContain(l === "es" ? `hasta ${numero("SELLOS_POR_DIA")} sorteos en 24 horas y ${numero("SELLOS_POR_MES")} por mes` : `up to ${numero("SELLOS_POR_DIA")} draws in 24 hours and ${numero("SELLOS_POR_MES")} per month`);
+    // Con solo sorteos de regalo son los de un evento entero (`SELLOS_DE_REGALO`).
+    expect(codigo).toContain("export const SELLOS_DE_REGALO = TANDAS_CON_LLAVE;");
+    expect(String(T[l].tmUnoC), l).toContain(l === "es" ? `si solo tuviste sorteos gratis son ${regla.tandas} en 24 horas, y hasta ${numero("SELLOS_POR_DIA")} si` : `if you have only had free draws it is ${regla.tandas} in 24 hours, and up to ${numero("SELLOS_POR_DIA")} if`);
   }
   for (const k of ["tmUnoT", "tmUnoA", "tmUnoB", "tmUnoC"] as const) expect(html, k).toContain(`data-i="${k}">${String(T.es[k])}<`);
 });
