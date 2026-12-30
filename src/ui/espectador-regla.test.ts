@@ -76,7 +76,8 @@ describe("cuándo arranca el show del espectador", () => {
     // que sale recién después de un intento de las otras que no pudo, y el toque de Guardarlo ahora en el aviso del sorteo
     // anterior (#690), que se muestra recién con la sala sin mirar y sin otro sorteo en marcha, y no graba dos veces. La
     // octava es ese mismo pedido cuando se frenó porque arrancó otro sorteo: vuelve a probar recién cuando ese termina.
-    expect(draw.match(/grabarAparte\(/g)?.length).toBe(8);
+    // La novena es la de un sorteo que se sigue después de cerrar la pestaña (#744): la sala ya vio al menos un premio, y se guarda callado.
+    expect(draw.match(/grabarAparte\(/g)?.length).toBe(9);
     // La guarda contra grabar dos veces vive en el cuerpo de la función, leído por sus llaves y no hasta el final del archivo.
     const guardar = cuerpoDe(draw, "async function guardarDesdeElAviso(");
     expect(guardar).toContain("if (!grabandoAhora.has(g.sello)) await grabarAparte(g, null, { aPedido: true, desdeElAviso: true });");

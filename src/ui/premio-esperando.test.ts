@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 // @vitest-environment-options { "url": "https://tinkazo.app/" }
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLang } from "../i18n";
 import { cerrarLaCuentaDeEsteNavegador } from "../campana/cerrar-cuenta-prestada";
@@ -241,8 +242,15 @@ describe("Tenés un premio esperando", () => {
     expect(guardado()).toBeNull();
     // Y lo mismo al sacar a quien entró en un celular prestado, desde la página del celular.
     guardarLosQueEsperan(G, [{ sala: SALA, empresa: "Casa Andina", hasta: Date.now() + 60_000 }]);
+    // Con lo que la herramienta guarda un día en el aparato, y sus pestañas saben que se tocó Salir (#744).
+    const suyo = ["tinkazo.lista-un-dia", "tinkazo.nombres-por-ver"], antes = Date.now() - 1;
+    for (const k of suyo) localStorage.setItem(k, "Nora");
+    (await import("./cambio-de-cuenta")).anotarElCambio(["cuenta-de-ana"]);
     cerrarLaCuentaDeEsteNavegador();
     expect(guardado()).toBeNull();
+    expect(JSON.stringify({ ...localStorage })).not.toMatch(/Nora|cuenta-de-ana/);
+    expect((await import("./cambio-de-cuenta")).seTocoSalir(antes)).toBe(true);
+    for (const [k, f] of [[suyo[0], "lista-un-dia"], [suyo[1], "nombres-por-ver"]] as const) expect(readFileSync(`src/ui/${f}.ts`, "utf8")).toContain(`"${k}"`);
     guardarLosQueEsperan(G, [{ sala: SALA, empresa: "Casa Andina", hasta: Date.now() - 1 }]);
     expect(losQueEsperanA(PROPIA, Date.now())).toEqual([]);
     expect(guardado()).toBeNull();

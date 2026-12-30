@@ -33,6 +33,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { launch, sleep } from "./lib/browser.mjs";
 import { HERRAMIENTA_ARMADA_JS, HAY_BOTON_ENTRAR_JS, HAY_VENTANA_JS, TOCAR_CUENTA_DE_PRUEBA_JS, TOCAR_ENTRAR_JS, YA_ENTRO_JS } from "./lib/entrar.mjs";
+import { SELLADA_JS } from "./lib/flujo-mundo.mjs";
 import { elegirIdioma } from "./lib/idioma.mjs";
 import { emitirJson } from "./lib/resumen.mjs";
 
@@ -147,7 +148,7 @@ async function cuentaDePrueba(page) {
   return addr;
 }
 
-const visible = (sel) => `(() => { const e = document.querySelector(${js(sel)}); return !!e && getComputedStyle(e).display !== 'none' && e.offsetParent !== null; })()`;
+const visible = (sel) => `(() => { const e = document.querySelector(${js(sel)}); return !!e && e.checkVisibility(); })()`;
 const foco = (page) => page.eval("document.activeElement && (document.activeElement.id || document.activeElement.className || document.activeElement.tagName)");
 
 async function captura(page, id, v, tema, que = "") {
@@ -263,15 +264,15 @@ const DETALLES = {
         await page.waitFor(HERRAMIENTA_ARMADA_JS, 20000);
         const aviso = await page.waitFor(visible("#pendiente"), 20000);
         const texto = aviso.ok ? await page.eval("document.getElementById('pendiente').textContent") : "";
-        const solo = await page.eval("getComputedStyle(document.getElementById('sec-frozen')).display === 'none'");
-        // history.ts arma "Termo, 18 personas", con coma: el punto medio se sacó de todo lo visible.
-        check(`${quien} · después de recargar, el aviso dice qué sorteo quedó sin sortear`, aviso.ok && /Termo, 18 personas/.test(texto), texto ? `"${texto}"` : "sin aviso");
+        const solo = await page.eval(`!${SELLADA_JS}`);
+        // history.ts arma "Sin terminar: Termo": corto, para que en el celular entre en dos renglones.
+        check(`${quien} · después de recargar, el aviso dice qué sorteo quedó sin sortear`, aviso.ok && /Sin terminar: Termo/.test(texto), texto ? `"${texto}"` : "sin aviso");
         check(`${quien} · y no se retoma solo`, solo);
         await page.eval("(document.getElementById('pendiente') || document.getElementById('sec-participants')).scrollIntoView({ block: 'center' }); true");
         await sleep(300);
         await captura(page, "D06", v, tema, "aviso");
         await page.eval("document.querySelector('#pendiente [data-retomar-pendiente]')?.click(); true");
-        const ret = await page.waitFor("getComputedStyle(document.getElementById('sec-frozen')).display !== 'none'", 10000);
+        const ret = await page.waitFor(SELLADA_JS, 10000);
         await sleep(900);
         const st = JSON.parse(await page.eval("JSON.stringify({ n: document.getElementById('k-n').textContent, aviso: getComputedStyle(document.getElementById('pendiente')).display })"));
         check(`${quien} · "Retomarlo" vuelve a la lista sellada y el aviso se va`, ret.ok && st.n === "18" && st.aviso === "none", js(st));

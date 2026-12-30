@@ -42,7 +42,7 @@ import { haceFaltaConfirmar, marcarPrimerOficial, pasarAModo, puedeCambiarDeModo
 import { laMesaManda } from "./momentos/en-la-mesa";
 import { abrirDialogo, botonPrincipal } from "./dialogo";
 import { claveDeLoQueFalta, textoDeLaTecla } from "./boton-de-sellar";
-import { cerrarSesion, claveDeSellar, currentSession } from "./wallet-ui";
+import { claveDeSellar, currentSession, salirPreguntando } from "./wallet-ui";
 import { cerrarLista, listaBloqueada, parseNames } from "./participants";
 import { amigoRepetido, ordenNoCabe } from "./turnos";
 import { contar } from "../participaciones";
@@ -506,7 +506,7 @@ export function accionesSinLista(volverA: HTMLElement | null): AccionesDeLaPagin
     modo: network.name === "mainnet" ? "main" : "test",
     salidas: {
       ...(network.name === "mainnet" ? { pasarAPrueba: () => pasarAModo("testnet"), puedePasarAPrueba: () => puedeCambiarDeModo() } : {}),
-      cerrarSesion: () => cerrarSesion(),
+      cerrarSesion: () => salirPreguntando(),
     },
     // El permiso por horas se pide al abrir la herramienta y también desde Tu cuenta: la misma pantalla y el mismo Listo.
     ...(import.meta.env.VITE_PERMISO === "1" ? loDelPermiso() : {}),

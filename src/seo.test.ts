@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { textoDeLaPortadaConRetiro } from "./costo-del-retiro-portada";
 import { TEXTOS_COSTOS } from "./costos-textos";
 import { T as TDelSitio } from "./i18n";
+import { TABLA_DE_PLANES } from "./tabla-de-planes";
 import { mensajeParaQuienGano } from "./modos/mensajes";
 import { TEXTOS_MODO_OFICIAL } from "./i18n-modo-oficial";
 import { metasDePagina } from "./idioma";
@@ -950,16 +951,16 @@ describe("la página de precios, revisada con mirada de marketing (26 de octubre
     for (const clave of ["prNever1", "prNever2", "prNever3", "prNever4"]) expect(html).toContain(`data-i="${clave}"`);
   });
 
-  it("las claves de la tabla se quedan en el diccionario con los números aprobados, para volver a ponerla", () => {
-    expect(T.es.prP1b).toContain("20 sorteos por mes por cuenta (50 si la comunidad está verificada)");
-    expect(T.en.prP1b).toContain("20 draws a month per account (50 if the community is verified)");
+  it("la tabla queda guardada, fuera de lo que baja la gente, con los números aprobados, para volver a ponerla", () => {
+    expect(TABLA_DE_PLANES.es.prP1b).toContain("20 sorteos por mes por cuenta (50 si la comunidad está verificada)");
+    expect(TABLA_DE_PLANES.en.prP1b).toContain("20 draws a month per account (50 if the community is verified)");
     // Los dos paquetes, cada uno con su cantidad de sorteos: Bs 20 o 50, pegado, se lee como un precio entre dos.
-    expect(T.es.prP2b).toBe("10 sorteos por Bs 20, o 50 sorteos por Bs 90");
-    expect(T.es.prP2l).toBe("10 sorteos por US$ 2, o 50 sorteos por US$ 9");
-    expect(T.en.prP2b).toBe("10 draws for Bs 20, or 50 draws for Bs 90");
-    expect(T.en.prP2l).toBe("10 draws for US$ 2, or 50 draws for US$ 9");
-    expect(T.es.prP3b).toBe("Bs 100 hasta 100 personas, Bs 200 hasta 500, Bs 400 hasta 5.000 y Bs 1.500 con más");
-    expect(T.es.prP5b).toBe("Bs 1.200 al año");
+    expect(TABLA_DE_PLANES.es.prP2b).toBe("10 sorteos por Bs 20, o 50 sorteos por Bs 90");
+    expect(TABLA_DE_PLANES.es.prP2l).toBe("10 sorteos por US$ 2, o 50 sorteos por US$ 9");
+    expect(TABLA_DE_PLANES.en.prP2b).toBe("10 draws for Bs 20, or 50 draws for Bs 90");
+    expect(TABLA_DE_PLANES.en.prP2l).toBe("10 draws for US$ 2, or 50 draws for US$ 9");
+    expect(TABLA_DE_PLANES.es.prP3b).toBe("Bs 100 hasta 100 personas, Bs 200 hasta 500, Bs 400 hasta 5.000 y Bs 1.500 con más");
+    expect(TABLA_DE_PLANES.es.prP5b).toBe("Bs 1.200 al año");
   });
 
   it("no pone el costo de la red en una cifra que cambia sola", () => {
