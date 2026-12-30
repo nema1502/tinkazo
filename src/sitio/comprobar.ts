@@ -43,6 +43,9 @@ const A_MEDIAS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   otroNoEsElPrimero: { "s-p1": "sP1Antes" },
   vVerdictPending: { "s-p3": "sP3Falta" },
   vVerdictWaiting: { "s-p2": "sP2Falta", "s-p3": "sP3Espera" },
+  // El mismo sorteo, cuando ya falta poco y la página lo espera (`src/mirar-sorteo.ts`).
+  espMomento: { "s-p2": "sP2Falta", "s-p3": "sP3Espera" },
+  cortinaNumero: { "s-p2": "sP2Falta", "s-p3": "sP3Espera" },
 };
 const SIN_TESTIGO: Readonly<Record<string, string>> = { "s-p1": "sP1Nadie" };
 /**

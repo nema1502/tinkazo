@@ -3011,6 +3011,14 @@ export const T: Record<Lang, Dict> = {
     vTechGanadores: "Ganadores grabados: [{a}]. Recomputados: [{b}].",
     vTechRegistro: "El sello y el resultado grabados no cierran entre sí (número, ronda, estado o cantidad de ganadores).",
     vListLink: "La lista del enlace",
+    // Quien abre el comprobante antes de que salga el número: debajo de Falta un momento (`espMomento`).
+    vEsperaSola: "Quedate, empieza solo.",
+    // Lo mismo, si el enlace no trae un show: lo que aparece es quién ganó.
+    vEsperaSinShow: "Quedate, aparece solo.",
+    // Lo mismo, con el número todavía lejos: la página sigue esperando, y no manda a nadie a volver después.
+    vEsperaLejos: "Sale a las {h}. Si dejás esta página abierta, lo ves apenas salga.",
+    vVerQuien: "Ver quién ganó",
+    vSuplente: "Suplente", vSuplentes: "Suplentes", vSuplentesCuantos: "{n} suplentes",
     vVerdictWaiting: "El número todavía no salió",
     vVerdictWaitingDetail: "El número que decide este sorteo sale a las {h}. Volvé a abrir el enlace después.",
     vVerdictSealedAgain: "Cuadra, y con esta lista hay otro sorteo",
@@ -6588,6 +6596,13 @@ export const T: Record<Lang, Dict> = {
     vTechGanadores: "Recorded winners: [{a}]. Recomputed: [{b}].",
     vTechRegistro: "The recorded seal and result don't match (number, round, status or number of winners).",
     vListLink: "The list in the link",
+    // For whoever opens the receipt before the number is out: under Just a moment (`espMomento`).
+    vEsperaSola: "Stay, it starts by itself.",
+    // The same, when the link has no show: what comes up is who won.
+    vEsperaSinShow: "Stay, it shows up by itself.",
+    vEsperaLejos: "It comes out at {h}. Keep this page open and you will see it right away.",
+    vVerQuien: "See who won",
+    vSuplente: "Alternate", vSuplentes: "Alternates", vSuplentesCuantos: "{n} alternates",
     vVerdictWaiting: "The number isn't out yet",
     vVerdictWaitingDetail: "The number that decides this draw comes out at {h}. Open the link again after that.",
     vVerdictSealedAgain: "It adds up, and this list is in another draw",

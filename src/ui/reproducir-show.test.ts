@@ -3,22 +3,25 @@ import { beforeEach, expect, it, vi } from "vitest";
 import type { Revision } from "../protocol/verificacion";
 import { app, lugarDelShow } from "../state";
 
-const motor = vi.hoisted(() => ({ pixi: vi.fn(), mundo: vi.fn(), tarjeta: vi.fn(), poner: vi.fn(), sacar: vi.fn(), viene: vi.fn(), empieza: vi.fn(), termina: vi.fn(), musica: vi.fn() }));
+const motor = vi.hoisted(() => ({ pixi: vi.fn(), mundo: vi.fn(), tarjeta: vi.fn(), poner: vi.fn(), sacar: vi.fn(), viene: vi.fn(), empieza: vi.fn(), termina: vi.fn(), musica: vi.fn(), hoja: vi.fn(), escena: vi.fn(), gente: vi.fn(), dibujar: vi.fn() }));
+vi.mock("./show/show", () => ({ dibujarLaGente: motor.dibujar }));
 vi.mock("../music", async (de) => ({ ...(await de<object>()), startMusic: motor.musica }));
 vi.mock("../games/engine", async (de) => ({ ...(await de<object>()), usePixi: () => true }));
 vi.mock("../games/pixi", () => ({ playPixi: motor.pixi }));
 vi.mock("../games/mundo", () => ({ mundoShow: motor.mundo }));
-vi.mock("./hoja-de-la-herramienta", () => ({ traerLaHojaDeLaHerramienta: async () => ({ poner: motor.poner, sacar: motor.sacar }) }));
+vi.mock("./hoja-de-la-herramienta", () => ({ traerLaHojaDeLaHerramienta: async () => (await motor.hoja(), { poner: motor.poner, sacar: motor.sacar }) }));
 vi.mock("./gamecard", async (de) => ({ ...(await de<object>()), showGameCard: motor.tarjeta }));
 vi.mock("./mundo/bandera", async (de) => ({ ...(await de<object>()), mundoActivo: () => true }));
-vi.mock("./sonido-a-mano", () => ({ sonidoAMano: () => undefined }));
+const completa = vi.hoisted(() => vi.fn());
+vi.mock("./pantalla-completa", async (de) => ({ ...(await de<object>()), pedirPantallaCompleta: completa }));
+vi.mock("./sonido-a-mano", () => ({ sonidoAMano: () => () => undefined }));
 vi.mock("./show/cuadritos", () => ({ pasarEnCuadritos: async (hacer: () => void) => hacer() }));
 vi.mock("./show/enganche", async (de) => ({
-  ...(await de<object>()), vieneUnShow: motor.viene, esperarElShow: async () => undefined, esperarALaGente: async () => undefined,
+  ...(await de<object>()), vieneUnShow: motor.viene, esperarElShow: motor.escena, esperarALaGente: motor.gente,
   pantallaDelShow: () => ({ empieza: motor.empieza, termina: motor.termina, tarjeta: () => undefined }),
 }));
 
-const { reproducir } = await import("./reproducir-show");
+const { reproducir, adelantar } = await import("./reproducir-show");
 const { anotarCierre } = await import("../games/en-hora");
 const { toggleSound, isMuted } = await import("../sound");
 const nombres = ["Ana", "Beto", "Ana", "Dani"];
@@ -223,6 +226,19 @@ it("la tarjeta y la escena de quien ganó también dicen que es una repetición"
   await fin;
 });
 
+it("solo pide la pantalla completa si alguien tocó para verlo", async () => {
+  for (const enVivo of [true, false]) {
+    queCorre();
+    completa.mockClear();
+    const fin = reproducir([{ ...sorteo, enVivo }]);
+    await vi.waitFor(() => expect(motor.pixi).toHaveBeenCalled());
+    expect(completa.mock.calls.length > 0, `enVivo ${enVivo}`).toBe(!enVivo);
+    (document.querySelector(".rep-x") as HTMLElement).click();
+    await fin;
+    motor.pixi.mockReset();
+  }
+});
+
 it("prender el sonido en medio del juego trae también su música, y con quien ganó ya a la vista no", async () => {
   queCorre();
   if (!isMuted()) toggleSound();
@@ -239,4 +255,84 @@ it("prender el sonido en medio del juego trae también su música, y con quien g
   toggleSound();
   toggleSound();
   expect(motor.musica).toHaveBeenCalledTimes(1);
+});
+
+const unJuego = { ...sorteo, plan: sorteo.plan.slice(0, 1) }, equis = (): void => (document.querySelector(".rep-x") as HTMLElement).click();
+it("cerrarlo con quien ganó ya a la vista es haberlo visto, y solo en el último juego", async () => {
+  queCorre();
+  const lienzo = (): HTMLElement => document.getElementById("race-canvas") as HTMLElement, hasta = (n: number) => vi.waitFor(() => expect(motor.pixi).toHaveBeenCalledTimes(n));
+  const antes = reproducir([unJuego]);
+  await hasta(1);
+  equis();
+  expect(await antes).toBe(false);
+  const visto = reproducir([unJuego]);
+  await hasta(2);
+  lienzo().dataset.corona = "1";
+  equis();
+  expect(await visto).toBe(true);
+  // La corona del show de antes no cuenta para este.
+  const otro = reproducir([unJuego]);
+  await hasta(3);
+  equis();
+  expect(await otro).toBe(false);
+  const faltaban = reproducir([sorteo]);
+  await hasta(4);
+  lienzo().dataset.corona = "1";
+  equis();
+  expect(await faltaban).toBe(false);
+});
+
+it("si no está listo a tiempo falla sin tapar la página, y la hoja que llega tarde no queda puesta", async () => {
+  let llego = (): void => undefined;
+  motor.hoja.mockImplementation(() => new Promise<void>((ya) => (llego = ya)));
+  await expect(reproducir([unJuego], null, 20)).rejects.toThrow("tarda");
+  expect(document.body.dataset.repitiendo).toBeUndefined();
+  expect(motor.poner).not.toHaveBeenCalled();
+  expect(motor.pixi).not.toHaveBeenCalled();
+  llego();
+  await vi.waitFor(() => expect(motor.sacar).toHaveBeenCalledTimes(1));
+});
+
+const nuncaLlega = () => new Promise<void>(() => undefined);
+it("si no está la pantalla del show a tiempo, tampoco tapa nada", async () => {
+  motor.escena.mockImplementation((ms: number) => new Promise((ya) => setTimeout(ya, ms)));
+  await expect(reproducir([unJuego], null, 20)).rejects.toThrow("tarda");
+  expect(motor.poner).not.toHaveBeenCalled();
+});
+
+it("si lo único que falta son los muñecos arranca igual, como el ejemplo", async () => {
+  motor.gente.mockImplementation(nuncaLlega);
+  queCorre();
+  const fin = reproducir([unJuego], null, 60);
+  await vi.waitFor(() => expect(motor.pixi).toHaveBeenCalledTimes(1));
+  equis();
+  await fin;
+});
+
+it("mientras se espera el número ya se dibuja a la gente", async () => {
+  adelantar(nombres);
+  await vi.waitFor(() => expect(motor.dibujar).toHaveBeenCalledExactlyOnceWith(nombres));
+});
+
+it("arrancado sin ningún toque, Atrás lo cierra igual donde el navegador lo avisa", async () => {
+  const vigias: (EventTarget & { destroy: () => void })[] = [];
+  vi.stubGlobal("CloseWatcher", class extends EventTarget { destroy = vi.fn(); constructor() { super(); vigias.push(this); } });
+  Object.defineProperty(navigator, "userActivation", { configurable: true, value: { hasBeenActive: false } });
+  queCorre();
+  const fin = reproducir([unJuego]);
+  await vi.waitFor(() => expect(motor.pixi).toHaveBeenCalledTimes(1));
+  vigias[0]!.dispatchEvent(new Event("close"));
+  await fin;
+  quedoComoEstaba();
+  expect(vigias[0]!.destroy).toHaveBeenCalledTimes(1);
+  // Con un toque antes, el historial alcanza.
+  Object.defineProperty(navigator, "userActivation", { configurable: true, value: { hasBeenActive: true } });
+  motor.sacar.mockReset();
+  const otra = reproducir([unJuego]);
+  await vi.waitFor(() => expect(motor.pixi).toHaveBeenCalledTimes(2));
+  expect(vigias).toHaveLength(1);
+  equis();
+  await otra;
+  Reflect.deleteProperty(navigator, "userActivation");
+  vi.unstubAllGlobals();
 });

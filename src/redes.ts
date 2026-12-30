@@ -17,6 +17,7 @@ import { conSalida } from "./carga-con-salida";
 import { mandarUnMensaje } from "./ui/compartir";
 import { dejarElegido } from "./ui/copiar-texto";
 import { premioDeLugarEn } from "./ui/lugares-de-meta";
+import { repartir } from "./suplentes";
 
 type Oficial = Extract<Ancla, { tipo: "oficial" }>;
 type Sello = NonNullable<Registro["sello"]>;
@@ -33,8 +34,12 @@ export function queSalio(lugares: readonly number[], total: number): string {
   return es ? `Salieron los lugares ${todos} de ${total}` : `Numbers ${todos} of ${total} came out`;
 }
 
+/** Los suplentes se dicen aparte, así nadie los cuenta entre los que ganaron. Vacío si no hay. */
+const queQuedo = (suplentes: readonly number[]): string =>
+  suplentes.length ? `${texto(suplentes.length === 1 ? "vSuplente" : "vSuplentes")}: ${suplentes.join(", ")}. ` : "";
+
 /** El enlace sin nombres, para mandar o publicar. Va en el renglón de abajo de la escena (`ui/video/lugar.ts`), después de Ver el video. */
-export function ofrecerRedes(caja: HTMLElement, { contrato, id }: Oficial, salio: { lugares: readonly number[]; total: number }): void {
+export function ofrecerRedes(caja: HTMLElement, { contrato, id }: Oficial, salio: { lugares: readonly number[]; suplentes?: readonly number[]; total: number }): void {
   // Nunca partir de la URL del comprobante: lleva los nombres y puede traer otros datos.
   const enlace = location.origin + "/verificar.html#publico/" + contrato.red + "/" + contrato.contractId + "/" + id;
   const boton = document.createElement("button");
@@ -55,7 +60,7 @@ export function ofrecerRedes(caja: HTMLElement, { contrato, id }: Oficial, salio
   boton.onclick = async () => {
     campo?.remove();
     estado.textContent = "";
-    const { como, copiado } = await mandarUnMensaje(`${queSalio(salio.lugares, salio.total)}. ${decir("Miralo acá, sin los nombres:", "See it here, without the names:")} ${enlace}`);
+    const { como, copiado } = await mandarUnMensaje(`${queSalio(salio.lugares, salio.total)}. ${queQuedo(salio.suplentes ?? [])}${decir("Miralo acá, sin los nombres:", "See it here, without the names:")} ${enlace}`);
     if (copiado) estado.textContent = decir("También quedó copiado", "It is copied too");
     else if (como === null) {
       estado.textContent = decir("Copiá este enlace", "Copy this link");
@@ -72,13 +77,12 @@ type Otros = "ninguno" | "ninguno-cerca" | "parecido" | "hay" | "ejemplo" | "sin
 /** Lo más que se los espera, en ms: con la red floja el resultado sale igual, y dice que eso no se miró. */
 const TOPE_DE_LOS_OTROS_MS = 10_000;
 type Leido =
-  | { que: "salio"; sello: Sello; lugares: number[]; otros: Otros; firma: string; semilla: string }
+  | { que: "salio"; sello: Sello; lugares: number[]; suplentes: number[]; otros: Otros }
   /**
    * La red no contestó, el sorteo está cerrado y todavía no salió, el enlace no es de los contratos de Tinkazo, ese número nunca se dio, o lo
    * que hay no se confirma. En `no` entra también un sorteo que el contrato ya no guarda.
    */
-  | { que: "sin-resultado"; sello: Sello }
-  | { que: "sin-red" | "ajeno" | "sin-numero" | "no" };
+  | { que: "sin-red" | "sin-resultado" | "ajeno" | "sin-numero" | "no" };
 
 /**
  * Los otros sellos con la misma lista, como en Comprobar: de la misma cuenta, o anteriores de otra. Sin los nombres nadie más lo puede
@@ -103,7 +107,7 @@ async function otrosConLaLista({ contrato, id }: Oficial, sello: Sello): Promise
 }
 
 // No es un comprobante: solo se pueden contrastar los puestos contra la huella registrada.
-export async function leerLosPuestos(ancla: Oficial): Promise<Leido> {
+async function leerLosPuestos(ancla: Oficial): Promise<Leido> {
   const { contrato, id } = ancla, no: Leido = { que: "no" };
   // Lo que se selló en un contrato después de que Tinkazo lo dejó.
   if (contrato.ultimoId !== undefined && BigInt(id) > BigInt(contrato.ultimoId)) return { que: "ajeno" };
@@ -117,7 +121,7 @@ export async function leerLosPuestos(ancla: Oficial): Promise<Leido> {
   if (wasm !== contrato.wasmSha256) return no;
   if (!s && siguiente !== null && BigInt(id) >= BigInt(siguiente)) return { que: "sin-numero" };
   if (!s || s.id !== id) return no;
-  if (!s.drawn && !r) return { que: "sin-resultado", sello: s };
+  if (!s.drawn && !r) return { que: "sin-resultado" };
   try {
     if (!s.drawn || !r || r.raffleId !== id ||
         s.round !== r.round || s.round < 1 || roundTime(s.round) < s.sealedAt + MIN_LEAD_SECS ||
@@ -127,7 +131,8 @@ export async function leerLosPuestos(ancla: Oficial): Promise<Leido> {
     if (bytesToHex(semilla) !== r.randomness) return no;
     const indices = select(semilla, hexToBytes(s.listHash), s.count, s.numWinners);
     if (indices.some((n, i) => n !== r.winners[i])) return no;
-    return { que: "salio", sello: s, firma: r.signature, semilla: r.randomness, lugares: indices.map(i => i + 1), otros: await otrosConLaLista(ancla, s) };
+    const { ganan, suplentes } = repartir(s.meta, indices.map(i => i + 1));
+    return { que: "salio", sello: s, lugares: ganan, suplentes, otros: await otrosConLaLista(ancla, s) };
   } catch {
     return no;
   }
@@ -209,10 +214,10 @@ export async function abrirRedes(fragmento: string): Promise<void> {
       [titulo.textContent, aviso.textContent] = SIN_NADA[leido.que]();
       return;
     }
-    const { sello, lugares, otros } = leido;
+    const { sello, lugares, suplentes, otros } = leido;
     // Los números no se parten en dos renglones, si entran en uno.
     titulo.textContent = queSalio(lugares, sello.count).replace(/\d.*\d/, (n) => (n.length > 14 ? n : n.replaceAll(" ", "\u00a0")));
-    aviso.textContent = laLinea(leido);
+    aviso.textContent = queQuedo(suplentes) + laLinea(leido);
     placa.textContent = lugares.join(", ");
     resumen.textContent = decir("Todo lo que se comprobó", "Everything that was checked");
     datos.replaceChildren(...([

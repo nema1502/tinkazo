@@ -2,6 +2,7 @@ import { $ } from "../dom";
 import { getLang, textos } from "../idioma";
 import { roundTime } from "../protocol/quicknet";
 import type { Revision } from "../protocol/verificacion";
+import { repartir } from "../suplentes";
 import { activoDePagos, cuentasQuePagan } from "../stellar/pagos";
 import { crearLectorDePagos } from "../stellar/pagos-red";
 import { hayCuentas, montarGanadores, type OpcionesDeGanadores } from "./panel-ganadores";
@@ -24,7 +25,9 @@ export function panelDelComprobante(r: Revision, premio: string): Omit<OpcionesD
   if (r.veredicto !== "verde" || r.fuente !== "estado" || r.ancla.tipo !== "oficial") return null;
   const sello = r.registro?.sello;
   if (!sello || r.ganadores.length === 0) return null;
-  const entradas = r.ganadores.map((i) => r.nombres[i] ?? "");
+  // Un suplente no tiene premio que cobrar: lo separa lo sellado, como en el resto de la página.
+  const { ganan } = repartir(sello.meta, r.ganadores);
+  const entradas = ganan.map((i) => r.nombres[i] ?? "");
   if (!hayCuentas(entradas)) return null;
   const red = r.ancla.contrato.red;
   const nacio = roundTime(r.ronda);
@@ -33,7 +36,7 @@ export function panelDelComprobante(r: Revision, premio: string): Omit<OpcionesD
     raffleId: sello.id,
     premio,
     activo: activoDePagos(red),
-    ganadores: r.ganadores.map((i, puesto) => ({ puesto, entrada: r.nombres[i] ?? "" })),
+    ganadores: ganan.map((i, puesto) => ({ puesto, entrada: r.nombres[i] ?? "" })),
     sorteoEn: r.registro?.resultado?.drawnAt ?? nacio,
     desde: nacio - 600,
     pagadoras: new Set([sello.organizer, ...cuentasQuePagan()]),

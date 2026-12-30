@@ -1,0 +1,12 @@
+/* Quien no vio el final del show todavía no sabe quién ganó (`callar-quien-gano.ts`): lo que lo dice espera a que lo pida. */
+.s-callado :is(#sec-result, #finish-box, #sec-pagos, #sec-premios, #sec-checks, #v-noche, #confianza, #v-demas, #s-tecnico, .s-acciones, .block:has(> .body > #v-steps)) { display: none !important; }
+/* Los datos del otro sorteo con esta lista están entre lo tapado: el aviso se sigue leyendo, y el botón que baja hasta ellos vuelve con ellos. */
+.s-callado #verdict-otros [data-abajo] { display: none; }
+#v-callado { display: flex; flex-wrap: wrap; gap: 20px 14px; margin-top: 16px; }
+#v-callado > * { flex: 1 1 auto; justify-content: center; }
+/* El foco llega solo, para el lector de pantalla: no es un botón. */
+#v-winners[tabindex]:focus { outline: 0; }
+/* En el lugar de quien ganó sigue la mascota de la espera. */
+.s-callado .s-quien .s-cara { display: grid !important; }
+.s-callado .s-cara > * { display: none !important; }
+.s-callado .s-cara > .s-cara-casi { display: block !important; }

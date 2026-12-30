@@ -163,8 +163,7 @@ It does not work for events with several draws (v3).
 - **It does not hide the list from whoever has the receipt.** The network only gets a fingerprint, the text, the counts and the result. The link carries all the names, or all the ids, so share it with whoever may see them. With `codes: true` it carries codes. That is not anonymous: you know who each one is, and the link shows how many entries each code has.
 - **The page at tinkazo.app does not show the names of a draw with codes yet.** It says if the draw is genuine, with codes in place of names, and that with codes nobody can tell if the same people were in another draw. People look themselves up there by their code, not by their name: give each one theirs. `Tinkazo.verify` does give what was sealed for the ones who came out: the name, or the id if there was one. Look up the name of an id in your own data.
 - **It does not go past 32 places** in one draw, counting alternates, nor past 5000 entries.
-- **The page at tinkazo.app shows alternates as winners.** It puts everyone who came out in one list, and in the message it helps you share. The text of the draw says where the winners end. Announce with `result.winners`.
-- **It does not mix more entries with several different winners yet.** That page would show as winners people who are not, so `seal()` says no.
+- **It does not mix more entries with several different winners yet.** The page at tinkazo.app would show as winners people who are not, so `seal()` says no.
 
 ## How it works
 

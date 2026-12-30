@@ -28,6 +28,8 @@ export interface ShowQueEmpieza {
   readonly sinResultado?: boolean;
   /** Con el resultado, cada quien va a llevar su No está: la lista le guarda el lugar desde el golpe. */
   readonly conNoEsta?: boolean;
+  /** Quienes quedaron de suplentes, por su puesto en `nombres`. El final los nombra debajo de quienes ganaron. */
+  readonly suplentes?: readonly number[];
 }
 
 /** El resultado, para quedarse en la escena. */

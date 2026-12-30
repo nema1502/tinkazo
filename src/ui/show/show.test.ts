@@ -111,6 +111,27 @@ describe("de quién es la cara", () => {
   });
 });
 
+describe("los suplentes", () => {
+  it("van en la placa de quien ganó, en cualquier pantalla y recién con el último premio", () => {
+    sortear("Termo", [1]);
+    const de = (mas: Partial<ShowQueEmpieza>) => datosDeGano(show({ sinResultado: true, ...mas }), 1);
+    expect(de({ suplentes: [2] })).toMatchObject({ nombre: "Beto Ríos", entre: "Suplente: Carla Soto", sinSello: true });
+    expect(de({ suplentes: [2, 0] }).entre).toBe("Suplentes: Carla Soto, Ana Paz");
+    expect(de({ suplentes: [2, 0, 3, 4] }).entre).toBe("4 suplentes");
+    expect(de({ suplentes: [2], lugar: 1, total: 2 }).entre).toBe("");
+    // Sin suplentes, la placa de siempre.
+    expect(de({})).toMatchObject({ entre: "", sinSello: false });
+  });
+
+  it("con varios que ganan juntos van al lado del título, y no en la lista", () => {
+    sortear("Termo", [1, 0]);
+    pantallaDelShow()?.empieza(show({ ganadores: [1, 0], total: 2, sinResultado: true, suplentes: [2] }));
+    caraDelShow()?.corona({ nombres: ["Beto Ríos", "Ana Paz"], personas: [1, 0], desde: null, hace: 0 });
+    expect(escena()?.querySelector(".sg-entre")?.textContent).toBe("Suplente: Carla Soto");
+    expect(escena()?.querySelector(".sg-tabla")?.textContent).not.toContain("Carla Soto");
+  });
+});
+
 describe("a quién se le dice que ganó", () => {
   afterEach(() => decirQuienMira(() => null));
   it("en el celular de quien ganó, en grande y con todas las letras. En la sala y en el de los demás, Ganó", () => {

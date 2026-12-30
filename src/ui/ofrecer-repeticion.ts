@@ -11,9 +11,12 @@ import { abrirElSonido, cerrarElSonido } from "../video-camino";
 import type { SorteoAVer } from "./reproducir-show";
 import { escenas } from "./repeticion-enlace";
 
-/** El show de un sorteo comprobado, si su enlace dice con qué juego se vio y se puede volver a ver igual. Si no, null. */
-export function elShowDe(r: Revision, show: unknown, premio: string, desdeEnlace = false): SorteoAVer | null {
-  if (!show || !r.firmaOk || !r.firma || !r.semilla || (r.veredicto !== "verde" && r.veredicto !== "libre" && !(desdeEnlace && r.veredicto === "pendiente" && r.registro?.sello))) return null;
+/**
+ * El show de un sorteo comprobado, si su enlace dice con qué juego se vio y se puede volver a ver igual. Si no, null. Con `sinGrabar` vale
+ * también recién salido el número: la lista ya está sellada y con él quién ganó no cambia, aunque falte grabarlo.
+ */
+export function elShowDe(r: Revision, show: unknown, premio: string, sinGrabar = false): SorteoAVer | null {
+  if (!show || !r.firmaOk || !r.firma || !r.semilla || (r.veredicto !== "verde" && r.veredicto !== "libre" && !(sinGrabar && r.veredicto === "pendiente"))) return null;
   const n = r.nombres.length, k = r.ganadores.length;
   const plan = escenas(show, k, n);
   if (!plan.length || isSecretSanta(n, k, premio) || isTurnOrder(n, k, premio) ||
@@ -39,12 +42,8 @@ function pintar(boton: HTMLButtonElement): void {
   else boton.removeAttribute("aria-busy");
 }
 
-/** Ver el show, en su lugar (`video/lugar.ts`): el mismo donde iría Ver el video. Lo que hace falta para mostrarlo baja recién al tocar. */
-export function ponerVerElShow(lugar: HTMLElement, sorteos: readonly SorteoAVer[], vista?: {
-  vigente(): Promise<boolean>;
-  alTerminar(): void;
-  sinJuego(): void;
-}): void {
+/** Ver el show, en su lugar (`video/lugar.ts`): el mismo donde iría Ver el video. Lo que hace falta para mostrarlo baja recién al tocar. `alVer` corre si se vio hasta quien ganó. */
+export function ponerVerElShow(lugar: HTMLElement, sorteos: readonly SorteoAVer[], alVer?: () => void): void {
   const boton = document.createElement("button"), clave = sorteos.map(({ r }) => `${r.ronda} ${r.huella}`).join(", ");
   boton.type = "button";
   boton.className = "ghost s-boton vd-show";
@@ -67,19 +66,14 @@ export function ponerVerElShow(lugar: HTMLElement, sorteos: readonly SorteoAVer[
     decir("viene");
     try {
       const { reproducir } = await conTodosSusEstilos(import("./reproducir-show"));
-      if (vista && !await vista.vigente()) {
-        cerrarElSonido(sonido);
-        decir("ver");
-        return;
-      }
       loTomo = true;
-      if (await reproducir(sorteos, sonido)) vista?.alTerminar();
+      const vio = await reproducir(sorteos, sonido);
       decir("ver");
+      if (vio) alVer?.();
     } catch {
       // No bajó: nadie más lo cierra, y el iPhone deja abiertos muy pocos.
       if (!loTomo) cerrarElSonido(sonido);
       decir("falto");
-      vista?.sinJuego();
     } finally {
       jugando = false;
       // Si mientras tanto se escribió de nuevo, el foco va al que quedó en su lugar.
