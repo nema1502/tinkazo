@@ -588,7 +588,6 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
       sigue: terminada ? t("jvTermino") : faltan <= 0 ? (falto && meMarcaron() ? "" : t(loPidieron ? "jvEmpieza" : "jvOtro")) : pizarra?.x === "c" ? t("espFinFaltanSala") : faltan === 1 ? t("jvFaltaUno") : t("jvFaltan").replace("{n}", String(faltan)),
       terminado: faltan <= 0,
       falto,
-      meMarcaron: falto !== "" && meMarcaron(),
     });
     // Quien no se buscó antes se puede buscar acá, también entre un premio y otro: si ya había salido, se entera en ese momento.
     soy.soloSaludo(false);
