@@ -288,6 +288,15 @@ let actual: { proof: Proof; r: Revision } | null = null;
 export { cercanosParaAvisar };
 
 /**
+ * Si la página avisa de otro sorteo que podría ser el mismo con la lista en otro orden: uno de la misma cuenta con la misma cantidad de gente, o
+ * uno cercano de otra. No cambia el veredicto, pero ahí no va el sello Firmado con Tinkazo (#849). De la lista de ejemplo no se avisa nada.
+ */
+export function hayOtroParecido(found: ChainHistory, propio: Pick<ChainRaffle, "id" | "listHash" | "count">): boolean {
+  if (HUELLAS_DE_EJEMPLO.has(propio.listHash)) return false;
+  return cercanosParaAvisar(found.cercanos ?? []).length > 0 || found.raffles.some((r) => r.id !== propio.id && r.count === propio.count);
+}
+
+/**
  * El fragmento cambió con la página abierta. Si el nuevo es público o un comprobante (empieza con `#z` o `#r`, como los arma
  * `encodeFragment`), lo que se ve ya no es lo que dice el enlace: se vuelve a verificar desde cero. Cualquier otro
  * fragmento no trae un sorteo, y recargar con él mostraba en rojo Algo no cuadra.
@@ -763,6 +772,7 @@ function contar(proof: Proof, r: Revision): void {
   pintarSinSello(proof, r);
   pintarIdentidad(proof, delHistorial);
   pintarPremios(r);
+  if (import.meta.env.VITE_FIRMADO === "1" || import.meta.env.VITE_IDENTIDAD === "1") queueMicrotask(() => ponerLaFirma(proof, r));
   // La lista se llama "sellada" solo si la cadena atestiguó que lo es.
   const atestiguado = r.veredicto === "verde" || r.veredicto === "pendiente";
   const cabeza = $("v-list-h");
@@ -919,6 +929,32 @@ function contar(proof: Proof, r: Revision): void {
     if (primeraVez) contarFin("yellow");
   }
   if (primeraVez) ofrecerElVideo(proof, r, premio);
+}
+
+/**
+ * El sello Firmado con Tinkazo y quién organizó, si verificó su cuenta (#849). Baja aparte y va después del veredicto, que ya está dicho. La cuenta es
+ * la que selló, leída de la red, y solo si lo que trae el enlace coincide con ese sello.
+ */
+function ponerLaFirma(proof: Proof, r: Revision): void {
+  const s = r.registro?.sello ?? null, h = r.fuente === "historial" && r.historial?.ok ? r.historial.sello : null;
+  const premio = elPremio(proof, r);
+  void cargaOpcional(import("./confirmado/a-la-vista/comprobante")).then((m) => m?.ponerEnElComprobante({
+    estado: estadoDelVeredicto,
+    cierra: r.veredicto === "verde" || r.veredicto === "pendiente",
+    red: r.ancla.tipo === "oficial" ? r.ancla.contrato.red : null,
+    cuenta: s?.organizer ?? h?.organizer ?? null,
+    enlace: enlaceVerificado,
+    premio,
+    fecha: s?.sealedAt ?? h?.closedAt ?? null,
+    nombres: r.nombres,
+    // El número del enlace no se comprueba con el sello del historial.
+    numero: s && proof.id ? proof.id : "",
+    ref,
+    mirados: document.body.dataset.sellos === "mirados" && !sellosSinMirar && !(sellos && hayOtroParecido(sellos.found, sellos.propio)),
+    historial: h !== null,
+    // El enlace de un Amigo secreto abre quién le regala a quién: ese no se manda.
+    seManda: !isSecretSanta(r.nombres.length, r.ganadores.length, premio),
+  }, { titulo: $("verdict-title"), detalle: $("verdict-detail"), comprobaciones: $("checks"), acciones: $("btn-compartir").closest<HTMLElement>(".s-esc, .row") as HTMLElement }));
 }
 
 let sinNombresOfrecido = false;

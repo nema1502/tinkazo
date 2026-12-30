@@ -127,9 +127,12 @@ export function abrirVentana(q: Quien | null, primera: Pantalla, o: ConQue = {})
   let deNuevo = false, repetir = o.otraVez ?? (async (): Promise<void> => undefined), reloj: ReturnType<typeof setTimeout> | undefined, viva = true;
   let revision = o.revision, noSeHizo: "noborro" | "noanulo" | null = null, soltarElMomento: (() => void) | null = null;
 
+  /** Lo último que se supo de esta persona. */
+  const sabido = (): Visto | null => q && loUltimo(q.persona);
+
   /* ---------------------------------------------------------------- la ventana */
   const tapadas = [...document.querySelectorAll<HTMLElement>(".modal-back:not([inert])")];
-  const dlg: Dialogo = abrirDialogo({
+  const { card, cuerpo, pie, cerrar }: Dialogo = abrirDialogo({
     titulo: "",
     onCerrar: () => {
       // Cerró un error después de sacar las fotos: el resultado se sigue esperando.
@@ -150,30 +153,30 @@ export function abrirVentana(q: Quien | null, primera: Pantalla, o: ConQue = {})
       });
     },
   });
-  const { card, cuerpo, pie } = dlg, titulo = card.querySelector<HTMLElement>(".dlg-h") as HTMLElement;
+  const titulo = card.querySelector<HTMLElement>(".dlg-h") as HTMLElement;
   card.parentElement?.classList.add("cf-atras");
   for (const x of tapadas) {
     x.setAttribute("inert", "");
     x.classList.add("cf-tapada");
   }
-  abierta = { persona: q?.persona ?? null, cual: () => actual, ir, cerrar: dlg.cerrar };
+  abierta = { persona: q?.persona ?? null, cual: () => actual, ir, cerrar };
 
   function pintar(v: Vista): void {
     card.className = `modal-card acct-card dlg-card cf ${v.clase ?? ""}${v.dice === undefined ? "" : " cf-aviso"}`;
     card.dataset.pantalla = actual;
     titulo.textContent = v.titulo;
     const dice = v.dice === undefined ? null : h("div", "cf-dice");
+    card.removeAttribute("aria-describedby");
     if (dice) {
       const grande = h("p", "cf-t", v.titulo), p = h("p", "", v.dice ?? "");
       // El título ya lo dice la ventana: acá es para quien la mira.
       grande.setAttribute("aria-hidden", "true");
-      p.id = "cf-dice";
+      card.setAttribute("aria-describedby", (p.id = "cf-dice"));
       dice.append(grande, p);
     }
-    card.toggleAttribute("aria-describedby", dice !== null);
-    if (dice) card.setAttribute("aria-describedby", "cf-dice");
-    cuerpo.replaceChildren(...[...v.cuerpo, dice].filter((x): x is HTMLElement => x !== null));
-    pie.replaceChildren(...v.pie.filter((x): x is Node => x !== null));
+    const hay = (x: Node | null): x is Node => x !== null;
+    cuerpo.replaceChildren(...[...v.cuerpo, dice].filter(hay));
+    pie.replaceChildren(...v.pie.filter(hay));
     cuerpo.scrollTop = 0;
     card.focus({ preventScroll: true });
   }
@@ -192,19 +195,17 @@ export function abrirVentana(q: Quien | null, primera: Pantalla, o: ConQue = {})
     }
   }
 
-  const tecla = (que: Clave, hacer: (b: HTMLButtonElement) => void): HTMLButtonElement => boton("cf-tecla", tx(que), hacer);
-  const chata = (que: Clave, hacer: (b: HTMLButtonElement) => void): HTMLButtonElement => boton("cf-chata", tx(que), hacer);
-  const suelto = (que: Clave, hacer: (b: HTMLButtonElement) => void): HTMLButtonElement => boton("cf-suelto", tx(que), hacer);
+  const conClase = (clase: string) => (que: Clave, hacer: (b: HTMLButtonElement) => void): HTMLButtonElement => boton(clase, tx(que), hacer);
+  const tecla = conClase("cf-tecla"), chata = conClase("cf-chata"), suelto = conClase("cf-suelto");
   const ahoraNo = (): HTMLButtonElement =>
     suelto("no", () => {
       if (q) decirAhoraNo(q.persona);
-      dlg.cerrar();
+      cerrar();
       document.dispatchEvent(new Event(AVISO));
     });
   /** Ya sacó las fotos: lo que falta es el resultado, y Ahora no lo dejaría de esperar. */
   const yaVolvio = (): boolean => q !== null && marcasDe(q.persona).volvio === true;
   const igual = (): HTMLElement => h("p", "cf-igual", tx("igual"));
-  const cerrar = (): void => dlg.cerrar();
 
   /* ---------------------------------------------------------------- lo que contesta el servicio */
   function tratar(r: Respuesta, otraVez: () => Promise<void>, titulo: typeof noSeHizo = null): void {
@@ -229,7 +230,7 @@ export function abrirVentana(q: Quien | null, primera: Pantalla, o: ConQue = {})
     if (!q) return;
     falla = null;
     const vuelta = laPagina() ? vueltaDe(location.pathname) : "/";
-    const r = await abrir(q, { nombre: escrito.nombre.trim(), apellido: escrito.apellido.trim(), idioma: idioma(), vuelta, texto: TEXTO_ACEPTADO, ...(deNuevo || vencio(loUltimo(q.persona)) ? { deNuevo: true } : {}) });
+    const r = await abrir(q, { nombre: escrito.nombre.trim(), apellido: escrito.apellido.trim(), idioma: idioma(), vuelta, texto: TEXTO_ACEPTADO, ...(deNuevo || vencio(sabido()) ? { deNuevo: true } : {}) });
     if (!viva) return;
     const s = r.tipo === "visto" ? loQueSigue(r.visto) : null;
     if (s?.estado === "esperando") {
@@ -247,7 +248,7 @@ export function abrirVentana(q: Quien | null, primera: Pantalla, o: ConQue = {})
   }
 
   function alSaber(): void {
-    const v = q && loUltimo(q.persona);
+    const v = sabido();
     if (!v || !q || !["vuelta", "espera", "compuespera", "volver"].includes(actual)) return;
     const toca = pantallaDe(v, deEsteAparato(q.persona));
     if (toca !== actual && (esFinal(v) || toca === "volver" || (actual === "compuespera" && toca === "mitad"))) ir(toca);
@@ -260,14 +261,13 @@ export function abrirVentana(q: Quien | null, primera: Pantalla, o: ConQue = {})
     ojo.setAttribute("role", "status");
     const seguirConEsto = tecla(mal ? "otra" : "seguir", (b) => {
       const vacio = (["nombre", "apellido"] as const).find((c) => !escrito[c].trim());
-      if (vacio) return marcarElCampo(vacio, "falta");
+      if (vacio) return marcarElCampo(vacio);
       void trabajar(b, empezarLaRevision);
     });
     const campos = {} as Record<CampoDelNombre, HTMLInputElement>;
     const campo = (c: CampoDelNombre, dice: Clave, completa: AutoFill): HTMLElement => {
       const i = (campos[c] = h("input"));
-      Object.assign(i, { id: `cf-${c}`, type: "text", value: escrito[c], autocomplete: completa, spellcheck: false, maxLength: 80 });
-      i.setAttribute("autocapitalize", "words");
+      Object.assign(i, { id: `cf-${c}`, type: "text", value: escrito[c], autocomplete: completa, spellcheck: false, autocapitalize: "words", maxLength: 80 });
       if (falla?.campo === c || (mal && !falla)) i.setAttribute("aria-invalid", "true");
       if (ojo.textContent) i.setAttribute("aria-describedby", "cf-ojo");
       i.addEventListener("input", () => {
@@ -284,15 +284,16 @@ export function abrirVentana(q: Quien | null, primera: Pantalla, o: ConQue = {})
       l.htmlFor = i.id;
       return h("div", "", l, i);
     };
-    function marcarElCampo(c: CampoDelNombre, que: FallaDelNombre): void {
-      falla = { campo: c, que };
+    function marcarElCampo(c: CampoDelNombre): void {
+      const i = campos[c];
+      falla = { campo: c, que: "falta" };
       ojo.textContent = tx("falta");
-      campos[c].setAttribute("aria-invalid", "true");
-      campos[c].setAttribute("aria-describedby", "cf-ojo");
-      campos[c].focus();
+      i.setAttribute("aria-invalid", "true");
+      i.setAttribute("aria-describedby", "cf-ojo");
+      i.focus();
     }
     const adonde = h("p", "cf-adonde", vinilo("/iconos/celular.webp"));
-    const [va = "", despues = ""] = tx("didit").split("{d}"), avisa = q && loUltimo(q.persona)?.antes;
+    const [va = "", despues = ""] = tx("didit").split("{d}"), avisa = sabido()?.antes;
     // Lo que conviene saber antes de ir, con las palabras del servicio. En la compu, donde es fácil cambiar de aparato, va siempre.
     // Al corregir el nombre eso ya se leyó. Que se va a otra página, y que se cierra un resultado, se dice siempre.
     const antes = mal ? "" : avisa ? deLosDos(avisa) : enCompu() ? tx("juntos") : "";
@@ -315,19 +316,20 @@ export function abrirVentana(q: Quien | null, primera: Pantalla, o: ConQue = {})
       acepta.focus();
     });
     acepta.type = "checkbox";
-    dice.id = "cf-acepto";
-    empezar.setAttribute("aria-disabled", "true");
-    empezar.setAttribute("aria-describedby", dice.id);
-    acepta.addEventListener("change", () => {
+    // El botón apagado dice qué falta.
+    empezar.setAttribute("aria-describedby", (dice.id = "cf-acepto"));
+    acepta.onchange = (): void => {
       casilla.classList.remove("cf-falta");
-      empezar.setAttribute("aria-disabled", String(!acepta.checked));
-    });
+      empezar.setAttribute("aria-disabled", `${!acepta.checked}`);
+    };
+    empezar.setAttribute("aria-disabled", "true");
     const dibujo = adorno("cf-abre", ...(juegos.length ? [h("div", `cf-par${juegos.length === 1 ? " cf-una" : ""}`, ...juegos.map((j) => h("span", "cf-carrera", foto(j.tarjeta), h("b", "", j.nombre[idioma()]))))] : []), h("div", "cf-flota", pin()));
     return {
       titulo: tx("t"),
       clase: juegos.length ? "cf-que" : "cf-que cf-sin-juegos",
       cuerpo: [dibujo, h("ul", "cf-tres", renglon(vinilo("/cosas/lista.webp"), "n1", "n1p"), renglon(vinilo("/premios/camara.webp"), "n2", "n2p"), renglon(vinilo("/iconos/candado.webp"), "n3", "n3p"))],
-      pie: [casilla, empezar, ahoraNo()],
+      // Qué recibe Didit y qué se guarda se abre aparte: lo que se estaba haciendo queda acá.
+      pie: [casilla, empezar, chata("reglas", () => void open("/terminos.html#verificar")), ahoraNo()],
     };
   }
 
@@ -343,7 +345,7 @@ export function abrirVentana(q: Quien | null, primera: Pantalla, o: ConQue = {})
   }
 
   const reintentar = (): HTMLButtonElement => tecla("otra", (b) => void trabajar(b, () => repetir()));
-  const dejarlo = (): HTMLButtonElement => (yaVolvio() || (q && loUltimo(q.persona)?.estado === "lista") ? suelto("usar", cerrar) : ahoraNo());
+  const dejarlo = (): HTMLButtonElement => (yaVolvio() || sabido()?.estado === "lista" ? suelto("usar", cerrar) : ahoraNo());
   /** Falló un pedido. Si era borrar o anular, lo que importa es que no se hizo. */
   const fallo = (t: "red" | "nosalio", p: Clave): Vista => {
     const dibujo = cuadro({ noche: true, llama: "preocupa", sola: true });
@@ -359,7 +361,10 @@ export function abrirVentana(q: Quien | null, primera: Pantalla, o: ConQue = {})
     tratar(r, anularla, "noanulo");
   };
   const camara = (): HTMLElement => cuadro({ llama: "preocupa", clase: "cf-mira", dentro: h("div", "", vinilo("/premios/camara.webp"), h("i"), h("i"), h("i"), h("i")) });
-  const celular = (): HTMLElement => adorno("cf-tel", vinilo("/iconos/celular.webp"));
+  /** De noche, la llama con el celular: hay que seguir o volver ahí. */
+  const elCelular = (llama: "saluda" | "espera" = "saluda"): HTMLElement => cuadro({ noche: true, llama, dentro: adorno("cf-tel", vinilo("/iconos/celular.webp")) });
+  /** Las palabras del servicio, si las trae. Si no, las de acá. */
+  const suyo = (t: EnLosDos | null | undefined, c: Clave): string => (t ? deLosDos(t) : tx(c));
   const aviso = (t: Clave, dice: string, dibujo: Node, ...abajo: (Node | null)[]): Vista => ({ titulo: tx(t), dice, cuerpo: [dibujo], pie: abajo });
   /** El título de un tope. Los de un día (el suyo, el de su conexión y el de todos) dicen lo mismo. */
   const tituloDelFreno = (f?: Freno): Clave => (f === "mes" || f === "hora" || f === "pausado" ? f : "hoy");
@@ -367,16 +372,16 @@ export function abrirVentana(q: Quien | null, primera: Pantalla, o: ConQue = {})
   const conLaDeAntes = (enlace: string | null | undefined): Node[] => (enlace ? [tecla("seguir", () => q && irse(q, enlace)), suelto("ok", cerrar)] : [tecla("ok", cerrar)]);
 
   /** Este mes no queda lugar. */
-  const sinLugar = (): boolean => (q && loUltimo(q.persona)?.hay) === false;
-  const frenado = (): { que: Freno; texto: EnLosDos | null } | null => (q && loUltimo(q.persona)?.frenado) ?? null;
-  const diceElFreno = (f: { que: Freno; texto: EnLosDos | null } | null): string => (f?.texto ? deLosDos(f.texto) : tx(f?.que === "pausado" ? "pausadop" : "hoyp"));
-  const cuandoAbre = (): Dia | null => lleno?.abreEl ?? (q && loUltimo(q.persona)?.abreEl) ?? null;
+  const sinLugar = (): boolean => sabido()?.hay === false;
+  const frenado = (): { que: Freno; texto: EnLosDos | null } | null => sabido()?.frenado ?? null;
+  const diceElFreno = (f: { que: Freno; texto: EnLosDos | null } | null): string => suyo(f?.texto, f?.que === "pausado" ? "pausadop" : "hoyp");
+  const cuandoAbre = (): Dia | null => lleno?.abreEl ?? sabido()?.abreEl ?? null;
   const diceLoLleno = (): string => {
     const abre = cuandoAbre();
     return abre ? tx("llenop").replace("{f}", fecha(abre)) : tx("pausadop");
   };
   const quedo = (): ReturnType<typeof loQueSigue> => {
-    const v = q && loUltimo(q.persona);
+    const v = sabido();
     return v && loQueSigue(v);
   };
   /** Cierra esta ventana y Tu cuenta, si estaba atrás. */
@@ -401,29 +406,29 @@ export function abrirVentana(q: Quien | null, primera: Pantalla, o: ConQue = {})
     nombre: () => elNombre(false),
     // Si hoy no puede abrir otra, no se le pide que lo corrija para nada.
     otronombre: () => (frenado() || sinLugar() ? aviso("nomt", frenado() ? diceElFreno(frenado()) : diceLoLleno(), cuadro({ llama: "espera", dentro: papelito() }), tecla("ok", cerrar), igual()) : elNombre(true)),
-    enapp: () => aviso("t", tx("enApp"), cuadro({ noche: true, llama: "saluda", dentro: celular() }), tecla("copiar", (b) => void copiar(b, `${location.origin}/#sortear`)), ahoraNo()),
+    enapp: () => aviso("t", tx("enApp"), elCelular(), tecla("copiar", (b) => void copiar(b, `${location.origin}/#sortear`)), ahoraNo()),
     vuelta: () => aviso("vuelta", tx("vueltap"), telar(), tecla("usar", cerrar)),
     // Desde acá no se sabe si terminó allá o si se volvió antes: mientras su enlace sirva, puede seguir.
-    espera: () => aviso("casi", tx("casip"), telar(), tecla("usar", cerrar), q && seSigueDeAhi(loUltimo(q.persona)) ? suelto("sigo", () => continuar(q)) : null),
+    espera: () => aviso("casi", tx("casip"), telar(), tecla("usar", cerrar), q && seSigueDeAhi(sabido()) ? suelto("sigo", () => continuar(q)) : null),
     compuespera: () => {
       const s = quedo();
-      return aviso("cel", tx("celp"), cuadro({ noche: true, llama: "espera", dentro: celular() }), tecla("usar", cerrar), q && s?.estado === "esperando" && s.enlace ? suelto("alCodigo", () => continuar(q)) : null);
+      return aviso("cel", tx("celp"), elCelular("espera"), tecla("usar", cerrar), q && s?.estado === "esperando" && s.enlace ? suelto("alCodigo", () => continuar(q)) : null);
     },
     celfin: () => aviso("casi", tx("finp"), cuadro({ noche: true, llama: "festeja", sola: true }), tecla(laPagina() ? "entrarb" : "ok", entrar), revision ? suelto("ajeno", (b) => void trabajar(b, anularla)) : null),
     volver: () => {
-      const s = quedo(), v = s?.estado === "volver" ? s : null, dibujo = cuadro({ noche: true, llama: "saluda", dentro: celular() });
+      const s = quedo(), v = s?.estado === "volver" ? s : null, dibujo = elCelular();
       // Si no se pudo comparar, volver no arregla nada: lo que sirve es hacer otra.
-      if (v?.falta === "comparar") return aviso("volver2", v.texto ? deLosDos(v.texto) : tx("volver2p"), dibujo, tecla("denuevo", otraMas), suelto("usar", cerrar));
-      return aviso("casi", v?.texto ? deLosDos(v.texto) : tx("volverp"), dibujo, tecla("usar", cerrar), suelto("denuevo", otraMas));
+      if (v?.falta === "comparar") return aviso("volver2", suyo(v.texto, "volver2p"), dibujo, tecla("denuevo", otraMas), suelto("usar", cerrar));
+      return aviso("casi", suyo(v?.texto, "volverp"), dibujo, tecla("usar", cerrar), suelto("denuevo", otraMas));
     },
     nofue: () => {
       const s = quedo(), n = s?.estado === "no" ? s : null, sabe = n !== null && n.motivo !== "otro";
-      return aviso(sabe ? "volver2" : "estavez", n?.texto ? deLosDos(n.texto) : tx(sabe ? "volver2p" : "nofuep"), cuadro({ noche: true, llama: "saluda", dentro: celular() }), ...probarDeNuevo());
+      return aviso(sabe ? "volver2" : "estavez", suyo(n?.texto, sabe ? "volver2p" : "nofuep"), elCelular(), ...probarDeNuevo());
     },
     otracuenta: () => aviso("otrac", tx("otracp"), cuadro({ llama: "espera", dentro: papelito() }), tecla("fuiyo", () => ir("fuiyo")), chata("anular", (b) => void trabajar(b, anularla))),
     // Cerrar no la termina: hay que entrar con la cuenta que la empezó. El número queda en la pestaña y, apenas entra, sigue sola.
     fuiyo: () =>
-      aviso("volver", tx("fuiyop"), cuadro({ noche: true, llama: "saluda", dentro: celular() }), tecla(laPagina() ? "otraCuenta" : "ok", () => {
+      aviso("volver", tx("fuiyop"), elCelular(), tecla(laPagina() ? "otraCuenta" : "ok", () => {
         const p = laPagina();
         if (p && revision) faltaEntrar(revision);
         dejarTuCuenta();
@@ -441,7 +446,7 @@ export function abrirVentana(q: Quien | null, primera: Pantalla, o: ConQue = {})
         dejarTuCuenta();
         laPagina()?.elegirJuego();
       })),
-    mitad: () => aviso("mitad", tx(!seSigueDeAhi(q && loUltimo(q.persona)) ? "mitad2p" : seCierraUnResultado() ? "seCierra" : "mitadp"), cuadro({ llama: "saluda", dentro: adorno("cf-suelta", aMedioTejer()) }), tecla("seguir", () => q && continuar(q)), ahoraNo(), igual()),
+    mitad: () => aviso("mitad", tx(!seSigueDeAhi(sabido()) ? "mitad2p" : seCierraUnResultado() ? "seCierra" : "mitadp"), cuadro({ llama: "saluda", dentro: adorno("cf-suelta", aMedioTejer()) }), tecla("seguir", () => q && continuar(q)), ahoraNo(), igual()),
     hoy: () => aviso(tituloDelFreno((freno ?? frenado())?.que), diceElFreno(freno ?? frenado()), cuadro({ noche: true, llama: "espera", sola: true }), ...conLaDeAntes(freno?.enlace)),
     lleno: () => {
       const abre = cuandoAbre();
@@ -457,7 +462,7 @@ export function abrirVentana(q: Quien | null, primera: Pantalla, o: ConQue = {})
   };
 
   async function fiesta(): Promise<void> {
-    const v = q && loUltimo(q.persona);
+    const v = sabido();
     if (!q || v?.estado !== "lista" || !v.nombre) return cerrar();
     // Mientras baja, el prendedor se sigue tejiendo. Que volvió se le dice solo a quien acaba de volver, y no a quien la abre desde Tu cuenta.
     if (!cuerpo.querySelector(".cf-telar")) pintar((yaVolvio() ? VISTAS.vuelta : VISTAS.espera)());
@@ -515,14 +520,15 @@ export function abrirVentana(q: Quien | null, primera: Pantalla, o: ConQue = {})
     soltarElMomento?.();
     soltarElMomento = null;
     // Lo que hoy no se puede se dice antes de que acepte y escriba nada.
-    if (frenado() && (p === "que" || p === "nombre")) {
+    const empieza = p === "que" || p === "nombre";
+    if (frenado() && empieza) {
       freno = null;
       p = "hoy";
-    } else if (sinLugar() && (p === "que" || p === "nombre")) {
+    } else if (sinLugar() && empieza) {
       lleno = null;
       p = "lleno";
       // En el navegador de otra app no hay con qué sacar las fotos.
-    } else if (enApp() && (p === "que" || p === "nombre" || p === "otronombre")) p = "enapp";
+    } else if (enApp() && (empieza || p === "otronombre")) p = "enapp";
     actual = p;
     if (p === "momento") return void fiesta();
     const vista = (VISTAS as Partial<Record<Pantalla, () => Vista>>)[p];
@@ -538,7 +544,7 @@ export function abrirVentana(q: Quien | null, primera: Pantalla, o: ConQue = {})
     // La fiesta puede venir enseguida: lo suyo baja mientras se espera.
     if (["vuelta", "espera", "compuespera"].includes(p)) void import("./momento").then((m) => m.adelantar(de)).catch(() => undefined);
     // El no ya se leyó: al recargar no vuelve a salir solo. Lo que quedó a medias, solo si de verdad terminó.
-    const v = q && loUltimo(q.persona);
+    const v = sabido();
     if (q && (["noseleyo", "movida", "otrodoc", "cara", "nofue", "otronombre", "vencido", "mostrar"].includes(p) || (["mitad", "hoy"].includes(p) && v && esFinal(v)))) yaSeVio(q.persona);
     // A quien es menor no se la vuelve a invitar cuando el servicio olvida esa respuesta. Queda el botón chico, y no se anota por qué.
     if (q && p === "menor") decirAhoraNo(q.persona);

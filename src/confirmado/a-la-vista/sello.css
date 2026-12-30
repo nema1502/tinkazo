@@ -1,0 +1,15 @@
+/* El sello Firmado con Tinkazo (#849): el cartel del veredicto en verde. Turquesa, como lo que está bien: el dorado es de quien gana. */
+.verdict.firmado { padding-bottom: 25px; box-shadow: 0 7px 0 var(--s-canto, #0b7a70), inset 0 0 0 4px #17c3b2; }
+.verdict.firmado h1 { display: flex; align-items: center; gap: 11px; }
+.firmado-llama { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: #17c3b2; }
+.firmado-llama svg { width: 28px; height: 28px; fill: #171126; }
+/* Después de quien ganó y de sus acciones. En la compu, el botón y el cartel tienen cada uno su mitad desde el principio: cuando llega el cartel, el
+   botón queda igual. En la cara nueva va debajo de la escena entera, así no la estira ni corre a quien ganó. */
+#firmado-despues { display: grid; gap: 16px; margin-top: 16px; }
+#firmado-despues > .firmado-mandar { display: flex; align-items: center; justify-content: center; align-self: start; width: 100%; }
+.s-esc + #firmado-despues { box-sizing: border-box; width: calc(100% - 36px); max-width: 1164px; margin: 20px auto 0; }
+/* Con quién ganó todavía tapado (`callar-quien-gano.ts`) hay una sola cosa para tocar: verlo. */
+.s-callado #firmado-despues { display: none; }
+@media (min-width: 900px) {
+  #firmado-despues { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 24px; }
+}

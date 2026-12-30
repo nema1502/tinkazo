@@ -3,9 +3,7 @@ import { segun } from "./textos";
 
 export const H = {
   como: ["Cómo se ve tu nombre", "How your name looks"],
-  quien: ["Quién lo organizó", "Who ran it"],
-  verificada: ["Cuenta verificada: {n}", "Verified account: {n}"],
-  loven: ["Lo ve cualquiera que abra tus sorteos.", "Anyone who opens your draws can see it."],
+  loven: ["Lo ve cualquiera que abra tus sorteos o se anote en uno.", "Anyone who opens your draws or signs up for one can see it."],
   nadap: ["Tu nombre no sale. Lo demás sigue siendo tuyo.", "Your name doesn't show. Everything else is still yours."],
   borrar: ["Borrar mi nombre", "Delete my name"],
   borrart: ["¿Borramos tu nombre?", "Delete your name?"],

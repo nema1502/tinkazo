@@ -1,6 +1,7 @@
 import "./pagina";
 import "./version-nueva";
 import "./al-imprimir";
+import { cargaOpcional } from "./carga-opcional";
 import { $, esc } from "./dom";
 import { getLang, onLangChange, texto as t, textos } from "./idioma";
 import { HUELLAS_DE_EJEMPLO } from "./ejemplo";
@@ -748,6 +749,16 @@ function pintar(): void {
   if (evento) pintarVolverAMirar(sinSorteos);
   ofrecerElVideo();
   ofrecerLosShows();
+  if (import.meta.env.VITE_IDENTIDAD === "1" && !revisando && filas.length) decirQuienOrganiza();
+}
+
+/** Quién hizo estos sorteos, si verificó su cuenta y eligió mostrarse (#849): por la cuenta que selló cada sorteo, leída de la red. Baja aparte. */
+function decirQuienOrganiza(): void {
+  const deQuien = filas.map(({ r, mal, cadena }) => {
+    const cuenta = r.registro?.sello?.organizer ?? (r.historial?.ok ? r.historial.sello.organizer : null);
+    return !mal && (cadena === "ok" || cadena === "pendiente") && r.ancla.tipo === "oficial" && cuenta ? { red: r.ancla.contrato.red, cuenta } : null;
+  });
+  void cargaOpcional(import("./confirmado/a-la-vista/evento")).then((m) => m?.ponerEnElEvento(deQuien, $("ev-lista")));
 }
 
 /**

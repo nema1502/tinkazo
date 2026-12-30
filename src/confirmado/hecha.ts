@@ -3,6 +3,7 @@
  * (`ventana.ts`) y bajan aparte, porque a quien todavía no la verificó no le hacen falta.
  */
 import "./hecha.css";
+import { cartel } from "./a-la-vista/cartel";
 import { adorno, boton, cuadro, h, pin } from "./dibujos";
 import type { Manera, Respuesta } from "./estado";
 import { marcar } from "./marcas";
@@ -34,7 +35,7 @@ function comoSeVe({ q, ir, trabajar, guardar }: Ventana): Vista {
   // Quien todavía no eligió no lo muestra en ningún lado: así está, y así se dice.
   let como: Manera = l?.mostrar ?? "nada";
   const muestra = h("div", "cf-muestra"), pinta = (): void =>
-    muestra.replaceChildren(...(como === "nada" ? [h("p", "cf-vacio", th("nadap"))] : [h("div", "cf-conf", pin(), h("div", "", h("small", "", th("quien")), h("b", "", th("verificada").replace("{n}", () => nombres[como])))), h("p", "cf-loven", th("loven"))]));
+    muestra.replaceChildren(...(como === "nada" || !l ? [h("p", "cf-vacio", th("nadap"))] : [cartel({ nombre: nombres[como], desde: l.dia }), h("p", "cf-loven", th("loven"))]));
   pinta();
   const grupo = h("div", "cf-opciones", ...(["completo", "corto", "nada"] as const).map((m) => {
     const i = h("input");

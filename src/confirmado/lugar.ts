@@ -18,7 +18,7 @@ const ALTO = 218, ALTO_CHICO = 56;
 export function lugarDeConfirmado(sesion: Sesion, red: string | null): HTMLElement | null {
   const q = quienEs(sesion, red === "mainnet" ? "mainnet" : "testnet");
   // En pleno sorteo no se ofrece, y tampoco se guarda un hueco que después se cierra solo.
-  if (!q || estaApagado() || enPlenoMomento()) return null;
+  if (!q || estaApagado(q.persona) || enPlenoMomento()) return null;
   const caja = document.createElement("div");
   caja.className = "cf-caja";
   if (!loUltimo(q.persona)) caja.style.minHeight = `${marcasDe(q.persona).ahoraNo ? ALTO_CHICO : ALTO}px`;

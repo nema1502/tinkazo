@@ -38,6 +38,7 @@ import {
 import { problemasDeLaPortadaConRetiro } from "./src/costo-del-retiro-portada";
 import { sinLaComisionEnLaPagina } from "./src/comision-en-textos";
 import { CLAVE_DE_LA_CUENTA, conLaCuentaDelPremio } from "./src/cuenta-en-terminos";
+import { clavesDeLaCuenta, conLaCuentaVerificada, diccionarioConLaCuenta, problemasDeLaCuentaVerificada } from "./src/confirmado/en-el-build";
 import { aplicarCobroAlDiccionario, paginaConCobro, paginasConCobro, textosDeLasPaginasConCobro } from "./src/paginas-con-cobro-build";
 import { esModuloDeLaPrueba, esModuloQueTraeElKit, incluirPruebaDeLlave, problemasDePruebaDeLlave, rutaNormal } from "./src/prueba-llave/en-el-build";
 import { esDeLaLlaveFueraDeLaCarpeta, esDelModuloDeLaLlave, esModuloDeLaLlave, llaveEnElArmado, problemasDeLaLlave } from "./src/llave/en-el-build";
@@ -116,6 +117,7 @@ function textosPorPagina(): Plugin[] {
       // Primero la compra y después el gratis por mes, en el mismo orden que `i18n.ts`. Sin la venta abierta, nada.
       aplicarCobroAlDiccionario(module.T, entorno);
       if (gratisMes !== null) aplicarGratisMes(module.T, gratisMes);
+      diccionarioConLaCuenta(module.T, entorno);
       cache = { cuando, T: module.T };
     }
     return cache.T;
@@ -254,6 +256,9 @@ function textosPorPagina(): Plugin[] {
         // Una página nueva ya abrió sus bloques: qué textos llevan números lo dice la de siempre.
         const conNumero = fuente === deHoy ? pagina.claves : new Map([...paginaConNumeros(entorno, deHoy, T.es).claves, ...pagina.claves]);
         if (!conLaCuentaDelPremio(entorno, deHoy).includes(CLAVE_DE_LA_CUENTA)) claves.delete(CLAVE_DE_LA_CUENTA);
+        // Lo mismo con el bloque de verificar la cuenta. La clave que usa también otro bloque se queda.
+        const sinElBloque = conLaCuentaVerificada(entorno, deHoy);
+        for (const k of clavesDeLaCuenta(deHoy)) if (!sinElBloque.includes(`data-i="${k}"`)) claves.delete(k);
         // Una página del blog está en un solo idioma y no lleva los textos del otro: para eso está su par.
         const elegir = (l: "es" | "en"): Dict => (delBlog && delBlog !== l ? {} : comoSeLeen(fuente !== deHoy || (delBlog !== null && sitioNuevoEnElArmado(entorno)), textosConSusNumeros(entorno, l, Object.fromEntries([...claves].sort().map((k) => [k, T[l][k]])), conNumero)));
         // `<` escapado: el JSON va adentro de un <script> y nada puede cerrarlo.
@@ -664,6 +669,23 @@ function cuentaDelPremioEnTerminos(): Plugin {
       entorno = loadEnv(c.mode, __dirname, ["VITE_"]);
     },
     transformIndexHtml: { order: "pre", handler: (html) => conLaCuentaDelPremio(entorno, html) },
+  };
+}
+
+/**
+ * Verificar la cuenta en las páginas (`src/confirmado/en-el-build.ts`): su parte de los Términos y qué nombres nunca se publican. Prendida sin el día
+ * desde el que valen sus términos, el armado frena. Apagada, las páginas salen como siempre.
+ */
+function cuentaVerificadaEnLasPaginas(): Plugin {
+  let entorno: Record<string, string> = {};
+  return {
+    name: "tinkazo:cuenta-verificada",
+    configResolved(c) {
+      entorno = loadEnv(c.mode, __dirname, ["VITE_"]);
+      const problemas = problemasDeLaCuentaVerificada(entorno);
+      if (c.command === "build" && problemas.length) throw new Error(problemas.join("\n"));
+    },
+    transformIndexHtml: { order: "pre", handler: (html) => conLaCuentaVerificada(entorno, html) },
   };
 }
 
@@ -1378,6 +1400,7 @@ export default defineConfig({
     sinLaComisionEnLasPaginas(),
     gratisPorMesEnLasPaginas(),
     cuentaDelPremioEnTerminos(),
+    cuentaVerificadaEnLasPaginas(),
     ...textosPorPagina(),
     ...caraNueva(),
     versionEnLasPaginas(),

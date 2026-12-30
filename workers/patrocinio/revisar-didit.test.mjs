@@ -13,6 +13,7 @@ describe("el flujo de Didit", () => {
   it("con los cuatro pasos, los 18 años y el nombre que rechaza, no le falta nada", () => {
     expect(faltaEnElFlujo(simple())).toEqual([]);
     expect(faltaEnElFlujo(dibujo(documento))).toEqual([]);
+    expect(faltaEnElFlujo(simple({ is_document_selfie_portrait_match_enabled: false, document_selfie_face_search_enabled: false }))).toEqual([]);
   });
   it.each([
     ["sin la edad prendida", { is_age_restrictions_enabled: false }, "prendida"],
@@ -22,6 +23,8 @@ describe("el flujo de Didit", () => {
     ["con 16 en un estado", { age_restrictions_by_country: { USA: { minimum_age: 18, states: { AL: { minimum_age: 16 } } } } }, "algún país"],
     ["que manda a revisar", { minimum_age_action: "REVIEW" }, "la edad no rechaza"],
     ["que deja pasar otro nombre", { expected_details_mismatch_action: "NO_ACTION" }, "nombre"],
+    ["que compara con la selfie de la cámara de adelante", { is_document_selfie_portrait_match_enabled: true }, "el permiso sale antes del documento"],
+    ["que busca la selfie de la cámara de adelante", { document_selfie_face_search_enabled: true }, "el permiso sale antes del documento"],
     ["con el nombre flojo", { id_verification_name_match_score_threshold: 70 }, "el nombre se da por igual con menos de 90"],
   ])("%s, lo dice, en un flujo simple y en uno dibujado", (_que, cambio, dice) => {
     expect(faltaEnElFlujo(simple(cambio)).join()).toContain(dice);

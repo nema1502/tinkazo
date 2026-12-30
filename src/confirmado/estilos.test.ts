@@ -47,3 +47,11 @@ it("con el zoom, la cabeza de un aviso no ocupa lugar, y la de lo demás queda p
   const otra = poner("cf-que").cabeza;
   expect(["position", "background"].map((x) => de(otra, x))).toEqual(["sticky", "var(--cf-panel)"]);
 });
+
+it("acostado, los tres botones de la casilla van en una fila: Los términos no empuja a Ahora no más abajo", () => {
+  poner("cf-que");
+  (document.querySelector(".dlg-pie") as Element).innerHTML = '<label class="cf-casilla"></label><button class="cf-tecla"></button><button class="cf-chata"></button><button class="cf-suelto"></button>';
+  const de = cascada(HOJAS, ACOSTADO);
+  expect(de(document.querySelector(".cf-chata") as Element, "margin")).toBe("0");
+  expect(de(document.querySelector(".dlg-pie") as Element, "grid-template-columns")).toBe("minmax(230px, 1fr) auto auto");
+});

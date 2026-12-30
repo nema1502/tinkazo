@@ -23,7 +23,7 @@
  *          lista {dia, nombre, corto, mostrar: completo|corto|nada|null, otra?}
  *   POST   /v1/identidad/mostrar  (sesión) {como: completo|corto|nada}   200 el estado   409 sin-nombre
  *   DELETE /v1/identidad[?todo=1] (sesión)   200 el estado
- *   GET    /v1/identidad/de?cuenta=…          200 {nombre: texto|null}   abierta, para el comprobante
+ *   GET    /v1/identidad/de?cuenta=…          200 {nombre: texto|null, desde: día|null}   abierta, para el comprobante
  *   POST   /v1/identidad/aviso    el aviso firmado de Didit   200 {}   401 firma|hora
  *   GET    /v1/admin/identidad    (ADMIN_TOKEN)   200 solo cantidades
  *   DELETE /v1/admin/identidad?cuenta=…|persona=…[&todo=1]  (ADMIN_TOKEN)  el nombre de quien no puede borrarlo sola   200 {habia}

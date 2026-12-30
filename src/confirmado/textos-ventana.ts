@@ -10,6 +10,7 @@ export const V = {
   n3p: ["Guardamos tu nombre y que salió bien. Vos elegís si se muestra.", "We keep your name and that it passed. You choose if it shows."],
   acepto: ["Acepto que Didit revise mi documento y mi selfie", "I agree that Didit checks my ID and my selfie"],
   empezar: ["Empezar", "Start"],
+  reglas: ["Los términos", "The terms"],
 
   nom: ["¿Cómo figura tu nombre en tu documento?", "How does your name appear on your ID?"],
   nomN: ["Nombres", "First names"],

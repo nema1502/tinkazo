@@ -1,0 +1,9 @@
+/* Quién organiza (#849): igual en el comprobante, en un evento, al anotarse y en la ventana donde se elige cómo se ve el nombre. */
+.quien-org { display: grid; grid-template-columns: 42px minmax(0, 1fr); gap: 11px; align-items: center; box-sizing: border-box; padding: 11px 12px; border-radius: 16px; background: var(--card); color: var(--ink); box-shadow: inset 0 0 0 2px var(--line); text-align: left; }
+.quien-org img { display: block; width: 42px; height: auto; }
+.quien-org :is(small, b, span) { display: block; line-height: 1.22; }
+.quien-org :is(small, span) { color: var(--ink2); font-size: 16px; font-weight: 700; letter-spacing: -.012em; text-wrap: balance; }
+.quien-org b { font-size: 18px; font-weight: 900; letter-spacing: -.015em; text-wrap: balance; overflow-wrap: anywhere; }
+@media (max-width: 300px) {
+  .quien-org { grid-template-columns: minmax(0, 1fr); } .quien-org img { display: none; }
+}

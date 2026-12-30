@@ -59,12 +59,15 @@ const PRINCIPAL = { RED: "mainnet", ALTAS: "1", POLLAR_APP_ID: "app_x", POLLAR_S
 let didit: DiditDeMentira;
 /** Las sesiones que el proveedor de mentira da por buenas: del token al usuario. */
 const delProveedor = new Map<string, string>();
+/** Y la cuenta que el proveedor dice que es suya, si la dice. */
+const billeteras = new Map<string, string>();
 const lineas: string[] = [];
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"], now: T });
   didit = diditDeMentira();
   delProveedor.clear();
+  billeteras.clear();
   lineas.length = 0;
   olvidarNombres();
   vi.spyOn(console, "log").mockImplementation((l) => void lineas.push(String(l)));
@@ -75,7 +78,7 @@ beforeEach(() => {
     if (url.host === "server.api.pollar.xyz" && url.pathname === "/v3/tokens/verify") {
       const usuario = delProveedor.get((JSON.parse(String(init?.body)) as { token: string }).token);
       if (!usuario) return new Response(JSON.stringify({ code: "SDK_AUTH_INVALID" }), { status: 401 });
-      return new Response(JSON.stringify({ success: true, code: "SERVER_TOKEN_VERIFIED", content: { userId: usuario, applicationId: "app_x", network: "mainnet", expiresAt: new Date(Date.now() + DIA).toISOString(), authProvider: "google" } }), { status: 200 });
+      return new Response(JSON.stringify({ success: true, code: "SERVER_TOKEN_VERIFIED", content: { userId: usuario, ...(billeteras.has(usuario) ? { wallet: { address: billeteras.get(usuario) } } : {}), applicationId: "app_x", network: "mainnet", expiresAt: new Date(Date.now() + DIA).toISOString(), authProvider: "google" } }), { status: 200 });
     }
     throw new Error(`sin-red-en-la-prueba ${url.host}`);
   });
@@ -259,6 +262,53 @@ describe("apagado, nada cambia", () => {
   });
 });
 
+describe("con unas pocas personas antes de abrirla", () => {
+  it("la ve solo quien está en la lista, por su cuenta o por cómo la llama el servicio, y a las demás les contesta como apagada", async () => {
+    const m = montar({ ...PRUEBA, IDENTIDAD_SOLO: "" });
+    const [ana, beto, cuenta] = [await m.persona("a"), await m.persona("b"), StrKey.encodeContract(Buffer.alloc(32, 9))];
+    m.deLlave(cuenta, ana.id);
+    expect((await m.estado(beto.token)).estado).toBe(200);
+    for (const solo of [cuenta, ana.id, ` ${Keypair.random().publicKey()} , ${cuenta},`]) {
+      m.env.IDENTIDAD_SOLO = solo;
+      expect((await m.estado(ana.token)).cuerpo.estado, solo).toBe("nada");
+      for (const r of [await m.estado(beto.token), await m.abrir(beto.token), await m.volvio(beto.token, undefined), await m.mostrar(beto.token, "corto"), await m.borrar(beto.token)]) expect([r.estado, r.cuerpo], solo).toEqual([404, { motivo: "no-existe" }]);
+    }
+    expect(didit.pedidos).toEqual([]);
+    // El nombre que Ana elige mostrar lo ve cualquiera.
+    await confirmada(m, ana.token);
+    await m.mostrar(ana.token, "completo");
+    expect((await m.de(cuenta)).cuerpo.nombre).toBe("Ana María Rojas Quispe");
+  });
+
+  it("quien ya tiene su nombre y queda afuera de la lista lo sigue viendo, lo oculta y lo borra, y no puede abrir otra", async () => {
+    const m = montar();
+    const [ana, cuenta] = [await m.persona("a"), StrKey.encodeContract(Buffer.alloc(32, 9))];
+    m.deLlave(cuenta, ana.id);
+    await confirmada(m, ana.token);
+    await m.mostrar(ana.token, "completo");
+    m.env.IDENTIDAD_SOLO = Keypair.random().publicKey();
+    olvidarNombres();
+    expect((await m.de(cuenta)).cuerpo.nombre).toBe("Ana María Rojas Quispe");
+    expect((await m.estado(ana.token)).cuerpo.estado).toBe("lista");
+    expect((await m.mostrar(ana.token, "nada")).estado).toBe(200);
+    olvidarNombres();
+    expect((await m.de(cuenta)).cuerpo.nombre).toBeNull();
+    expect((await m.borrar(ana.token)).estado).toBe(200);
+    expect((await m.abrir(ana.token)).estado).toBe(404);
+    // Sin nada guardado ya no le toca, como a cualquiera.
+    await m.borrar(ana.token, true);
+    expect((await m.estado(ana.token)).estado).toBe(404);
+  });
+
+  it("algo mal escrito no se la abre a nadie", async () => {
+    const m = montar({ ...PRUEBA, IDENTIDAD_SOLO: "hola" });
+    const ana = await m.persona();
+    expect((await m.estado(ana.token)).estado).toBe(404);
+    m.env.IDENTIDAD_SOLO = " , ";
+    expect((await m.estado(ana.token)).estado).toBe(404);
+  });
+});
+
 describe("la alarma, con algo a medias", () => {
   it("sin el secreto del aviso cierra lo abierto y borra lo pendiente igual", async () => {
     const m = montar();
@@ -334,13 +384,14 @@ describe("sale bien", () => {
     const r = await confirmada(m, ana.token);
     expect(r.cuerpo).toEqual({ estado: "lista", dia: "2026-12-24", nombre: "Ana María Rojas Quispe", corto: "Ana R.", mostrar: null, lugares: { hay: true, abreEl: "2027-01-01" } });
     // Hasta que no elige, no se ve.
-    expect((await m.de(cuenta)).cuerpo).toEqual({ nombre: null });
+    expect((await m.de(cuenta)).cuerpo).toEqual({ nombre: null, desde: null });
     expect((await m.mostrar(ana.token, "completo")).cuerpo.mostrar).toBe("completo");
-    expect((await m.de(cuenta)).cuerpo).toEqual({ nombre: "Ana María Rojas Quispe" });
+    // Con el nombre va desde qué día está verificada. Sin él, tampoco se dice el día: contaría que se verificó.
+    expect((await m.de(cuenta)).cuerpo).toEqual({ nombre: "Ana María Rojas Quispe", desde: "2026-12-24" });
     await m.mostrar(ana.token, "corto");
-    expect((await m.de(cuenta)).cuerpo).toEqual({ nombre: "Ana R." });
+    expect((await m.de(cuenta)).cuerpo).toEqual({ nombre: "Ana R.", desde: "2026-12-24" });
     await m.mostrar(ana.token, "nada");
-    expect((await m.de(cuenta)).cuerpo).toEqual({ nombre: null });
+    expect((await m.de(cuenta)).cuerpo).toEqual({ nombre: null, desde: null });
     expect((await m.mostrar(ana.token, "todo")).estado).toBe(400);
   });
 
@@ -1434,7 +1485,7 @@ describe("borrar", () => {
     await m.mostrar(ana.token, "completo");
     expect((await m.de(cuenta)).cuerpo.nombre).toBe("Ana María Rojas Quispe");
     expect((await m.borrar(ana.token)).cuerpo).toMatchObject({ estado: "lista", dia: "2026-12-24", nombre: null, corto: null, mostrar: null });
-    expect((await m.de(cuenta)).cuerpo).toEqual({ nombre: null });
+    expect((await m.de(cuenta)).cuerpo).toEqual({ nombre: null, desde: null });
     expect(m.guardado()).not.toMatch(/Rojas/);
     expect(m.sql.exec("SELECT dia, nombre, apellido, mostrar, texto, aceptado FROM identidad_personas").toArray()).toEqual([{ dia: "2026-12-24", nombre: null, apellido: null, mostrar: null, texto: null, aceptado: null }]);
     expect((await m.mostrar(ana.token, "completo")).estado).toBe(409);
@@ -1969,10 +2020,33 @@ describe("quién es", () => {
     m.sql.exec("INSERT INTO altas (usuario, motivo, ref, cuenta, estado, creada, actualizada) VALUES ('usuario-ana', 'admin', 'x', ?, 'lista', 1, 1)", G);
     await confirmada(m, token);
     await m.mostrar(token, "corto");
-    expect((await m.de(G)).cuerpo).toEqual({ nombre: "Ana R." });
+    expect((await m.de(G)).cuerpo).toEqual({ nombre: "Ana R.", desde: "2026-12-24" });
     // Un usuario del proveedor que se llama como una persona de la llave no entra por ella.
     delProveedor.set("u".repeat(40), `v1:${"a".repeat(64)}`);
     expect((await m.estado("u".repeat(40))).estado).toBe(502);
+  });
+
+  it("a quien le dieron el alta por su cuenta antes de entrar, su nombre sale igual en lo que sella", async () => {
+    didit = diditDeMentira({ ambiente: "live" });
+    const m = montar(PRINCIPAL);
+    const token = "t".repeat(40), G = Keypair.random().publicKey();
+    delProveedor.set(token, "usuario-ana");
+    billeteras.set("usuario-ana", G);
+    // Ganó un premio, o la admitieron a mano: el alta es de la cuenta y no la nombra a ella.
+    m.sql.exec("INSERT INTO altas (usuario, motivo, ref, cuenta, estado, creada, actualizada) VALUES (?, 'admin', 'x', ?, 'lista', 1, 1)", `cuenta:${G}`, G);
+    await confirmada(m, token);
+    expect((await m.de(G)).cuerpo.nombre).toBeNull();
+    await m.mostrar(token, "corto");
+    olvidarNombres();
+    expect((await m.de(G)).cuerpo.nombre).toBe("Ana R.");
+    // Si otra persona nombra esa cuenta, no se elige a ciegas.
+    m.sql.exec("INSERT INTO derechos (usuario, cuenta, origen, ref, sorteos, creado, vence) VALUES ('usuario-beto', ?, 'x', 'x', 1, 1, 2)", G);
+    olvidarNombres();
+    expect((await m.de(G)).cuerpo.nombre).toBeNull();
+    m.sql.exec("DELETE FROM derechos");
+    // Al borrar el nombre no queda de quién era la cuenta.
+    await m.borrar(token);
+    expect(m.sql.exec("SELECT * FROM identidad_cuentas").toArray()).toEqual([]);
   });
 
   it("quien tiene las dos entradas unidas es una sola persona", async () => {
@@ -2027,7 +2101,7 @@ describe("el nombre para el comprobante", () => {
     }
     expect(vistas[1]).toEqual(vistas[0]);
     expect(vistas[2]).toEqual(vistas[0]);
-    expect(vistas[0]?.[1]).toBe('{"nombre":null}');
+    expect(vistas[0]?.[1]).toBe('{"nombre":null,"desde":null}');
   });
 
   it("de una persona bloqueada, o de una cuenta que nombran dos personas distintas, no sale ninguno", async () => {

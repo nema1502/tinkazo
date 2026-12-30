@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { JUEGOS } from "./paginas/portada";
 import { TEXTOS_COSTOS } from "../costos-textos";
+import { TEXTOS_DE_LOS_TERMINOS } from "../confirmado/textos-terminos";
 import { origenDe } from "../contar";
 import { T } from "../i18n";
 import { paginaNueva, PAGINAS } from "./en-el-build";
@@ -16,7 +17,7 @@ import { sinFlecha, TEXTOS_SITIO } from "./textos";
  * lo que hay que tocar esté primero, y que lo que su código busca siga en su lugar.
  */
 const ENV: Entorno = { VITE_SITIO_NUEVO: "1" };
-const es: Record<string, unknown> = { ...T.es, ...TEXTOS_COSTOS.es, ...TEXTOS_SITIO.es }, en: Record<string, unknown> = { ...T.en, ...TEXTOS_COSTOS.en, ...TEXTOS_SITIO.en };
+const es: Record<string, unknown> = { ...T.es, ...TEXTOS_COSTOS.es, ...TEXTOS_DE_LOS_TERMINOS.es, ...TEXTOS_SITIO.es }, en: Record<string, unknown> = { ...T.en, ...TEXTOS_COSTOS.en, ...TEXTOS_DE_LOS_TERMINOS.en, ...TEXTOS_SITIO.en };
 const deHoy = (archivo: string): string => readFileSync(resolve(archivo === "404.html" ? "public/404.html" : archivo), "utf8");
 const leer = (html: string): Document => new DOMParser().parseFromString(html, "text/html");
 const nueva = (archivo: string): Document => {

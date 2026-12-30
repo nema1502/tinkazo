@@ -40,8 +40,8 @@ export function tieneLosDePremio(): boolean {
  * otra vez con lo mismo la dejaría en el mismo lugar. Si su sesión de Tinkazo venció, sí: entra de nuevo y sigue.
  */
 export function sePuedenAbrirLosDePremio(): boolean {
-  const s = laPagina()?.sesion();
-  return !seguir?.estaApagado() && (!s || s.label === ETIQUETA_PROPIA || quienEstaAdentro() !== null);
+  const s = laPagina()?.sesion(), q = quienEstaAdentro();
+  return !seguir?.estaApagado(q?.persona ?? null) && (!s || s.label === ETIQUETA_PROPIA || q !== null);
 }
 /** Lo que hace la tarjeta de un juego cerrado: la pantalla que va según cómo está la persona. Sin nadie adentro, primero se entra. */
 export async function abrirLosDePremio(): Promise<void> {

@@ -14,6 +14,7 @@ import { conElCostoDelRetiro, costoDelRetiroTexto } from "../costo-del-retiro";
 import { conElEvento, eventoTexto } from "../evento-texto";
 import { cobroEnElBuild } from "../alta-textos-con-cobro";
 import { conLaCuentaDelPremio } from "../cuenta-en-terminos";
+import { conLaCuentaVerificada } from "../confirmado/en-el-build";
 import { type MontosDeLaPagina, montosEnTuMoneda } from "../precios/en-el-build";
 import { ventaAbiertaATodos } from "../stellar/venta-piloto";
 import { cabecera, cabeceraSuelta, pie, type Aqui, type Textos } from "./piezas";
@@ -125,8 +126,8 @@ const diceSiHayCampanas = (cabeza: string): string => (cabeza.includes("data-cam
 
 /** Una página entera con la cara nueva, o `null` si esa página todavía no la tiene. */
 export function paginaNueva(archivo: string, original: string, env: Entorno, textos: Readonly<Record<string, unknown>>): string | null {
-  // El bloque de los Términos que depende de su bandera va entre dos comentarios: se resuelve antes de sacarlos.
-  const html = sinComentarios(conLaCuentaDelPremio(env, original));
+  // Los bloques de los Términos que dependen de su bandera van entre dos comentarios: se resuelven antes de sacarlos.
+  const html = sinComentarios(conLaCuentaVerificada(env, conLaCuentaDelPremio(env, original)));
   if (archivo === "index.html") {
     return portada(html, contexto(env, textos, html)).replace("</head>", () => `${HOJAS_DE_LA_PORTADA.map(hoja).join("\n")}\n${DEL_GRUPO}\n</head>`);
   }

@@ -264,6 +264,17 @@ export class Identidad {
     return Promise.all(ips.map((ip) => this.red(ip)));
   }
 
+  /** Si guarda algo de esta persona: un nombre, que salió bien o una revisión sin cerrar. */
+  tieneAlgo(quien: string): boolean {
+    const entradas = mismaPersona(this.d.sql, quien);
+    return this.registro.confirmada(entradas) !== null || this.registro.sinCerrar(entradas).length > 0;
+  }
+
+  /** Su cuenta, según el proveedor. Solo de quien tiene un nombre que mostrar. */
+  atar(quien: string, cuenta: string): void {
+    if (this.registro.confirmada(mismaPersona(this.d.sql, quien))?.nombre) this.registro.atar(quien, cuenta);
+  }
+
   async mostrar(quien: string, como: unknown): Promise<Respuesta> {
     if (!esManera(como)) return r(400, { motivo: "forma", campo: "como" });
     const entradas = mismaPersona(this.d.sql, quien);
@@ -684,10 +695,14 @@ export class Identidad {
 
   // ---------- el comprobante, quien opera y la alarma ----------
 
-  /** El nombre que se ve en el comprobante de una cuenta: el que eligió su dueño, o null. Siempre la misma forma. */
+  /**
+   * El nombre que se ve en el comprobante de una cuenta: el que eligió su dueño, o null, y desde qué día está verificada. Siempre la misma forma.
+   * El día va solo con el nombre: a quien no lo muestra no se le cuenta a nadie que se verificó.
+   */
   de(cuenta: string): Respuesta {
     const c = this.registro.confirmada(duenoDeLaCuenta(this.d.sql, cuenta));
-    return r(200, { nombre: c && c.nombre !== null && c.apellido !== null ? comoSeVe({ nombre: c.nombre, apellido: c.apellido }, c.mostrar) : null });
+    const nombre = c && c.nombre !== null && c.apellido !== null ? comoSeVe({ nombre: c.nombre, apellido: c.apellido }, c.mostrar) : null;
+    return r(200, { nombre, desde: c && nombre !== null ? c.dia : null });
   }
 
   cantidades(): Respuesta {

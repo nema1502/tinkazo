@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TEXTOS_COBRO, TEXTOS_GRATIS_MES } from "./alta-textos-con-cobro";
 import { TEXTOS_COSTOS } from "./costos-textos";
+import { TEXTOS_DE_LOS_TERMINOS } from "./confirmado/textos-terminos";
 import { pintarElEvento } from "./plata-de-la-pagina";
 import { T } from "./i18n";
 import { TEXTOS_MODO_OFICIAL } from "./i18n-modo-oficial";
@@ -118,7 +119,7 @@ function clavesConMarcas(): Set<string> {
 
 describe("los textos de verdad se ven como antes", () => {
   it("cada texto con marcas de las páginas, en los dos idiomas y en cada diccionario, queda igual armado con nodos", () => {
-    const fuentes = [T, TEXTOS_MODO_OFICIAL, TEXTOS_COBRO, TEXTOS_GRATIS_MES, TEXTOS_COSTOS] as Array<Record<Lang, Record<string, unknown>>>;
+    const fuentes = [T, TEXTOS_MODO_OFICIAL, TEXTOS_COBRO, TEXTOS_GRATIS_MES, TEXTOS_COSTOS, TEXTOS_DE_LOS_TERMINOS] as Array<Record<Lang, Record<string, unknown>>>;
     const claves = clavesConMarcas();
     expect(claves.size).toBeGreaterThan(10);
     let vistos = 0;

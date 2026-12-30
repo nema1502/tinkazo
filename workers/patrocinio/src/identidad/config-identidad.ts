@@ -23,6 +23,8 @@ export interface EnvIdentidad {
   IDENTIDAD_VALE_SECRETO?: string;
   /** Cuántas revisiones por mes, entre todas las personas. Vacía o mal escrita: 30. En `0` no se abre ninguna. */
   IDENTIDAD_TOPE_MES?: string;
+  /** Para probarla con unas pocas personas antes de abrirla: sus cuentas (`G…`, `C…`) o cómo las llama el servicio, con comas. Vacía, para todas. */
+  IDENTIDAD_SOLO?: string;
 }
 
 export interface ConfigIdentidad {
@@ -37,6 +39,8 @@ export interface ConfigIdentidad {
   secretoVale: string;
   flujo: string;
   topeMes: number;
+  /** Las únicas personas que la ven, o null si es para todas. Con algo escrito que no es de nadie, no la ve nadie. */
+  solo: readonly string[] | null;
   /** De qué parte de Didit tiene que venir una revisión para valer en esta red. */
   ambiente: "live" | "sandbox";
 }
@@ -110,6 +114,7 @@ export function leerIdentidad(env: EnvIdentidad & { RED?: string }): ConfigIdent
     secretoVale,
     flujo,
     topeMes: topeBien ? Number(tope) : TOPE_MES_POR_DEFECTO,
+    solo: de(env.IDENTIDAD_SOLO) === "" ? null : de(env.IDENTIDAD_SOLO).split(",").map((x) => x.trim()).filter(Boolean),
     ambiente: env.RED === "mainnet" ? "live" : "sandbox",
   };
 }

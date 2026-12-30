@@ -1,8 +1,10 @@
 /**
- * Lo que Tinkazo guarda de quien mostró que es quien dice, y nada más. Cuatro tablas aparte de las del servicio:
+ * Lo que Tinkazo guarda de quien mostró que es quien dice, y nada más. Cinco tablas aparte de las del servicio:
  *
  *  - `identidad_personas`: que salió bien y el día; el nombre que escribió y coincidió; cómo quiere mostrarlo (null hasta que lo elige); y qué
  *    texto aceptó y cuándo. Borrar el nombre deja solo que salió bien y el día.
+ *  - `identidad_cuentas`: la cuenta de Stellar de quien entra con el proveedor de cuentas, dicha por él, mientras tiene un nombre. A quien le dieron el
+ *    alta por su cuenta antes de entrar, el libro no la nombra, y sin esto su nombre no saldría en lo que sella. Se va con el nombre.
  *  - `identidad_intentos`: cada revisión abierta. Mientras está abierta lleva el nombre escrito, el enlace y el número de Didit; al terminar
  *    se vacían los tres y queda el resultado para contar los lugares del mes. Una que salió bien guarda el nombre un día más como mucho
  *    (`volver`), hasta que la persona vuelve de Didit con su sesión desde donde la hizo: recién ahí pasa a `identidad_personas`. Hasta
@@ -31,6 +33,7 @@ const TABLAS = [
     "terminado INTEGER, mes TEXT, ocupa INTEGER NOT NULL DEFAULT 1, huella TEXT, volvio INTEGER NOT NULL DEFAULT 0, revision TEXT,",
     "propias TEXT, redes TEXT)",
   ].join(" "),
+  "CREATE TABLE IF NOT EXISTS identidad_cuentas (persona TEXT NOT NULL, cuenta TEXT NOT NULL, PRIMARY KEY (persona, cuenta))",
   // Una abierta y una naciendo por persona, también si dos pedidos llegaran a la vez por un camino que nadie vio.
   "CREATE UNIQUE INDEX IF NOT EXISTS identidad_una_abierta ON identidad_intentos (persona) WHERE estado = 'abierta'",
   "CREATE UNIQUE INDEX IF NOT EXISTS identidad_una_naciendo ON identidad_intentos (persona) WHERE estado = 'creando'",
@@ -188,9 +191,15 @@ export class Registro {
     this.sql.exec(`UPDATE identidad_personas SET mostrar = ? WHERE nombre IS NOT NULL AND persona IN (${huecos(entradas)})`, manera, ...entradas);
   }
 
+  /** De qué cuenta es, según el proveedor con su sesión comprobada. */
+  atar(persona: string, cuenta: string): void {
+    this.sql.exec("INSERT OR IGNORE INTO identidad_cuentas (persona, cuenta) VALUES (?, ?)", persona, cuenta);
+  }
+
   /** Saca el nombre y lo que lo acompaña. Con `todo`, no queda ni que salió bien. */
   olvidar(entradas: readonly string[], todo: boolean): void {
     const de = `persona IN (${huecos(entradas)})`;
+    this.sql.exec(`DELETE FROM identidad_cuentas WHERE ${de}`, ...entradas);
     if (!todo) {
       this.sql.exec(`UPDATE identidad_personas SET nombre = NULL, apellido = NULL, mostrar = NULL, texto = NULL, aceptado = NULL, revision = NULL, antes = NULL WHERE ${de}`, ...entradas);
       return;
