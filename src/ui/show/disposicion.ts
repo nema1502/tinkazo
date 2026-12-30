@@ -34,8 +34,8 @@ export interface Disposicion {
   readonly renglones: readonly string[];
   /** La línea de base del primer renglón del nombre. */
   readonly nombreY: number;
-  /** El renglón chico de abajo del nombre, en el celular parado. */
-  readonly pie: { readonly y: number; readonly px: number } | null;
+  /** El renglón chico de abajo del nombre, en el celular parado. Que quedó sin sello, en cualquier pantalla y en los renglones que haga falta. `y`, la línea de base del primero. */
+  readonly pie: { readonly renglones: readonly string[]; readonly y: number; readonly px: number } | null;
   /** Lo que tiene el texto, sin el lugar del QR. */
   readonly anchoLibre: number;
   /** Lo que se lleva, debajo de Ganó y arriba del nombre, si no entraba al lado. `y`, la línea de base del primer renglón. */
@@ -141,6 +141,16 @@ export function renglonesDelNombre(nombre: string, ancho: number, alto: number, 
   return { renglones: mejor.renglones, px: mejor.px };
 }
 
+/** Un texto chico en los renglones que haga falta para que entre a `px`, parejos y sin cortar palabras. Tres como mucho. */
+function renglonesDelPie(texto: string, ancho: number, px: number, medir: Medir): string[] {
+  const mayor = (r: readonly string[]): number => Math.max(...r.map((x) => medir(x, px)));
+  const todas = particiones(texto.split(" "), 3).sort((a, b) => a.length - b.length || mayor(a) - mayor(b));
+  return todas.find((r) => mayor(r) <= ancho) ?? (todas[todas.length - 1] as string[]);
+}
+
+/** Lo que baja cada renglón del pie, contra su letra. */
+export const ENTRE_RENGLONES_DEL_PIE = 1.2;
+
 /** La pantalla está parada, como un celular. */
 export const esRetrato = (W: number, H: number): boolean => H > W * 1.05;
 
@@ -192,6 +202,8 @@ export interface QueSeDispone {
   readonly nombre: string;
   readonly conQr: boolean;
   readonly pie?: string;
+  /** El pie dice que el sorteo quedó sin sello: no se calla nunca. */
+  readonly sinSello?: boolean | undefined;
   readonly ejemplo?: boolean;
   /** Con el logo de quien organiza: en el celular parado va arriba, y la persona con su premio le deja lugar. */
   readonly logo?: boolean;
@@ -252,8 +264,10 @@ export function disponer(d: QueSeDispone, W: number, H: number, medir: Medir): D
   // Si lo de abajo ya se midió y ocupa más, la placa sube.
   const abajo = Math.max(reservado, d.abajo ?? 0);
   const paraElNombre = retrato ? H * 0.17 : H * (bajo ? 0.215 : 0.185);
-  // El renglón de abajo del nombre, con la letra más grande que entra y nunca menos de 14. Si ni así entra, no va: el lugar es de ella.
-  const pie = retrato && !agrandada && d.pie && medir(d.pie, 14) <= w - 2 * padX ? acotar(17 * escala, 14, ((w - 2 * padX) / medir(d.pie, 100)) * 100) : 0, altoPie = pie * 1.5;
+  // El renglón de abajo del nombre, con la letra más grande que entra y nunca menos de 14. Si ni así entra, no va: el lugar es de ella. Que
+  // quedó sin sello va siempre, y donde no entra baja a otro renglón: con el zoom al doble, apretado en uno no se leía.
+  const pie = d.pie && (d.sinSello || (retrato && !agrandada && medir(d.pie, 14) <= w - 2 * padX)) ? acotar(17 * escala, 14, ((w - 2 * padX) / medir(d.pie, 100)) * 100) : 0;
+  const delPie = pie ? renglonesDelPie(d.pie as string, w - 2 * padX + 0.5, pie, medir) : [], bajaElPie = Math.max(0, delPie.length - 1) * ENTRE_RENGLONES_DEL_PIE * pie, altoPie = pie * 1.5 + bajaElPie;
   const armar = (altoDelNombre: number, delPremio: number): Omit<Disposicion, "tarima" | "figura" | "titular" | "esquinas" | "evento"> => {
     const base = padY + g1 * 1.2 + altoPie + padAbajo, altoDePlaca = base + altoDelNombre;
     // El QR mide el alto de la placa, así el nombre se queda con todo lo demás.
@@ -270,14 +284,14 @@ export function disponer(d: QueSeDispone, W: number, H: number, medir: Medir): D
     const bloque = renglones.length * px * 0.97, ocupa = Math.max(bloque + tilde, ladoQr ? altoDelNombre : 0), h = base + altoPremio + ocupa;
     const y = Math.min(retrato ? H * (H < 700 ? 0.5 : 0.56) : H * (bajo ? (d.enElMundo ? 0.58 : 0.5) : d.enElMundo ? 0.7 : 0.6), H - abajo - canto - h - (retrato ? 16 * escala : H * 0.02));
     const primero = p && !suyos ? alLado : p ? medir(p.rotulo, g1) + g1 * (trasElRotulo + dibujo) + medir(p.cual, g1) : g1 * 4;
-    const dice = Math.max(...renglones.map((r) => medir(r, px)), ...(suyos ? suyos.renglones.map((r) => medir(r, suyos.px)) : []));
+    const dice = Math.max(0, ...delPie.map((r) => medir(r, pie)), ...renglones.map((r) => medir(r, px)), ...(suyos ? suyos.renglones.map((r) => medir(r, suyos.px)) : []));
     // Al lado del QR van Comprobalo y entre cuántos salió, y acostada no se leen en ningún otro lugar.
     const suLetra = ladoQr ? LETRA_DEL_QR * letraDelQr(H) + 1 : 0;
     const suya = d.enElMundo && !retrato ? Math.min(w, Math.max(H * 0.62, primero, dice + suLetra) + 2 * padX + delQr) : w, x = lado + (w - suya) / 2;
     const placa = { x, y, w: suya, h };
     return {
       retrato, escala, placa, radio: (bajo ? 13 : 18) * Math.min(escala, 2.4), canto, padX, padY, lado, g1, g2: px, renglones, anchoLibre: suya - 2 * padX - delQr,
-      pie: pie ? { y: y + h - padAbajo * 0.9, px: pie } : null,
+      pie: pie ? { renglones: delPie, y: y + h - padAbajo * 0.9 - bajaElPie, px: pie } : null,
       premio: suyos && { ...suyos, y: y + padY + g1 * 1.2 + suyos.px * 0.95 },
       nombreY: y + padY + g1 * 1.2 + altoPremio + (ocupa - bloque + tilde) / 2 + px * 0.8,
       qr: ladoQr ? { x: x + suya - ladoQr - H * 0.018, y: y + (h - ladoQr) / 2, w: ladoQr, h: ladoQr } : null,

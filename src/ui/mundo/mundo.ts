@@ -30,6 +30,7 @@ import { listHash } from "../../protocol/canonical";
 import { bytesToHex } from "../../protocol/quicknet";
 import { parseNames } from "../participants";
 import { esDeUnaCampana } from "./de-campana";
+import { ponerQuienRepone } from "../quien-repone";
 import { alSalirLaCuenta, dejarDeAnotar, hayNochePorReponer, olvidarLaNoche, reponerLaNoche, seEstaReponiendo, soltarLoQueNoEsSuyo } from "./noche";
 // La hoja del micro viaja con el lugar, en su orden de siempre: la parada llega después (`al-llegar.ts`).
 import "../espera-viva/micro/micro.css";
@@ -628,6 +629,8 @@ function taparse(): void {
 export function montarMundo(op: Acciones): void {
   desmontarMundo();
   acciones = op;
+  // Con el sorteo a la vista, recargar lo trae de vuelta (`reponerLaNoche`, en `ponerse`). En la página de una campaña no.
+  ponerQuienRepone(() => armado !== null && !esDeUnaCampana());
   prepararRetratos();
   fuera = new AbortController();
   const { signal } = fuera;
@@ -705,6 +708,7 @@ export function desmontarMundo(): void {
   desarmar();
   acciones = null;
   olvidarLaNoche();
+  ponerQuienRepone(() => false);
   miradoCon = undefined;
   for (const m of ["data-mundo-tapado", "data-mundo-mira", "data-mundo-viene", "data-mundo-vivo", "data-mu-noche"]) document.body.removeAttribute(m);
 }

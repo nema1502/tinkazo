@@ -1166,9 +1166,9 @@ export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
     ajusta();
   };
 
-  /** La línea de mientras llega el número, con sus puntos. Sin texto, la de la cortina del sorteo. */
-  const mientrasLlega = (texto = t("cortinaNumero")): string =>
-    `<p class="cortina-t" role="status">${esc(texto)}</p>` + puntosDeEspera(juegoQueSeJuega(app.game, app.frozen?.names.length ?? 0, sorteo.premios()));
+  /** La línea de mientras llega el número, con sus puntos. Sin texto, la de la cortina del sorteo. La que cuenta por qué tarda es larga: va más chica, para que entre con el QR. */
+  const mientrasLlega = (texto?: string): string =>
+    `<p class="cortina-t${texto ? " larga" : ""}" role="status">${esc(texto || t("cortinaNumero"))}</p>` + puntosDeEspera(juegoQueSeJuega(app.game, app.frozen?.names.length ?? 0, sorteo.premios()));
 
   /** Lo que se ve mientras llega el número: lo mismo que la cortina del sorteo. La grabación va aparte y no se espera. */
   const sortear = (): void => {
@@ -1216,7 +1216,10 @@ export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
   // señal de que algo demora.
   const alTardar = (e: Event): void => {
     const p = fase === "sorteando" ? sigue?.querySelector<HTMLElement>(".cortina-t") : null;
-    if (p) p.textContent = String((e as CustomEvent<string>).detail ?? "");
+    if (!p) return;
+    p.textContent = String((e as CustomEvent<string>).detail ?? "");
+    // Una frase entera va más chica, como la que cuenta por qué tarda: tiene que entrar con el QR.
+    p.classList.toggle("larga", p.textContent.includes(". "));
   };
   document.addEventListener(NUMERO_TARDA, alTardar);
   // El sello entró tarde (el reintento de "Seguir sin sello", `freeze.ts`): el pie deja de decir que no se puede comprobar.

@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { altoDelLogo, disponer, LETRA_DEL_QR, letraDelQr, renglonesDelNombre, type Medir } from "./disposicion";
+import { ENTRE_RENGLONES_DEL_PIE, altoDelLogo, disponer, LETRA_DEL_QR, letraDelQr, renglonesDelNombre, type Medir } from "./disposicion";
 
 /** Una letra gruesa mide algo más de media altura. Alcanza para comprobar que todo entra. */
 const medir: Medir = (texto, px) => [...texto].reduce((s, c) => s + (/[ilj.,' ]/.test(c) ? 0.3 : /[mwMW]/.test(c) ? 0.92 : 0.62), 0) * px;
@@ -344,6 +344,27 @@ describe("dónde va cada cosa en la escena de quien ganó", () => {
     const con = disponer({ nombre: "Ana Paz", conQr: false, pie: "Salió entre 14 personas", abajo: 219 }, 195, 422, medir), sin = disponer({ nombre: "Ana Paz", conQr: false, abajo: 219 }, 195, 422, medir);
     expect(con.pie).toBeNull();
     expect(con.tarima).toEqual(sin.tarima);
+  });
+
+  it("que quedó sin sello se dice en cualquier pantalla, sin pisar el nombre ni salirse de la placa", () => {
+    const pie = "Sin sello: no se puede comprobar.";
+    for (const [cual, W, H] of [...PANTALLAS, ["celular con el zoom al doble", 195, 422], ["celular acostado con el zoom al doble", 422, 195]] as const) {
+      for (const nombre of NOMBRES.slice(0, 4)) for (const enElMundo of [false, true]) {
+        const d = disponer({ nombre, conQr: false, pie, sinSello: true, enElMundo }, W, H, medir), dice = `${nombre} en ${cual}`, suyo = d.pie;
+        expect(suyo, dice).not.toBeNull();
+        if (!suyo) continue;
+        expect(suyo.px, dice).toBeGreaterThanOrEqual(14);
+        // Entra entero y sin apretarse: donde no entra en un renglón, baja a otro.
+        expect(suyo.renglones.join(" "), dice).toBe(pie);
+        for (const r of suyo.renglones) expect(medir(r, suyo.px), dice).toBeLessThanOrEqual(d.anchoLibre + 1);
+        expect(suyo.renglones.length, dice).toBe(W < 300 ? 2 : 1);
+        expect(suyo.y - suyo.px * 0.8, dice).toBeGreaterThan(d.nombreY + (d.renglones.length - 1) * d.g2 * 0.97);
+        expect(suyo.y + (suyo.renglones.length - 1) * ENTRE_RENGLONES_DEL_PIE * suyo.px, dice).toBeLessThan(d.placa.y + d.placa.h);
+        expect(d.placa.y, dice).toBeGreaterThanOrEqual(0);
+        expect(d.placa.y + d.placa.h + d.canto, dice).toBeLessThanOrEqual(d.botones.y);
+        expect(d.figura, dice).toBeGreaterThanOrEqual(0);
+      }
+    }
   });
 
   it("en una pantalla mínima la persona no queda dada vuelta", () => {

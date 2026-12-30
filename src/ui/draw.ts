@@ -20,13 +20,13 @@ import { SeFrenoPorOtroSorteo, esDeLaLlaveSegunLaRed, type FinDeLaGrabacion, gra
 import { QUIETA_MS, alCerrarElAnuncio, enElAnuncio } from "./al-cerrar-el-anuncio";
 import { marcarQueEntraParaElAviso, seFueElAviso } from "./aviso-anterior-a-la-vista";
 import { VUELTAS_DEL_MOMENTO, alSalirDelMomento } from "./al-salir-del-momento";
-import { SALA_EN_CAMINO, capaEnCamino, laSalaMira } from "./tapa-la-sala";
+import { FALTA_UNA_PARTE, SALA_EN_CAMINO, capaEnCamino, laSalaMira } from "./tapa-la-sala";
 import { enfocarElPrimeroQueSeVe, LAS_DEL_MUNDO } from "./foco-a-la-vista";
 import { alCambiarLaMarcha, marcarEnMarcha, seVolvioDelSorteo, soltarLaMarcha, sorteoEnMarcha, volverDelSorteo } from "./sorteo-en-marcha";
 import { alCambiarElToqueDeSellar, seTocoSellar } from "./logo-a-tiempo";
 import { verifyRoundAsync } from "../protocol/firma";
 import { select } from "../protocol/select";
-import { avisarQueTarda } from "./numero-tarda";
+import { avisarQueTarda, decirEnLaTarjeta } from "./numero-tarda";
 import { apartarEnElToque, seAbreEnVentana, soltarLoApartado } from "../stellar/billeteras/en-el-toque";
 import { hayModoOficial, network, txUrl } from "../stellar/config";
 import { PROOF_VERSION, type Proof, proofUrl } from "../protocol/proof";
@@ -95,7 +95,14 @@ import { seguirEnPantallaCompleta } from "../games/overlay";
 import { pedirPantallaCompleta, soltarPantallaCompleta } from "./pantalla-completa";
 import { contar, contarPractica, errorContable, refDe } from "../contar";
 import { acreditarEnSegundoPlano } from "../stellar/monedas-eventos";
-import { ponerTextoDelSello } from "./sin-sello-textos";
+import { recargarConInternet } from "./recargar-con-internet";
+import { hayVersionNueva, isStaleChunkError, yaSeDijo } from "../version-nueva";
+import { SE_MIRA_INTERNET_MS, TARDA_CON_INTERNET_MS, firmaQueLlego } from "./numero-que-llego";
+import { type Cuenta, OTRA_MIRADA_MS, type QueTarda, contarPorQueTarda } from "./por-que-tarda";
+import { cuandoVuelvaInternet, marcarElMomento } from "./momento-en-la-pagina";
+import { type Internet, comoEstaInternet, sinSalida } from "../stellar/como-esta-internet";
+import { sinSelloAhora } from "./sin-sello-textos";
+import { alRecargarVuelve } from "./quien-repone";
 import { accionDePagarConMiCuenta, noCubreElCosto, sePuedeSortearPagando, tomarLaEleccion } from "./sortear-propio";
 import { contarLaListaCerrada } from "../lista-cerrada";
 import { botonDeSortearDeNuevo, CAMBIO_QUIEN_NO_ESTA, diceElToque, lineaDeLoQueFalta, loDe, lugaresPorSortear, marcarQuienNoEsta, noEsta, notaDeVarios, seMarca, sePuedeMarcar, seVaAReemplazar } from "./quien-no-esta";
@@ -142,7 +149,8 @@ async function resolveBeacon(
   // El modo stand nunca toca la red para elegir, con o sin internet: no hay dos caminos ni detección de red que falle en vivo.
   if (enStand()) return faroDeStand(round);
   // Con plazo por pedido: un relay colgado cuenta como uno que falló, y se pasa al siguiente (`pedido-con-plazo.ts`).
-  const { signature } = await fetchRound(round, { ...pedidos, onAttempt, fetchFn: conPlazo(fetch, PLAZO_DEL_RELAY_MS) });
+  // Si la página ya lo trajo antes de ofrecer el juego (`numero-que-llego.ts`), es ese.
+  const signature = firmaQueLlego(round) ?? (await fetchRound(round, { ...pedidos, onAttempt, fetchFn: conPlazo(fetch, PLAZO_DEL_RELAY_MS) })).signature;
   // En un worker, que la cuenta regresiva levantó: la cortina no se traba.
   if (!(await verifyRoundAsync(round, signature))) throw new Error("bad-signature");
   return { round, randomness: bytesToHex(randomnessOf(signature)), signature };
@@ -360,6 +368,87 @@ async function sortear(adelantado = false): Promise<void> {
     // Lanzado por la espera en grande: el número llega con un pedido que espera su nacimiento, y esa llegada es la hora
     // cero del juego (el ancla). Si el servicio que retiene no contesta, o la firma no da, como siempre.
     let conAncla = adelantado && !enStand();
+    // Nació y no llega ni con todos los intentos, o no hay internet: se cuenta por qué, donde se ve. La tarjeta del juego tapaba todo, así
+    // que se va (cuando llegue, el juego abre la suya) y la pantalla completa se queda para el show. La línea lo dice en la página y, con la
+    // espera en grande abierta, en lugar de su Ya casi, sin botón (`espera.ts`). Quien ya no va a la hora fija que daba la llegada arranca
+    // cuando termina su tarjeta.
+    let tarda: Cuenta | null = null, pedirYa: () => void = () => undefined;
+    /** Lo que ya se dijo sin sacar la tarjeta. */
+    let dicho: QueTarda | null = null;
+    const porQue = (que: QueTarda, conInternet: string): void => {
+      status.className = que === "tarda" ? "txstatus" : "txstatus bad";
+      status.textContent = t(que === "sin" ? "numeroSinInternetSolo" : que === "mudo" ? "numeroInternetMudoSolo" : conInternet);
+    };
+    const contarQueTarda = (visto: Internet | undefined = dicho === "mudo" ? "mudo" : undefined): Cuenta => {
+      clearTimeout(relojDeMirar);
+      clearTimeout(relojDeQueTarda);
+      sinTarjeta();
+      tarjeta = null;
+      cortina?.cerrar();
+      conAncla = false;
+      return (tarda ??= contarPorQueTarda({
+        sigue: () => app.frozen === sello && !app.drawn,
+        decir: (que) => {
+          porQue(que, "drandSigo");
+          verError(status, undefined, undefined, { sigueSolo: true });
+        },
+        // Ya pasó demasiado para una línea calma: el motivo y Reintentar, en la página y en la espera en grande. El sorteo sigue en marcha
+        // y el número se sigue pidiendo: el toque lo pide en el momento, no lanza otro sorteo.
+        ofrecer: () => {
+          const accion: AccionError = {
+            texto: t("drawRetry"),
+            ejecutar: () => {
+              if (recuperacion?.accion !== accion) return;
+              recuperacion = null;
+              // Quien había vuelto con Atrás lo pide otra vez: cuando llegue, ve el juego.
+              volverDelSorteo(false);
+              btn.disabled = true;
+              btn.classList.remove("lista");
+              btn.textContent = t("fetching");
+              tarda = dicho = null;
+              contarQueTarda();
+              pedirYa();
+            },
+          };
+          recuperacion = { sello, accion };
+          btn.disabled = false;
+          btn.classList.add("lista");
+          btn.textContent = accion.texto;
+          status.className = "txstatus bad";
+          status.textContent = t("drandDown");
+          avisarError("drandDown", "sortear", undefined, status);
+          verError(status, accion);
+        },
+      }, visto));
+    };
+    // Mientras se lo sigue pidiendo la tarjeta se queda, y lo que haya que decir va en ella: la sala no ve otra pantalla en el medio, y el
+    // juego sale de ahí. Se va solo si internet no contestó dos veces seguidas.
+    const enSuLugar = (que: QueTarda): void => {
+      if (que === dicho || tarda) return;
+      dicho = que;
+      porQue(que, "cortinaTarda");
+      avisarQueTarda(status.textContent ?? "");
+      decirEnLaTarjeta(status.textContent ?? "");
+    };
+    const nace = msHasta(roundTime(sello.round), horaDeLaRonda() * 1000);
+    let relojDeMirar: ReturnType<typeof setTimeout> | undefined, relojDeQueTarda: ReturnType<typeof setTimeout> | undefined, llegoOFallo = false, caidas = 0;
+    const mirarSiEsInternet = async (): Promise<void> => {
+      let paso = false;
+      // Una mirada muda ya tardó más que la pausa: la que sigue sale enseguida.
+      const pausa = setTimeout(() => (paso = true), OTRA_MIRADA_MS), como = await comoEstaInternet().catch(() => "bien" as const);
+      clearTimeout(pausa);
+      if (llegoOFallo || tarda) return;
+      caidas = sinSalida(como) ? caidas + 1 : 0;
+      if (caidas > 1) return void contarQueTarda(como);
+      // Cuatro segundos sin que nadie conteste ya es para decirlo. Un pedido que falla en el acto puede ser el wifi que cambió de antena.
+      if (como === "mudo") enSuLugar("mudo");
+      else if (!caidas && dicho) enSuLugar("tarda");
+      relojDeMirar = setTimeout(() => void mirarSiEsInternet(), paso ? 0 : OTRA_MIRADA_MS);
+    };
+    if (!enStand()) {
+      relojDeMirar = setTimeout(() => void mirarSiEsInternet(), nace + SE_MIRA_INTERNET_MS);
+      relojDeQueTarda = setTimeout(() => dicho ?? enSuLugar("tarda"), nace + TARDA_CON_INTERNET_MS);
+    }
     // La cuenta regresiva ya la pidió unos segundos antes (`freeze.ts`): esta es la misma, también en Rápido.
     ancla = conAncla ? await anclaDeLaRondaUnaVez(sello.round) : null;
     let beacon: Beacon | null = null;
@@ -368,6 +457,7 @@ async function sortear(adelantado = false): Promise<void> {
       beacon = { round: sello.round, randomness: bytesToHex(randomnessOf(ancla.firma)), signature: ancla.firma };
       llegada = ancla.llegada;
       status.style.display = "none";
+      status.className = "txstatus";
     } else ancla = null;
     try {
       if (!beacon) {
@@ -377,50 +467,20 @@ async function sortear(adelantado = false): Promise<void> {
         if (falta > 0) await new Promise((r) => setTimeout(r, falta));
         try {
           beacon = await resolveBeacon(sello.round, (attempt, total) => {
-            if (attempt > 1) status.textContent = T[getLang()].drandTry(attempt, total);
+            // Ya se está contando por qué tarda: los intentos no lo tapan.
+            if (attempt <= 1 || tarda || dicho) return;
+            status.textContent = T[getLang()].drandTry(attempt, total);
             // La espera en grande lo lee en lugar de Ya casi.
-            if (attempt > 1) avisarQueTarda(status.textContent);
+            avisarQueTarda(status.textContent);
           });
         } catch (e) {
           if (e instanceof Error && e.message === "bad-signature") throw e;
-          // El número tarda: se lo sigue pidiendo solo, sin que nadie toque Reintentar. La tarjeta se va (cuando llegue,
-          // el juego abre la suya) y la pantalla completa se queda para el show. La línea lo dice en la página y, con la
-          // espera en grande abierta, en lugar de su "Ya casi", sin botón (`espera.ts`).
-          sinTarjeta();
-          tarjeta = null;
-          cortina?.cerrar();
-          const sigueProbando = (): void => {
-            status.className = "txstatus";
-            status.textContent = t("drandSigo");
-            verError(status, undefined, undefined, { sigueSolo: true });
-          };
-          sigueProbando();
+          // El número tarda: se lo sigue pidiendo solo, sin que nadie toque Reintentar.
+          contarQueTarda();
           try {
-            beacon = await seguirPidiendoElNumero(sello, (pedirYa) => {
-              // Ya pasó demasiado para una línea calma: el motivo y Reintentar, en la página y en la espera en grande. El
-              // sorteo sigue en marcha y el número se sigue pidiendo: el toque lo pide en el momento, no lanza otro sorteo.
-              const accion: AccionError = {
-                texto: t("drawRetry"),
-                ejecutar: () => {
-                  if (recuperacion?.accion !== accion) return;
-                  recuperacion = null;
-                  // Quien había vuelto con Atrás lo pide otra vez: cuando llegue, ve el juego.
-                  volverDelSorteo(false);
-                  btn.disabled = true;
-                  btn.classList.remove("lista");
-                  btn.textContent = t("fetching");
-                  sigueProbando();
-                  pedirYa();
-                },
-              };
-              recuperacion = { sello, accion };
-              btn.disabled = false;
-              btn.classList.add("lista");
-              btn.textContent = accion.texto;
-              status.className = "txstatus bad";
-              status.textContent = t("drandDown");
-              avisarError("drandDown", "sortear", undefined, status);
-              verError(status, accion);
+            beacon = await seguirPidiendoElNumero(sello, (ya) => {
+              pedirYa = ya;
+              contarQueTarda().demasiado();
             });
           } finally {
             // Llegó, se soltó el sello o la firma no cuadra: el botón ya no pide el número.
@@ -437,8 +497,6 @@ async function sortear(adelantado = false): Promise<void> {
             sinShow();
             return;
           }
-          // La sala ya no va a la hora fija que daba la llegada: el juego arranca cuando termina su tarjeta.
-          conAncla = false;
         }
         llegada = performance.now();
         status.style.display = "none";
@@ -457,6 +515,11 @@ async function sortear(adelantado = false): Promise<void> {
       avisarError(clave, "sortear", e, status);
       verError(status);
       return;
+    } finally {
+      llegoOFallo = true;
+      clearTimeout(relojDeMirar);
+      clearTimeout(relojDeQueTarda);
+      (tarda as Cuenta | null)?.soltar();
     }
 
     // La v3 elige entre todas las líneas del evento y con suplentes: quiénes ganan sale de la cuenta de la tanda.
@@ -1098,9 +1161,10 @@ function quedanVueltas(sello: object, yaGrabado: boolean): boolean {
  * calma, sin alarma ni pulso (la pantalla grande la repite sin botón, `pantalla.ts`), y otro intento solo cada minuto
  * mientras la página siga abierta, con un tope (`VUELTAS_SOLAS`). Guardar el sorteo queda a mano para probar antes. Mis sorteos ya lo tiene por guardar
  * desde el show y lo puede terminar después. Si la pantalla ya pasó a otro sorteo, se anota una vez (`solo`: lo que no
- * se pudo fue el reintento de cada minuto, que no vuelve a pintar Mis sorteos) y se sigue probando.
+ * se pudo fue el reintento de cada minuto, que no vuelve a pintar Mis sorteos) y se sigue probando. `sinPromesa`: no bajó una parte de
+ * la página, así que no se dice que se guarda solo.
  */
-function alQuedarPorGuardar(g: PorGrabar, solo = false): void {
+function alQuedarPorGuardar(g: PorGrabar, solo = false, sinPromesa = false): void {
   programarElReintento(g);
   if (!sigueEnPantalla(g)) {
     if (!solo) anotarEnMisSorteos(g, { porGrabar: true });
@@ -1115,7 +1179,8 @@ function alQuedarPorGuardar(g: PorGrabar, solo = false): void {
   caja.className = "txstatus";
   caja.dataset.grabacion = "pendiente";
   // El mismo texto no se vuelve a escribir en cada reintento: el lector de pantalla lo diría otra vez.
-  if (caja.textContent !== t("grabPendiente")) caja.textContent = t("grabPendiente");
+  const dice = t(sinPromesa ? "grabFaltaGuardar" : "grabPendiente");
+  if (caja.textContent !== dice) caja.textContent = dice;
   const btn = $<HTMLButtonElement>("btn-draw");
   btn.disabled = false;
   btn.classList.remove("lista");
@@ -2116,6 +2181,7 @@ function alNoCoincidir(g: PorGrabar, esperados: number[], grabados: number[]): v
   yaNoVaASuPagina(g.sello);
   if (!sigueEnPantalla(g) || !app.drawn) return;
   app.drawn.noCoincide = true;
+  marcarElMomento();
   // Issue 624: si el resultado ya se había cerrado, sus ganadores quedaron anotados (`showAgain`). En duda no ganó nadie.
   olvidarQuienesGanaron(quienesSalieron().map(([nombre]) => nombre), selloDeAhora());
   apagarCompartir();
@@ -2261,6 +2327,15 @@ function apagarCompartir(): void {
  * para volver a probar. `o.solo`: lo que falló es el reintento solo de cada minuto, que no se vuelve a contar.
  */
 async function alNoGuardar(g: PorGrabar, error: unknown, o: IntentoDeGrabar, firmas: number): Promise<"en-el-momento" | void> {
+  // Lo que falta para guardarlo es de una versión que ya no está publicada: probar de nuevo no lo arregla, recargar sí. Tampoco si ya se
+  // volvió a probar con internet andando: el navegador se acuerda de la parte que no bajó, y no la vuelve a pedir. La primera vez se
+  // prueba una más, sin prometer que se guarda solo.
+  let sinPromesa = false;
+  if (isStaleChunkError(error)) {
+    if (await hayVersionNueva()) return alFaltarUnaParte(g, "grabOtraVersion");
+    sinPromesa = !sinSalida(await comoEstaInternet());
+    if (sinPromesa && (o.solo || o.aPedido)) return alFaltarUnaParte(g, "grabFaltaRecargar");
+  }
   const { errorKey } = await import("../stellar/errores");
   const caja = cajaDeLaGrabacion();
   const solo = o.solo === true;
@@ -2306,7 +2381,7 @@ async function alNoGuardar(g: PorGrabar, error: unknown, o: IntentoDeGrabar, fir
     if (!conSegunda) {
       const espera = esperas.get(g.sello);
       if (espera && yaGrabado) espera.yaGrabado = error;
-      alQuedarPorGuardar(g, solo);
+      alQuedarPorGuardar(g, solo, sinPromesa);
       return;
     }
   }
@@ -2344,6 +2419,77 @@ async function alNoGuardar(g: PorGrabar, error: unknown, o: IntentoDeGrabar, fir
     return;
   }
   await decirPorQueNoSeGuardo(g, caja, error, conSegunda);
+}
+
+/** Falta decir que hay que recargar para guardar el sorteo, y quedan premios por ver. */
+let faltaUnaParte: (() => void) | null = null;
+
+/**
+ * Lo que guarda el sorteo no se puede bajar sin recargar (se publicó otra versión, o el corte lo dejó a medias). No se guarda solo, así que no se dice eso:
+ * con quien ganó en grande, la línea calma de siempre, y al cerrar, qué pasa y Recargar. Al recargar, el sorteo vuelve a su
+ * lugar con Guardar el sorteo a mano (`retomarElResultado`). Eso lo hace la pantalla del mundo: sin ella, o en la página de una campaña, nadie
+ * lo repone, y se termina en Mis sorteos, que ya lo tiene anotado.
+ */
+function alFaltarUnaParte(g: PorGrabar, clave: "grabOtraVersion" | "grabFaltaRecargar"): void {
+  faltaUnaParte = null;
+  esperas.delete(g.sello);
+  if (!sigueEnPantalla(g)) {
+    anotarEnMisSorteos(g, { porGrabar: true });
+    return avisarElAnteriorSinGuardar(g);
+  }
+  const caja = cajaDeLaGrabacion();
+  if (enElAnuncio()) decirQueFaltaEnLaPagina(caja);
+  alCerrarElAnuncio(() => {
+    if (!sigueEnPantalla(g) || grabandoAhora.has(g.sello)) return;
+    if (clave === "grabOtraVersion") yaSeDijo();
+    devolverLaVoz(caja);
+    caja.style.display = "block";
+    // La sala todavía espera los otros premios: la línea calma y sin botón. Recargar se ofrece cuando salió el último (`siguientePremio`).
+    if (faltanLugaresPorVer()) {
+      faltaUnaParte = () => alFaltarUnaParte(g, clave);
+      caja.className = "txstatus";
+      caja.dataset.grabacion = "en-la-pagina";
+      caja.textContent = t("grabFaltaGuardar");
+      return;
+    }
+    caja.className = "txstatus bad";
+    caja.dataset.grabacion = "error";
+    document.querySelector(`.${FALTA_UNA_PARTE}`)?.remove();
+    const vuelve = alRecargarVuelve() && !g.sello.v3, tecla = vuelve ? "nuevaVersionBoton" : "vFinishAbrirMis";
+    const decirQueFalta = (): void => void (caja.textContent = t(vuelve ? clave : "grabDesdeMis"));
+    decirQueFalta();
+    const accion: AccionError = {
+      texto: t(tecla),
+      ejecutar: () => {
+        void recargarConInternet({
+          esperar: () => (caja.textContent = t("loginMirandoInternet")),
+          // Cuando vuelve internet la línea dice otra vez lo suyo: nadie sigue leyendo que no tiene.
+          noSePuede: (que) => {
+            const sinInternet = (caja.textContent = t(que).replace("{b}", t(tecla)));
+            cuandoVuelvaInternet(caja, () => caja.textContent === sinInternet && decirQueFalta());
+          },
+          // Mientras miraba empezó otro sorteo, o se volvió a abrir el resultado en grande: no se corta, y queda dicho lo de antes.
+          sigue: () => {
+            if (recuperacion?.accion !== accion) return false;
+            if (!enElMomentoDelSorteo()) return true;
+            decirQueFalta();
+            return false;
+          },
+          antes: () => {
+            if (!vuelve) history.replaceState(history.state, "", `${location.pathname}${location.search}#mis-sorteos`);
+          },
+        });
+      },
+    };
+    recuperacion = { sello: g.sello, accion };
+    const btn = $<HTMLButtonElement>("btn-draw");
+    btn.disabled = false;
+    btn.classList.add("lista");
+    btn.dataset.i = tecla;
+    btn.textContent = accion.texto;
+    verError(caja, accion);
+    enfocarSiEstaLibre(btn);
+  });
 }
 
 /** Mientras la sala mira el show o el resultado en grande, la línea de la grabación que no se pudo guardar: calma y sin botón. */
@@ -3613,7 +3759,7 @@ export interface LoQueSeDeja {
 }
 
 /** El comprobante del resultado a la vista, corto si ya lo hay. Vacío mientras se arma, en duda, o si queda algún premio por ver: nombra a todos. */
-export const comprobanteDeAhora = (): string => (!app.drawn || enDuda() || faltanLugaresPorVer() || esDeAmigo() ? "" : cortoLink || proofLink);
+export const comprobanteDeAhora = (): string => (!app.drawn || enDuda() || faltanLugaresPorVer() || esDeAmigo() || sinSelloAhora(app.frozen) ? "" : cortoLink || proofLink);
 
 /** Lo que la pantalla del mundo le pide a la del show para volver a mostrar lo que ya salió. Devuelve si quedó en la escena. */
 function volverALaEscena(lugar: number | null): boolean {
@@ -4148,8 +4294,10 @@ export function siguientePremio(todos = false): void {
     }
     drawn.revelados = revelados;
     if (juntos) drawn.juntosDesde = vistos.length;
+    marcarElMomento();
     reveal(frozen.names, drawn.winners, drawn.beacon, frozen.listHash);
     avisarQueMostro(frozen, revelados);
+    faltaUnaParte?.();
     // Los celulares que miran con el QR van de a uno, como la sala (issue 627): este lugar se les escribe recién ahora,
     // con el show terminado y el lugar a la vista en el resultado. Nunca antes que la sala. Se escribe cuántos shows vio la
     // sala, y el celular los pone en su lugar con el mismo orden (`orden-de-premios.ts`, issue #630).
@@ -4520,7 +4668,7 @@ export function newDraw(modo: "sinGanadores" | "otraLista" | "ausente" | "rechaz
   seVaAReemplazar(faltaron);
   pantallaDelShow()?.noEstaba(ausentes.length ? { nombres: faltaron, premio: frozen.prize } : null);
   // La pantalla del mundo recuerda qué salió y quién no estaba, por si vuelve (`mundo/noche.ts`). Sin ella nadie escucha.
-  document.dispatchEvent(new CustomEvent<LoQueSeDeja>("tinkazo:se-deja", { detail: { frozen, drawn, faltaron, enlace: cortoLink || proofLink } }));
+  document.dispatchEvent(new CustomEvent<LoQueSeDeja>("tinkazo:se-deja", { detail: { frozen, drawn, faltaron, enlace: sinSelloAhora(frozen) ? "" : cortoLink || proofLink } }));
   const premio = frozen.prize;
   // Cómo se dice quien salió, con la lista sellada y antes de reponer el cuadro: una línea de persona sin nombre dice su lugar
   // en esa lista, y cuando la nota se arma el cuadro ya no la tiene.
@@ -5030,7 +5178,8 @@ async function paintQr(link: string): Promise<void> {
   const box = $("qr-box");
   // En un Amigo secreto no hay QR de comprobar: el comprobante muestra el reparto entero, y un QR en la pantalla de
   // quien organiza lo deja a un escaneo de cualquiera en la sala. Cubre la llamada de `buildProof` y la de `alAcortar`.
-  if (esDeAmigo()) {
+  // Sin sello tampoco: no hay nada que comprobar, y el enlace corto que llegaba después lo volvía a poner.
+  if (esDeAmigo() || sinSelloAhora(app.frozen)) {
     mostrarPieza(box, false);
     return;
   }
@@ -5144,8 +5293,9 @@ async function buildProof(names: string[], winners: number[], roundLink: string)
     const avisoAmigo = document.getElementById("amigo-aviso");
     if (avisoAmigo && sinComprobante) avisoAmigo.style.display = "none";
   }
-  // Y el QR no invita a comprobar lo que no se puede comprobar: dice que no hay sello y qué se ve al escanearlo.
-  ponerTextoDelSello(document.querySelector<HTMLElement>("#qr-box .kicker"), "qrDelResultado", sinSello);
+  // El enlace ya está: quien mira esta caja (`mundo/despues.ts`) se vuelve a pintar, aunque el dibujo del QR tarde o no llegue.
+  const leyenda = document.querySelector<HTMLElement>("#qr-box .kicker");
+  if (leyenda) leyenda.textContent = t("qrCaption");
   // Un comprobante nuevo empieza con su enlace largo; si ya se había compartido, con su corto.
   cortoLink = sinComprobante ? "" : (cortoGuardado(link)?.corto ?? "");
   // Y ahora se completa la fila del historial con el ganador y el comprobante.
@@ -5200,8 +5350,8 @@ async function buildProof(names: string[], winners: number[], roundLink: string)
   if (!sinComprobante && !faltaVerAlgo() && !isSecretSanta(names.length, winners.length, f.prize)) {
     juntarAlEvento(f, link, winners.map((i) => names[i] ?? ""));
   }
-  // Sin comprobante no hay qué escanear: el QR se esconde, y la pantalla grande tampoco lo muestra (`proofLink` vacío).
-  if (sinComprobante) mostrarPieza($("qr-box"), false);
+  // Sin comprobante no hay qué escanear, y sin sello no hay qué comprobar: el QR se esconde, y la pantalla grande tampoco lo muestra.
+  if (sinComprobante || sinSello) mostrarPieza($("qr-box"), false);
   else void paintQr(cortoLink || link);
   return sinComprobante ? "" : link;
 }

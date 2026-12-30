@@ -190,7 +190,7 @@ describe("el reintento del sello", () => {
     expect(sellar).toHaveBeenCalledTimes(3);
   });
 
-  it("'Volver a intentar el sello' no espera los 15 s", async () => {
+  it("Reintentar no espera los 15 s", async () => {
     const r = reloj();
     let intentos = 0;
     const sellar = vi.fn(async (_round: number) => {

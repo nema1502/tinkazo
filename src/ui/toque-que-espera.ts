@@ -21,7 +21,19 @@ export function marcarToqueQueEspera(tope: number | null): void {
 /** Si hay un toque de Sellar esperando para seguir solo. */
 export const hayToqueQueEspera = (): boolean => hasta !== 0;
 
-/** Avisa cuando empieza o termina esa espera. Devuelve con qué dejar de oír. */
+/**
+ * La caja de la red prometió seguir sola apenas se pueda (`red.ts`). No es lo mismo que lo de arriba: puede durar dos minutos, y mientras
+ * tanto la persona puede arreglar su lista. Lo que se ofrece solo (la versión nueva, recargar) espera igual (`momento-en-la-pagina.ts`).
+ */
+let aLaRed = false;
+export function marcarQueEsperaALaRed(si: boolean): void {
+  if (si === aLaRed) return;
+  aLaRed = si;
+  for (const fn of [...oyentes]) fn();
+}
+export const esperaALaRed = (): boolean => aLaRed;
+
+/** Avisa cuando empieza o termina una de esas esperas. Devuelve con qué dejar de oír. */
 export function alCambiarLaEsperaDelToque(fn: () => void): () => void {
   oyentes.add(fn);
   return () => void oyentes.delete(fn);

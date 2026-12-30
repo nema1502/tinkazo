@@ -22,6 +22,9 @@ function losJuegos(): { juegos: readonly Game[]; personas: number | null } {
   return { juegos: ordenDeMuestra(premios, f.prize).map((lugar, van) => juegoDelPremio(premioSellado(f.prize, lugar), { quedan: Math.max(2, todos - van), todos, premios })), personas: todos };
 }
 
+/** Los juegos de la lista sellada cuando los premios salen de a uno: puede haber uno distinto en cada premio. Vacío si van todos juntos. */
+export const juegosDeLosPremios = (): readonly Game[] => (app.frozen && duraPorPremio() ? losJuegos().juegos : []);
+
 /**
  * Lo que dura con ese ritmo: 41 s, o 41 s por premio si cada uno sale en su juego. Sin aclararlo, quien calcula el tiempo de su evento
  * con el selector se queda corto. Si los juegos son distintos no hay un tiempo por premio, y dice el de todos: 2,5 min en total, el mismo

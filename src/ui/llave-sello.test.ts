@@ -2207,6 +2207,23 @@ describe("con el ingreso propio, el toque de Sellar no abre nada nuevo (#557)", 
   });
 });
 
+describe("lo que baja antes del toque (`bajar-antes.ts`)", () => {
+  afterEach(() => void ((h.etiqueta = "google"), vi.unstubAllEnvs()));
+  it("la cuenta de Tinkazo pide también el módulo, y si no baja se sabe: así se ofrece recargar. Con otra cuenta no se pide", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    const { moduloDeLaCuentaPropia } = await import("./llave-sello"), cargar = vi.fn(async (): Promise<unknown> => Promise.reject(new TypeError("Failed to fetch dynamically imported module")));
+    h.cargar = cargar;
+    h.etiqueta = "Google";
+    await expect(moduloDeLaCuentaPropia()).resolves.toBeUndefined();
+    expect(cargar).not.toHaveBeenCalled();
+    h.etiqueta = "Tinkazo";
+    await expect(moduloDeLaCuentaPropia()).rejects.toThrow("Failed to fetch");
+    cargar.mockResolvedValue({});
+    await expect(moduloDeLaCuentaPropia()).resolves.toBeUndefined();
+    expect(cargar).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe("con el ingreso propio, un toque que espera para seguir solo", () => {
   it("sigue siendo el momento del sorteo mientras espera, y cuando ya no sigue la página queda quieta", async () => {
     vi.stubEnv("VITE_INGRESO_PROPIO", "1");
