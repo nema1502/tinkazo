@@ -2,6 +2,7 @@ import { roundTime, targetRound } from "../protocol/quicknet";
 import { type IntentoDeSello, type Resolucion, esSelloIncierto } from "../stellar/envio";
 import { esDeRed, esNoDelPortero, textoDelError } from "../stellar/errores";
 import { ahoraEnLaRed } from "../stellar/hora-de-la-red";
+import { isStaleChunkError } from "../version-nueva";
 
 /**
  * Sellar sin dejar nunca dos sellos de la misma lista.
@@ -225,9 +226,12 @@ export async function sellarSinDuplicar(
       // Cualquier otro error es de un sello que no entró: no quedó nada en el aire, y el intento que se guardó antes de
       // mandar ya no tiene qué averiguar.
       if (p.intentoDe) p.guardarPendiente(null);
-      if (corteAntesDeMandar(e) && otrasPorRed < OTRAS_POR_RED && puedeRepetir()) {
+      // Faltó una parte de la página: puede haber sido un corte de un segundo, y se prueba una vez más sin decir que la red no contestó. Si
+      // tampoco baja, quien llama ofrece recargar.
+      const faltaUnaParte = isStaleChunkError(e);
+      if (corteAntesDeMandar(e) && otrasPorRed < (faltaUnaParte ? 1 : OTRAS_POR_RED) && puedeRepetir()) {
         otrasPorRed++;
-        p.avisar?.("reintentando");
+        if (!faltaUnaParte) p.avisar?.("reintentando");
         await dormir(1500 * otrasPorRed);
         // No se mandó nada: la ronda se vuelve a elegir desde ahora, con el margen entero.
         // Conservarla mientras "todavía alcanzara" competía por décimas de segundo con el

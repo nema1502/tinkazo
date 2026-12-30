@@ -77,6 +77,8 @@ vi.mock("./qr", () => ({ precargarQr: async () => undefined }));
 vi.mock("./vista-grande", () => ({ entornoDeAhora: () => ({}), grandeAlSellar: () => false }));
 vi.mock("./pantalla-completa", () => ({ pedirPantallaCompleta: () => undefined, soltarPantallaCompleta: () => undefined }));
 vi.mock("../games/engine", () => ({ preloadGame: () => undefined }));
+const bajados = vi.hoisted(() => ({ fn: vi.fn(async (_: readonly string[]) => undefined) }));
+vi.mock("../games/bajar-los-de-los-premios", () => ({ bajarLosDeLosPremios: bajados.fn }));
 vi.mock("./sin-sello", () => ({ reintentarSello: async () => undefined }));
 vi.mock("./sin-sello-textos", () => ({ claveDelSello: () => "", ponerTextoDelSello: () => undefined, sinSelloAhora: () => false }));
 
@@ -90,6 +92,7 @@ sinIntervalosSueltos();
 
 beforeEach(() => {
   vi.resetModules();
+  bajados.fn.mockClear();
   history.replaceState(null, "", "/");
   sessionStorage.clear();
   document.body.dataset.mundo = "1";
@@ -118,6 +121,34 @@ it("al cerrar la lista, el juego es el del primero que ve la sala, y al soltarla
   expect(app.game).toBe("sapo");
   freeze.unfreeze(NOMBRES.join("\n"));
   expect(app.game).toBe("race");
+});
+
+it("al cerrar la lista baja también el juego de los otros premios, y con uno solo para todos no pide nada de más", async () => {
+  await sellada();
+  expect(bajados.fn.mock.calls.length).toBeGreaterThan(0);
+  expect([...new Set(bajados.fn.mock.calls.at(-1)?.[0])]).toEqual(["race"]);
+  bajados.fn.mockClear();
+  await sellada("Bici", 1);
+  expect(bajados.fn).not.toHaveBeenCalled();
+});
+
+it("con la lista armada ya bajan los juegos de todos los premios, antes del toque, y si van juntos no se pide nada de más", async () => {
+  document.body.innerHTML = new DOMParser().parseFromString(PAGINA, "text/html").body.innerHTML;
+  const [{ app, setSorteoPorArmar }, { refreshFreezeLabel }] = await Promise.all([import("../state"), import("./freeze")]);
+  app.frozen = app.drawn = null;
+  (document.getElementById("ta") as HTMLTextAreaElement).value = NOMBRES.join("\n");
+  try {
+    setSorteoPorArmar(() => ({ juego: "race", personas: NOMBRES.length, premios: 3 }));
+    refreshFreezeLabel();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(bajados.fn).not.toHaveBeenCalled();
+    setSorteoPorArmar(() => ({ juego: "sapo", personas: NOMBRES.length, premios: 1, porPremio: true, juegos: ["sapo", "race", "wheel"] }));
+    refreshFreezeLabel();
+    await vi.waitFor(() => expect(bajados.fn).toHaveBeenCalledWith(["sapo", "race", "wheel"]));
+    expect(app.frozen).toBeNull();
+  } finally {
+    setSorteoPorArmar(null);
+  }
 });
 
 it("elegir otro en la espera cambia el primero y los que vienen", async () => {

@@ -329,6 +329,15 @@ describe("caso 5: el protocolo cambió", () => {
   });
 });
 
+describe("los dos servidores callados: el registro caído, o este aparato sin internet", () => {
+  it.each([["sin", true], ["mudo", true], ["lento", undefined], ["bien", undefined]] as const)("el propio sitio está %s", async (como, sinSalida) => {
+    const { f } = armar(dos({ anda: "cortado" }, { anda: "cortado" }));
+    f.internet = async () => como;
+    const d = await chequearRed(f);
+    expect([d.nivel, d.caso, d.sinSalida, d.sinInternet]).toEqual(["rojo", "rpc-caido", sinSalida, false]);
+  });
+});
+
 describe("el chequeo no es una puerta", () => {
   it("sin internet no dice que la red anda mal: lo cuenta el aviso de siempre", async () => {
     const { f, falsa } = armar(dos({ anda: "cortado" }), { sinInternet: true });

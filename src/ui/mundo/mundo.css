@@ -290,6 +290,24 @@ body[data-mundo-vivo] main #sec-participants .mu-hoja > :is(.mu-tecla, .mu-cuant
   .mu-pantalla { display: none; }
 }
 @media (max-width: 359px) { .mu-premio { width: 74px; } }
+/* La caja de la red en el celular más angosto: el texto usa todo el ancho y el botón va en un renglón, para tapar menos a la gente. */
+@media (max-width: 699px) { .mu-hoja .red-estado .red-frase:has(.mini) .red-ico { display: none; } }
+/* En el más angosto usa también el ancho de al lado, el de cuánta gente hay: así dice lo mismo en menos renglones y se ve a la gente. */
+@media (max-width: 359px) { body[data-mundo-vivo] main #sec-participants #momento-mesa#momento-mesa .red-estado:not(:empty) { margin-left: -102px; } }
+@media (max-width: 359px) { .mu-hoja .red-estado .red-ico { display: none; } .mu-hoja .red-estado .red-sub { margin-top: 6px; } :is(.mu-hoja, #_#_) .red-estado .red-sub .mini { width: 100%; padding-inline: 6px; } }
+/* Con el zoom al doble, al lado de la gente la caja quedaba de una palabra por renglón y llegaba hasta el título: arriba de la tecla usa todo el ancho. */
+@media (max-width: 259px) { body[data-mundo-vivo] main #sec-participants #momento-mesa#momento-mesa :is(.txstatus, .red-estado):not(:empty) { margin-left: -102px; } }
+/* En el celular, No sortear ahora y Seguir sin sello van uno al lado del otro, con el texto en dos renglones: apilados, la caja tapaba a la gente. */
+@media (min-width: 260px) and (max-width: 699px) { .mu-hoja .red-estado .red-sub:has([data-i="selloNoAhora"] + .mini) { align-items: stretch; } :is(.mu-hoja, #_#_) .red-estado .red-sub:has([data-i="selloNoAhora"] + .mini) .mini { flex: 1 1 0; width: auto; min-width: 0; padding-inline: 6px; white-space: normal; line-height: 1.15; } }
+/* En un celular corto, un aviso de la red cede Ver detalle, y siguen a la vista Cambiar juego, Sorprendeme y el nombre del evento: nadie tocó
+   Sortear y se puede querer cambiar. Con los botones de dejarlo o de seguir sin sello, o su pregunta, ceden ellos, y vuelven con la caja cerrada.
+   Más corto, con cualquier aviso cede el nombre del evento, y recién en el más bajo de todos los dos botones. Nada llega a las caras. */
+@media (max-width: 699px) and (max-height: 660px) {
+  .mu-hoja #red-estado + .txdetalle { display: none; }
+  .mu-hoja:has(#tecla :is([data-i="selloNoAhora"], [data-i="redAccSinSello"], [data-i="redConfirmaSi"])) :is(.mu-abajo, .ea-lugar) { display: none; }
+}
+@media (max-width: 699px) and (max-height: 630px) { .mu-hoja:has(#red-estado > *, #tecla > .txstatus.bad) .ea-lugar { display: none; } }
+@media (max-width: 699px) and (max-height: 560px) { .mu-hoja:has(#red-estado > *, #tecla > .txstatus.bad) :is(.mu-abajo) { display: none; } }
 /* En uno acostado con la letra agrandada los modos van en la fila de la cabecera: con el nombre escrito, el botón de Prueba tapaba el último. */
 @media (max-width: 359px), (max-width: 699px) and (max-height: 480px) { body[data-mundo-vivo][data-mundo][data-vista][data-tab] header .wm-text { display: none; } }
 /* Pantallas bajas: el mundo cede, la gente y la tecla no. */

@@ -94,6 +94,17 @@ describe("la recarga que hace sola", () => {
     expect(h.recargar).not.toHaveBeenCalled();
   });
 
+  it("con un sorteo en marcha no recarga nunca", async () => {
+    document.body.setAttribute("data-sorteando", "");
+    try {
+      expect(await recargarUnaVez()).toBe(false);
+      expect([h.recargar.mock.calls.length, sessionStorage.length]).toEqual([0, 0]);
+    } finally {
+      document.body.removeAttribute("data-sorteando");
+    }
+    expect(await recargarUnaVez()).toBe(true);
+  });
+
   it("con el aviso a la vista, o si la persona ya se va a otra página, no se le adelanta", async () => {
     document.body.innerHTML = '<div id="aviso-carga"></div>';
     expect(await recargarUnaVez()).toBe(false);
@@ -201,6 +212,23 @@ describe("lo que muestra un enlace en vivo", () => {
     await traer(cortado);
     expect([h.recargar.mock.calls.length, bajas.length]).toEqual([1, 1]);
     await expect(bajas[0]).rejects.toThrow("dynamically imported");
+  });
+
+  it("si no pudo curarse sale un solo aviso: la cinta de versión nueva, que dice lo mismo, se va", async () => {
+    sessionStorage.setItem("tinkazo.se-curo", "1");
+    (await import("./version-nueva")).showVersionNotice();
+    expect(document.getElementById("version-nueva")).not.toBeNull();
+    await traer(cortado);
+    expect([bajas.length, h.recargar.mock.calls.length, document.getElementById("version-nueva")]).toEqual([1, 0, null]);
+  });
+
+  it("con un sorteo en marcha ni recarga ni avisa: espera a que termine", async () => {
+    document.body.setAttribute("data-sorteando", "");
+    await traer(cortado);
+    expect([h.recargar.mock.calls.length, bajas.length]).toEqual([0, 0]);
+    document.body.removeAttribute("data-sorteando");
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect([h.recargar.mock.calls.length, bajas.length]).toEqual([1, 0]);
   });
 
   it("a quien ya se fue a otra cosa no se le recarga ni se le avisa nada", async () => {

@@ -566,6 +566,14 @@ function cuponDesdeElSello(p: PaginaDelSello): void {
     .catch(comoAntes);
 }
 
+/**
+ * El módulo de la llave, para la cuenta de Tinkazo, que no sella de otra forma: se baja antes del toque con el resto del sorteo
+ * (`bajar-antes.ts`), y si no baja, falla, así se ofrece recargar. Con otra cuenta no hace falta y no se pide.
+ */
+export async function moduloDeLaCuentaPropia(): Promise<void> {
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && currentSession()?.label === ETIQUETA_PROPIA) await cargarLlave();
+}
+
 /** Si ya se preguntó en esta página lo que el portero atiende con la llave (`adelantarLoComprado`). */
 let loCompradoAdelantado = false;
 

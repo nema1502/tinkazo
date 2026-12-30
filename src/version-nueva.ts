@@ -1,7 +1,7 @@
 import { esDeCargaOpcional } from "./carga-opcional";
 import { onLangChange, texto } from "./idioma";
 import { avisarError } from "./errores/aviso";
-import { SALA_EN_CAMINO, TAPA_LA_SALA } from "./ui/tapa-la-sala";
+import { EN_EL_MOMENTO, SALA_EN_CAMINO, TAPA_LA_SALA } from "./ui/tapa-la-sala";
 import { recargarPagina } from "./se-va";
 
 export { cargaOpcional } from "./carga-opcional";
@@ -32,6 +32,8 @@ export const VERSION_NOTICE_ID = "version-nueva";
 
 /** Lo que hace el botón. Se inyecta en las pruebas; en el sitio recarga. */
 let reloadPage: () => void = recargarPagina;
+/** Lo que se suma al aviso. La herramienta dice que la lista se conserva, si hay una. */
+let ademas: () => string = () => "";
 let installed = false;
 /** Ya se confirmó que hay otra versión publicada: no hace falta volver a pedir la página. */
 let confirmada = false;
@@ -44,9 +46,13 @@ let esperando: MutationObserver | null = null;
 
 /**
  * Lo que va a pantalla completa por encima de la página: lo que tapa la sala (`TAPA_LA_SALA`, también con la pantalla
- * grande en camino) y las ventanas. Con alguna a la vista la cinta espera: no se mete en el show ni en lo que mira la sala.
+ * grande en camino) y las ventanas, y el sorteo en marcha con la espera en la página. Con algo de eso la cinta espera: no se mete en el
+ * sorteo ni en lo que mira la sala. El aviso de la página que no terminó de cargar (`vigia-de-carga.js`) ya lleva a recargar: con él, tampoco.
  */
-const CAPAS = `${TAPA_LA_SALA}, .modal-back, .ent-velo, dialog[open]`;
+const CAPAS = `${TAPA_LA_SALA}, [${EN_EL_MOMENTO}], .modal-back, .ent-velo, dialog[open], #aviso-carga`;
+/** Entre una capa y la que sigue (el juego y quien ganó) hay un hueco: sale recién con la página quieta este rato. */
+export const QUIETA_MS = 1000;
+let quieta = 0;
 
 function hayCapa(): boolean {
   return document.getElementById("stadium")?.style.display === "block" || document.querySelector(CAPAS) !== null;
@@ -61,36 +67,31 @@ function avisar(): void {
   }
   if (esperando) return;
   esperando = new MutationObserver(() => {
-    if (hayCapa()) return;
-    esperando?.disconnect();
-    esperando = null;
-    if (!cerrada) showVersionNotice();
+    if (quieta || hayCapa()) return;
+    quieta = window.setTimeout(() => {
+      quieta = 0;
+      if (!esperando || hayCapa()) return;
+      esperando.disconnect();
+      esperando = null;
+      showVersionNotice();
+    }, QUIETA_MS);
   });
-  esperando.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["style", "class", "open", SALA_EN_CAMINO] });
+  esperando.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["style", "class", "open", SALA_EN_CAMINO, EN_EL_MOMENTO] });
 }
 
 /**
- * Cómo dice cada navegador que el trozo ya no está, en minúsculas.
+ * Cómo dice cada navegador que el trozo ya no está.
  *
  * Chrome y Edge: "Failed to fetch dynamically imported module". Firefox:
  * "error loading dynamically imported module". Safari: "Importing a module
  * script failed". Los tres nombran el módulo importado de forma dinámica.
  */
-const STALE_PATTERNS = [
-  "dynamically imported module",
-  "importing a module script failed",
-];
+const YA_NO_ESTA = /dynamically imported module|importing a module script failed/i;
 
 /** Si el motivo de un rechazo es el trozo viejo de una versión anterior. */
 export function isStaleChunkError(reason: unknown): boolean {
-  let message = "";
-  if (typeof reason === "string") message = reason;
-  else if (reason instanceof Error) message = reason.message;
-  else if (typeof reason === "object" && reason !== null && typeof (reason as { message?: unknown }).message === "string") {
-    message = (reason as { message: string }).message;
-  }
-  const lower = message.toLowerCase();
-  return STALE_PATTERNS.some((pattern) => lower.includes(pattern));
+  const dice = (reason as { message?: unknown } | null | undefined)?.message ?? reason;
+  return typeof dice === "string" && YA_NO_ESTA.test(dice);
 }
 
 /** El script de entrada de una página: el build le pone el hash del código en el nombre. */
@@ -105,14 +106,17 @@ const carpetaDe = (src: string): string => src.slice(0, src.lastIndexOf("/") + 1
  * Si hay otra versión publicada. Pide esta misma página sin caché y compara
  * su script de entrada con el de la pestaña. Sin conexión, si el pedido
  * falla, si la respuesta no es una página o si no trae una entrada en la misma
- * carpeta, dice que no: ante la duda, no se avisa.
+ * carpeta, dice que no: ante la duda, no se avisa. Con `plazo`: hay quien espera esta respuesta para decirle algo a la persona, y con un wifi
+ * sin salida el navegador tarda minutos en darse por vencido. La cinta no tiene a nadie esperando.
  */
-export async function hayVersionNueva(): Promise<boolean> {
+export async function hayVersionNueva(plazo = 4e3): Promise<boolean> {
   if (navigator.onLine === false) return false;
   const actual = entradaDe(document);
   if (!actual) return false;
+  const corte = new AbortController();
+  setTimeout(() => corte.abort(), plazo);
   try {
-    const respuesta = await fetch(window.location.pathname, { cache: "no-store", credentials: "same-origin" });
+    const respuesta = await fetch(window.location.pathname, { cache: "no-store", credentials: "same-origin", signal: corte.signal });
     if (!respuesta.ok) return false;
     if (!(respuesta.headers.get("content-type") ?? "").toLowerCase().includes("text/html")) return false;
     const nueva = entradaDe(new DOMParser().parseFromString(await respuesta.text(), "text/html"));
@@ -130,7 +134,7 @@ function revisar(motivo?: unknown): void {
     return;
   }
   if (consultando) return;
-  consultando = hayVersionNueva();
+  consultando = hayVersionNueva(6e4);
   void consultando.then((nueva) => {
     consultando = null;
     if (!nueva) {
@@ -175,7 +179,7 @@ export function showVersionNotice(): HTMLElement {
   close.style.cssText = `${DE_BOTON}min-width:44px;padding:0 16px;font-weight:700;background-color:transparent`;
   const paint = (): void => {
     // Las claves van entre comillas: así entran en los textos de cada página.
-    message.textContent = texto("nuevaVersionAviso");
+    message.textContent = texto("nuevaVersionAviso") + ademas();
     button.textContent = texto("nuevaVersionBoton");
     close.textContent = texto("nuevaVersionCerrar");
   };
@@ -186,15 +190,12 @@ export function showVersionNotice(): HTMLElement {
   });
   button.addEventListener("click", () => reloadPage());
   close.addEventListener("click", () => {
-    cerrada = true;
-    esperando?.disconnect();
-    esperando = null;
+    noVuelve();
     const habia = lugar;
     const alto = bar.getBoundingClientRect().height;
     soltar();
     bar.remove();
-    if (habia !== "pagina") avisarAlto();
-    if (habia === "pegada") compensarSinAnclaje(-alto);
+    acomodar(habia, -alto);
   });
   // Los dos botones van juntos: si no entran al lado del texto, bajan los dos
   // (sin el grupo, a 768 px "Ahora no" bajaba solo y quedaba desparejo). La
@@ -220,19 +221,26 @@ export function showVersionNotice(): HTMLElement {
       if (nuevo === alto) return;
       const diferencia = nuevo - alto;
       alto = nuevo;
-      if (lugar === "pegada") {
-        publicarAlto(bar, "--cinta-alto");
-        compensarSinAnclaje(diferencia);
-      } else if (lugar === "cabecera") {
-        publicarAlto(bar, "--cinta-cabecera-alto");
-      }
-      if (lugar !== "pagina") avisarAlto();
+      publicarAlto(bar);
+      acomodar(lugar, diferencia);
     });
     alCambiarAlto.observe(bar);
   }
-  if (lugar !== "pagina") avisarAlto();
-  if (lugar === "pegada") compensarSinAnclaje(bar.getBoundingClientRect().height);
+  acomodar(lugar, bar.getBoundingClientRect().height);
   return bar;
+}
+
+/** Lo que estaba debajo de la cinta se vuelve a medir y, si estaba pegada, no se corre. `alto`: cuánto creció, con signo. */
+function acomodar(donde: Lugar, alto: number): void {
+  if (donde !== "pagina") avisarAlto();
+  if (donde === "pegada") compensarSinAnclaje(alto);
+}
+
+/** Ni ahora ni cuando se cierre la capa que la hace esperar. */
+function noVuelve(): void {
+  cerrada = true;
+  esperando?.disconnect();
+  esperando = null;
 }
 
 /**
@@ -245,8 +253,7 @@ export function showVersionNotice(): HTMLElement {
  */
 function compensarSinAnclaje(alto: number): void {
   if (!(window.scrollY > 0) || alto === 0) return;
-  const css = (window as unknown as { CSS?: { supports?: (propiedad: string, valor: string) => boolean } }).CSS;
-  if (typeof css?.supports === "function" && css.supports("overflow-anchor", "auto")) return;
+  if ((window as { CSS?: Partial<typeof CSS> }).CSS?.supports?.("overflow-anchor", "auto")) return;
   window.scrollBy(0, alto);
 }
 
@@ -291,23 +298,25 @@ function colocar(bar: HTMLElement): boolean {
   // lugar; fuera, lo deja la cinta. Sin muesca, env() vale 0 y el relleno es
   // el de siempre.
   const afuera = nuevo !== "cabecera";
-  bar.style.paddingTop = afuera ? "max(10px, env(safe-area-inset-top, 0px))" : "10px";
-  bar.style.paddingLeft = afuera ? "max(16px, env(safe-area-inset-left, 0px))" : "16px";
-  bar.style.paddingRight = afuera ? "max(16px, env(safe-area-inset-right, 0px))" : "16px";
+  for (const lado of ["top", "left", "right"]) {
+    const px = lado === "top" ? "10px" : "16px";
+    bar.style.setProperty(`padding-${lado}`, afuera ? `max(${px}, env(safe-area-inset-${lado}, 0px))` : px);
+  }
   const pegada = nuevo === "pegada";
   bar.style.position = pegada ? "sticky" : "";
   bar.style.top = pegada ? "0px" : "";
   bar.style.zIndex = pegada ? "20" : "";
-  // Cada lugar publica su alto en su variable y quita la del otro.
-  if (pegada) publicarAlto(bar, "--cinta-alto");
-  else document.documentElement.style.removeProperty("--cinta-alto");
-  if (nuevo === "cabecera") publicarAlto(bar, "--cinta-cabecera-alto");
-  else document.documentElement.style.removeProperty("--cinta-cabecera-alto");
+  publicarAlto(bar);
   return cambio;
 }
 
-function publicarAlto(bar: HTMLElement, variable: "--cinta-alto" | "--cinta-cabecera-alto"): void {
-  document.documentElement.style.setProperty(variable, `${Math.ceil(bar.getBoundingClientRect().height)}px`);
+/** Cada lugar publica su alto en su variable y quita la del otro. En la página, ninguna. */
+function publicarAlto(bar = document.body): void {
+  const { style } = document.documentElement;
+  for (const [cual, variable] of [["pegada", "--cinta-alto"], ["cabecera", "--cinta-cabecera-alto"]] as const) {
+    if (lugar === cual) style.setProperty(variable, `${Math.ceil(bar.getBoundingClientRect().height)}px`);
+    else style.removeProperty(variable);
+  }
 }
 
 /** La cinta se va: deja de escuchar la ventana y de publicar su alto. */
@@ -316,9 +325,8 @@ function soltar(): void {
   alCambiarTamano = null;
   alCambiarAlto?.disconnect();
   alCambiarAlto = null;
-  document.documentElement.style.removeProperty("--cinta-alto");
-  document.documentElement.style.removeProperty("--cinta-cabecera-alto");
   lugar = "pagina";
+  publicarAlto();
 }
 
 /**
@@ -330,13 +338,21 @@ function avisarAlto(): void {
   window.dispatchEvent(new Event("resize"));
 }
 
+/** El sorteo que no se pudo guardar ya dice que hay otra versión, con su botón: la cinta sería decirlo dos veces. */
+export const yaSeDijo = (): void => {
+  // Casi siempre esperaba a que termine el sorteo: que tampoco salga después.
+  noVuelve();
+  document.getElementById(VERSION_NOTICE_ID)?.querySelector<HTMLElement>("[data-cerrar]")?.click();
+};
+
 /**
  * Escucha el fallo en la ventana: el aviso de Vite para ese error y, por si
  * algún rechazo no pasa por ese evento, los rechazos sin atrapar cuyo mensaje
  * sea el del módulo importado de forma dinámica. Solo se instala una vez.
  */
-export function installVersionNotice(options: { reload?: () => void } = {}): void {
+export function installVersionNotice(options: { reload?: () => void; ademas?: () => string } = {}): void {
   if (options.reload) reloadPage = options.reload;
+  if (options.ademas) ademas = options.ademas;
   if (installed) return;
   installed = true;
   window.addEventListener("vite:preloadError", (event) => {

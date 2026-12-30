@@ -71,7 +71,7 @@ const dormirDeVerdad = (ms: number): Promise<void> => new Promise((r) => setTime
 
 export interface Reintento {
   fin: Promise<FinDelReintento>;
-  /** "Volver a intentar el sello": sin esperar a los 15 s. */
+  /** El botón Reintentar: sin esperar a los 15 s. */
   reintentarYa(): void;
   cancelar(): void;
   /** Hay un intento en curso (el botón de volver a intentar se apaga). */
