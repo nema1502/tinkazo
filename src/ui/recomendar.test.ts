@@ -485,10 +485,10 @@ describe("muchos ganadores: hasta cien, con los juegos que los cuentan", () => {
     }
   });
 
-  it("Bolillas con doce premios o más no encaja y dice por qué: en el círculo caben once premios y una canica más", () => {
+  it("Bolillas con doce premios o más no encaja y dice por qué: en el hoyo caben once bolillas con premio", () => {
     const bolillas = recomendar(20, 12).games.find((r) => r.game === "bolillas") as Recomendacion;
     expect(bolillas).toMatchObject({ fits: false, note: "rec.bolillas.premios", args: [20, 12, 11] });
-    expect((T.es["rec.bolillas.premios"] as (...a: number[]) => string)(20, 12, 11)).toBe("Con 12 premios no entra: en el círculo caben 11 premios y una canica más.");
+    expect((T.es["rec.bolillas.premios"] as (...a: number[]) => string)(20, 12, 11)).toBe("Con 12 premios no entra: en el hoyo caben 11 bolillas con premio.");
     expect((T.en["rec.bolillas.premios"] as (...a: number[]) => string)(20, 12, 11)).toContain("12 prizes");
     expect(recomendar(20, 11).games.find((r) => r.game === "bolillas")?.fits).toBe(true);
   });

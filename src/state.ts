@@ -219,7 +219,7 @@ export { SAPO_MAX } from "./games/pixi/sapo-plan";
 import { SAPO_MAX as SAPO_CAP } from "./games/pixi/sapo-plan";
 
 /**
- * Bolillas cuenta hasta once premios: el círculo lleva doce canicas, y con once premios queda una sola que sacar (es
+ * Bolillas cuenta hasta once premios: de a una tiran doce, y con once premios queda una sola que sacar (es
  * `CANICAS_MAX - 1` de `games/pixi/bolillas-plan.ts` y el `premios` de su rango en el catálogo; una prueba compara los
  * tres, y el plan no se importa acá porque no viaja en este trozo). Con más, el sorteo pasa a la ruleta.
  */
@@ -242,7 +242,7 @@ export function playableGame(game: Game, people: number, _names?: readonly strin
   if (game === "sapo" && (winners?.length ?? 1) > SAPO_CAP) return people > WHEEL_MAX ? "pinata" : "wheel";
   // La carrera con más premios que carriles en su recta final, igual: alguien que se quedó en el camino no puede aparecer ganando.
   if (juegoBase(game) === "race" && (winners?.length ?? 1) > CARRERA_PREMIOS) return people > WHEEL_MAX ? "pinata" : "wheel";
-  // Bolillas con más premios que canicas para sacar, igual.
+  // Bolillas con más premios que bolillas para sacar, igual.
   if (game === "bolillas" && (winners?.length ?? 1) > BOLILLAS_PREMIOS) return people > WHEEL_MAX ? "pinata" : "wheel";
   return game;
 }

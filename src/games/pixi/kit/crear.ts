@@ -51,7 +51,7 @@ export function crearJuego<P, E>(def: DefJuego<P, E>, anf: Anfitrion = anfitrion
     };
     const azar = (etiqueta: string): number => azarDe(baliza.randomness, `${def.id}:${etiqueta}`);
     const ctx: Contexto = {
-      nombres, ganadores, ronda: baliza.randomness, rng: S.rng, idioma, txt, azar,
+      nombres, ganadores, ronda: baliza.randomness, rng: S.rng, idioma, apurado: anf.apurado?.() ?? false, txt, azar,
       historia: (actores, ganador) => writeStory(S.rng, actores, ganador),
     };
 

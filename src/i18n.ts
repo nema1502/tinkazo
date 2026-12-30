@@ -2540,8 +2540,8 @@ export const T: Record<Lang, Dict> = {
     gcStandGuajojoMany: "El canto da sueño: salen quienes se quedan en vela hasta el final.",
     gcStandToborochi: "El viento juega con las flores, y sale la que el colibrí encuentra.",
     gcStandToborochiMany: "Salen quienes siguen en el árbol, uno por uno.",
-    gcStandBolillas: "Queda la última canica en el círculo, y pinta todo el Salar.",
-    gcStandBolillasMany: "Quedan las últimas canicas en el círculo.",
+    gcStandBolillas: "Sale quien tiene su bolilla en el hoyo cuando ya tiraron todos.",
+    gcStandBolillasMany: "Salen quienes tienen su bolilla en el hoyo cuando ya tiraron todos.",
     gcSapoMany: "Cada ranita con corona se lleva un premio.",
     gcQuienMany: "Una ronda por premio. Gana el último de pie.",
     gcTelefericoMany: "Cada estación baja un grupo. Los que llegan a la cumbre ganan premio.",
@@ -3959,21 +3959,21 @@ export const T: Record<Lang, Dict> = {
     // --- /autos
     // --- bolillas
     gameBolillas: "Bolillas", jgBolillasN: "Bolillas",
-    jgBolillasB: "Atardece en el Salar de Uyuni. Cada quien tira su canica a un círculo de tiza y, por turnos, una saca a otra. La que sale vuelve a la mano de su dueño y pinta la sal con su color. Gana la última en el círculo, que pinta todo el Salar. Con más de doce, primero pintan por grupos hasta que quedan doce. Hasta doscientas.",
-    gcBolillas: "Gana la última canica en el círculo, y pinta todo el Salar.",
-    gcBolillasMany: "Ganan las últimas canicas en el círculo.",
-    loreBolillasQ: "¿Bolillas o canicas?",
-    loreBolillasA: "El Diccionario de americanismos registra bolillas, en plural, en Bolivia y la Argentina, como el juego de niños con bolitas de barro o de vidrio. Y bolilla, en singular, es cada esfera chica, casi siempre de vidrio, con que se juega.",
+    jgBolillasB: "Hay un hoyo en la tierra donde entra una sola bolilla. De a una, cada persona tira la suya con el dedo. Si le pega a la que está adentro, la saca y se queda en su lugar. Si no, se va. Gana quien se queda en el hoyo. Con más de doce, primero tiran por grupos. Hasta doscientas personas.",
+    gcBolillas: "Entra una sola bolilla. Gana quien se queda en el hoyo.",
+    gcBolillasMany: "Ganan quienes se quedan en el hoyo.",
+    loreBolillasQ: "¿De dónde sale este juego?",
+    loreBolillasA: "Está inspirado en la tokhoyla, un juego de los chicos de las zonas quechuas de Chuquisaca. Cavan un agujerito en la tierra y tratan de meter ahí sus bolitas de cristal, de cerámica o de frutos. Tokho quiere decir hueco. Lo cuenta Antonio Paredes Candia en Juegos tradicionales bolivianos. Las reglas de acá son de Tinkazo.",
     // --- /bolillas
-    // El selector recomienda según la cantidad (`ui/recomendar.ts`). Las notas de Bolillas: el círculo se luce
-    // cuando cada canica se lee y cada tiro se siente, queda vacío con pocas, y con muchas se tachan nombres antes.
-    "rec.bolillas.ideal": "El círculo se llena y cada tiro se siente.",
-    "rec.bolillas.bajo": "Con pocas canicas, el círculo queda vacío y los tiros se suceden sin pausa.",
-    "rec.bolillas.alto": "Con mucha gente, primero pintan por grupos hasta que quedan doce canicas.",
+    // El selector recomienda según la cantidad (`ui/recomendar.ts`). Las notas de Bolillas: se luce cuando
+    // cada tiro se ve de a uno.
+    "rec.bolillas.ideal": "Tiran de a una y se ve quién saca a quién.",
+    "rec.bolillas.bajo": "Con poca gente hay pocos tiros y se termina enseguida.",
+    "rec.bolillas.alto": "Con mucha gente, primero tiran por grupos hasta que quedan doce.",
     "rec.bolillas.largo": (n: number, _min: number, max: number) => `Con ${n}, no se ofrece: llega a ${max}.`,
-    "rec.bolillas.corto": "Con una sola persona no hay a quién sacar del círculo.",
-    "rec.bolillas.premios": (_n: number, premios: number, tope: number) => `Con ${premios} premios no entra: en el círculo caben ${tope} premios y una canica más.`,
-    "rec.bolillas.turnos": (_n: number, turnos: number, tope: number) => `Con ${turnos} turnos no entra: el círculo cuenta hasta ${tope}.`,
+    "rec.bolillas.corto": "Con una sola persona no hay a quién sacar del hoyo.",
+    "rec.bolillas.premios": (_n: number, premios: number, tope: number) => `Con ${premios} premios no entra: en el hoyo caben ${tope} bolillas con premio.`,
+    "rec.bolillas.turnos": (_n: number, turnos: number, tope: number) => `Con ${turnos} turnos no entra: en el hoyo caben hasta ${tope}.`,
     // --- amigo
     gameAmigo: "Amigo secreto", jgAmigoN: "Amigo secreto",
     jgAmigoB: "La mesa de sobres del amigo secreto: un sobre por persona con su cara y, adentro, a quién le toca regalar. La ronda de regalos sale del sorteo, no de un generador aparte.",
@@ -6133,8 +6133,8 @@ export const T: Record<Lang, Dict> = {
     gcStandGuajojoMany: "The song makes you sleepy: the last ones awake are picked.",
     gcStandToborochi: "The wind plays with the flowers, and the one the hummingbird finds is picked.",
     gcStandToborochiMany: "Everyone still on the tree is picked, one by one.",
-    gcStandBolillas: "The last marble in the circle is picked, and paints the whole salt flat.",
-    gcStandBolillasMany: "The last marbles in the circle are picked.",
+    gcStandBolillas: "Whoever has their marble in the hole after everyone shoots is picked.",
+    gcStandBolillasMany: "The marbles left in the hole after everyone shoots are picked.",
     gcSapoMany: "Every frog with a crown wins a prize.",
     gcQuienMany: "One round per prize. The last one standing wins.",
     gcTelefericoMany: "Each station drops a group. Everyone who reaches the top wins a prize.",
@@ -7510,21 +7510,21 @@ export const T: Record<Lang, Dict> = {
     // --- /autos
     // --- bolillas
     gameBolillas: "Bolillas", jgBolillasN: "Bolillas",
-    jgBolillasB: "Sunset on the Uyuni salt flat. Everyone throws a marble into a chalk circle and, taking turns, one marble pushes another past the line. That one goes back to its owner and paints the salt with its color. The last one in the circle wins, and paints the whole salt flat. With more than twelve, groups paint first until twelve are left. Up to two hundred.",
-    gcBolillas: "The last marble in the circle wins, and paints the whole salt flat.",
-    gcBolillasMany: "The last marbles in the circle win.",
-    loreBolillasQ: "Bolillas or marbles?",
-    loreBolillasA: "The Dictionary of Americanisms records bolillas, in the plural, in Bolivia and Argentina, as the children's game played with little balls of clay or glass. And a bolilla, singular, is each small ball, usually glass, that the game is played with.",
+    jgBolillasB: "There is a hole in the ground with room for just one marble. One by one, each person flicks theirs. If it hits the one inside, it takes its place. If not, that person leaves. Whoever stays in the hole wins. With more than twelve, groups shoot first. Up to two hundred people.",
+    gcBolillas: "Only one marble fits. Whoever stays in the hole wins.",
+    gcBolillasMany: "The marbles that stay in the hole win.",
+    loreBolillasQ: "Where does this game come from?",
+    loreBolillasA: "It is inspired by tokhoyla, a game played by children in the Quechua areas of Chuquisaca, Bolivia. They dig a small hole in the ground and try to get their marbles in, made of glass, clay or dried fruit. Tokho means hollow. Antonio Paredes Candia describes it in Juegos tradicionales bolivianos. The rules here are our own.",
     // --- /bolillas
-    // The selector recommends by head count (`ui/recomendar.ts`). Bolillas's notes: the circle shines when every
-    // marble reads and every throw lands, looks empty with few, and with many some names get crossed out first.
-    "rec.bolillas.ideal": "The circle fills up and every throw counts.",
-    "rec.bolillas.bajo": "With few marbles, the circle looks empty and throws run together.",
-    "rec.bolillas.alto": "With a big list, groups paint first until twelve marbles are left.",
+    // The selector recommends by head count (`ui/recomendar.ts`). Bolillas's notes: it shines when
+    // every shot is seen one by one.
+    "rec.bolillas.ideal": "They shoot one by one and you see every hit.",
+    "rec.bolillas.bajo": "With few people there are few shots and it ends quickly.",
+    "rec.bolillas.alto": "With a big list, groups shoot first until twelve are left.",
     "rec.bolillas.largo": (n: number, _min: number, max: number) => `With ${n}, it isn't offered: it goes up to ${max}.`,
-    "rec.bolillas.corto": "With one person there is no one to push out of the circle.",
-    "rec.bolillas.premios": (_n: number, premios: number, tope: number) => `With ${premios} prizes it doesn't fit: the circle holds ${tope} prize marbles and one more.`,
-    "rec.bolillas.turnos": (_n: number, turnos: number, tope: number) => `With ${turnos} turns it doesn't fit: the circle counts up to ${tope}.`,
+    "rec.bolillas.corto": "With one person there is no one to play against.",
+    "rec.bolillas.premios": (_n: number, premios: number, tope: number) => `With ${premios} prizes it doesn't fit: the hole holds ${tope} prize marbles.`,
+    "rec.bolillas.turnos": (_n: number, turnos: number, tope: number) => `With ${turnos} turns it doesn't fit: the hole holds up to ${tope}.`,
     // --- amigo
     gameAmigo: "Secret friend", jgAmigoN: "Secret friend",
     jgAmigoB: "The secret friend table: one envelope per person with their face on it, and inside, who they give their gift to. The gift round comes from the draw, not from a separate generator.",

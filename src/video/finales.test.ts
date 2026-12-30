@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { ARCS, writeStory } from "../games/drama";
 import { ctxDe } from "../games/llamas/carrera-prueba";
 import { planCarrera } from "../games/llamas/carrera-show";
-import { planBolillas, adentro } from "../games/pixi/bolillas-plan";
+import { adentroDe, planBolillas } from "../games/pixi/bolillas-plan";
 import { TEXTOS as TEXTOS_BOLILLAS } from "../games/pixi/bolillas-textos";
 import { decisivo as momentoDecisivo, soloPremiados } from "../games/pixi/decisivo";
 import { enPieEn, finalDelGuajojo, planGuajojo } from "../games/pixi/guajojo-plan";
@@ -76,14 +76,13 @@ describe("el final que se ve en el video", () => {
     }
   });
 
-  it("Bolillas: la foto es antes de que aparezca la última mano, con alguien que no gana todavía adentro", () => {
+  it("Bolillas: la foto es con las últimas dando vueltas por el borde, antes de que una caiga", () => {
     for (const n of [2, 3, 8, 18, 60]) for (const k of [1, 2, 3, 6]) for (const s of SEMILLAS) {
       const ganadores = premiosDe(n, k, s), plan = planBolillas(contexto(n, ganadores, s, TEXTOS_BOLILLAS.es)), d = plan.datos, caso = `n=${n} k=${k} s=${s}`, premiados = new Set(ganadores);
-      const { foto } = seVe("bolillas", { decisivo: plan.decisivo ?? 0, corona: plan.duracion, ...plan.video }), ultimo = d.tiros.at(-1);
-      // Ninguna canica acaba de estallar contra otra: la foto es antes del golpe, con todas enteras.
-      for (const t of d.tiros) expect(foto > t.t - 0.02 && foto < t.t + 0.6, caso).toBe(false);
-      expect(foto, caso).toBeLessThan(ultimo ? ultimo.tMano - 1 : d.casi.t);
-      if (k < n) for (let t = 0; t <= foto; t += 0.1) expect(soloPremiados(adentro(d, t), premiados), `${caso} t=${t}`).toBe(false);
+      const { foto } = seVe("bolillas", { decisivo: plan.decisivo ?? 0, corona: plan.duracion, ...plan.video });
+      expect(foto, caso).toBeGreaterThan(d.final.t + 0.2);
+      expect(foto, caso).toBeLessThan(d.final.tCae - 0.1);
+      if (k < n) for (let t = 0; t <= foto; t += 0.1) expect(soloPremiados(adentroDe(d, t), premiados), `${caso} t=${t}`).toBe(false);
     }
   });
 

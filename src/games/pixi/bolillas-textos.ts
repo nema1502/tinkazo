@@ -1,40 +1,48 @@
+import { enStand } from "../../ensayo-modo";
+import { esResultadoDeTurnos } from "../../modos/turnos";
 import type { Textos } from "./kit";
 
 /**
  * Lo que dice el relator de Bolillas, en los dos idiomas. Viven acá y no en el diccionario del sitio para que el juego viaje solo. Una
  * clave en un idioma y no en el otro la atrapa la prueba del plan (`bolillas-plan.test.ts`).
  *
- * La historia: cada canica guarda un color, y la última en el círculo se lleva el último sol. Quien sale no pierde nada: su canica
- * vuelve a su mano y pinta la sal. Por eso acá nadie queda afuera ni eliminado.
- *
- * Pocas palabras, un nombre como mucho y ningún número (los números van en el marcador). Nada de casino. Desde el último choque no se
- * nombra a nadie: las dos canicas van hacia la tiza y una se queda.
+ * Seis palabras o menos, un nombre como mucho y ningún número. Cada frase cuenta algo que ya pasó: ninguna sale solo en las rondas donde
+ * después gana alguien. Quien se va se lleva su bolilla: nadie se queda con la de otro.
  */
-type Fuera = (nombre: string, color: string, k: number) => string;
+type DeAlguien = (nombre: string) => string;
+/** En un stand y en un orden de turnos quien se va también se lleva algo o tiene su lugar: ahí no se lo despide, va su nombre. */
+export const seLlevaAlgo = (): boolean => enStand() || esResultadoDeTurnos();
 
 export const TEXTOS = {
   es: {
-    intro: "¡Busquen su nombre!",
-    canicas: "¡Cada canica guarda un color!",
-    tanda: "¡Pinten su lugar en la sal!",
-    troya: "¡La última pinta todo el Salar!",
-    todas: "¡Se quedan todas!",
-    fuera: ((nombre, color, k) => [`¡${nombre} pinta de ${color}!`, `¡Vuelve con ${nombre}!`, `¡${nombre} suma su color!`][k % 3] as string) satisfies Fuera,
-    orilla: "¡Las dos van a la orilla!",
-    ultimo: "¡Último tiro!",
-    casi: "¿Se va... o se queda?",
-    ultima: "¡El último rayo de sol!",
+    intro: "¡A embocar!",
+    practica: "¡De práctica!",
+    tanda: "¡Tiran todos juntos!",
+    siguen: "¡Siguen las del hoyo!",
+    deAUna: "¡Ahora, de a una!",
+    vaGanando: ((nombre) => `¡${nombre} va ganando!`) satisfies DeAlguien,
+    llenas: "¡El hoyo está lleno!",
+    chau: ((nombre) => (seLlevaAlgo() ? `¡${nombre}!` : `¡Chau, ${nombre}!`)) satisfies DeAlguien,
+    // Está anotado otra vez y le queda otra: no se despide.
+    sale: ((nombre) => `¡${nombre} sigue con otra!`) satisfies DeAlguien,
+    nadieSaca: ((nombre) => `¡Nadie saca a ${nombre}!`) satisfies DeAlguien,
+    quedanDos: "¡Quedan dos!",
+    ultimo: "¡El último tiro!",
+    todas: "¡Entran todas!",
   },
   en: {
-    intro: "Find your name!",
-    canicas: "Every marble holds a color!",
-    tanda: "Paint your spot on the salt!",
-    troya: "The last one paints it all!",
-    todas: "They all stay!",
-    fuera: ((nombre, color, k) => [`${nombre} paints it ${color}!`, `Back to ${nombre}!`, `${nombre} adds a color!`][k % 3] as string) satisfies Fuera,
-    orilla: "Both roll to the edge!",
-    ultimo: "Last throw!",
-    casi: "Does it go... or stay?",
-    ultima: "The last ray of sun!",
+    intro: "Into the hole!",
+    practica: "Practice shots!",
+    tanda: "Everyone shoots together!",
+    siguen: "Marbles in the hole stay!",
+    deAUna: "Now, one by one!",
+    vaGanando: ((nombre) => `${nombre} is winning!`) satisfies DeAlguien,
+    llenas: "The hole is full!",
+    chau: ((nombre) => (seLlevaAlgo() ? `${nombre}!` : `Bye, ${nombre}!`)) satisfies DeAlguien,
+    sale: ((nombre) => `${nombre} still has one!`) satisfies DeAlguien,
+    nadieSaca: ((nombre) => `No one moves ${nombre}!`) satisfies DeAlguien,
+    quedanDos: "Two left!",
+    ultimo: "The last shot!",
+    todas: "They all go in!",
   },
 } satisfies Textos;

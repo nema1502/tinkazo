@@ -409,25 +409,25 @@ const TODOS_LOS_GUIONES: readonly Guion[] = [
   {
     juego: "bolillas",
     nombre: { es: "Bolillas", en: "Marbles" },
-    titulo: { es: "La última canica pinta todo el Salar", en: "The last marble paints the whole salt flat" },
-    gancho: { es: "Cada canica es una persona. ¿Cuál queda en el círculo?", en: "Every marble is a person. Which one stays in the circle?" },
+    titulo: { es: "Entra una sola bolilla: gana quien se queda en el hoyo", en: "Only one marble fits: whoever stays in the hole wins" },
+    gancho: { es: "En ese hoyo entra una sola bolilla. ¿Quién se queda?", en: "Only one marble fits in that hole. Who stays in?" },
     voz: {
-      es: "Atardece en el Salar de Uyuni. Cada persona tira su canica a un círculo de tiza y, por turnos, una saca a otra. La que sale pinta la sal con su color, y la última pinta todo el Salar.",
-      en: "Sunset on the Uyuni salt flat. Everyone throws a marble into a chalk circle and, in turns, one knocks another out. Each one that leaves paints the salt, and the last one paints it all.",
+      es: "Hay un hoyo en la tierra donde entra una sola bolilla. De a una, cada persona tira la suya con el dedo. Si le pega a la que está adentro, la saca y se queda en su lugar. Si no, se va. Gana quien se queda en el hoyo.",
+      en: "There is a hole in the ground where only one marble fits. One by one, each person flicks theirs. If it hits the one inside, it takes its place. If not, they leave. Whoever stays in the hole wins.",
     },
     momentos: [
-      { t: "0 a 4", es: "Las canicas chocan en el círculo y la que sale vuelve a la mano de su dueño.", en: "The marbles crash in the circle and the one knocked out goes back to its owner's hand." },
-      { t: "4 a 9", es: "Cada color se abre en la sal como un vitral, mientras el sol va bajando.", en: "Each color opens on the salt like stained glass while the sun goes down." },
-      { t: "9 a 12", es: "La última canica atrapa el último rayo, pinta todo el Salar y sale el cartel.", en: "The last marble catches the last ray, paints the whole salt flat and the banner appears." },
+      { t: "0 a 4", es: "Alguien se arrodilla en la raya, apunta y tira con el dedo.", en: "Someone kneels at the line, aims and flicks." },
+      { t: "4 a 9", es: "Una bolilla saca a la otra del hoyo, y su dueño corre a pararse al lado.", en: "One marble knocks the other out of the hole, and its owner runs to stand next to it." },
+      { t: "9 a 12", es: "Las dos últimas dan vueltas por el borde, una cae adentro y sale el cartel.", en: "The last two roll around the rim, one drops in and the banner appears." },
     ],
     pantalla: [
-      { desde: 0, hasta: 2.2, es: "Cada canica es una persona. ¿Cuál queda en el círculo?", en: "Every marble is a person. Which one stays in the circle?" },
-      { desde: 2.5, hasta: 5, es: "Quien sale deja su color en la sal", en: "Whoever leaves paints the salt" },
-      { desde: 5.2, hasta: 8.7, es: "¿Quién atrapa el último rayo?", en: "Who catches the last ray?" },
+      { desde: 0, hasta: 2.2, es: "En ese hoyo entra una sola bolilla. ¿Quién se queda?", en: "Only one marble fits in that hole. Who stays in?" },
+      { desde: 2.5, hasta: 5, es: "Si le pegás a la de adentro, te quedás en su lugar", en: "Hit the one inside and you take its place" },
+      { desde: 5.2, hasta: 8.7, es: "Quedan dos. ¿Cuál cae adentro?", en: "Two left. Which one drops in?" },
     ],
-    cierre: { es: "Un juego de patio en el Salar, para sortear en grupo. tinkazo.app y @tinkazo.app.", en: "A schoolyard game on the salt flat, for a group draw. tinkazo.app and @tinkazo.app." },
+    cierre: { es: "Un juego de patio, para sortear en grupo. tinkazo.app y @tinkazo.app.", en: "A schoolyard game, for a group draw. tinkazo.app and @tinkazo.app." },
     toque: { es: "Poné un toque de vidrio en cada choque y bajá la música cuando quedan dos: el silencio ayuda.", en: "Add a little glass clink on every hit and lower the music when two are left: the quiet helps." },
-    hashtags: "#tinkazo #sorteo #bolivia #bolillas #uyuni",
+    hashtags: "#tinkazo #sorteo #bolivia #bolillas #canicas",
   },
 ];
 

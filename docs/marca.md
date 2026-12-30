@@ -246,7 +246,7 @@ Los del selector, en su orden. Cada uno tiene su color dominante, útil si una d
 | Ruleta | Los cinco, en gajos | La de siempre, pero que se ve girar con dos personas |
 | Guajojó | Azul de noche en el agua, con la luna, las velas y los ojos amarillos del ave | La noche en vela: el canto da sueño, a quien se duerme lo tapan las luciérnagas, y a la última persona en vela le cae una pluma de oro |
 | El Toborochi | Atardecer morado con flores rosadas | El árbol de Santa Cruz en flor: el surazo suelta flores, bajan como paracaídas y el colibrí encuentra la suya |
-| Bolillas | La sal rosada del atardecer, el círculo de tiza magenta y canicas de vidrio de doce colores | Cada canica pinta la sal con su color: gana la última en el círculo, que pinta todo el Salar |
+| Bolillas | La tierra colorada a media tarde, el verde de un árbol enorme y bolillas de vidrio de doce colores | Un hoyo donde entra una sola: gana quien se queda adentro |
 
 ## Lo boliviano
 
