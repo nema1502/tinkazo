@@ -425,12 +425,12 @@ export function decisivoDelGuajojo(d: Pick<Datos, "ciclos" | "n" | "arco">, gana
   return momentoDecisivo(ultimo ? ultimo.tSil0 : Infinity, susto ? susto.tSil0 : Infinity, quedanSoloPremiados(d, ganadores));
 }
 
-/** Cuándo empieza el silencio que deja de pie solo a quienes ganan, o `Infinity`. */
-function quedanSoloPremiados(d: Pick<Datos, "ciclos" | "n">, ganadores: readonly number[]): number {
+/** Cuándo llega el silencio que deja de pie solo a quienes ganan, o `Infinity`: desde que empieza, o desde el momento que diga `cuando`. */
+function quedanSoloPremiados(d: Pick<Datos, "ciclos" | "n">, ganadores: readonly number[], cuando = (c: Ciclo): number => c.tSil0): number {
   const fuera = new Set<number>();
   const tramos = d.ciclos.map((c) => {
     for (const v of c.victimas) fuera.add(v);
-    return { desde: c.tSil0, siguen: Array.from({ length: d.n }, (_, i) => i).filter((i) => !fuera.has(i)) };
+    return { desde: cuando(c), siguen: Array.from({ length: d.n }, (_, i) => i).filter((i) => !fuera.has(i)) };
   });
   return primeraQueDejaSoloPremiados(tramos, new Set(ganadores), d.n);
 }
@@ -855,6 +855,8 @@ export function planGuajojo(ctx: Contexto): Plan<Datos> {
   return {
     duracion,
     decisivo: decisivoDelGuajojo(datos, ctx.ganadores),
+    // El crac que deja de pie solo a quienes ganan: el amanecer viene después.
+    seVe: Math.min(duracion, quedanSoloPremiados(datos, ctx.ganadores, (c) => c.tCrac0)),
     video: finalDelGuajojo(datos, ctx.ganadores),
     arco,
     sentido: "arriba",
