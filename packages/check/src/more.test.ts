@@ -17,6 +17,7 @@ import recibo from "../../../scripts/lib/noche-v3/recibo-de-una-noche.json";
 import { LANGUAGES, type Language } from "./language";
 import { look, tell, type Checked, type Found } from "./more";
 import { BUTTON_WORDS } from "./button-words";
+import * as seals from "../../../src/stellar/seals";
 import { repeatedList } from "./repeated";
 import { siteLink } from "./site-link";
 import { STYLES } from "./styles";
@@ -210,7 +211,7 @@ describe("otro sorteo con la misma lista", () => {
     const { proof, revision } = await reviewReceipt((await draw()).receipt);
     expect(revision.veredicto).toBe("verde");
     vi.stubGlobal("fetch", () => new Promise(() => undefined));
-    expect(await repeatedList(proof, revision, 20)).toBe("not-looked");
+    expect(await repeatedList(proof, revision, 20)).toEqual({ repeated: "not-looked", onlyLatest: false });
   });
 
   it("con la red lenta la espera, y no pide quién ganó los otros, que no le sirve", async () => {
@@ -220,7 +221,7 @@ describe("otro sorteo con la misma lista", () => {
       await new Promise((r) => setTimeout(r, 10_000));
       return red.fetch(...a);
     });
-    expect(await withoutWaiting(() => repeatedList(proof, revision))).toBe("no");
+    expect(await withoutWaiting(() => repeatedList(proof, revision))).toEqual({ repeated: "no", onlyLatest: false });
     // El lugar y los sorteos.
     expect(red.pedidos).toHaveLength(2);
   });
@@ -253,10 +254,109 @@ describe("otro sorteo con la misma lista", () => {
     red.sorteos[0] = whole!;
   });
 
+  it("con códigos en vez de nombres no se sabe si la misma gente estuvo en otro: no lo da por bueno, y no ofrece probar de nuevo", async () => {
+    const tinkazo = await Tinkazo.connect({ fetch: red.fetch }, { clock: red.clock });
+    const pedido = { what: "Una taza", people: PEOPLE, winners: 1, codes: true };
+    await (await tinkazo.seal(pedido)).draw();
+    const { receipt, winners } = await (await tinkazo.seal(pedido)).draw();
+    const { found, repeated, title, rows } = await status(receipt);
+    expect({ repeated, title, rows }).toEqual({ repeated: "coded", title: "Coincide, y hay algo que no se puede saber", rows: "unknown yes yes yes" });
+    for (const language of LANGUAGES) {
+      const told = tell(found, language);
+      expect(told.again).toBe(false);
+      expect(told.rows[0]!.text).toContain(WORDS[language].otherCoded);
+      expect(told.rows[2]!.names).toEqual(winners.map((w) => w.name));
+    }
+    // La misma lista de códigos sellada otra vez sí se ve. Y si no se pudo mirar, se puede probar de nuevo.
+    red.sorteos.push({ ...red.sorteos[1]!, id: 3, draw: undefined } as never);
+    expect((await status(receipt)).repeated).toBe("yes");
+    red.sorteos.pop();
+    let asked = 0;
+    red.antes = (p) => (p.metodo === "getLedgerEntries" && ++asked > 1 ? 503 : undefined);
+    expect((await status(receipt)).repeated).toBe("not-looked");
+  });
+
+  it("un nombre suelto entre los códigos no alcanza para darlo por bueno", async () => {
+    const tinkazo = await Tinkazo.connect({ fetch: red.fetch }, { clock: red.clock });
+    const { tickets } = await tinkazo.seal({ what: "Una taza", people: PEOPLE, winners: 1, codes: true });
+    const { receipt } = await (await tinkazo.seal({ what: "Otra", people: [...tickets!.map((t) => t.code), "Ana Quispe"], winners: 1 })).draw();
+    expect(await status(receipt)).toMatchObject({ repeated: "coded", rows: "unknown yes yes yes" });
+  });
+
+  it("si lo que se guardó dice que no es el primero, no pone las cuatro tildes aunque no encuentre el otro, igual que la página", async () => {
+    const tinkazo = await Tinkazo.connect({ fetch: red.fetch }, { clock: red.clock });
+    for (const [what, codes, winners] of [["1 book (draw 3: a book for someone else)", false, { winners: 1 }], ["Un libro (sorteo 3: faltaba gente)", true, { winners: 1, alternates: 1 }]] as const) {
+      const { receipt } = await (await tinkazo.seal({ what, people: PEOPLE, codes, ...winners })).draw();
+      const { found, repeated, rows } = await status(receipt);
+      expect([repeated, rows], what).toEqual(["not-first", "unknown yes yes yes"]);
+      for (const language of LANGUAGES) {
+        const told = tell(found, language);
+        expect([told.title, told.text]).toEqual([WORDS[language].notFirst.title, WORDS[language].notFirst.text(3)]);
+        expect(told.rows[0]!.text).toContain(WORDS[language].otherSaid);
+      }
+    }
+    // Si el otro se encuentra, se dice eso. Y si es el primero, nada cambia.
+    const { receipt } = await (await tinkazo.seal({ what: "Un termo (sorteo 2: otro premio)", people: PEOPLE.slice(1), winners: 1 })).draw();
+    red.sorteos.push({ ...red.sorteos.at(-1)!, id: red.sorteos.length + 1, draw: undefined } as never);
+    expect((await status(receipt)).repeated).toBe("yes");
+    const primero = await (await tinkazo.seal({ what: "Un vaso (sorteo 1: el primero)", people: ["Eva", "Luz", "Hugo"], winners: 1 })).draw();
+    expect((await status(primero.receipt)).repeated).toBe("no");
+  });
+
+  it("si no se pudo buscar y lo que se guardó dice que no es el primero, dice las dos cosas y se puede probar de nuevo", async () => {
+    const tinkazo = await Tinkazo.connect({ fetch: red.fetch }, { clock: red.clock });
+    const { receipt } = await (await tinkazo.seal({ what: "Un libro (sorteo 3: faltaba gente)", people: PEOPLE, winners: 1 })).draw();
+    let asked = 0;
+    red.antes = (p) => (p.metodo === "getLedgerEntries" && ++asked > 1 ? 503 : undefined);
+    const { found, repeated, rows } = await status(receipt);
+    expect([repeated, rows]).toEqual(["not-looked", "unknown yes yes yes"]);
+    for (const language of LANGUAGES) {
+      const told = tell(found, language);
+      const t = WORDS[language];
+      expect([told.title, told.text, told.again]).toEqual([t.repeatedNotLooked.title, `${t.notFirst.text(3)} ${t.repeatedNotLooked.text}`, true]);
+      expect(told.rows[0]!.text).toContain(`${t.otherSaid} ${t.otherNotLooked}`);
+    }
+  });
+
+  it("con el nombre de otra persona en el enlace, o mal escrito, no lo muestra, no pone esa tilde y dice por qué", async () => {
+    const tinkazo = await Tinkazo.connect({ fetch: red.fetch }, { clock: red.clock });
+    const { receipt, winners } = await (await tinkazo.seal({ what: "Una taza", people: PEOPLE, winners: 1, codes: true })).draw();
+    for (const [code, opened] of [["name-does-not-match", (o: object[]) => [{ ...o[0], name: "Zoe Otra" }]], ["bad-names", () => "x"]] as const) {
+      const otro = await changed(receipt, (p) => ({ ...p, opened: opened(p.opened as object[]) }) as never);
+      const { found, rows } = await status(otro);
+      expect(rows, code).toBe("unknown yes unknown yes");
+      for (const language of LANGUAGES) {
+        const told = tell(found, language);
+        expect(told.rows[2]!.text).toContain(`${PROBLEMS[code]![language]} ${WORDS[language].asSaved}`);
+        expect(told.rows[2]!.names).toEqual([winners[0]!.code]);
+        expect(JSON.stringify(told)).not.toContain("Zoe");
+      }
+    }
+  });
+
   it("si hay más de los que se leen, dice hasta dónde miró", async () => {
-    const found = but(await readable((await draw()).receipt), { repeated: "not-in-latest" });
-    expect(tell(found, "es").text).toContain("entre los 2000 más nuevos");
-    expect(tell(found, "en").text).toContain("among the latest 2000");
+    const whole = await readable((await draw()).receipt);
+    expect(whole.checked.onlyLatest).toBe(false);
+    expect(tell(whole, "es").text).not.toContain("más nuevos");
+    // Con códigos, o si lo que se guardó dice que no es el primero, también: que no se encontró otro vale solo para esos.
+    for (const repeated of ["not-in-latest", "coded", "not-first"] as const) {
+      const found = but(whole, { repeated, onlyLatest: true });
+      expect(tell(found, "es").text, repeated).toContain("entre los 2000 más nuevos");
+      expect(tell(found, "en").text, repeated).toContain("among the latest 2000");
+    }
+  });
+
+  it("con la lectura cortada lo dice la búsqueda, con nombres, con códigos y si no es el primero", async () => {
+    const tinkazo = await Tinkazo.connect({ fetch: red.fetch }, { clock: red.clock });
+    const base = { people: PEOPLE, winners: 1 };
+    const casos = [[{ ...base, what: "Una taza" }, "not-in-latest"], [{ ...base, what: "Una taza", codes: true }, "coded"], [{ ...base, what: "Un libro (sorteo 3: faltaba gente)", people: PEOPLE.slice(1) }, "not-first"]] as const;
+    for (const [pedido, repeated] of casos) {
+      const { receipt } = await (await tinkazo.seal(pedido)).draw();
+      const leido = await readable(receipt);
+      expect(leido.checked.onlyLatest).toBe(false);
+      vi.spyOn(seals, "sealsOf").mockResolvedValueOnce({ raffles: [], truncated: true });
+      expect((await readable(receipt)).checked).toMatchObject({ status: "valid", repeated, onlyLatest: true });
+    }
   });
 
   it("la lista de ejemplo del sitio la guarda cualquiera: que se repita no dice nada", async () => {
@@ -405,7 +505,7 @@ describe("las palabras", () => {
 
   it("todo problema que puede dar la comprobación tiene su renglón y su frase", () => {
     const source = readFileSync(fileURLToPath(new URL("../../sdk/src/verify.ts", import.meta.url)), "utf8");
-    const table = source.slice(source.indexOf("const PROBLEMS"), source.indexOf("export const placed"));
+    const table = source.slice(source.indexOf("const PROBLEMS"), source.indexOf("export interface Reviewed"));
     const codes = [...table.matchAll(/: \["([a-z-]+)", /g)].map((m) => m[1]!);
     expect(codes.length).toBeGreaterThan(15);
     expect(Object.keys(PROBLEMS).sort()).toEqual([...codes].sort());

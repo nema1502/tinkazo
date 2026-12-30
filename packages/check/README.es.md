@@ -11,7 +11,7 @@ Un botón para cualquier página web. Junto a quien ganó, la gente toca **Compr
 
 Mientras mira, cada uno de los cuatro renglones lo dice. Las tildes salen con el resultado, y solo en lo que el resultado confirma: la lista se guardó antes, el número es público, la cuenta da estos nombres, la red lo tiene.
 
-También busca otro sorteo con la misma lista, que es como alguien podría repetir hasta que gane quien quiere. Si hay otro, o si no pudo mirar, lo dice y nunca muestra las cuatro tildes.
+También busca otro sorteo con la misma lista, que es como alguien podría repetir hasta que gane quien quiere. Si hay otro, si no pudo mirar, si lo que se guardó dice que no es el primer sorteo de ese grupo, o si la lista tiene códigos en vez de nombres, lo dice y nunca muestra las cuatro tildes. Los códigos son nuevos en cada sorteo, así que ahí nadie puede saber si la misma gente estuvo en otro.
 
 ## Ponerlo en tu página
 
@@ -66,9 +66,13 @@ document.addEventListener("tinkazo:checked", (e) => console.log(e.detail.status,
 | --- | --- |
 | `no` | No hay otro en el contrato |
 | `yes` | Hay otro. **No lo muestres como si estuviera todo bien** |
-| `not-in-latest` | No hay otro entre los 2000 más nuevos. Los de antes no se miraron |
-| `not-looked` | No se pudo mirar, o `status` no es `valid` |
+| `not-first` | No se encontró otro, y lo que se guardó con la lista dice que no es el primer sorteo de este grupo. **No lo muestres como si estuviera todo bien** |
+| `not-in-latest` | No hay otro entre los 2000 más nuevos. Los de antes no se miraron, y `onlyLatest` es `true` |
+| `not-looked` | No se pudo mirar, o `status` no es `valid`. Si lo que se guardó dice que no es el primer sorteo, el botón también lo dice |
+| `coded` | La lista tiene códigos, y entre las que se miraron no hay otra con los mismos. **No quiere decir que esta gente estuvo en un solo sorteo** |
 | `sample` | Es la lista de ejemplo del sitio, que la guarda cualquiera que lo prueba |
+
+`onlyLatest` es `true` cuando hay más de 2000 sorteos y se miraron solo los más nuevos. Puede venir con `not-in-latest`, `coded` y `not-first`, y el botón también lo dice.
 
 Si el enlace no se puede leer, o el segundo archivo no carga, no se comprobó nada y no hay aviso.
 
