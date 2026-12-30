@@ -54,7 +54,7 @@ describe("los lugares donde escribe la comprobación", () => {
 
 describe("lo que se lee sin abrir la página en un navegador", () => {
   /** Lo que dice un resultado: solo puede aparecer después de comprobar. */
-  const RESULTADOS = ["sP1", "sP2", "sP3", "vSealsWhy", "vSealsOnly", "vSealsEjemplo", ...Object.keys(T.es).filter((k) => /^vVerdict|^ev(?:Kicker|Titulo|Detalle)(?!Revisando|Con)/.test(k))];
+  const RESULTADOS = ["sP1", "sP2", "sP3", "vList", "vSealsWhy", "vSealsOnly", "vSealsEjemplo", ...Object.keys(T.es).filter((k) => /^vVerdict|^ev(?:Kicker|Titulo|Detalle)(?!Revisando|Con)/.test(k))];
 
   it.each(["verificar.html", "evento.html", "c.html"])("%s no trae ninguna frase de resultado, en ninguno de los dos idiomas", (archivo) => {
     const doc = new DOMParser().parseFromString(paginaNueva(archivo, readFileSync(resolve(archivo), "utf8"), {}, es) ?? "", "text/html");
@@ -73,7 +73,16 @@ describe("lo que se lee sin abrir la página en un navegador", () => {
     expect([...doc.querySelectorAll("#s-pruebas b")].map((b) => b.textContent)).toEqual([es.sP1Aun, es.sP2Aun, es.sP3Aun]);
     const nota = doc.querySelector("#verdict-detail + noscript");
     expect([...(nota?.children ?? [])].map((p) => p.textContent)).toEqual([es.sAunNada, en.sAunNada]);
+    // Quien la ve en un navegador es porque lo tiene sin JavaScript: se le dice qué falta y qué puede hacer.
+    for (const frase of [es.sAunNada, en.sAunNada]) expect(frase).toMatch(/JavaScript.*(?:otro navegador|another browser)/);
     expect(doc.getElementById("v-seals-why")?.textContent).toBe("");
+  });
+
+  it("la lista nace como la del enlace, y lo plegado no da nada por comprobado", () => {
+    const doc = new DOMParser().parseFromString(paginaNueva("verificar.html", readFileSync(resolve("verificar.html"), "utf8"), {}, es) ?? "", "text/html");
+    expect(doc.getElementById("v-list-h")?.textContent).toBe(es.vListLink);
+    expect(doc.querySelector("#s-tecnico > summary")?.textContent).toBe(es.sTecnico);
+    expect([es.sTecnico, en.sTecnico]).toEqual(["Qué se comprueba", "What gets checked"]);
   });
 });
 
@@ -166,6 +175,23 @@ describe("el comprobante", () => {
     expect(pruebas()).toEqual(["working", "working", "working"]);
     expect($("s-rehacer").closest("#verdict")).toBeNull();
     delete document.body.dataset.sellos;
+  });
+
+  it("un evento con todo comprobado que todavía busca otros deja en espera solo la lista, sin volver a intentar", async () => {
+    document.body.dataset.evento = "mirando";
+    // Todavía no escribió nada: las tres se están mirando.
+    escribir("working", []);
+    await vi.waitFor(() => expect([escena(), ...pruebas()]).toEqual(["working", "working", "working", "working"]));
+    escribir("working", TODO, ["Ana Vargas"], "Termo");
+    await vi.waitFor(() => expect([escena(), ...pruebas()]).toEqual(["working", "working", "ok", "ok"]));
+    expect(["s-p1", "s-p2", "s-p3"].map(dice)).toEqual([tx("sP1Aun"), tx("sP2"), tx("sP3")]);
+    expect(document.querySelector("#s-ganadores .s-oro")).toBeNull();
+    expect($("s-rehacer").closest("#verdict")).toBeNull();
+    // Terminó de buscar y no había otro: recién ahí salen las tres.
+    document.body.dataset.evento = "listo";
+    escribir("ok", TODO, ["Ana Vargas"], "Termo");
+    await vi.waitFor(() => expect([escena(), ...pruebas()]).toEqual(["ok", "ok", "ok", "ok"]));
+    delete document.body.dataset.evento;
   });
 
   it("si la búsqueda se alarga, marca lo que ya se sabe y no la lista, sin fiesta ni oro", async () => {

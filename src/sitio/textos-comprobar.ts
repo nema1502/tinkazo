@@ -8,11 +8,11 @@ export const TEXTOS_COMPROBAR = {
     sP1: "La lista se cerró antes",
     sP2: "El azar es público",
     sP3: "Tu aparato lo rehízo y da lo mismo",
-    // Mientras se comprueba, y para quien lee la página sin abrirla en un navegador
+    // Mientras se comprueba, y para quien abre la página sin JavaScript
     sP1Aun: "Falta comprobar la lista",
     sP2Aun: "Falta comprobar el azar",
     sP3Aun: "Falta rehacer el resultado",
-    sAunNada: "Esta página rehace el sorteo en el aparato de quien la abre. Si la leés sin abrirla en un navegador, todavía no dice quién ganó ni si está bien.",
+    sAunNada: "Para comprobar este sorteo hace falta JavaScript. Prendelo o abrí el enlace en otro navegador. Hasta entonces, esta página no dice quién ganó ni si está bien.",
     sP1Mal: "La lista no se pudo comprobar",
     sP2Mal: "El azar no se pudo comprobar",
     sP3Mal: "El resultado no se pudo comprobar",
@@ -40,7 +40,7 @@ export const TEXTOS_COMPROBAR = {
     sPegarOtro: "Pegar el enlace",
     sAvanzado: "Rehacerlo por tu cuenta, con una compu",
     sEstabas: "¿Estabas en la lista?",
-    sTecnico: "Todo lo que se comprobó",
+    sTecnico: "Qué se comprueba",
   },
   en: {
     sPegaL: "Paste the link you were sent",
@@ -51,7 +51,7 @@ export const TEXTOS_COMPROBAR = {
     sP1Aun: "The list is not checked yet",
     sP2Aun: "The randomness is not checked yet",
     sP3Aun: "The result is not redone yet",
-    sAunNada: "This page redoes the draw on the device of whoever opens it. If you read it without opening it in a browser, it does not say yet who won or whether it checks out.",
+    sAunNada: "Checking this draw needs JavaScript. Turn it on or open the link in another browser. Until then, this page does not say who won or whether it checks out.",
     sP1Mal: "The list could not be checked",
     sP2Mal: "The randomness could not be checked",
     sP3Mal: "The result could not be checked",
@@ -77,6 +77,6 @@ export const TEXTOS_COMPROBAR = {
     sPegarOtro: "Paste the link",
     sAvanzado: "Redo it on your own, with a computer",
     sEstabas: "Were you on the list?",
-    sTecnico: "Everything that was checked",
+    sTecnico: "What gets checked",
   },
 } as const;

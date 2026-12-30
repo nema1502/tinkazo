@@ -2,7 +2,7 @@
 
 [En español](comparacion.md)
 
-Checked on December 26, 2026. If something here is out of date, open an issue.
+Checked on December 30, 2026. If something here is out of date, open an issue.
 
 ## For whoever runs a draw
 
@@ -10,7 +10,7 @@ Checked on December 26, 2026. If something here is out of date, open an issue.
 |---|---|---|
 | A spreadsheet or an ordinary spinning wheel | A name, right away and for free | Whoever is at the keyboard. Nothing is left to check the result with |
 | [RANDOM.ORG's draw service](https://www.random.org/draws/) | A company from outside picks the winners and keeps a public record | RANDOM.ORG |
-| [wheelofnames.io](https://wheelofnames.io/features) | A wheel that can lock the list, set the time and share a link before it spins. According to its page, the number comes from a public source at that time and anyone can check it. We have not tried it | You can redo the math. The link is on their page |
+| [wheelofnames.io](https://wheelofnames.io/) | A wheel that can lock the list, set the time and share a link before it spins. According to its site, it uses drand as we do and anyone can check the winner in their browser. We have not tried it | According to its site, you can redo the math. The link is on their page |
 | [Wallop](https://wallop.run) | It locks the list, uses drand as we do, plus a second public source, and shows every draw an organizer has run on one public page. Anyone can redo the draw. It isn't open to everyone yet: there's a waitlist to join | You can redo the math. The record is Wallop's own, signed and published so others can copy it |
 | Tinkazo | It locks the list, uses drand and shows the draw to a room. Anyone can redo it | You can redo the math. The record is on Stellar, a public network we don't control |
 

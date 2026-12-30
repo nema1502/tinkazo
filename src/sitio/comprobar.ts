@@ -100,8 +100,9 @@ function pintar(): void {
   // Un sorteo que no se pudo mirar también termina, con el color de estar mirando: se distingue porque ya no queda nada en curso.
   // Con todo comprobado, falta saber si con la misma lista se hizo otro sorteo: eso también es estar mirando.
   const esperaLosSellos = estado === "working" && !evento() && document.body.dataset.sellos === "mirando";
-  // Si la búsqueda se alarga, el cartel ya dice lo que se sabe: se marca el azar y el resultado, y sigue en espera solo la lista.
-  const faltaLaLista = estado === "working" && !evento() && document.body.dataset.sellos === "vencidos";
+  // Si la búsqueda se alarga, el cartel ya dice lo que se sabe: se marca el azar y el resultado, y sigue en espera solo la lista. Un evento
+  // escribe todo lo suyo junto y busca los otros después: desde ahí está igual.
+  const faltaLaLista = estado === "working" && (evento() ? evento() === "mirando" && leidas.size > 0 : document.body.dataset.sellos === "vencidos");
   const enCurso = esperaLosSellos || faltaLaLista || [...leidas.values()].includes("working") || (leidas.size === 0 && estado === "working");
   const termino = estado !== "working" || !enCurso;
   const festeja = estado === "ok" && yaSePuedeFestejar();

@@ -58,7 +58,7 @@ export const comprobar: Pagina = ({ t }) => {
     <p class="note" id="v-personas" style="display:none" data-i="vListaDePersonas">${t("vListaDePersonas")}</p>
     <div class="s-campo"><span id="s-buscado" aria-hidden="true">${SOMBRA}</span><label class="sr-only" for="v-buscar" data-i="buscateL">${t("buscateL")}</label><input id="v-buscar" type="search" autocomplete="off" placeholder="${t("buscatePh")}" data-i-ph="buscatePh" /></div>
     <p class="buscar-out" id="v-buscar-out" role="status" aria-live="polite"></p>
-    <div class="s-lista-t">${tx(t, "h3", "vList", "", ' id="v-list-h"')}<span class="kicker" id="v-count"></span></div>
+    <div class="s-lista-t">${tx(t, "h3", "vListLink", "", ' id="v-list-h"')}<span class="kicker" id="v-count"></span></div>
     <div class="names" id="v-names"></div>
   </section>
   <aside id="confianza" hidden></aside>
