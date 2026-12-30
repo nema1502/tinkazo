@@ -1,12 +1,19 @@
 # Volver a mostrar el nombre de quien ganó y poder retirarlo
 
-**Recomendación para #752: separar el nombre que se muestra del comprobante que se verifica.** Esta propuesta no habilita almacenamiento ni cambia la [política de privacidad](privacidad.md).
+**Decisión para #752: se eligió la versión completa.** El nombre que se muestra se separa del comprobante que se verifica. La función todavía no está implementada. Esta decisión no habilita almacenamiento ni cambia la [política de privacidad](privacidad.md).
 
 ## Qué se puede retirar
 
 En Stellar quedan la huella y los puestos, no los nombres de la lista. El [enlace largo](privacidad.md#en-el-enlace-que-comprueba-un-sorteo) contiene la lista entera. Un [enlace corto](../workers/enlaces/README.md) guarda una copia cifrada que no vence. Borrar esa copia afecta a todos los que usan el enlace y no borra el enlace largo, una foto ni una descarga. Tampoco se puede editar una fila de la lista original y seguir comprobando la misma huella.
 
-La acción «Sacar mi nombre» debe decir **de dónde** lo saca. La propuesta cubre las vistas de Tinkazo que consulten la publicación nueva, no las copias anteriores ni los comprobantes ya enviados.
+El nombre publicado no vence. Hasta que se retire, se puede volver a mostrar desde otro equipo. Al retirarlo, Tinkazo deja de mostrarlo en **la tarjeta del chat, el enlace para redes y la página del evento**. Se conservan la huella y el puesto. No cambia el resultado del sorteo.
+
+## Quién puede sacar el nombre
+
+- Si quien ganó se anotó con su cuenta, confirma el retiro entrando con esa misma cuenta.
+- Si se anotó sin cuenta, puede pedirle a quien organiza que lo saque o escribir a hola@tinkazo.app.
+
+Antes de confirmar, se avisa: «Vamos a sacar tu nombre de la tarjeta del chat, del enlace para redes y de la página del evento. Quedan la huella y tu puesto. **Las copias que ya se mandaron no se borran**».
 
 ## Dos alternativas
 
@@ -14,15 +21,14 @@ La acción «Sacar mi nombre» debe decir **de dónde** lo saca. La propuesta cu
 |---|---|---|
 | Qué se conserva | El comprobante local actual y una preferencia del navegador. | El comprobante separado y una publicación opcional del nombre por sorteo y puesto, fuera de Stellar. |
 | Al volver desde otro equipo | La preferencia no viaja. Si se borran los datos locales, se pierde. | La vista consulta la publicación. Si se retiró o no se puede consultar, muestra solo el puesto. |
-| Quién puede actuar | Quien usa ese aparato, no necesariamente quien ganó. | Solo quien acredite su derecho sobre ese puesto. Conocer el nombre o abrir el enlace no lo acredita. |
-| Costo | Sin servicio nuevo, pero no cumple el retiro compartido. | Requiere acordar consentimiento, autorización, conservación, copias y recuperación. |
+| Quién puede actuar | Quien usa ese aparato, no necesariamente quien ganó. | Quien se anotó con su cuenta confirma con ella. Sin cuenta, interviene quien organiza o el equipo de Tinkazo por correo. |
+| Costo | Sin servicio nuevo, pero no cumple el retiro compartido. | Requiere mantener la publicación y atender pedidos de retiro. |
 
-## Elección propuesta y prueba de aceptación
+## Cómo comprobar la decisión cuando se implemente
 
-La versión simple no alcanza para prometer el retiro en otros equipos. Para la completa, resolver la autorización **antes** de ofrecer el botón. El permiso para retirar un puesto no debe permitir borrar el sorteo ni alterar otro premio. No guardar nombres en títulos públicos ni en la cadena.
+La opción simple se descartó porque solo oculta el nombre en un aparato. El retiro debe valer en los tres lugares y solo para el puesto solicitado. Conocer el nombre o abrir el enlace no autoriza a retirarlo.
 
-1. Con datos ficticios, mostrar dos puestos con el mismo nombre. Reabrir en otro navegador sin depender del almacenamiento del primero.
-2. Con la autorización ya establecida, retirar uno con un toque. Repetir tras un corte de conexión sin restaurar el nombre. No confirmar el retiro hasta que se haya guardado.
-3. Volver a abrir ambas vistas. El puesto retirado sigue sin nombre; el otro no cambia. El comprobante original da el mismo resultado. Explicar por separado qué copias siguen siendo legibles.
-
-**Antes de implementar:** ¿qué vistas deben dejar de mostrar el nombre, quién acredita el derecho de quien ganó sin cuenta y qué se conserva sin vencimiento, incluso después del retiro? Sin ese acuerdo no corresponde activar la publicación.
+1. Mostrar dos puestos con el mismo nombre ficticio. Reabrirlos desde otro navegador.
+2. Probar la confirmación con la cuenta de inscripción y, para quien no usó cuenta, las vías de organización y correo. Comprobar que se avise qué copias quedan.
+3. Retirar un solo nombre. Reintentar tras un corte de conexión sin restaurarlo. No confirmar el retiro hasta que se haya guardado.
+4. Generar otra tarjeta de chat y volver a abrir el enlace para redes y el evento. El puesto retirado sigue sin nombre; el otro no cambia. La huella y el resultado del comprobante original siguen iguales.
