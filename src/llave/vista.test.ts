@@ -366,12 +366,41 @@ describe("lo que dicen F2b, F2c, F4c y F5b-perdida", () => {
       }
   });
 
-  it("F4c no promete marcar un aparato desde la cuenta (desde acá no se puede): usá uno de ellos o sellá de otra forma", () => {
+  it("F4c lleva a sacar uno ahí mismo, y Sellar de otra forma queda de texto (#754)", () => {
     for (const l of IDIOMAS) {
-      const v = vistaDe({ p: "fallo", fallo: "F4c", repetido: false }, l, "celular");
-      expect(v.lineas.join(" ")).not.toMatch(/marc|mark|tu cuenta|your account/iu);
-      expect(v.principal?.accion).toBe("otra-forma");
+      const v = vistaDe({ p: "fallo", fallo: "F4c", repetido: false, sinLista: true }, l, "celular");
+      expect(v.lineas).toEqual([l === "es" ? "Sacá uno que ya no uses y prepará este." : "Remove one you no longer use and set up this one."]);
+      expect(v.principal).toEqual({ accion: "ver-aparatos", texto: l === "es" ? "Ver mis aparatos" : "See my devices" });
+      expect(v.secundario?.accion).toBe("otra-forma");
+      // Si no se sabe que alcance, no lo promete.
+      expect(vistaDe({ p: "fallo", fallo: "F4c", repetido: false, sinLista: true, quizas: true }, l, "celular").lineas.join(" ")).toMatch(l === "es" ? /te decimos si ya podés/u : /tell you if you can/u);
     }
+  });
+
+  it("con cualquier tope, quien tiene su llave acá la usa antes de sacar nada, y si no salió queda de texto (#754)", () => {
+    for (const l of IDIOMAS)
+      for (const [f, debajo] of [["F4c", "ver-aparatos"], ["F4a", null]] as const) {
+        const de = (llave: "primero" | "corre" | "otra-vez") => vistaDe({ p: "fallo", fallo: f, repetido: false, sinLista: true, llave, ...(f === "F4a" ? { faltaMs: 20 * 3_600_000 } : {}) }, l, "compu");
+        const primero = de("primero");
+        // Una sola idea: el botón ya dice Usar mi llave, y cada renglón de más le saca lugar al personaje en un celular chico.
+        const sinLlave = vistaDe({ p: "fallo", fallo: f, repetido: false, sinLista: true, ...(f === "F4a" ? { faltaMs: 20 * 3_600_000 } : {}) }, l, "compu");
+        expect(primero.lineas).toEqual(f === "F4a" ? sinLlave.lineas : [l === "es" ? "Usá tu llave, o sacá uno que ya no uses." : "Use your key, or remove one you no longer use."]);
+        expect([primero.principal?.accion, primero.medio?.accion ?? null, primero.secundario?.accion]).toEqual(["usar-llave", debajo, "otra-forma"]);
+        expect(de("corre").principal).toMatchObject({ accion: "usar-llave", ocupado: true, apagado: true });
+        const otra = de("otra-vez");
+        expect([otra.principal?.accion, otra.medio?.accion]).toEqual([debajo ?? "otra-forma", "usar-llave"]);
+        expect(otra.secundario?.accion ?? null).toBe(debajo ? "otra-forma" : null);
+        expect(otra.estado).toMatch(l === "es" ? /^No salió\./u : /^It didn't work\./u);
+      }
+  });
+
+  it("al sacar un aparato dice que la misma llave tampoco sirve en otro, sin sumar otra frase (#754)", () => {
+    for (const l of IDIOMAS)
+      for (const otro of [false, true]) {
+        const linea = vistaDe({ p: "ya-no-usa", fase: "confirmar", ...(otro ? { otro: true as const } : {}) }, l, "celular").lineas.at(-1) ?? "";
+        expect(linea).toMatch(l === "es" ? /no va a sortear más, ni otro con su misma llave\./u : /won't run draws anymore, nor will any other with the same key\./u);
+        expect(linea.match(/\./gu)).toHaveLength(4);
+      }
   });
 
   it("F5b-perdida ofrece preparar este aparato otra vez, con Sellar de otra forma de texto", () => {
@@ -535,7 +564,7 @@ describe("los sorteos gratis en la pantalla de quedarse sin sorteos", () => {
   });
 
   it("al sacar un aparato, este u otro, avisa que en los demás hay que entrar de nuevo (#854)", () => {
-    for (const [l, frase] of [["es", "En tus otros aparatos vas a tener que entrar de nuevo."], ["en", "You will need to sign in again on your other devices."]] as const)
+    for (const [l, frase] of [["es", "En tus otros aparatos, entrá de nuevo."], ["en", "Sign in again on your other devices."]] as const)
       for (const otro of [{}, { otro: true as const }]) expect(vistaDe({ p: "ya-no-usa", fase: "confirmar", ...otro }, l, "celular").lineas.join(" ")).toContain(frase);
   });
 
