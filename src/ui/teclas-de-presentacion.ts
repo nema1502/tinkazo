@@ -1,6 +1,10 @@
 import { app } from "../state";
 import { SIGUIENTE_PREMIO } from "./lo-que-sigue";
+import { seTocoSellar } from "./logo-a-tiempo";
+import { seEstaSellando } from "./sellando";
+import { sorteoEnMarcha } from "./sorteo-en-marcha";
 import { TAPA_LA_SALA } from "./tapa-la-sala";
+import { hayToqueQueEspera } from "./toque-que-espera";
 
 /**
  * Siguiente premio con el control de presentación (issue #714). Los controles inalámbricos para pasar diapositivas mandan la
@@ -59,6 +63,16 @@ function escena(): Escena {
   if (document.querySelector(".sala.pantalla")) return "grande";
   if (document.querySelector(TAPA_LA_SALA)) return "otra";
   return "pagina";
+}
+
+/**
+ * El momento del sorteo (`docs/ux.md`, principio 9): del toque de Sellar o Sortear a que se cierra el resultado en grande. Se pregunta por
+ * el sorteo y no por lo que tapa la página: una capa que quedó colgada sin un sorteo detrás no cuenta, y ahí recargar es la salida.
+ */
+function enElMomento(): boolean {
+  if (seTocoSellar() || hayToqueQueEspera() || seEstaSellando() || sorteoEnMarcha()) return true;
+  if (!app.frozen) return false;
+  return !app.drawn || MARCAS_DEL_SHOW.some((m) => document.body.hasAttribute(m)) || escena() === "grande";
 }
 
 /** Si el elemento se dibuja: está en la página y ni él ni nadie arriba está escondido o apagado. */
@@ -225,10 +239,9 @@ export function escucharTeclasDePresentacion(o: OpcionesDeLasTeclas = {}): () =>
   lineaDeLaGrabacion();
 
   const alTeclear = (e: KeyboardEvent): void => {
-    // El botón de presentar también manda Shift+F5. No es un paso al premio siguiente.
+    // El botón de presentar también manda F5 o Mayús + F5: en el momento no recargan. Con un código en grande la tecla llega igual (`qr-grande.ts`).
     if (e.key === "F5" && !e.ctrlKey && !e.altKey && !e.metaKey) {
-      const actual = escena();
-      if ((app.frozen && !app.drawn) || actual === "show" || actual === "grande") e.preventDefault();
+      if (enElMomento()) e.preventDefault();
       return;
     }
     if (usaLasTeclas(e)) return;

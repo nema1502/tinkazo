@@ -21,7 +21,7 @@ import { modesVisible } from "../modos/bandera";
 import { etiquetaDe } from "../equipos/etiquetas";
 import { logoDeLaLista, piezaEnGrande } from "./logo-sorteo";
 import { LEGIBLE } from "../games/pixi/letra";
-import { copiarTexto, mandarTexto } from "./mandar";
+import { copiarTexto, esCelular, mandarTexto } from "./mandar";
 import { nombresActivo } from "../nombre/bandera";
 
 /**
@@ -39,6 +39,12 @@ import { nombresActivo } from "../nombre/bandera";
  * leía el cuadro y decía siempre "antes de sellar", aunque el cuadro hubiera
  * cambiado después del sello (buscador de detalles, D01).
  */
+/** Un teléfono: ahí nadie proyecta. Una laptop con la ventana baja mide lo mismo, pero se maneja con el mouse. */
+export const enUnTelefono = (): boolean => esCelular() && Math.min(innerWidth, innerHeight) < 520;
+
+/** La letra más chica de la lista proyectada: 19 px, y en una pantalla más grande que 1080 crece con ella. */
+const letraMinima = (): number => Math.max(19, Math.round(Math.min(innerWidth, innerHeight) * 0.0176));
+
 /**
  * La letra de la lista, lo más grande que entre sin dejar a nadie afuera. Con
  * dieciocho nombres usaba medio proyector, y con sesenta, a 1280 × 720, se
@@ -46,39 +52,86 @@ import { nombresActivo } from "../nombre/bandera";
  * se miden en em, así que crecen con la letra.
  */
 export function encajar(ol: HTMLElement): void {
+  // Al probar una letra que no entra aparecía la barra de abajo, le sacaba alto a la lista y ya no se iba: con doce nombres en
+  // una ventana baja, el último quedaba fuera, al costado. Mientras se mide no hay barra.
+  ol.style.overflowX = "hidden";
+  buscarLetra(ol);
+  ol.style.overflowX = "";
+}
+
+function buscarLetra(ol: HTMLElement): void {
   const entra = (): boolean => ol.scrollHeight <= ol.clientHeight + 1 && ol.scrollWidth <= ol.clientWidth + 1;
   // La regla de la letra de la sala (docs/marca.md): 2,6 % del alto, 28 px en 1080. Si con ella entran todos, la
-  // lista usa la más grande que entre. Si no, en el proyector se recorre por filas.
+  // lista usa la más grande que entre. Si no, la baja hasta la mínima: verlos a todos juntos vale más que esperar.
+  // Recién cuando con la mínima tampoco entran, en el proyector se recorre por filas.
   const antes = ol.scrollTop;
   ol.removeAttribute("data-tramos");
-  const piso = Math.max(11, Math.round(innerHeight * LEGIBLE.fraccionSec));
-  let chico = 11;
+  const enTelefono = enUnTelefono();
+  const minima = enTelefono ? 11 : letraMinima();
+  const piso = Math.max(minima, Math.round(innerHeight * LEGIBLE.fraccionSec));
+  let chico = minima;
   let grande = Math.max(46, Math.round(innerHeight * 0.06));
-  ol.style.fontSize = `${piso}px`;
-  if (entra()) chico = piso;
-  else if (Math.min(innerWidth, innerHeight) >= 520) {
+  const entraCon = (letra: number): boolean => {
+    ol.style.fontSize = `${letra}px`;
+    return entra();
+  };
+  if (entraCon(piso)) chico = piso;
+  else if (enTelefono || entraCon(minima)) grande = piso;
+  else {
     ol.setAttribute("data-tramos", "");
+    ol.style.fontSize = `${piso}px`;
     ol.scrollTop = antes;
+    marcarCortadas(ol);
     return;
-  } else grande = piso;
+  }
   while (grande - chico > 1) {
     const medio = Math.floor((chico + grande) / 2);
-    ol.style.fontSize = `${medio}px`;
-    if (entra()) chico = medio;
+    if (entraCon(medio)) chico = medio;
     else grande = medio;
   }
   ol.style.fontSize = `${chico}px`;
 }
 
-/** Un reloj por pantalla, no por cada cambio de tamaño. La intervención manual dura hasta cerrar. */
+/** Las teclas que desplazan una lista con el foco puesto. */
+const MUEVEN_LA_LISTA = ["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "];
+
+/**
+ * Dónde empieza el tramo que sigue: en la primera fila que ahora no se ve entera, así ningún nombre queda partido en los dos tramos.
+ * Una fila más alta que la pantalla se recorre de a tres cuartos.
+ */
+function tramoQueSigue(ol: HTMLElement): number {
+  const caja = ol.getBoundingClientRect().top + ol.clientTop, abajo = caja + ol.clientHeight;
+  const cortada = [...ol.children].map((li) => li.getBoundingClientRect()).find((r) => r.bottom > abajo + 1);
+  const baja = cortada ? Math.floor(cortada.top - caja) : 0;
+  return ol.scrollTop + (baja > 1 ? baja : Math.ceil(ol.clientHeight * 0.75));
+}
+
+/**
+ * La fila que el borde corta no se ve por la mitad: queda en blanco (el CSS), y se lee entera en el tramo que sigue o en el de antes.
+ * Una más alta que la lista se ve siempre. Es solo la vista: un lector de pantalla las sigue leyendo todas.
+ */
+function marcarCortadas(ol: HTMLElement): void {
+  if (!ol.hasAttribute("data-tramos")) return;
+  const arriba = ol.getBoundingClientRect().top + ol.clientTop, alto = ol.clientHeight, abajo = arriba + alto;
+  const filas = [...ol.children].map((li) => ({ li, r: li.getBoundingClientRect() }));
+  for (const { li, r } of filas) {
+    const cruza = (borde: number): boolean => r.top < borde - 1 && r.bottom > borde + 1;
+    li.toggleAttribute("data-cortada", r.height <= alto && (cruza(arriba) || cruza(abajo)));
+  }
+}
+
+/**
+ * La lista que no entra pasa sola, un tramo cada ocho segundos. Un reloj por pantalla, no por cada cambio de tamaño. Quien la mueve a
+ * mano (el dedo, la rueda o el teclado puesto en ella) la frena hasta cerrar. Las teclas se oyen en la lista: las que se escriben en un
+ * campo no la mueven y no la frenan.
+ */
 export function pasarPorTramos(ol: HTMLElement): () => void {
   const avanzar = (): void => {
     if (!ol.hasAttribute("data-tramos") || !ol.clientHeight) return;
     const fin = ol.scrollHeight - ol.clientHeight;
     if (fin <= 1) return;
-    // Se repite un cuarto de pantalla para que las filas cortadas se vean enteras.
     const vuelve = ol.scrollTop >= fin - 1;
-    const top = vuelve ? 0 : Math.min(fin, ol.scrollTop + Math.ceil(ol.clientHeight * 0.75));
+    const top = vuelve ? 0 : Math.min(fin, tramoQueSigue(ol));
     const salto = vuelve || matchMedia("(prefers-reduced-motion: reduce)").matches;
     ol.scrollTo({ top, behavior: salto ? "instant" : "smooth" });
   };
@@ -87,14 +140,16 @@ export function pasarPorTramos(ol: HTMLElement): () => void {
     window.clearInterval(reloj);
     ol.removeEventListener("pointerdown", parar);
     ol.removeEventListener("wheel", parar);
-    window.removeEventListener("keydown", tecla);
+    ol.removeEventListener("keydown", tecla);
   };
   const tecla = (e: KeyboardEvent): void => {
-    if (e.key.startsWith("Arrow")) parar();
+    if (MUEVEN_LA_LISTA.includes(e.key)) parar();
   };
+  // También cuando la mueve una persona: por eso no se suelta al frenar.
+  ol.addEventListener("scroll", () => marcarCortadas(ol), { passive: true });
   ol.addEventListener("pointerdown", parar);
   ol.addEventListener("wheel", parar, { passive: true });
-  window.addEventListener("keydown", tecla);
+  ol.addEventListener("keydown", tecla);
   return parar;
 }
 

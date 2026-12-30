@@ -47,11 +47,35 @@ for (const pagina of ["lista", "confirmar"] as const) {
   it(pagina + ": si el navegador rechaza la copia deja el enlace seleccionado", async () => {
     vi.stubGlobal("DecompressionStream", undefined);
     vi.stubGlobal("navigator", {});
-    const { error } = await abrir("#zAA");
-    error.querySelector("button")!.click();
-    await vi.waitFor(() => expect(error.querySelector("input")?.value).toBe(location.href));
-    const campo = error.querySelector("input")!;
-    expect([campo.selectionStart, campo.selectionEnd]).toEqual([0, location.href.length]);
+    const { error } = await abrir("#zAA"), boton = error.querySelector("button")!;
+    for (let vez = 0; vez < 2; vez++) {
+      boton.click();
+      await vi.waitFor(() => expect(document.activeElement).toBe(error.querySelector("input")));
+      const campo = error.querySelector("input")!;
+      expect(campo.value).toBe(location.href);
+      expect([campo.selectionStart, campo.selectionEnd]).toEqual([0, location.href.length]);
+      boton.focus();
+    }
+    // Uno solo, y el botón sigue para probar otra vez.
+    expect(error.querySelectorAll("input")).toHaveLength(1);
+    expect(boton.isConnected).toBe(true);
+    expect(boton.textContent).toBe(T.es.evCopiar);
+  });
+
+  it(pagina + ": adentro de otra app, sin portapapeles, se copia igual", async () => {
+    vi.stubGlobal("DecompressionStream", undefined);
+    vi.stubGlobal("navigator", {});
+    let copiado = "";
+    document.execCommand = () => ((copiado = (document.activeElement as HTMLTextAreaElement).value), true);
+    try {
+      const { error } = await abrir("#zAA");
+      error.querySelector("button")!.click();
+      await vi.waitFor(() => expect(error.querySelector("button")?.textContent).toBe(T.es.salaCopiado));
+      expect(copiado).toBe(location.href);
+      expect(error.querySelector("input")).toBeNull();
+    } finally {
+      Reflect.deleteProperty(document, "execCommand");
+    }
   });
 
   it(pagina + ": un enlace cortado conserva el aviso propio y no invita a buscarse", async () => {

@@ -1,5 +1,6 @@
 import "./pagina";
 import "./version-nueva";
+import "./al-imprimir";
 import { $, esc } from "./dom";
 import { getLang, onLangChange, texto as t, textos } from "./idioma";
 import { HUELLAS_DE_EJEMPLO } from "./ejemplo";

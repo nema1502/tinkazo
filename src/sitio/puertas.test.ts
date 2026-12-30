@@ -38,6 +38,19 @@ it.each(["anterior", "nueva"])("la tarjeta de exposiciones abre Turnos en la car
   expect(enlace?.querySelector('[data-i="claseU1B"]')).toBeTruthy();
   expect(enlace?.tabIndex).toBe(0);
   expect(d.querySelectorAll('a[href*="modo=turnos"]')).toHaveLength(1);
+  // Que se toca se nota por la tarjeta, sin sumar ningún signo: es una tecla, con su canto, y se hunde al apretar.
+  const hoja = document.createElement("style");
+  hoja.textContent = readFileSync(resolve(cara === "nueva" ? "src/sitio/puertas.css" : "src/styles.css"), "utf8");
+  document.head.replaceChildren(hoja);
+  const suyas = [...(hoja.sheet as CSSStyleSheet).cssRules].filter((r): r is CSSStyleRule => r instanceof CSSStyleRule && r.selectorText.includes("ir-a-turnos"));
+  expect(suyas.length).toBeGreaterThan(0);
+  expect(suyas.filter((r) => r.style.getPropertyValue("content"))).toEqual([]);
+  const de = (estado: string): CSSStyleDeclaration | undefined => suyas.find((r) => r.selectorText.includes(estado) && r.style.getPropertyValue("box-shadow"))?.style;
+  expect(new Set([de(":hover"), de(":active")].map((s) => s?.getPropertyValue("box-shadow"))).size).toBe(2);
+  for (const estado of [":hover", ":focus-visible", ":active"]) expect(de(estado)?.getPropertyValue("transform"), estado).toBeTruthy();
+  // En las dos caras es una tarjeta como sus vecinas, no un botón.
+  expect(enlace?.classList.contains("ghost")).toBe(false);
+  if (cara === "nueva") expect(enlace?.classList.contains("s-carta")).toBe(true);
 });
 
 describe.each(PUERTAS)("%s, la puerta de quien busca", (archivo) => {

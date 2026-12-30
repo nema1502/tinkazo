@@ -46,8 +46,8 @@ const dibujo = (cual: Dibujo | `:${IconoDeVinilo}`, i: number): string => (cual.
 function conDibujos(html: string, dibujos: readonly (Dibujo | `:${IconoDeVinilo}`)[]): string {
   let n = 0;
   const salida = html.replace(/<div class="cards3">[^]*?<\/div>/, (fila) =>
-    fila.replace('class="cards3"', () => `class="s-cartas" data-n="${dibujos.length}"`).replace(/<article>|<a class="ghost ir-a-turnos" href="[^"]+">/g, (inicio) => {
-      const carta = inicio === "<article>" ? '<article class="s-panel s-carta">' : inicio.replace("ghost", "s-panel s-carta");
+    fila.replace('class="cards3"', () => `class="s-cartas" data-n="${dibujos.length}"`).replace(/<article>|<a class="ir-a-turnos" href="[^"]+">/g, (inicio) => {
+      const carta = inicio === "<article>" ? '<article class="s-panel s-carta">' : inicio.replace('class="', 'class="s-panel s-carta ');
       return carta + dibujo(dibujos[n] ?? "sorpresa", n++);
     }),
   );

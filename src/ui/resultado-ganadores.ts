@@ -163,7 +163,7 @@ function fila(d: DatosDeGanadores, k: number): string {
  * sin tarjeta grande, sin «Se lleva» y sin «No está».
  */
 export function htmlDeGanadores(d: DatosDeGanadores): string {
-  // Con más de ocho turnos, «Copiar el orden» va también arriba de la lista: el de abajo queda.
+  // Con más de ocho turnos, «Mandar el orden» va también arriba de la lista: el de abajo queda.
   if (!d.deUnEvento && isTurnOrder(d.names.length, d.winners.length, d.prize)) {
     const f = app.frozen;
     const clave = f ? `${f.listHash}:${f.round}` : "";

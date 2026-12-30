@@ -6,7 +6,7 @@ import { alCopiarOrden } from "./lista-de-turnos";
 import { htmlDeGanadores } from "./resultado-ganadores";
 import { mandarTexto } from "./mandar";
 
-vi.mock("./mandar", () => ({ mandarTexto: vi.fn() }));
+vi.mock("./mandar", async (real) => ({ ...(await real<object>()), mandarTexto: vi.fn() }));
 
 const aviso = "Te tocó el turno 2 de 2. https://example.test/#a+b&c";
 function lista(round = 12) {
@@ -42,4 +42,22 @@ it.each(["native", "whatsapp", "cancelado", "copy"] as const)("aviso individual:
   expect(lista().textContent).toBe(rotulo);
   expect(document.querySelector('a[data-turno="0"]')?.textContent).toBe(T.es.turnsNotify);
   expect(lista(13).textContent).toBe(T.es.turnsNotify);
+});
+
+it("si no se pudo abrir ni copiar, el aviso queda a la vista y elegido en su renglón, y no se marca como avisado", async () => {
+  vi.mocked(mandarTexto).mockResolvedValue(null);
+  const a = lista();
+  a.addEventListener("click", alCopiarOrden);
+  for (let vez = 0; vez < 2; vez++) {
+    a.click();
+    await Promise.resolve();
+  }
+  const cajas = document.querySelectorAll("textarea"), caja = cajas[0]!;
+  expect(cajas).toHaveLength(1);
+  expect(caja.value).toBe(aviso);
+  expect([caja.selectionStart, caja.selectionEnd]).toEqual([0, aviso.length]);
+  expect(caja.getAttribute("aria-label")).toBe(T.es.turnsNotify);
+  expect(caja.closest("li")).toBe(a.closest("li"));
+  expect(a.textContent).toBe(T.es.turnsNotify);
+  expect(localStorage.length).toBe(0);
 });

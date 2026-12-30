@@ -4773,7 +4773,7 @@ onLangChange(() => {
  * que otro toque saca, y nada se sortea hasta el final (`quien-no-esta.ts`).
  */
 export function alTocarGanadores(e: Event): void {
-  // En un orden de turnos no hay «No está» sino «Copiar el orden» (resultado-ganadores.ts).
+  // En un orden de turnos no hay «No está» sino «Mandar el orden» (resultado-ganadores.ts).
   if (alCopiarOrden(e)) return;
   if (!seMarca()) return alTocarAusente(e, (k) => newDraw("ausente", k));
   const caja = (e.target as HTMLElement | null)?.closest("button")?.closest<HTMLElement>(".ausente");

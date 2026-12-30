@@ -175,7 +175,7 @@ describe.each(IDIOMAS)("la guía de repartir temas (%s)", (i) => {
 
   it("nombra los botones como se llaman en la herramienta", () => {
     const negritas = [...doc.querySelectorAll(".bl-paso p b")].map(texto);
-    expect(negritas).toEqual([texto(doc.querySelector("#paso-1 a.bl-tecla")), DICCIONARIO[i].modoTurnos, MUNDO[i].sortearTurnos.replace("{n}", "30"), MUNDO[i].comprobar, DICCIONARIO[i].turnsCopy]);
+    expect(negritas).toEqual([texto(doc.querySelector("#paso-1 a.bl-tecla")), DICCIONARIO[i].modoTurnos, MUNDO[i].sortearTurnos.replace("{n}", "30"), MUNDO[i].comprobar, DICCIONARIO[i].turnsSend]);
   });
 
   it("los nombres se cargan con Turnos ya elegido: el botón está donde se cargan, y el paso siguiente vuelve a esa pestaña", () => {
