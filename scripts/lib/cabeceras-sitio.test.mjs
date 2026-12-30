@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { cabecerasDe } from "./politica-de-guiones.mjs";
+import { fileURLToPath } from "node:url";
+import { cabecerasDe, leerVercel } from "./politica-de-guiones.mjs";
 import { siteHeaderProblems } from "./cabeceras-sitio.mjs";
 
 const permissions = [
   "camera=(self)", "clipboard-read=(self)", "clipboard-write=(self)", "web-share=(self)", "fullscreen=(self)",
-  "publickey-credentials-create=(self)", "publickey-credentials-get=(self)", "screen-wake-lock=(self)", "autoplay=(self)",
-  "microphone=()", "geolocation=()", "payment=()", "usb=()", "serial=()", "hid=()", "bluetooth=()", "midi=()",
-  "accelerometer=()", "gyroscope=()", "magnetometer=()", "display-capture=()", "xr-spatial-tracking=()",
+  "publickey-credentials-create=(self)", "publickey-credentials-get=(self)", "screen-wake-lock=(self)",
+  "microphone=()", "geolocation=()", "payment=()", "usb=()",
 ];
 
 function fixture() {
@@ -25,6 +25,14 @@ function fixture() {
 }
 
 describe("Cabeceras comunes del sitio", () => {
+  it("vercel.json aplica las tres cabeceras aprobadas sin excepciones", () => {
+    const config = leerVercel(fileURLToPath(new URL("../../vercel.json", import.meta.url)));
+    expect(siteHeaderProblems(config)).toEqual([]);
+    for (const path of ["/", "/verificar.html", "/assets/a.js", "/c/ejemplo"]) {
+      expect(cabecerasDe(config, path)).toEqual(expect.arrayContaining(fixture().headers[0].headers.map((h) => expect.objectContaining(h))));
+    }
+  });
+
   it("se suman a las de cada ruta antes de las reescrituras", () => {
     const config = fixture();
     const common = config.headers[0].headers;

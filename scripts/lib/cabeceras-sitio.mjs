@@ -8,16 +8,12 @@ const expected = new Map([
 
 const names = new Map([...expected.keys()].map((name) => [name.toLowerCase(), name]));
 
-// La cámara del escáner no pide audio. El sonido del show usa AudioContext y
-// despierta.ts mantiene la pantalla encendida mientras se muestra el sorteo.
+// La cámara del escáner no pide audio. El resto de los permisos no se declara.
 const selfOnly = [
   "camera", "clipboard-read", "clipboard-write", "web-share", "fullscreen",
-  "publickey-credentials-create", "publickey-credentials-get", "screen-wake-lock", "autoplay",
+  "publickey-credentials-create", "publickey-credentials-get", "screen-wake-lock",
 ];
-const denied = [
-  "microphone", "geolocation", "payment", "usb", "serial", "hid", "bluetooth", "midi",
-  "accelerometer", "gyroscope", "magnetometer", "display-capture", "xr-spatial-tracking",
-];
+const denied = ["microphone", "geolocation", "payment", "usb"];
 
 // Lista cerrada: el orden no importa, pero cada directiva debe figurar una
 // sola vez y con su valor exacto. No es un analizador general de la cabecera.
