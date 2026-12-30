@@ -227,7 +227,12 @@ export async function lienzoDe(planDe: (medir: Medidor) => Plan, imagenes: Image
 export async function pngDe(armar: () => Promise<HTMLCanvasElement>): Promise<Blob | null> {
   try {
     const lienzo = await armar();
-    return await new Promise<Blob | null>((r) => lienzo.toBlob(r, "image/png"));
+    try {
+      return await new Promise<Blob | null>((r) => lienzo.toBlob(r, "image/png"));
+    } finally {
+      // Safari tarda en recuperar estos píxeles. Liberarlos solo cuando toBlob haya terminado.
+      lienzo.width = lienzo.height = 0;
+    }
   } catch {
     return null;
   }
