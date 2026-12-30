@@ -42,7 +42,7 @@ const LUCES = {
 export const sacudidaDe = (edad: number): number => (edad < 0 ? 0 : Math.exp(-5.5 * edad));
 export const fiestaDe = (edad: number, rotura: number): number => (rotura >= 0 ? clamp(rotura / 0.4, 0, 1) : edad < 0 ? 0 : 0.42 * clamp(edad / 0.12, 0, 1) * (1 - suave(edad, 0.75, 1.15)));
 
-const fabrica = (motor: Motor3D, _o: OpcionesVista): VistaPinata3D & ConFiesta => {
+const fabrica = (motor: Motor3D, o: OpcionesVista): VistaPinata3D & ConFiesta => {
   const B = motor.basura, tema = motor.tema, LZ = LUCES[tema], r = relojes();
   const hemi = new HemisphereLight(LZ.cielo, LZ.suelo, LZ.pareja);
   const adelante = new DirectionalLight(LZ.adelante, LZ.fuerza), borde = new DirectionalLight(LZ.borde, LZ.orilla);
@@ -53,7 +53,7 @@ const fabrica = (motor: Motor3D, _o: OpcionesVista): VistaPinata3D & ConFiesta =
   const escenario = new Group();
   motor.escena.add(escenario);
   const c: Ctx = { motor, B, tema, escenario };
-  const patio = crearPatio(c, r), ronda = crearRonda(c, patio.grupo), pina = crearPina(c, r), rotura = crearRotura(c, r);
+  const patio = crearPatio(c, r), ronda = crearRonda(c, patio.grupo, !!o.veniaDe), pina = crearPina(c, r), rotura = crearRotura(c, r);
 
   // La sombra de la piñata, que cuelga: se achica con la altura.
   const geoSombra = B.add(new PlaneGeometry(2.5, 2.5));

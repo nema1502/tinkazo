@@ -48,15 +48,15 @@ export function entre(m: Object3D, ax: number, ay: number, az: number, bx: numbe
  * El caramelo en unidades de su tamaño `s` (el que usa el 2D): un cuerpo redondo acostado de 2,2 de largo con su rayita en espiral,
  * y las dos puntas del papel, retorcidas y abiertas en abanico. El eje largo es x. Va en claros y oscuros: el color es de su dueño.
  */
-export function geometriaCaramelo(B: Basura): BufferGeometry {
-  const m = new Molde(), LADOS = 12;
-  const perfil = [[-1.12, 0.17], [-1.04, 0.42], [-0.84, 0.62], [-0.42, 0.71], [0, 0.72], [0.42, 0.71], [0.84, 0.62], [1.04, 0.42], [1.12, 0.17]].map(([x, radio]): readonly [number, number] => [x!, radio!]);
+export function geometriaCaramelo(B: Basura, simple = false): BufferGeometry {
+  const m = new Molde(), LADOS = simple ? 8 : 12;
+  const perfil = [[-1.12, 0.17], [-1.04, 0.42], [-0.84, 0.62], [-0.42, 0.71], [0, 0.72], [0.42, 0.71], [0.84, 0.62], [1.04, 0.42], [1.12, 0.17]].filter((_, i) => !simple || [0, 2, 6, 8].includes(i)).map(([x, radio]): readonly [number, number] => [x!, radio!]);
   const en = (x: number, r: number, a: number): P3 => [x, Math.cos(a) * r, Math.sin(a) * r];
   for (let i = 0; i + 1 < perfil.length; i++) for (let k = 0; k < LADOS; k++) {
     const [x0, r0] = perfil[i]!, [x1, r1] = perfil[i + 1]!, a = (k / LADOS) * Math.PI * 2, b = ((k + 1) / LADOS) * Math.PI * 2;
     const nx = (r0 - r1) / Math.hypot(x1 - x0, r1 - r0), nr = (x1 - x0) / Math.hypot(x1 - x0, r1 - r0);
     const na: P3 = [nx, Math.cos(a) * nr, Math.sin(a) * nr], nb: P3 = [nx, Math.cos(b) * nr, Math.sin(b) * nr];
-    const raya = (((k + i * 1.5) % 6) + 6) % 6 < 2 ? 1.9 : 0.92;
+    const raya = ((((k * 12) / LADOS + i * 1.5) % 6) + 6) % 6 < 2 ? 1.9 : 0.92;
     m.cara([en(x0, r0, a), en(x0, r0, b), en(x1, r1, b), en(x1, r1, a)], [raya, raya, raya], { normales: [na, nb, nb, na] });
   }
   // El papel de las puntas: un abanico con sus pliegues.

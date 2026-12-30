@@ -391,7 +391,8 @@ describe("la gente de la lista en el patio", () => {
       return n;
     };
     moldeados.cuerpos = 0;
-    vista.frame(entrada(3));
+    // Los primeros cuadros también preparan, de a una pieza, lo más simple de cada quien por si la calidad baja.
+    for (let q = 0; q < 60; q++) vista.frame(entrada(3));
     const alEmpezar = moldeados.cuerpos;
     expect(alEmpezar).toBeGreaterThan(0);
     for (const [w, h] of [[390, 844], [1366, 768]] as const) {

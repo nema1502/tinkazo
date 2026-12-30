@@ -179,7 +179,9 @@ posar(sala, "monta", t, i);
 | `lejos` | De 60 a 150 | unos 1.500 |
 | `muylejos` | Menos de 60, o cuando son cientos en un celular viejo | unos 900 |
 
-Si la cámara se acerca y se aleja, `crearGente(claves, { distancia: "lejos", cambia: true })` lleva las tres y `sala.segun(camara, altoDelLienzo)` elige la de cada uno por lo que mide, sin titilar en el límite. De entrada se arma solo la que se pidió: las otras, la primera vez que alguien las necesita. Con `cambia: ["cerca", "lejos"]` van solo esas, y las dos están desde el principio.
+Si la cámara se acerca y se aleja, `crearGente(claves, { distancia: "lejos", cambia: true })` lleva las tres y `sala.segun(camara, altoDelLienzo)` elige la de cada uno por lo que mide, sin titilar en el límite. De entrada se arma solo la que se pidió: las otras, la primera vez que alguien las necesita. Con `cambia: ["cerca", "lejos"]` van solo esas, y las dos están desde el principio. Tener más versiones listas ocupa memoria, pero no cuesta nada por cuadro. Si las formas propias de alguien llegan después, las versiones que ya estaban se hacen otra vez en ese momento.
+
+**A quien no se toca, no se lo calcula.** `fin()` rehace la cuenta solo de quien se posó, se movió de lugar o cambió de luz desde el cuadro anterior. Si alguien está lejos y quieto, alcanza con no posarlo en cada cuadro: queda como estaba.
 
 Lo que suma la gente a un cuadro, en milisegundos, con la placa de video de una laptop. Entre paréntesis, lo que cuesta mover a todos (posar y `fin`), que lo hace el procesador: en un celular viejo, contá cinco veces más. A 60 cuadros por segundo hay 16 ms para todo.
 
@@ -195,6 +197,6 @@ Armar la sala tarda más que dibujarla: medio segundo con sesenta de cerca en un
 
 ## Memoria y placas
 
-`sala.destruir()` suelta todo, y con la última sala se van también los moldes. `motor.basura.add(sala)` lo hace solo al cerrar el juego. Los huesos viajan en una textura, que toda placa con WebGL2 sabe leer. Si una no pudiera, la misma malla se mueve sin ella: más lento y con menos brillo, pero nadie desaparece.
+`sala.destruir()` suelta todo, y con la última sala se van también los moldes. `motor.basura.add(sala)` lo hace solo al cerrar el juego. Los huesos viajan en una textura, que toda placa con WebGL2 sabe leer. Si una no pudiera, la misma malla se mueve sin ella: más lento y con menos brillo, pero nadie desaparece. Ahí se mueven, y suben a la placa, solo los puntos que se dibujan de quien cambió (`vestir`, en `vinilo.ts`).
 
 Moldear a mucha gente de una vez se nota. Si hay tiempo antes, `for (const _ of moldear(claves, distancia))` lo hace de a una pieza por vuelta, y `const soltar = guardarMoldes()` los conserva hasta que se llame a `soltar()`, aunque no haya ninguna sala.
