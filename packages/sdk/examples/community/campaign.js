@@ -85,6 +85,8 @@ export async function play(connect, verify, saved, save) {
   if (!receipt) {
     const client = await connect();
     let sealed;
+    /** @type {Saved} */
+    let kept;
     if (!saved) {
       /** @type {readonly Ticket[]} */
       let tickets = [];
@@ -100,8 +102,8 @@ export async function play(connect, verify, saved, save) {
         throw e;
       });
       if (!sealed.tickets) throw new Error("Missing tickets.");
-      saved = { tickets: sealed.tickets, at, receipt: sealed.receipt };
-      await save(saved);
+      kept = { tickets: sealed.tickets, at, receipt: sealed.receipt };
+      await save(kept);
     } else if (saved.receipt) {
       const { tickets, at = 0 } = saved;
       sealed = await client.resume(saved.receipt, { tickets }).catch(async e => {
@@ -109,16 +111,18 @@ export async function play(connect, verify, saved, save) {
         await save(undefined);
         throw Object.assign(new Error("The test network was erased, and that draw with it. Start again."), { erased: true });
       });
+      kept = saved;
     } else {
       sealed = await pickUp(client, saved, save);
       // From here on the receipt is enough, however long the next cut lasts.
-      saved = { tickets: saved.tickets, at: saved.at, receipt: sealed.receipt };
-      await save(saved);
+      kept = { tickets: saved.tickets, at: saved.at ?? Date.now(), receipt: sealed.receipt };
+      await save(kept);
     }
     const result = await sealed.draw();
     if (!result.recorded) throw new Error("Result not recorded yet. Resume to retry.");
     receipt = result.receipt;
-    await save({ ...saved, result: receipt });
+    saved = { ...kept, result: receipt };
+    await save(saved);
   }
   const check = await verify(receipt);
   const codes = new Set(saved?.tickets.map(t => t.code));
