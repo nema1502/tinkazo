@@ -1,6 +1,6 @@
 # Cómo comprobar sorteos sin Horizon
 
-**Propuesta para revisión · [#759](https://github.com/nema1502/tinkazo/issues/759).** No modifica [D-20](architecture.md) ni activa consultas. Conviene ensayar los archivos públicos de Stellar como segundo historial, **no retirar Horizon todavía**. Hay dos obstáculos: encontrar el bloque de un comprobante antiguo sin Horizon y poder leer los archivos desde la página.
+**Propuesta para revisión · [#759](https://github.com/nema1502/tinkazo/issues/759).** No modifica [D-20](architecture.md) ni activa consultas. **Horizon se mantiene.** Primero se comparan sus resultados con los archivos públicos de Stellar fuera de la página. Hay dos obstáculos: encontrar el bloque de un comprobante antiguo sin Horizon y poder leer los archivos desde la página.
 
 ## Segunda fuente propuesta
 
@@ -53,6 +53,6 @@ Una vez autorizado el retiro, la evidencia exigida sería la de los archivos ind
 
 ## Decisiones de Dirección
 
-- ¿Qué operadores y qué mínimo de coincidencias aceptar por red? ¿Dejar Prueba fuera hasta tener otra organización?
-- ¿Pedir acceso directo a los operadores o evaluar un intermediario? Si se evalúa, ¿quién lo opera y cómo se conserva la independencia de las fuentes? ¿Qué demora y transferencia son aceptables en celular?
-- ¿Quién mantiene el índice de los comprobantes anteriores y cómo se demuestra su cobertura? ¿Qué muestra y qué período sin discrepancias exigir antes de autorizar cada etapa y el retiro de Horizon?
+- **Operadores.** En Oficial se exige que coincidan al menos dos organizaciones distintas y que ninguna contradiga el resultado. Prueba queda fuera hasta que haya otra organización.
+- **Acceso.** Por ahora no habrá un intermediario de Tinkazo. La primera comparación se hace fuera de la página, como indica el paso 3.
+- **Horizon.** No se retira. Después de esa comparación se evaluarán el índice para los comprobantes anteriores y el período de prueba.
