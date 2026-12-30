@@ -28,6 +28,7 @@
 .cyo-acc a.primary { display: flex; align-items: center; justify-content: center; text-align: center; text-decoration: none; }
 .cyo-otro { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 50px; padding: 8px 16px; border: 0; border-radius: 14px; background: var(--boton, var(--field)); color: var(--ink); box-shadow: 0 4px 0 var(--canto-boton, var(--line)); font: inherit; font-size: 17px; font-weight: 800; line-height: 1.2; text-align: center; text-decoration: none; cursor: pointer; }
 .cyo-otro:active { transform: translateY(4px); box-shadow: none; }
+.cyo input { box-sizing: border-box; width: 100%; min-height: 50px; padding: 8px 14px; border: 2px solid var(--line); border-radius: 14px; background: var(--field); color: var(--ink); font: inherit; font-size: 17px; scroll-margin-block: 90px; }
 .cyo :is(button, a):focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
 @keyframes cyo-sube { from { transform: translateY(40px); opacity: 0; } }
 @keyframes cyo-salta { from { transform: scale(.4); } 60% { transform: scale(1.14); } }

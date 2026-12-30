@@ -385,6 +385,8 @@ describe("el nombre del evento", () => {
     expect(limpiarNombreDelEvento("Verified \u2713 Meetup")).toBe("Meetup");
     expect(limpiarNombreDelEvento("Sorteos verificados: Nodo Cero \u2611")).toBe("Sorteos Nodo Cero");
     expect(limpiarNombreDelEvento("All draws add up")).toBe("All draws");
+    // Dos seguidas, y pegadas a un signo que se queda.
+    expect(limpiarNombreDelEvento("Verified verified, comprobado (cuadra) Meetup")).toBe("( ) Meetup");
     expect(limpiarNombreDelEvento("   ")).toBe("");
   });
 

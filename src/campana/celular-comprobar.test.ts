@@ -165,7 +165,7 @@ describe("si la red falla al comprobar", () => {
   });
 
   it("ninguna palabra de una falla, en la ventana ni en el botón, dice que no está o que no ganó", () => {
-    const deFalla = ["leyendo", "leyendoB", "sinLeer", "sinLeerB", "sinDatosB", "pendienteB", "selloDuda", "cuentaDuda", "nombreDuda", "listaDuda", "resultadoDuda", "denuevo", "detalles", "cerrar"] as const;
+    const deFalla = ["leyendo", "leyendoB", "sinLeer", "sinLeerB", "sinDatosB", "viejoB", "mandar", "enlaceCopiado", "pendienteB", "selloDuda", "cuentaDuda", "nombreDuda", "listaDuda", "resultadoDuda", "denuevo", "detalles", "cerrar"] as const;
     for (const idioma of ["es", "en"] as const) {
       for (const clave of deFalla) expect(TEXTOS_COMPROBAR[idioma][clave]).not.toMatch(VEREDICTO);
       for (const clave of ["cpSinRed", "cpProbarDeNuevo"] as const) expect(TEXTOS_CAMPANA[idioma][clave]).not.toMatch(VEREDICTO);

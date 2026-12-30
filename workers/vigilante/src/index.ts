@@ -7,6 +7,7 @@
  *   GET /       la hora de la última vuelta y si salió bien, sin nada privado.
  *   POST /prueba  forzar un aviso de prueba (con la clave de prueba, un derivado de la clave de operar).
  */
+import { conSeguridad, rastroDe } from "../../cabeceras";
 import { servir } from "./publica";
 import { registrador } from "./registro";
 import { pasoErrores } from "./vuelta-errores";
@@ -24,8 +25,16 @@ const dependencias = () => ({
 export type { Entorno };
 
 export default {
-  fetch(req: Request, env: Entorno): Promise<Response> {
-    return servir(req, env, dependencias());
+  async fetch(req: Request, env: Entorno): Promise<Response> {
+    try {
+      return conSeguridad(await servir(req, env, dependencias()));
+    } catch (e) {
+      registrar("error-interno", { donde: "fetch", error: rastroDe(e) });
+      return conSeguridad(new Response(JSON.stringify({ motivo: "interno" }), {
+        status: 500,
+        headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex" },
+      }));
+    }
   },
 
   async scheduled(_controlador: { scheduledTime: number; cron: string }, env: Entorno, _ctx: { waitUntil(promesa: Promise<unknown>): void }): Promise<void> {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CABECERAS_DE_SEGURIDAD, conSeguridad, POLITICA_DE_JSON } from "./cabeceras";
+import { CABECERAS_DE_SEGURIDAD, conSeguridad, POLITICA_DE_JSON, rastroDe } from "./cabeceras";
 
 const deSeguridad = (r: Response): Record<string, string | null> =>
   Object.fromEntries(Object.keys(CABECERAS_DE_SEGURIDAD).map((n) => [n, r.headers.get(n)]));
@@ -47,4 +47,37 @@ describe("las cabeceras de seguridad de los servicios", () => {
     expect(salida).toBe(r);
     expect([...r.headers.keys()]).toEqual([]);
   });
+
+  it("un 304 sigue sin cuerpo, con su etiqueta, y no aparece una memoria donde no la había", () => {
+    const r = conSeguridad(new Response(null, { status: 304, headers: { ETag: '"abc"' } }));
+    expect([r.status, r.body, r.headers.get("ETag"), r.headers.get("Cache-Control")]).toEqual([304, null, '"abc"', null]);
+    expect(deSeguridad(r)).toEqual(CABECERAS_DE_SEGURIDAD);
+  });
+
+  it("una página que otro sitio abre en un marco se sigue pudiendo abrir: solo el JSON lo prohíbe", () => {
+    const r = conSeguridad(new Response("<p>", { headers: { "Content-Type": "text/html; charset=utf-8" } }));
+    expect([r.headers.get("Content-Security-Policy"), r.headers.get("X-Frame-Options")]).toEqual([null, null]);
+  });
+});
+
+it("de una excepción que nadie esperaba se anota el mensaje y de dónde salió, con tope", () => {
+  expect(rastroDe(new TypeError("sin red"))).toMatch(/^TypeError: sin red\n\s+at .*cabeceras\.test/u);
+  expect(rastroDe("suelto")).toBe("suelto");
+  expect(rastroDe(new Error("x".repeat(5_000)))).toHaveLength(600);
+});
+
+it("lo privado que trae el mensaje de una excepción sale tapado, y lo que sirve para arreglarla queda", () => {
+  let roto: unknown;
+  try {
+    JSON.parse("Nora\nBeto");
+  } catch (e) {
+    roto = e;
+  }
+  // El mensaje del motor copia un pedazo de lo que no pudo leer.
+  expect(String(roto)).toContain("Nora");
+  expect(rastroDe(roto)).toMatch(/^SyntaxError: /u);
+  expect(rastroDe(roto)).not.toMatch(/Nora|Beto/u);
+  const cuenta = `G${"A2".repeat(27)}B`, sesion = "a1b2c3d4-e5f6_a1b2c3d4e5f6";
+  const dicho = rastroDe(`no se pudo guardar a ana.perez@example.org con ${cuenta}, 108234567890123456789 y ${sesion} en guardarElPerfilDeLaPersona`);
+  expect(dicho).toBe("no se pudo guardar a [correo] con [dato], [dato] y [dato] en guardarElPerfilDeLaPersona");
 });

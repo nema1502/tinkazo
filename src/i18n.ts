@@ -2805,7 +2805,7 @@ export const T: Record<Lang, Dict> = {
       "Para el sorteo, en la red queda sellada solo la huella de la lista de cuentas (cada cuenta que se anotó y no fue quitada, sin nombres). La lista misma va en el comprobante del sorteo, que se comparte con un enlace. Si te anotás con tu cuenta de Google, leé también el recuadro de abajo.",
     // La sala anota cada envío desde el panel también con esa bandera apagada (workers/sala/src/premios.ts).
     tmCampEnvioB:
-      "Si quien organiza te manda desde el panel un premio en dólares digitales, la sala guarda a qué cuenta va, cuál fue ese pago y si ya salió, hasta que se borra la sala.",
+      "Si quien organiza te manda desde el panel un premio en dólares digitales, la sala guarda a qué cuenta va, cuál fue ese pago y si ya salió, hasta que se borra la sala. Aparte, el registro técnico del servicio guarda cada anotación hasta 7 días, con el puesto del premio y el comienzo del código de ese pago, sin tu nombre ni tu cuenta.",
     tmCampPersonajeB:
       "Si te anotás desde tu celular y elegís cómo se ve tu personaje, la sala guarda lo que elegiste (color de piel, pelo, ropa y lo demás) como un código corto que Tinkazo puede leer, para que te vean igual en la pantalla del evento y en los demás celulares. Se borra con tu inscripción. Si el sorteo se mira desde otros celulares, va también en la copia de la lista del enlace corto y dura lo mismo que ella. Lo mismo pasa con el que elegiste en Tu cuenta, si organizás el sorteo y tu nombre está en la lista. Además queda en tu celular, para que lo tengas si volvés a abrir la página.",
     // Solo en un armado con VITE_CUENTA_DEL_PREMIO=1 (src/cuenta-en-terminos.ts): apagada, nadie puede dejar esa cuenta.
@@ -6400,7 +6400,7 @@ export const T: Record<Lang, Dict> = {
       "For the draw, only a fingerprint of the list of accounts is sealed on the network (every account that signed up and was not removed, with no names). The list itself goes in the draw's receipt, which is shared with a link. If you sign up with your Google account, read the box below too.",
     // The room records every transfer from the panel, with that flag off too (workers/sala/src/premios.ts).
     tmCampEnvioB:
-      "If whoever runs the campaign sends you a prize in digital dollars from the panel, the room keeps which account it goes to, which payment it was and whether it was already sent, until the room is deleted.",
+      "If whoever runs the campaign sends you a prize in digital dollars from the panel, the room keeps which account it goes to, which payment it was and whether it was already sent, until the room is deleted. Separately, the service's technical log keeps each entry for up to 7 days, with the prize's spot and the start of that payment's code, without your name or your account.",
     tmCampPersonajeB:
       "If you sign up from your phone and choose how your character looks, the room keeps your choice (skin color, hair, clothes and the rest) as a short code that Tinkazo can read, so you look the same on the event screen and on the other phones. It is deleted with your sign-up. If people watch the draw from other phones, it also goes in the copy of the list behind the short link and lasts as long as that copy. The same goes for the one you chose in Your account, if you run the draw and your name is on the list. It also stays on your phone, so you have it if you open the page again.",
     // Only in a build with VITE_CUENTA_DEL_PREMIO=1 (src/cuenta-en-terminos.ts): without it nobody can leave that account.

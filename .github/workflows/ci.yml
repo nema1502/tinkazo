@@ -305,6 +305,11 @@ jobs:
         run: VITE_LLAVE=1 VITE_INGRESO_PROPIO=1 VITE_GOOGLE_CLIENT_ID=integracion.apps.example.org VITE_PERMISO=1 pnpm exec vite build --outDir dist-con-permiso
       - name: El armado con el permiso trae la llave y nada de la red de prueba
         run: node scripts/check-sin-prueba-de-llave.mjs dist-con-permiso --con-llave
+      # Ningún método que falte en los navegadores que decimos soportar (docs/architecture.md, issue 1006), tampoco en lo que cada
+      # página baja después ni adentro de una librería. En los armados que juntan todo lo que se publica: la cara nueva con los nombres
+      # y la llave con el ingreso propio.
+      - name: Compatibilidad de cada página y de lo que baja después
+        run: timeout 60s node scripts/check-compatibilidad.mjs dist dist-cara-nombres dist-con-permiso --ci
       # La página de costos entra al sitio solo con la llave prendida: se mira en ese armado, y las demás más abajo.
       - name: La página de costos, en el armado con la llave
         run: |

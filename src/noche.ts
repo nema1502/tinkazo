@@ -390,8 +390,11 @@ export function nochesQueEntran(noches: readonly (TandasDeLaNoche | null)[]): { 
   return { noches: out, largas };
 }
 
-/** Las palabras de un veredicto, que un nombre no puede traer: se leería como lo que dijo la página. */
-const PALABRAS_DEL_VEREDICTO = /(?<![\p{L}\p{N}])(cuadran?|verificad[oa]s?|comprobad[oa]s?|verified|adds? up|checks? out)(?![\p{L}\p{N}])/giu;
+/**
+ * Las palabras de un veredicto, que un nombre no puede traer: se leería como lo que dijo la página. Lo que va antes de la palabra se
+ * junta y se vuelve a poner, sin mirar hacia atrás: antes de Safari 16.4 eso es un error de sintaxis y la noche no abría.
+ */
+const PALABRAS_DEL_VEREDICTO = /(^|[^\p{L}\p{N}])(?:cuadran?|verificad[oa]s?|comprobad[oa]s?|verified|adds? up|checks? out)(?![\p{L}\p{N}])/giu;
 /** Lo que queda suelto cuando se saca una palabra: "Sorteos verificados: Nodo Cero" no deja un ":" en el medio. */
 const PUNTUACION = new Set([...":,.!¡?¿-"]);
 /**
@@ -406,7 +409,7 @@ const SIGNOS = /[\u2713\u2714\u2705\u2611\u2612\u2717\u2718\u274c\u274e\u2716\u{
  * queda tal cual: un nombre sin esas palabras ni esos signos no se toca.
  */
 export function limpiarNombreDelEvento(titulo: string): string {
-  const sinSignos = titulo.replace(SIGNOS, " ").replace(PALABRAS_DEL_VEREDICTO, " ");
+  const sinSignos = titulo.replace(SIGNOS, " ").replace(PALABRAS_DEL_VEREDICTO, "$1 ");
   if (sinSignos === titulo) return titulo.trim();
   // Se sacó algo: lo que quedó suelto alrededor se limpia. Sin expresiones que vuelvan atrás sobre un texto que llega
   // de un enlace: se parte en palabras y se recorta a mano.

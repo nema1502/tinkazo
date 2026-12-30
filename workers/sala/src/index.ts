@@ -178,7 +178,7 @@
  * no cobra tiempo. Si se corta, la pantalla reconecta y consulta cada 3 s.
  */
 import { DurableObject } from "cloudflare:workers";
-import { conSeguridad } from "../../cabeceras";
+import { conSeguridad, rastroDe } from "../../cabeceras";
 import {
   ES_ID,
   ES_TOKEN,
@@ -489,9 +489,12 @@ export interface Env extends VariablesDeActivar, VariablesDeLlaveAuto, Variables
   CODIGO_ABRE?: string;
 }
 
-/** Solo códigos fijos del proveedor: nunca una sesión, un id, un nombre, un correo ni una cuenta. */
+/**
+ * Solo códigos fijos del proveedor: nunca una sesión, un id, un nombre, un correo ni una cuenta. Lo que se escribe acá queda guardado
+ * hasta 7 días (`[observability]` en `wrangler.toml`). Los `error-` salen como error, como en el portero y el vigilante.
+ */
 function registrar(evento: string, datos: Record<string, string | number | boolean> = {}): void {
-  console.log(JSON.stringify({ evento, datos }));
+  (evento.startsWith("error-") ? console.error : console.log)(JSON.stringify({ evento, datos }));
 }
 
 let pollar: Pollar | null | undefined;
@@ -3878,10 +3881,16 @@ const rutas = {
 
 /**
  * Toda respuesta sale con las cabeceras de seguridad de los servicios (`workers/cabeceras.ts`). La página del celular
- * conserva su propia política, y el 101 de un WebSocket pasa tal cual.
+ * conserva su propia política, y el 101 de un WebSocket pasa tal cual. Si algo falla sin que una ruta lo espere, queda
+ * anotado y contesta un 500 con ellas, sin las de CORS.
  */
 export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-    return conSeguridad(await rutas.fetch(req, env, ctx));
+    try {
+      return conSeguridad(await rutas.fetch(req, env, ctx));
+    } catch (e) {
+      registrar("error-interno", { donde: "fetch", error: rastroDe(e) });
+      return conSeguridad(json({ error: "interno" }, 500));
+    }
   },
 } satisfies ExportedHandler<Env>;

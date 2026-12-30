@@ -1093,7 +1093,9 @@ Cloudflare tiene un binding `[[ratelimits]]`, pero solo admite ventanas de 10 o 
 
 ### Cabeceras de seguridad
 
-Toda respuesta que arma el servicio, buena o de error, sale con las mismas cabeceras que cuenta y enlaces (`workers/cabeceras.ts`, las pone el `fetch` que exporta el Worker). Una excepción sin atrapar la contesta Cloudflare con su propio error, sin ellas. La página del celular conserva su propia política (`CABECERAS_PAGINA`), y el `101` del WebSocket de la pantalla pasa tal cual.
+Toda respuesta que arma el servicio, buena o de error, sale con las mismas cabeceras que cuenta y enlaces (`workers/cabeceras.ts`, las pone el `fetch` que exporta el Worker). Si una ruta lanza una excepción inesperada, el servicio contesta `500` con `{"error":"interno"}` y esas mismas cabeceras, y la anota como `error-interno`, con su mensaje y de dónde salió, y con lo privado tapado (lo que va entre comillas, los correos y los códigos largos). Como ya no llega a Cloudflare sin atrapar, no suma en su cuenta de errores: **un gráfico de errores en cero no dice que no haya fallas**. Se busca en el registro, en el panel de Cloudflare (Workers, `tinkazo-sala`, Observability), o en vivo desde `workers/sala` con `npx wrangler@4.160.0 tail --config wrangler.toml --search error-interno`. La página del celular conserva su propia política (`CABECERAS_PAGINA`), y el `101` del WebSocket de la pantalla pasa tal cual.
+
+**El registro queda guardado hasta 7 días** (`[observability]` en `wrangler.toml`), también las líneas de siempre de la sala, que llevan códigos fijos, cantidades, el puesto de un premio y el comienzo del hash de su pago. La línea que Cloudflare puede sumar por cada pedido va apagada (`invocation_logs = false`): traería la dirección de red y el navegador de quien se anota. `prueba-local/armado.mjs` no deja prenderla.
 
 | Cabecera | Valor |
 | --- | --- |

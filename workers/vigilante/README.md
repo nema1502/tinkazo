@@ -107,6 +107,10 @@ Si existen los secretos `TELEGRAM_BOT_TOKEN` y `TELEGRAM_CHAT_ID`, el mismo avis
 
 Lo demás es `404`, y un método que no corresponde, `405`. Ninguna ruta manda cabeceras CORS: un navegador de otro sitio no puede leerlas. Las respuestas nunca se guardan en una caché (`Cache-Control: no-store`) ni se indexan.
 
+### Cabeceras de seguridad
+
+El `fetch` agrega a cada respuesta las cabeceras de [los demás servicios](../cabeceras.ts): HSTS por dos años con subdominios, `nosniff`, `Referrer-Policy: no-referrer` y la política de los JSON que impide cargar contenido o mostrarlos en un marco. Ante una excepción inesperada contesta `500` con `{"motivo":"interno"}`, también con `no-store` y `noindex`, y la deja anotada como `error-interno`. Esto no cambia las vueltas del reloj: una que falla se sigue contando como falla en Cloudflare.
+
 ## Qué necesita (secretos y variables)
 
 | Nombre | Tipo | De dónde sale |
