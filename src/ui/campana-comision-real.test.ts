@@ -59,6 +59,7 @@ vi.mock("./wallet-ui", () => ({
     // Cerrar la sesión deja sin billetera, como la de verdad.
     h.billetera = null;
   },
+  currentSession: () => h.billetera,
   entraConGoogle: () => h.conGoogle,
   entrar: async (opciones?: { soloGoogle?: boolean }) => void h.llamadas.push(`entrar:${opciones?.soloGoogle === true ? "soloGoogle" : "todo"}`),
   openPicker: async () => void h.llamadas.push("selector"),

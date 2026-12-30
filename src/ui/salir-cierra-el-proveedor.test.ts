@@ -873,6 +873,29 @@ describe("entrar con otra cuenta no es Salir", () => {
   });
 });
 
+describe("entrar con otra cuenta mientras otra pestaña usa la cuenta", () => {
+  it("no cierra la sesión guardada, dice qué hacer, y al terminar deja entrar con otra", async () => {
+    const { t } = await import("../i18n");
+    const ui = await conLasDos();
+    void h.puente?.entrarConElProveedor();
+    await vi.waitFor(() => expect(ui.currentSession()?.address).toBe(G));
+    await calma();
+    const OCUPADA = "tinkazo.pollar.ocupada.otra";
+    localStorage.setItem(OCUPADA, String(Date.now()));
+    await expect(ui.cerrarSesion({ paraCambiar: true })).rejects.toThrow("salir-pendiente");
+    expect(ui.currentSession()?.address).toBe(G);
+    expect(h.cierres).toBe(0);
+    expect(localStorage.getItem(FILA_DEL_KIT)).not.toBeNull();
+    expect(document.querySelector(".wallet-notice p")?.textContent).toBe(t("cambiarEsperaOtraPestana"));
+    expect(document.querySelector(".wallet-notice")?.getAttribute("role")).toBe("alert");
+    localStorage.removeItem(OCUPADA);
+    window.dispatchEvent(new StorageEvent("storage", { key: OCUPADA, newValue: null }));
+    await ui.cerrarSesion({ paraCambiar: true });
+    expect(ui.currentSession()?.address).not.toBe(G);
+    expect(h.cierres).toBe(1);
+  });
+});
+
 describe("Salir en otra pestaña", () => {
   it("con la sesión propia en esta: suelta también la cuenta del proveedor que tenía abierta en memoria, sin red", async () => {
     const ui = await conLasDos();
