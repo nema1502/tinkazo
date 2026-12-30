@@ -6,7 +6,7 @@ import { avisarMomento } from "../../ui/show/momentos";
 import { paceFactor, setGameLength, skipMotion, takeShowGate, type Beacon, type Game } from "../../state";
 import { caraDelShow } from "../cara";
 import { darLosPasos, Repartidor } from "../cuadros-parejos";
-import { anotarCierre, avisarCorona, horarioPedido, relojDelShow, tomarHorario } from "../en-hora";
+import { PASO_S, anotarCierre, avisarCorona, horarioPedido, relojDelShow, tomarHorario } from "../en-hora";
 import { registerSkip, releaseScreen, takeOverScreen, WINNER_HOLD, winnersLabel } from "../overlay";
 import { sembrar, semillaDe } from "../pixi/kit/azar";
 import { ANTES_DE_GANAR } from "../pixi/kit/guion";
@@ -154,7 +154,7 @@ export async function mundoShow(game: Game, nombres: string[], ganadores: readon
       reloj.cuadro(now, (d) => {
         paso(d);
         return !muerto;
-      }, () => t >= ronda.decisivo);
+      }, () => t >= ronda.decisivo, undefined, (antes = 0) => (ronda.seVe ?? ronda.duracion) - t <= (PASO_S + 0.01 + antes) / ritmo);
       if (primero) lienzo.dataset.arranco = String(Math.round(Date.now() - (performance.now() - reloj.inicioDelJuego())));
       if (reloj.estado.retenidoS > 0) lienzo.dataset.retenido = reloj.estado.retenidoS.toFixed(2);
     } else {

@@ -139,6 +139,7 @@ export async function rondaDelJuego(game: Game, nombres: string[], ganadores: re
       normal: plan.normal ?? null,
       arco: plan.arco,
       decisivo: plan.decisivo ?? plan.duracion / 2,
+      ...(plan.seVe !== undefined ? { seVe: plan.seVe } : {}),
       siguen,
       adelante(t) {
         // Como en el 3D, en los últimos tres segundos no se señala a nadie: quien va adelante ahí no es quien más gana.

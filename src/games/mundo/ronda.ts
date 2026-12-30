@@ -30,6 +30,8 @@ export interface Ronda {
   arco: Arc;
   /** Desde cuándo se empieza a ver quién gana: el celular de quien mira no pasa de acá sin que la sala llegue. */
   decisivo: number;
+  /** Desde cuándo ya se ve, si es antes de `duracion` (`Plan.seVe`): ahí espera el celular del en vivo (`en-hora.ts`, `yaSePuede`). */
+  seVe?: number;
   /** Quiénes siguen en el segundo `t`, en el orden de la lista. */
   siguen(t: number): readonly number[];
   /** Quién va adelante, si el juego es una carrera. */

@@ -74,7 +74,7 @@ describe("la pantalla nueva del show, a su hora", () => {
     await pasan(5_000);
     expect(h.montar).not.toHaveBeenCalled();
     document.body.setAttribute("data-show", "");
-    e.anotarEntrePremios();
+    (await import("./en-pleno-sorteo")).anotarEntrePremios();
     await pasan(5_000);
     expect(h.montar).not.toHaveBeenCalled();
     document.body.removeAttribute("data-show");

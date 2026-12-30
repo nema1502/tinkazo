@@ -104,6 +104,9 @@ describe("la carrera de llamas", () => {
           const d = plan.decisivo ?? -1;
           expect(d, `n=${n} k=${k} s=${s}`).toBeGreaterThan(0);
           expect(d).toBeLessThanOrEqual(plan.duracion - ANTES_DEL_CRUCE - MARGEN_DECISIVO + 1e-9);
+          // El celular espera a la sala antes del cruce, y no en la foto, que ya enciende a quien gana.
+          expect(plan.seVe).toBeLessThan(plan.duracion);
+          if (k === 1) expect(plan.seVe).toBeGreaterThan(plan.duracion - 1);
           // Con menos premios que personas, mientras quedan más que premios nadie queda nombrado por seguir corriendo.
           if (ganadores.length < n) for (const t of horas(d)) expect(plan.marcador(t), `n=${n} k=${k} s=${s} t=${t}`).toBeGreaterThan(ganadores.length);
         }
@@ -287,6 +290,49 @@ describe("la ruleta", () => {
         expect(flechasA(f, rueda.segs, dec + MARGEN_DECISIVO, T_CREEP).every((x) => Math.abs(x) < 1e-9)).toBe(true);
         expect(Math.min(...horasDeLaRuleta(k, flechas, 1.79).tinkazos)).toBeGreaterThan(dec);
       }
+    }
+  });
+});
+
+describe("desde cuándo se ve quién gana", () => {
+  /** Los juegos del kit, cada uno con su plan. Los otros lo dicen con su propio reloj (`kit/crear-golpe.test.ts`). */
+  const KIT = {
+    guajojo: (n: number, g: number[], s: number) => planGuajojo(contexto(n, g, s, TEXTOS_GUAJOJO.es as Record<string, unknown>)),
+    toborochi: (n: number, g: number[], s: number) => planToborochi(contexto(n, g, s, TEXTOS_TOBOROCHI.es as Record<string, unknown>)),
+    bolillas: (n: number, g: number[], s: number) => planBolillas(contexto(n, g, s, TEXTOS_BOLILLAS.es as Record<string, unknown>)),
+    carrera: (n: number, g: number[], s: number) => planCarrera({ ...ctxDe(n, s), ganadores: g }),
+  };
+  it.each(Object.keys(KIT) as (keyof typeof KIT)[])("%s: hasta ahí nadie recibió su premio y no quedan solo quienes ganan, y es después del momento decisivo", { timeout: 120_000 }, (cual) => {
+    let antesDelGolpe = 0;
+    for (const n of [3, 5, 12, 30]) for (const k of PREMIOS.filter((x) => x < n)) for (const s of SEMILLAS.slice(0, 4)) {
+      const ganadores = premiosDe(n, k, s), premiados = new Set(ganadores), plan = KIT[cual](n, ganadores, s), seVe = plan.seVe ?? plan.duracion, cuando = `n=${n} k=${k} s=${s}`;
+      expect(seVe, cuando).toBeGreaterThanOrEqual(plan.decisivo ?? 0);
+      expect(seVe, cuando).toBeLessThanOrEqual(plan.duracion);
+      if (seVe < plan.duracion - 1) antesDelGolpe++;
+      for (const t of horas(seVe)) {
+        const r = plan.respuestas(t);
+        // En la carrera quienes van adelante son unas pocas: ahí cuenta quiénes siguen corriendo.
+        expect(soloPremiados(cual === "carrera" ? (plan.siguen?.(t) ?? []) : r.adelante.quienes, premiados), `${cuando} t=${t}`).toBe(false);
+        expect(r.paso.tipo, `${cuando} t=${t}`).not.toBe("gano");
+      }
+    }
+    // Solo la carrera termina casi en el golpe: en los otros queda el amanecer, el colibrí o el último empujón.
+    if (cual !== "carrera") expect(antesDelGolpe).toBeGreaterThan(5);
+  });
+
+  it("en el Guajojó, antes de que el soplo salga hacia quien se duerme en el último silencio, también en un orden de turnos, donde ganan todos", () => {
+    for (const n of [2, 3, 5, 12, 30]) for (const k of [1, 3, n]) for (const s of SEMILLAS.slice(0, 4)) {
+      const plan = KIT.guajojo(n, premiosDe(n, k, s), s), ultimo = (plan.datos as { ciclos: { tCae: number[] }[] }).ciclos.at(-1), cuando = `n=${n} k=${k} s=${s}`;
+      // El soplo tarda 0,26 en llegar.
+      expect(plan.seVe, cuando).toBeLessThanOrEqual((ultimo?.tCae[0] ?? 0) - 0.26 + 1e-9);
+      expect(plan.seVe, cuando).toBeGreaterThan(plan.decisivo ?? 0);
+    }
+  });
+
+  it("con tantos premios como personas, en ningún juego se ve quién salió primero antes de esa hora", { timeout: 120_000 }, () => {
+    for (const cual of Object.keys(KIT) as (keyof typeof KIT)[]) for (const n of [3, 5, 8]) for (const s of SEMILLAS.slice(0, 4)) {
+      const ganadores = premiosDe(n, n, s), plan = KIT[cual](n, ganadores, s), solo = new Set([ganadores[0] as number]);
+      for (const t of horas(plan.seVe ?? plan.duracion)) if (cual !== "carrera") expect(soloPremiados(plan.respuestas(t).adelante.quienes, solo), `${cual} n=${n} s=${s} t=${t}`).toBe(false);
     }
   });
 });
