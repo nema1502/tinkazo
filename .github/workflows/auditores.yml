@@ -223,9 +223,9 @@ jobs:
             experimental: false
           - id: interfaz
             nombre: la interfaz
-            comando: 'node scripts/audit-ui.mjs --base http://localhost:4173 --sin-juegos --out capturas'
+            comando: 'node scripts/audit-ui.mjs --exigir-mundo --base http://localhost:4173 --sin-juegos --out capturas'
             navegador: true
-            experimental: true
+            experimental: false
           - id: letra
             nombre: la letra de las páginas
             comando: 'node scripts/audit-legible.mjs --paginas --base http://localhost:4173 --out capturas'

@@ -12,6 +12,13 @@ const aqui = dirname(fileURLToPath(import.meta.url));
 const leer = (...partes) => readFileSync(join(aqui, "..", "..", ...partes), "utf8").replace(/\r\n/g, "\n");
 const flujo = leer(".github", "workflows", "auditores.yml");
 
+it("la interfaz publicada se audita y sus fallas cuentan", () => {
+  const interfaz = flujo.split("- id: interfaz\n")[1]?.split("- id:")[0];
+  expect(interfaz).toContain("node scripts/audit-ui.mjs");
+  expect(interfaz).toContain("--exigir-mundo");
+  expect(interfaz).toContain("experimental: false");
+});
+
 /** Los trabajos: nombre y texto de cada uno (de su renglón de nombre al del siguiente). */
 function trabajos() {
   const renglones = flujo.split("\n");

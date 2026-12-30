@@ -32,7 +32,9 @@
  *
  * Uso:
  *   node scripts/audit-ui.mjs [--base http://localhost:4173] [--out DIR]
- *                             [--pantalla laptop-100|cabecera] [--sin-juegos] [--ficha momentos]
+ *                             [--pantalla laptop-100|cabecera] [--sin-juegos] [--ficha momentos] [--exigir-mundo]
+ *
+ *   --exigir-mundo: falla si la herramienta publicada no arrancó. No la fuerza por URL.
  *
  *   CDP_PORT=<puerto> si otra auditoría tiene el Chrome por defecto.
  */
@@ -84,6 +86,7 @@ const base = opt("--base", "http://localhost:4173").replace(/\/$/, "");
 const outDir = opt("--out", "docs/capturas");
 const soloPantalla = opt("--pantalla", "");
 const sinJuegos = args.includes("--sin-juegos");
+const exigirMundo = args.includes("--exigir-mundo");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /** Un poco más de lo que la página espera después de cerrar una ventana para volver a contar los toques (`TOQUE_DE_MAS_MS`). */
 const TRAS_CERRAR_MS = 450;
@@ -252,6 +255,28 @@ async function sembrarHistorial(page) {
   })()`);
 }
 
+// Solo se descuenta el decorado recortado. Si la ventana se puede desplazar,
+// ya se desplazó o sigue desbordando sin la escena, la falla se conserva.
+async function alcanceIngreso(page) {
+  const m = await enLaPagina(page, medirAlcance, ".ent-vt");
+  if (m?.cardScrollW) {
+    m.cardScrollW = await page.eval(`(() => {
+      const d = document.querySelector('.ent-vt');
+      const fondo = d.querySelector('.ent-escena');
+      if (!fondo || d.scrollLeft || getComputedStyle(d).overflowX !== 'hidden') return true;
+      if (fondo.querySelector('button, a, input, [tabindex]')) return true;
+      const antes = fondo.style.overflow;
+      try {
+        fondo.style.overflow = 'clip';
+        return d.scrollWidth > d.clientWidth + 1;
+      } finally {
+        fondo.style.overflow = antes;
+      }
+    })()`);
+  }
+  return m;
+}
+
 /**
  * Conecta con la cuenta de prueba, que es la única que no necesita a nadie.
  * Antes mide la ventana de entrar.
@@ -263,10 +288,10 @@ async function connect(page, p, tema) {
   await page.eval(TOCAR_ENTRAR_JS);
   const abrio = await page.waitFor(HAY_VENTANA_JS, 15000);
   check(`${etiqueta} ${tema}: se abre la ventana de ingreso`, abrio.ok);
-  if (!abrio.ok) return false;
+  if (!abrio.ok) return null;
   await sleep(400);
   const v = JSON.parse(await page.eval(PROBE));
-  chequearVentana(`${etiqueta} ${tema}: la ventana de ingreso`, await enLaPagina(page, medirAlcance, ".ent-vt"), p.movil);
+  chequearVentana(`${etiqueta} ${tema}: la ventana de ingreso`, await alcanceIngreso(page), p.movil);
   check(
     `${etiqueta} ${tema}: la ventana de ingreso sin texto recortado`,
     v.desbordes.length === 0,
@@ -345,7 +370,7 @@ async function panelDeLaCuenta(page, p, tema, primera) {
   await clic(page, "#wallet-box .hello");
   const abrio = await page.waitFor(`document.querySelector('.acct-card')`, 10000);
   check(`${pre}: se abre el panel de la cuenta`, abrio.ok);
-  if (!abrio.ok) return;
+  if (!abrio.ok) return false;
   await sleep(1300);
 
   const sem = JSON.parse(
@@ -457,6 +482,7 @@ async function panelDeLaCuenta(page, p, tema, primera) {
     await tecla(page, "Escape");
     await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
   }
+  return true;
 }
 
 /**
@@ -524,9 +550,12 @@ async function variantesDelPanel(page, p, tema) {
 async function ventanaDeRearmar(page, p, tema) {
   const pre = `${p.etiqueta} ${tema}`;
   await page.eval(`location.hash = '#mis-sorteos'`);
-  const hay = await page.waitFor(`document.querySelector('[data-rearmar]')`, 8000);
+  const hay = await page.waitFor(`document.querySelector('[data-rearmar]')?.checkVisibility()`, 30000);
   check(`${pre}: el historial ofrece rearmar un comprobante`, hay.ok);
-  if (!hay.ok) return;
+  if (!hay.ok) {
+    await page.eval("location.hash = '#sortear'");
+    return;
+  }
   await page.eval(`document.querySelector('[data-rearmar]').click()`);
   const ok = await page.waitFor(`document.querySelector('.modal-back .modal-card')`, 5000);
   check(`${pre}: se abre la ventana de rearmar`, ok.ok);
@@ -634,9 +663,39 @@ const SIN_CUENTA = `JSON.stringify((() => {
     apagados,
     ariaSellar: sellar ? sellar.getAttribute('aria-disabled') : null,
     textoSellar: sellar ? sellar.textContent.trim() : '',
-    principalSellar: !!sellar && sellar.classList.contains('primary'),
+    mundo: document.body.hasAttribute('data-mundo-vivo'),
+    principalSellar: !!sellar && sellar.classList.contains('primary') && (!document.body.hasAttribute('data-mundo-vivo') || sellar.checkVisibility()),
   };
 })())`;
+
+// En el mundo, Detalles abre Ayuda en un diálogo, no en la página.
+async function ayudaMundo(page, quien) {
+  for (const id of ["mundo-abrir-detalles", "mundo-ver-como"]) {
+    const visible = await page.waitFor(`document.getElementById('${id}')?.checkVisibility()`, 4000);
+    if (!visible.ok) {
+      check(`${quien}: no está el acceso a la ayuda`, false, id);
+      return false;
+    }
+    await page.eval(`document.getElementById('${id}').click(); true`);
+  }
+  const dialogo = "#mundo-como-se-usa[open]";
+  const abierto = await page.waitFor(`document.querySelector('${dialogo}')?.checkVisibility()`, 4000);
+  check(`${quien}: se abre el diálogo de ayuda`, abierto.ok);
+  if (!abierto.ok) return false;
+  await sleep(700);
+  const t = await enLaPagina(page, (selector) => {
+    const d = document.querySelector(selector);
+    return {
+      foco: d.contains(document.activeElement),
+      pasos: [...d.querySelectorAll(".mu-paso")].filter(x => x.checkVisibility() && x.innerText.trim()).length,
+      principales: d.querySelectorAll(".primary").length,
+    };
+  }, dialogo);
+  check(`${quien}: el foco entra al diálogo`, t.foco);
+  check(`${quien}: se ven los tres pasos`, t.pasos === 3, String(t.pasos));
+  check(`${quien}: sin botones principales`, t.principales === 0);
+  return true;
+}
 
 /**
  * "¿Cómo se usa?" (src/ui/tutorial.ts, diseño del onboarding del 22 de octubre
@@ -646,8 +705,7 @@ const SIN_CUENTA = `JSON.stringify((() => {
  * vuelta en el botón al cerrar con Escape. Y lo de siempre: contraste, blancos
  * de toque, sin scroll de costado.
  */
-async function tutorialEnLaPagina(page, etiqueta, tema, movil) {
-  const quien = `${etiqueta} ${tema}: "¿Cómo se usa?"`;
+async function abrirTutorial(page, quien, movil) {
   await page.eval("(() => { const d = document.getElementById('mas-opciones'); if (d) d.open = true; return true; })()");
   await sleep(200);
   if (conMomentos) {
@@ -656,8 +714,13 @@ async function tutorialEnLaPagina(page, etiqueta, tema, movil) {
   } else {
     const hay = await page.eval("!!document.getElementById('btn-como') && document.getElementById('btn-como').checkVisibility()");
     check(`${quien} está a la vista al abrir Más opciones`, hay);
-    if (!hay) return;
+    if (!hay) return false;
     await page.eval("document.getElementById('btn-como').scrollIntoView({ block: 'center' }); document.getElementById('btn-como').click(); true");
+  }
+  const panel = await page.waitFor("document.getElementById('como-panel')?.checkVisibility()", 4000);
+  if (!panel.ok) {
+    check(`${quien}: no apareció el panel`, false);
+    return false;
   }
   await sleep(700);
   const t = JSON.parse(await page.eval(`JSON.stringify((() => {
@@ -679,24 +742,38 @@ async function tutorialEnLaPagina(page, etiqueta, tema, movil) {
   check(`${quien}: sin ningún botón de color adentro`, t.principales === 0, `${t.principales}`);
   check(`${quien}: ${movil ? "una tarjeta a la vez" : conMomentos ? "las tres tarjetas" : "las cuatro tarjetas"}`, movil ? t.tarjetas === 1 : t.tarjetas === (conMomentos ? 3 : 4), `${t.tarjetas} a la vista`);
   check(`${quien}: abre en el paso en que se está ("Estás acá")`, t.aca === "2", `marca el ${t.aca || "ninguno"}`);
+  return true;
+}
+
+async function tutorialEnLaPagina(page, etiqueta, tema, movil) {
+  const quien = `${etiqueta} ${tema}: "¿Cómo se usa?"`;
+  const mundo = await page.eval("document.body.hasAttribute('data-mundo-vivo')");
+  if (mundo) {
+    if (!await ayudaMundo(page, quien)) return;
+  } else if (!await abrirTutorial(page, quien, movil)) return;
   const q = JSON.parse(await page.eval(PROBE));
   check(`${quien}: contraste del texto`, q.texto.length === 0, q.texto.slice(0, 3).map((x) => `"${x.t}" ${x.r}<${x.need}`).join(" | "));
   check(`${quien}: sin scroll horizontal`, q.scroll.doc <= q.scroll.vista + 1, `${q.scroll.doc} vs ${q.scroll.vista}`);
   check(`${quien}: nada se sale de su caja`, q.desbordes.length === 0, q.desbordes.slice(0, 3).map((x) => `"${x.t}" ${x.sw}>${x.cw}`).join(" | "));
   if (movil) check(`${quien}: blancos de toque de 44 px`, q.toques.length === 0, q.toques.slice(0, 3).map((x) => `"${x.t}" ${x.h}px`).join(" | "));
-  await page.eval("document.getElementById('como-panel').scrollIntoView({ block: 'start' }); true");
+  if (!mundo) await page.eval("document.getElementById('como-panel').scrollIntoView({ block: 'start' }); true");
   await sleep(300);
   await page.screenshot(join(outDir, `ui-tutorial-${etiqueta}-${tema}.png`));
   // De a una: "Siguiente" pasa a la tarjeta que sigue.
-  if (movil) {
+  if (!mundo && movil) {
     await page.eval("document.getElementById('como-sig').click(); true");
     await sleep(200);
     const paso = await page.eval("[...document.querySelectorAll('#como-panel .como-tarjeta')].find((li) => getComputedStyle(li).display !== 'none')?.dataset.paso || ''");
     check(`${quien}: "Siguiente" pasa de tarjeta`, paso === "3", `se ve la ${paso}`);
   }
-  await page.eval("document.getElementById('como-titulo').focus(); true");
+  if (!mundo) await page.eval("document.getElementById('como-titulo').focus(); true");
   await tecla(page, "Escape");
   await sleep(300);
+  if (mundo) {
+    const volvio = await page.eval("!document.querySelector('#mundo-como-se-usa[open]') && document.activeElement.id === 'mundo-abrir-detalles'");
+    check(`${quien}: Escape lo cierra y el foco vuelve a Detalles`, volvio);
+    return;
+  }
   const c = JSON.parse(await page.eval("JSON.stringify({ cerrado: document.getElementById('como-panel').hidden, foco: document.activeElement && (document.activeElement.id || document.activeElement.className) })"));
   check(`${quien}: Escape lo cierra y el foco vuelve al botón`, c.cerrado && (conMomentos ? ["momento-como-fila", "mas-btn"] : ["btn-como"]).includes(c.foco), JSON.stringify(c));
 }
@@ -712,6 +789,11 @@ async function tutorialEnLaPagina(page, etiqueta, tema, movil) {
  * tiene la suya la conserva en memoria) y la marca de Google.
  */
 async function sinSesionGuardada(page) {
+  // La página carga más recursos que los 250 que Chrome conserva por defecto.
+  // Sin esto se pierden las URL de account e history aunque estén cargados.
+  await page.send("Page.addScriptToEvaluateOnNewDocument", {
+    source: "performance.setResourceTimingBufferSize(5000)",
+  });
   await page.send("Page.addScriptToEvaluateOnNewDocument", {
     source: "(() => { try { for (const k of Object.keys(localStorage)) if (/^tinkazo\.session\.kind\.|^tinkazo\.pollar\.intent$/.test(k)) localStorage.removeItem(k); } catch {} })()",
   });
@@ -852,6 +934,14 @@ async function chipsFueraYRetomando(browser, sinCuenta, p, tema) {
   }
 }
 
+// No forzar ?mundo=1: interesa detectar también un armado con la cara equivocada.
+async function hayMesa(page, pre) {
+  if (!exigirMundo) return true;
+  const lista = await page.waitFor("document.body.hasAttribute('data-mundo-vivo') && document.getElementById('mundo-abrir-detalles')?.checkVisibility()", 8000);
+  if (!lista.ok) check(`${pre}: no apareció la mesa del mundo`, false);
+  return lista.ok;
+}
+
 async function run() {
   await mkdir(outDir, { recursive: true });
   const browser = await launch({ width: 1440, height: 900 });
@@ -888,10 +978,15 @@ async function run() {
           await sinSesionGuardada(sinCuenta);
           await sinCuenta.send("Page.navigate", { url: `${base}/?theme=${tema}&red=prueba&lang=es#sortear` });
           await sinCuenta.waitFor("document.readyState === 'complete' && document.fonts && document.fonts.status === 'loaded'", 15000);
-          await sinCuenta.waitFor(`${HAY_BOTON_ENTRAR_JS} && !!document.getElementById('btn-sample')`, 20000);
+          const lista = await sinCuenta.waitFor(`${HAY_BOTON_ENTRAR_JS} && !!document.getElementById('btn-sample')`, 20000);
+          if (!lista.ok) {
+            check(`${etiqueta} ${tema}: no apareció la herramienta sin cuenta`, false);
+            continue;
+          }
           await sinCuenta.eval(`document.getElementById('btn-sample').click(); true`);
           await sleep(900);
           await sinCuenta.eval(A_LA_MESA_JS);
+          if (!await hayMesa(sinCuenta, `${etiqueta} ${tema}`)) return;
           const f = JSON.parse(await sinCuenta.eval(SIN_CUENTA));
           check(
             `${etiqueta} ${tema}: sin cuenta, lo que se lee no se apaga`,
@@ -899,8 +994,8 @@ async function run() {
             f.apagados.join(", "),
           );
           check(
-            `${etiqueta} ${tema}: sin cuenta, "Sellar los N nombres" es la acción principal`,
-            f.ariaSellar === "true" && (conMomentos ? /^(Entrar para sellar|Sign in to seal)$/ : teclaConNombres()).test(f.textoSellar) && f.principalSellar,
+            `${etiqueta} ${tema}: sin cuenta, "${f.mundo || conMomentos ? "Entrar para sellar" : "Sellar los N nombres"}" es la acción principal`,
+            f.ariaSellar === "true" && (f.mundo || conMomentos ? /^(Entrar para sellar|Sign in to seal)$/ : teclaConNombres()).test(f.textoSellar) && f.principalSellar,
             `aria-disabled ${f.ariaSellar}, "${f.textoSellar}", principal ${f.principalSellar}`,
           );
           const sq = JSON.parse(await sinCuenta.eval(PROBE));
@@ -932,6 +1027,12 @@ async function run() {
           );
           const campos = JSON.parse(await sinCuenta.eval(`JSON.stringify([...document.querySelectorAll('main textarea, main input:not([type=file]):not([type=hidden]), main select')].filter((e) => e.getClientRects().length && parseFloat(getComputedStyle(e).fontSize) < 16).map((e) => (e.id || e.tagName) + ' ' + getComputedStyle(e).fontSize))`));
           check(`${etiqueta} ${tema}: los campos son de 16 px, para que el celular no agrande la página al tocarlos`, campos.length === 0, campos.join(", "));
+          // No alcanza con que la tecla parezca la principal: tiene que abrir el ingreso.
+          if (f.mundo && f.principalSellar) {
+            await clic(sinCuenta, "#btn-freeze");
+            const ingreso = await sinCuenta.waitFor(HAY_VENTANA_JS, 5000);
+            check(`${etiqueta} ${tema}: la acción principal de la mesa abre el ingreso`, ingreso.ok);
+          }
         } finally {
           try {
             await sinCuenta.send("Page.close");
@@ -941,7 +1042,7 @@ async function run() {
         }
 
         const ok = await connect(page, p, tema);
-        check(`${etiqueta} ${tema}: conecta una cuenta`, ok);
+        if (ok !== null) check(`${etiqueta} ${tema}: conecta una cuenta`, ok);
         if (!ok) continue;
 
         // La cabecera, con la sesión abierta.
@@ -975,9 +1076,10 @@ async function run() {
         await page.screenshot(join(outDir, `ui-cabecera-${etiqueta}-${tema}.png`));
 
         // El panel de la cuenta, en sus tres formas, y el paso de fondos.
-        await panelDeLaCuenta(page, p, tema, primera);
-        primera = false;
-        await variantesDelPanel(page, p, tema);
+        if (await panelDeLaCuenta(page, p, tema, primera)) {
+          primera = false;
+          await variantesDelPanel(page, p, tema);
+        }
         await ventanaDeRearmar(page, p, tema);
         await pasoDeFondos(browser, p, tema);
 
@@ -1265,10 +1367,15 @@ async function run() {
           await z.send("Emulation.setDeviceMetricsOverride", { width: 681, height: 316, deviceScaleFactor: 2, mobile: false, screenWidth: 681, screenHeight: 316 });
           await sinSesionGuardada(z);
           await z.send("Page.navigate", { url: `${base}/?theme=${tema}&red=prueba&lang=es#sortear` });
-          await z.waitFor("document.readyState === 'complete' && !!document.getElementById('btn-sample')", 20000);
+          const lista = await z.waitFor("document.readyState === 'complete' && !!document.getElementById('btn-sample')", 20000);
+          if (!lista.ok) {
+            check(`zoom-200 ${tema}: no apareció la herramienta sin cuenta`, false);
+            continue;
+          }
           await z.eval("document.getElementById('btn-sample').click(); true");
           await sleep(900);
           await z.eval(A_LA_MESA_JS);
+          if (!await hayMesa(z, `zoom-200 ${tema}`)) return;
           await tutorialEnLaPagina(z, "zoom-200", tema, true);
           check(`zoom-200 ${tema}: sin excepciones`, z.exceptions.length === 0, z.exceptions.slice(0, 2).join(" | "));
         } finally {
