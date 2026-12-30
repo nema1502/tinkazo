@@ -1,3 +1,4 @@
+import type { Vista } from "../pixi/encuadre";
 import { MARCADOR, medidasMarcador } from "../pixi/kit/marcador";
 
 /**
@@ -71,6 +72,9 @@ export const FONDO_CARTEL = 18;
 /** Cuánto baja la sombra del marcador por debajo de su caja, en unidades `u` (`marcador-vista.ts`). */
 const SOMBRA_MARCADOR = 5;
 
+/** Hasta dónde baja el marcador QUEDAN con su sombra. La cinta del camino, al lado, llega un poco menos. */
+export const bajoDelMarcador = (p: Pantalla): number => p.top + (MARCADOR.y + SOMBRA_MARCADOR) * p.u + medidasMarcador(p.u).alto;
+
 /**
  * Dónde empieza el primer renglón del cartel de nombres (el de las tandas, a la izquierda, y el del corral), de modo
  * que su fondo quede **debajo** del marcador QUEDAN con su sombra y un poco de aire. Se mide del rectángulo del
@@ -78,8 +82,7 @@ const SOMBRA_MARCADOR = 5;
  */
 export function arribaDelCartel(p: Pantalla): number {
   const k = p.u;
-  const sombra = p.top + MARCADOR.y * k + medidasMarcador(k).alto + SOMBRA_MARCADOR * k;
-  return Math.max(hudDe(p).bajo + 10 * k, sombra + (3 + FONDO_CARTEL) * k);
+  return Math.max(hudDe(p).bajo + 10 * k, bajoDelMarcador(p) + (3 + FONDO_CARTEL) * k);
 }
 
 export interface Forma {
@@ -258,4 +261,25 @@ export function vistaDelCorral(P: Pantalla, forma: Pick<Forma, "y0" | "y1">, o: 
   }
   const z = Math.max(0.6, Math.min(1, (P.bottom - o.yTop) / (forma.y1 - forma.y0 + 20 * P.u)));
   return { x: o.camX, y: forma.y0 - 14 * P.u - (o.yTop - P.h / 2) / z, z };
+}
+
+/** Cuánto tarda la cámara en llegar de la vista del corral a la pista, en segundos, y qué tan seco sigue a donde le piden (`tomaGrupo` y `Camera`). */
+export const LLEGA_A_LA_PISTA = 2.2, RITMO_DEL_GRUPO = 6;
+/**
+ * Por dónde pasa la cámara del grupo desde que larga: sale de `desde` y va detrás de lo que le piden (`pide`, a los `s` segundos) como la del estadio.
+ * Una vista cada `cada` segundos, la primera es `desde`.
+ */
+export function vistasAlLargar(desde: Vista, pide: (s: number) => Vista, hasta = LLEGA_A_LA_PISTA, cada = 0.2): (Vista & { s: number })[] {
+  const PASOS = 6, arrima = 1 - Math.exp((-RITMO_DEL_GRUPO * cada) / PASOS), van = [{ s: 0, x: desde.x, y: desde.y, z: desde.z }];
+  let { x, y, z } = desde;
+  for (let i = 1; i <= Math.round(hasta / cada); i++) {
+    for (let j = 1; j <= PASOS; j++) {
+      const a = pide((i - 1 + j / PASOS) * cada);
+      x += (a.x - x) * arrima;
+      y += (a.y - y) * arrima;
+      z += (a.z - z) * arrima;
+    }
+    van.push({ s: i * cada, x, y, z });
+  }
+  return van;
 }

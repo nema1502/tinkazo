@@ -70,6 +70,12 @@ describe("current-frame crown clearance", () => {
     });
   }
 
+  it("builds the crown before the first frame, so its real size is known while the game is still playing", async () => {
+    const f = await fixture(142, 156, 170, 100, false);
+    expect(vi.mocked(f.S.crown).mock.invocationCallOrder[0]).toBeLessThan(f.cam.update.mock.invocationCallOrder[0]!);
+    f.body.destroy(); f.S.scene.destroy();
+  });
+
   it("preserves existing games without the optional hook, including crown time, winner and cleanup", async () => {
     const f = await fixture(142, 156, 170, 100, false);
     expect(f.order).toEqual(["draw", "crown"]);

@@ -116,13 +116,11 @@ body[data-mundo-vivo] main #sec-participants #momento-lista.mu-texto #ta { flex:
 .mu-cosas button:active { transform: scale(.93); }
 @media (hover: hover) { .mu-cosas button:hover { transform: translateY(-3px); } .mu-cosas button:hover .mu-cosa { animation: mu-brinca 380ms var(--mu-llega); } }
 .mu-vuelo { position: absolute; left: 0; top: 0; z-index: 9; width: 54px; height: 54px; transform-origin: 0 0; pointer-events: none; }
-.mu-vuelo > * { display: block; width: 100%; height: 100%; }
 
 /* ---------------------------------------------------------------- los juegos y los detalles */
 .mu-cartas { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 4px 0 6px; }
 /* Los ocho a la vista sin deslizar: en un celular chico las fotos son más bajas. */
 .mu-carta { position: relative; width: 100%; aspect-ratio: 1.12; max-height: max(84px, calc((90dvh - 142px) / 4)); border-radius: 18px; background: var(--mu-suave); box-shadow: 0 5px 0 var(--mu-canto); overflow: hidden; transition: transform 200ms var(--mu-rebote); }
-.mu-carta img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .mu-carta b { position: absolute; left: 8px; right: 8px; bottom: 8px; padding: 4px 6px 5px; border-radius: 9px; background: var(--mu-vidrio); color: var(--mu-tinta); font-size: 17px; font-weight: 900; line-height: 1.15; }
 .mu-carta em { position: absolute; right: 8px; top: 8px; max-width: calc(100% - 16px); padding: 2px 9px 3px; border-radius: 8px; background: var(--mu-boton); color: var(--mu-boton-letra); font-size: 16px; font-style: normal; font-weight: 900; line-height: 1.2; }
 /* El elegido lleva su nombre en oscuro y con una tilde. El anillo es solo de quien tiene el foco: los dos juntos no se confunden. */

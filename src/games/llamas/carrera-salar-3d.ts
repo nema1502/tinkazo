@@ -6,7 +6,7 @@ import {
 import { enElVideo } from "../para-el-video";
 import { sigueEn, unaPorPrograma } from "../tres/armado";
 import { hash } from "../tres/ids";
-import { Cajas, geoPaja, geoRoca, type Campo3D, type Guarda, type OpcionesCampo } from "./carrera-3d-altiplano";
+import { Cajas, geoPaja, geoRoca, tramosDeLaSoga, type Campo3D, type Guarda, type OpcionesCampo } from "./carrera-3d-altiplano";
 import { armarArco, hocicoDe, type ArcoDeFiesta } from "./carrera-3d-fiesta";
 import { juntar, manchaBlanda, vestir } from "./carrera-3d-llama";
 import { escala3D, ZC, type Geometria3D } from "./carrera-3d-mapa";
@@ -461,16 +461,18 @@ export function crearMundoDelSalar(c: ContextoDeEdicion): MundoDeEdicion {
       return tinta.setHex(0xaebbe0);
     });
     {
-      const paso = g.pasoPostes, xs: number[] = [], ALTO = 2.7, desde = g.rotuloSalida && g.w >= g.h ? 8.2 : -Infinity, z = zTop - 0.05;
-      for (let x = g.F0 + (Math.max(0, Math.floor((g.F0 - 400 * u) / paso)) + 0.5) * paso; x < g.metaX - 40 * u; x += paso * (1 - 0.6 * c01((x - g.Xs) / Math.max(1, g.metaX - g.Xs)))) if (x * s > desde) xs.push(x * s);
-      if (xs.length > 1) {
-        sembrar(b.add(vestir(new CylinderGeometry(0.06, 0.09, ALTO, 6, 1).translate(0, ALTO / 2, 0), [0.24, 0.19, 0.22])), matSal, xs.length, (i) => {
-          d.position.set(xs[i] as number, 0, z);
+      const paso = g.pasoPostes, xs: number[] = [], ALTO = 2.7, z = zTop - 0.05;
+      for (let x = g.F0 + (Math.max(0, Math.floor((g.F0 - 400 * u) / paso)) + 0.5) * paso; x < g.metaX - 40 * u; x += paso * (1 - 0.6 * c01((x - g.Xs) / Math.max(1, g.metaX - g.Xs)))) xs.push(x * s);
+      const tramos = tramosDeLaSoga(xs, o.huecoDeLaSoga), van = tramos.flat();
+      if (van.length > 1) {
+        const postes = sembrar(b.add(vestir(new CylinderGeometry(0.06, 0.09, ALTO, 6, 1).translate(0, ALTO / 2, 0), [0.24, 0.19, 0.22])), matSal, van.length, (i) => {
+          d.position.set(van[i] as number, 0, z);
           return null;
         });
+        if (postes) postes.userData.que = "postes de la soga";
         const soga = new Cajas(), luces: [number, number, number][] = [], cae = (k: number, largo: number): number => ALTO - 0.1 - Math.min(0.75, 0.085 * largo) * 4 * k * (1 - k);
-        xs.forEach((xa, i) => {
-          const xb = xs[i + 1];
+        for (const tramo of tramos) tramo.forEach((xa, i) => {
+          const xb = tramo[i + 1];
           if (xb === undefined) return;
           const largo = xb - xa, n = Math.max(3, Math.round(largo / 0.72)), punto = (k: number): Vector3 => new Vector3(mezcla(xa, xb, k), cae(k, largo), z);
           for (let k = 0; k < 6; k++) soga.vara(0x5a5f86, punto(k / 6), punto((k + 1) / 6), 0.03);
@@ -478,6 +480,7 @@ export function crearMundoDelSalar(c: ContextoDeEdicion): MundoDeEdicion {
         });
         soga.armar(fijo, b);
         const luz = hilera(fijo, b, luces, 0.095, 0.62);
+        luz.userData.que = "lo que cuelga de la soga";
         bombitas.push(luz);
         const abajo = sinReflejo(new Group());
         abajo.scale.y = -1;

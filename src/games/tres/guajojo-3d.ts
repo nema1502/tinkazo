@@ -6,7 +6,7 @@ import { armarAgua, crearEstelas, crearOndas, geoFlor, geoPlato, geoVictoria, ty
 import { armarAve, geoPluma, type Ave } from "./guajojo-3d-ave";
 import { armarPublico, clavesDeLaGente, ladosDe, type PersonaPuesta, type Publico } from "./guajojo-3d-gente";
 import { crearLuces, materialDeAire, materialDelMonte, texturaDeRuido } from "./guajojo-3d-luz";
-import { ALTO_AVE, CABEZA_ACOSTADA, CARA_AVE, CORONILLA, CORONILLA_DORMIDA, DE_PIE, HUNDIDO, ID_AVE, K, LUNA_PARADA, NADIE, Noche, PISO, VUELTA_FIESTA, camaraDe, deOro, dondeMira, esOtraForma, esParada, frenteDe, haciaLaPantalla, hojaDeFiesta, loMasJunto, lugarParaRayos, mece, ordenDeLlegada, orillaDe, plazaDe, saltar, saltoAlMedio, seguirDespues, suave, tamanoDelAve, vueloDe, vueloDeFiesta, type Donde, type EntradaGuajojo, type Forma, type Plaza, type Salto, type Vuelo } from "./guajojo-3d-mapa";
+import { ALTO_AVE, CABEZA_ACOSTADA, CARA_AVE, CORONILLA, CORONILLA_DORMIDA, DE_PIE, HUNDIDO, ID_AVE, K, LUNA_PARADA, NADIE, Noche, PISO, VUELTA_FIESTA, camaraDe, deOro, dondeMira, esOtraForma, esParada, frenteDe, haciaLaPantalla, hojaDeFiesta, loQueCrecen, lugarParaRayos, mece, ordenDeLlegada, orillaDe, plazaDe, saltar, saltoAlMedio, seguirDespues, suave, tamanoDelAve, vueloDe, vueloDeFiesta, type Donde, type EntradaGuajojo, type Forma, type Plaza, type Salto, type Vuelo } from "./guajojo-3d-mapa";
 import { armarMonte, type Monte } from "./guajojo-3d-monte";
 import { crearSueno, type Sueno } from "./guajojo-3d-sueno";
 import { Brillos, Llamas } from "./guajojo-3d-velas";
@@ -330,12 +330,6 @@ export const fabricaGuajojo: Fabrica3D<EntradaGuajojo> = (motor, o) => {
     }
     return recientes[sobran] ?? 9;
   };
-  /** Hasta cuánto crecen los que quedan en vela, contra lo que miden. */
-  const hastaDonde = (enVela: number, F: number): number => {
-    const quiere = Math.max(Math.min(1.3, 1.95 / F), 1.2 / F);
-    if (enVela <= plaza!.pie.length || enVela > 40) return quiere;
-    return Math.min(quiere, Math.max(Math.min(1.3, quiere), (1.9 * loMasJunto(donde, sigue)) / F));
-  };
 
   /** Cuánto da vuelta la cabeza alguien para mirar a quien le tocó: a quien tiene más cerca de los que tienen un rayo encima. */
   const haciaQuien = (e: EntradaGuajojo, i: number, rayos: number, giro: number): number => {
@@ -458,7 +452,7 @@ export const fabricaGuajojo: Fabrica3D<EntradaGuajojo> = (motor, o) => {
     // Cuando quedan los últimos crecen un poco, todos igual: con mucha gente las hojas son chicas y a ellos se los tiene que ver.
     // Crecen de a poco, desde que quedaron pocos o desde que amanece. Con más premios que lugares al pie del ave cada quien sigue en su hoja, y
     // crece hasta donde entra sin tocar a quien tiene al lado.
-    const crecen = Math.max(enVela <= P.pie.length ? suave(haceQueQuedan(e, n, P.pie.length - enVela) / 0.8) : 0, suave(mo.alba / 0.8)), estrella = crecen > 0 ? 1.1 + (hastaDonde(enVela, F) - 1.1) * crecen : 1.1;
+    const crecen = Math.max(enVela <= P.pie.length ? suave(haceQueQuedan(e, n, P.pie.length - enVela) / 0.8) : 0, suave(mo.alba / 0.8)), estrella = crecen > 0 ? 1.1 + (loQueCrecen(P, enVela, donde, sigue) - 1.1) * crecen : 1.1;
     const sola = enVela === 1;
     let fx = 0, fz = 0, fuegos = 0, np = 0;
     const turnos = cuadro > 0 && !G.deVinilo && !balsa && (ahorra || (n > 300 && mo.alba < 0 && !mo.casi)), cada = ahorra ? 6 : 3;
