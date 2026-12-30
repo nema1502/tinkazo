@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { type EventoDeHoy, MARGEN_DEL_CIERRE_MS, despuesDeSellar, hablaDeEventos, leerEvento, leerNumerosDelEvento, loDeEstaTanda, proximoCambio, puedeSellar } from "./evento-cuenta";
+import { type EventoDeHoy, MARGEN_DEL_CIERRE_MS, cuandoPreguntar, despuesDeSellar, hablaDeEventos, leerEvento, leerNumerosDelEvento, loDeEstaTanda, proximoCambio, puedeSellar } from "./evento-cuenta";
 import { LINEAS_DEL_EVENTO, PALABRAS_DEL_EVENTO, PALABRAS_SIN_VENTA, hablarDeEventos, teclaDelMes } from "./evento-textos";
 import { T } from "./i18n";
 import { decidirAcceso, sorteosDelSello } from "./stellar/acceso-oficial";
@@ -123,6 +123,19 @@ describe("lo que hace el sorteo que se está armando", () => {
     expect(loDeEstaTanda(lleno, 0, 50, AHORA)).toEqual({ que: "cortesia", usa: 0 });
     expect(loDeEstaTanda(lleno, 0, 51, AHORA)).toEqual({ que: "no-alcanza", usa: 1 });
     expect(loDeEstaTanda(lleno, 1, 300, AHORA)).toEqual({ que: "no-alcanza", usa: 2 });
+  });
+
+  it("lee si el tope que se llenó es el de los sorteos gratis, y un servicio que no lo dice no lo cambia", () => {
+    const con = (tope: Record<string, unknown>) => leerEvento({ prendida: true, horas: 12, tandas: 8, premios: 50, abierto: null, usa: [{ hasta: 300, usa: 1 }], cortesia: 0, lugar: true, tope: { quedan: 0, max: 8, faltaMs: 60_000, ...tope } }, AHORA)?.tope;
+    expect(con({ deRegalo: true })).toEqual({ quedan: 0, max: 8, vuelve: AHORA + 60_000, deRegalo: true });
+    expect(con({})).toEqual({ quedan: 0, max: 8, vuelve: AHORA + 60_000 });
+  });
+
+  it("vuelve a preguntar un cuarto de hora antes del final que le dijeron, también si esa hora pasó sin haber leído de nuevo", () => {
+    const abierto = leido().abierto;
+    const cuando = AHORA + 11 * H - 15 * 60_000;
+    expect([cuandoPreguntar(abierto, AHORA), cuandoPreguntar(abierto, cuando - 1)]).toEqual([cuando, cuando]);
+    expect([cuandoPreguntar(abierto, cuando), cuandoPreguntar(null, AHORA)]).toEqual([null, null]);
   });
 
   it("sin lugar hoy en el servicio se dice antes del toque, se frena antes de la firma y no manda a sumar", () => {

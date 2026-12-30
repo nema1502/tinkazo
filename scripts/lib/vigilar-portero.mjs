@@ -114,16 +114,16 @@ export function principal(argv, { log = console.log, ahora = new Date() } = {}) 
     log("Uso: node scripts/lib/vigilar-portero.mjs <estado.json> [--anterior N.json] [--guardar N.json] [--sin-memoria] [--resumen N.md]");
     return 1;
   }
+  const recordado = recordadoDe(anterior, log);
   let lectura;
   try {
-    lectura = revisarPortero(JSON.parse(readFileSync(archivo, "utf8")));
+    lectura = revisarPortero(JSON.parse(readFileSync(archivo, "utf8")), sinMemoria ? [] : recordado.claves);
   } catch {
     // Un portero que no contesta es un problema como los otros: se avisa una vez, no en cada corrida. No se copia el
     // motivo del error: puede traer un pedazo de lo que había en el archivo.
     lectura = { problemas: ["No se pudo leer la respuesta del portero: no contestó bien o lo que mandó no se entiende"], claves: [SIN_LECTURA] };
   }
   const { problemas, claves } = lectura;
-  const recordado = recordadoDe(anterior, log);
   const decision = decidirAviso({ claves, recordado, ahora, usarMemoria: !sinMemoria });
   // Lo avisado se guarda aunque se avise: si no, el mismo aviso se repetiría en cada corrida.
   if (guardar) {

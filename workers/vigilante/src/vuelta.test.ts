@@ -103,6 +103,27 @@ const CASOS: Array<{ nombre: string; estado: () => unknown; asunto: RegExp; cifr
     cifras: ["error-config"],
     clave: "devoluciones-a-mano",
   },
+  {
+    nombre: "la bolsa de los sellos con la llave, cerca de su tope",
+    estado: () => estadoBien({ passkey: { gasto24h: { sello: 50_000_000 }, bolsas: { sello: 80_000_000 }, renta: { mantenidas: 1, miradas24h: 1 } }, eventos: { listo: true, apartadoLlave: 20_000_000 } }),
+    asunto: /^Queda poco lugar para sellar con la llave$/,
+    cifras: ["Van 7,0 XLM de 8,0 XLM", "llave_bolsa_sello"],
+    clave: "bolsa-de-la-llave",
+  },
+  {
+    nombre: "la bolsa general, cerca de su tope",
+    estado: () => estadoBien({ topeGeneralStroops: 150_000_000, gasto24h: 130_000_000 }),
+    asunto: /^Queda poco lugar para sellar con la cuenta de Google$/,
+    cifras: ["Van 13,0 XLM de 15,0 XLM", "tope_general_stroops"],
+    clave: "bolsa-general",
+  },
+  {
+    nombre: "quien espera con sus 8 sorteos de regalo, con las bolsas lejos de su tope",
+    estado: () => estadoBien({ eventos: { listo: true, esperanLlave: 2, esperanCuentas: 0 } }),
+    asunto: /^Hay quien llegó a sus 8 sorteos de regalo y espera$/,
+    cifras: ["Con la llave esperan 2 y con la cuenta de Google 0", "llave_bolsa_sello"],
+    clave: "regalo-en-espera",
+  },
   { nombre: "firmas sin explicar, tramo bajo", estado: () => estadoBien({ firmasSinExplicar: 14 }), asunto: /sin explicar/i, cifras: ["14"], clave: "firmas-sin-explicar:mas-de-10" },
   { nombre: "firmas sin explicar, tramo medio", estado: () => estadoBien({ firmasSinExplicar: 80 }), asunto: /sin explicar/i, cifras: ["80"], clave: "firmas-sin-explicar:mas-de-50" },
   { nombre: "firmas sin explicar, tramo alto", estado: () => estadoBien({ firmasSinExplicar: 300 }), asunto: /sin explicar/i, cifras: ["300"], clave: "firmas-sin-explicar:mas-de-200" },
@@ -122,6 +143,23 @@ const CASOS: Array<{ nombre: string; estado: () => unknown; asunto: RegExp; cifr
   { nombre: "un portero que no dice si paga", estado: () => estadoBien({ modo: undefined }), asunto: /^No se puede leer si el portero paga$/, cifras: ["Portero: sin leer"], clave: "modo:sin-leer" },
   { nombre: "el portero sin su llave", estado: () => estadoBien({ llave: null }), asunto: /^El portero no tiene la llave: nadie puede sellar$/, cifras: ["CLAVE_PATROCINADOR"], clave: "portero-sin-llave" },
 ];
+
+describe("la bolsa de los sellos que sube y baja en una noche", () => {
+  it("manda un correo al pasar el 80 % y uno al bajar del 60 %, y nada en el medio", async () => {
+    const con = (xlm: number) => estadoBien({ passkey: { gasto24h: { sello: xlm * 10_000_000 }, bolsas: { sello: 80_000_000 }, renta: { mantenidas: 1, miradas24h: 1 } } });
+    const m = mundoFalso({ estado: con(6.5) });
+    const asuntos = (): string[] => m.correo.enviados.map((c) => c.subject);
+    await m.vuelta();
+    for (const xlm of [6.2, 6.5, 5, 7, 4.9]) {
+      m.portero.estado = con(xlm);
+      await m.vueltaEn(10);
+    }
+    expect(asuntos()).toEqual(["Queda poco lugar para sellar con la llave"]);
+    m.portero.estado = con(4.7);
+    await m.vueltaEn(10);
+    expect(asuntos()).toEqual(["Queda poco lugar para sellar con la llave", "Arreglado: lugar para sellar con la llave"]);
+  });
+});
 
 describe("cada tipo de problema se avisa por correo", () => {
   for (const caso of CASOS) {

@@ -17,6 +17,12 @@
  *  - El primer sello aparta en su bolsa del día lo de 1 tanda más, hasta que se usa, el evento se llena o termina (`apartado`). Eso
  *    frena solo a quien todavía no abrió su evento: al que está en el medio del suyo lo frena nada más que lo gastado, como sin la
  *    regla. Una persona aparta una sola vez: al abrir otro evento, el de antes le cede lo suyo, y lo recupera si ese otro sello no entró.
+ *  - Quien solo tiene sorteos de regalo sella siempre 8 en 24 horas, los reparta como los reparta, sin contar los que no hicieron su
+ *    sorteo. Llega a los 12 de cualquiera si lo que le falta para los 12 entra en la parte de la bolsa del día que dice
+ *    `AJUSTE_PARTE_DEL_REGALO` (`Cupos.topeDe`). Se mira al sellar uno con el que podría pasar de 8: si entra, lo tiene dado
+ *    (`eventos_pases`) mientras ese evento dure, y el que abra mientras tanto también lo tiene. Hasta tenerlo dado se le dicen solo los
+ *    que son seguros. Las dos de cortesía pasan de los 8 si queda lugar para que otra persona abra su evento. A quien pagó o recibió otra
+ *    cosa no se le mira.
  *
  * Con la variable en "0" no se abre ningún evento y todo es como antes, con una sola excepción: el que ya estaba abierto sigue
  * hasta su hora 12, porque ya se pagó. Volver a la versión anterior del código deja las dos tablas sin leer, y nada más.
@@ -45,10 +51,23 @@ export const TANDAS_APARTADAS = 1;
 /** Los topes de una persona: sellos cada 24 horas móviles, y por mes. */
 export const SELLOS_POR_DIA = 12;
 export const SELLOS_POR_MES = 60;
+/** Los que tiene siempre en 24 horas quien solo tiene sorteos de regalo: lo de un evento entero. */
+export const SELLOS_DE_REGALO = TANDAS_CON_LLAVE;
+
+/**
+ * Hasta qué parte de la bolsa del día, en por ciento, quien solo tiene sorteos de regalo puede pasar de `SELLOS_DE_REGALO`. Se mueve en
+ * caliente con su ajuste, de 1 a su techo, y 0 lo saca. Con 60 entran los 12 sellos de una persona sola, y quedan 8 para cada una de
+ * otras dos y lugar para la cuarta (`eventos-regalo.test.ts`).
+ */
+export const AJUSTE_PARTE_DEL_REGALO = "regalo_parte_bolsa";
+export const PARTE_DEL_REGALO = 60;
+export const TECHO_PARTE_DEL_REGALO = 100;
 
 /** Lo que vale con la variable prendida. `porDia` null: una cuenta verificada, que tiene sus propios topes. */
 export interface ReglaDelEvento {
   porDia: number | null;
+  /** Lo de `AJUSTE_PARTE_DEL_REGALO`, ya leído. Sin él, el tope es el mismo para todos. */
+  parteDelRegalo?: number;
 }
 
 /** De quién es el evento: la persona de la llave (también la de una cuenta de antes unida), la cuenta G del proveedor, o las dos. */
@@ -104,8 +123,11 @@ export interface EventoParaElSitio {
    * veces más se puede cerrar la lista en él, y qué le falta al servicio para esa noche, si falta algo. Se dice al abrir el panel.
    */
   empresa?: { cierres: number; falta?: "creditos" | "red" };
-  /** Cuántos sellos más deja el tope de la persona, su número y, sin ninguno, en cuánto vuelve. */
-  tope: { quedan: number; max: number; faltaMs: number | null };
+  /**
+   * Cuántos sellos más deja el tope de la persona, su número y, sin ninguno, en cuánto vuelve. `deRegalo`: el que lo llenó es el de quien
+   * solo tiene sorteos de regalo, que se puede levantar antes de esa hora.
+   */
+  tope: { quedan: number; max: number; faltaMs: number | null; deRegalo?: true };
 }
 
 /** Los estados de una fila de `uso` que cuentan. */
@@ -116,7 +138,7 @@ const premiosDe = (ganadores: number | null | undefined): number =>
   typeof ganadores === "number" && Number.isInteger(ganadores) && ganadores >= 1 ? ganadores : PREMIOS_MAXIMO;
 
 /** Cuántas tandas más acepta ese evento por ese camino, sin mirar los premios. */
-const lugaresDe = (ev: Abierto, llave: boolean): number => Math.max(0, Math.min(TANDAS_CON_LLAVE - ev.tandas, llave ? TANDAS_CON_LLAVE : ev.maxSinLlave - ev.sinLlave));
+export const lugaresDe = (ev: Abierto, llave: boolean): number => Math.max(0, Math.min(TANDAS_CON_LLAVE - ev.tandas, llave ? TANDAS_CON_LLAVE : ev.maxSinLlave - ev.sinLlave));
 
 /** Lo que gastaría esta tanda en ese evento, o null si no entra. */
 function gastoEn(ev: Abierto, premios: number, llave: boolean): number | null {
@@ -151,6 +173,27 @@ export function cortesiaDe(abiertos: readonly Abierto[], llave: boolean): { even
   return quedan > 0 ? { evento: ultimo.id, quedan } : null;
 }
 
+/** Cada cuánto se redondea lo que falta en la respuesta abierta. */
+const REDONDEO_MS = 15 * 60_000;
+const MINUTO_MS = 60_000;
+
+/**
+ * Lo del evento como sale en `/cupo`, que contesta sin sesión: sin la hora justa del primer sello. El final va al cuarto de hora del reloj
+ * y no de lo que falta, así preguntar muchas veces no la acerca, y hacia abajo: un sitio que no vuelve a preguntar dice antes de tiempo
+ * que el sorteo abre otro evento, y nunca que entra en uno que ya terminó. En la última media hora y en el tope del día va al minuto,
+ * hacia arriba: el sitio deja 3 minutos de margen y vuelve a preguntar en el toque. La persona con su sesión
+ * (`llave/rutas-identidad.ts`) lo ve entero.
+ */
+export function sinLaHoraJusta(e: EventoParaElSitio, ahora: number): EventoParaElSitio {
+  const hasta = (faltaMs: number, paso: number, redondeo: (x: number) => number = Math.ceil): number => redondeo((ahora + faltaMs) / paso) * paso - ahora;
+  const { abierto, tope } = e;
+  return {
+    ...e,
+    abierto: abierto && { ...abierto, faltaMs: abierto.faltaMs > 2 * REDONDEO_MS ? hasta(abierto.faltaMs, REDONDEO_MS, Math.floor) : hasta(abierto.faltaMs, MINUTO_MS) },
+    tope: { ...tope, faltaMs: tope.faltaMs === null ? null : hasta(tope.faltaMs, MINUTO_MS) },
+  };
+}
+
 /** Las cuentas G de las cuentas de antes unidas a una persona (tres veces la persona). Las mismas reglas que `deLasCuentasDeAntes`. */
 const CUENTAS_UNIDAS =
   "SELECT u.cuenta FROM uniones u WHERE u.persona = ? AND u.cuenta IS NOT NULL " +
@@ -158,11 +201,12 @@ const CUENTAS_UNIDAS =
   "UNION SELECT a.cuenta FROM altas a JOIN uniones u ON u.usuario = a.usuario WHERE u.persona = ? AND a.cuenta IS NOT NULL";
 
 export class Eventos {
-  /** Si alguna de las dos tablas no se pudo crear al arrancar: vale la regla de antes. */
+  /** Si alguna de las tablas no se pudo crear al arrancar: vale la regla de antes. */
   private sinTablas = false;
 
   constructor(private readonly sql: Sql) {
     try {
+      const sinPases = this.filas("SELECT 1 AS n FROM sqlite_master WHERE type = 'table' AND name = 'eventos_pases'").length === 0;
       for (const q of [
         [
           "CREATE TABLE IF NOT EXISTS eventos (id INTEGER PRIMARY KEY AUTOINCREMENT, usuario TEXT NOT NULL, cuenta TEXT, inicio INTEGER NOT NULL,",
@@ -173,6 +217,10 @@ export class Eventos {
         "CREATE INDEX IF NOT EXISTS eventos_inicio ON eventos (inicio)",
         "CREATE TABLE IF NOT EXISTS eventos_tandas (hash TEXT PRIMARY KEY, evento INTEGER NOT NULL, llave INTEGER NOT NULL, premios INTEGER NOT NULL, cortesia INTEGER NOT NULL, ms INTEGER NOT NULL)",
         "CREATE INDEX IF NOT EXISTS eventos_tandas_evento ON eventos_tandas (evento, ms)",
+        // En qué evento se le dio a quien solo tiene regalo pasar de `SELLOS_DE_REGALO`, y de qué bolsa (`llave`) se contó.
+        "CREATE TABLE IF NOT EXISTS eventos_pases (evento INTEGER NOT NULL, llave INTEGER NOT NULL, PRIMARY KEY (evento, llave))",
+        // A los que ya estaban abiertos cuando llegó esta regla se les había dicho que entraban los de cualquiera: lo tienen dado.
+        ...(sinPases ? ["INSERT INTO eventos_pases (evento, llave) SELECT id, llave FROM eventos"] : []),
       ]) {
         this.sql.exec(q);
       }
@@ -224,10 +272,11 @@ export class Eventos {
   /**
    * Anota el sello en su evento, en la transacción que lo reserva. Uno suelto no se anota. `propios`: los eventos que su dueño ya tenía
    * abiertos. `cierres`: cuántas tandas por el proveedor da la inscripción de la campaña, si no son las de siempre. Si abre otro, esos le ceden lo que apartaban: lo apartado es para una noche, y no una vez por cada sorteo que tenga.
+   * `pase`: con él, su dueño puede pasar de `SELLOS_DE_REGALO` mientras este evento dure.
    */
   anotar(
     plan: Plan,
-    p: { hash: string; dueno: Dueno; llave: boolean; ganadores: number | null | undefined; deCampana: boolean; cierres?: number; aparta: number; reserva: number; propios?: readonly number[] },
+    p: { hash: string; dueno: Dueno; llave: boolean; ganadores: number | null | undefined; deCampana: boolean; cierres?: number; aparta: number; reserva: number; propios?: readonly number[]; pase?: boolean },
     ahora: number,
   ): void {
     if (this.sinTablas || plan.que === "suelto") return;
@@ -251,6 +300,7 @@ export class Eventos {
       // Al agrandarse gastó lo que trae la inscripción de una campaña: recibe sus tandas, como si lo hubiera abierto.
       if (p.deCampana) this.sql.exec("UPDATE eventos SET max_sin_llave = ? WHERE id = ?", p.cierres ?? TANDAS_CON_LLAVE, evento);
     }
+    if (p.pase) this.sql.exec("INSERT OR IGNORE INTO eventos_pases (evento, llave) VALUES (?, ?)", evento, p.llave ? 1 : 0);
     this.sql.exec(
       "INSERT OR REPLACE INTO eventos_tandas (hash, evento, llave, premios, cortesia, ms) VALUES (?, ?, ?, ?, ?, ?)",
       p.hash,
@@ -296,6 +346,7 @@ export class Eventos {
     if (!heredera) {
       // Los que le habían cedido lo suyo lo recuperan, o se lo ceden al que este se lo había cedido.
       this.sql.exec("UPDATE eventos SET cedio = (SELECT b.cedio FROM eventos b WHERE b.id = ?) WHERE cedio = ?", evento, evento);
+      this.sql.exec("DELETE FROM eventos_pases WHERE evento = ?", evento);
       this.sql.exec("DELETE FROM eventos WHERE id = ?", evento);
       return;
     }
@@ -393,6 +444,29 @@ export class Eventos {
     return lista;
   }
 
+  /** Si con alguno de esos eventos se le dio a su dueño pasar de `SELLOS_DE_REGALO` en esa bolsa. */
+  tienePase(propios: readonly Abierto[], llave: boolean): boolean {
+    return propios.some((ev) => this.filas("SELECT 1 AS n FROM eventos_pases WHERE evento = ? AND llave = ?", ev.id, llave ? 1 : 0).length > 0);
+  }
+
+  /** Si en alguno de esos eventos entra otro sello sin gastar: su dueño lo tiene a medias. */
+  aMedias(propios: readonly Abierto[], llave: boolean): boolean {
+    return propios.some((ev) => gastoEn(ev, 1, llave) === 0);
+  }
+
+  /** De quién son los eventos abiertos con ese pase en esa bolsa, una vez cada persona, con sus eventos. */
+  conPase(llave: boolean, ahora: number): Array<{ dueno: Dueno; eventos: number[] }> {
+    if (this.sinTablas) return [];
+    const suyos = new Map<string, { dueno: Dueno; eventos: number[] }>();
+    for (const f of this.filas("SELECT e.id AS id, e.usuario AS usuario, e.cuenta AS cuenta FROM eventos_pases p JOIN eventos e ON e.id = p.evento WHERE e.inicio > ? AND p.llave = ? ORDER BY e.id", ahora - EVENTO_MS, llave ? 1 : 0)) {
+      const usuario = String(f.usuario);
+      const de = suyos.get(usuario) ?? { dueno: { persona: usuario.startsWith("cuenta:") ? null : usuario, cuenta: f.cuenta === null ? null : String(f.cuenta) }, eventos: [] };
+      de.eventos.push(Number(f.id));
+      suyos.set(usuario, de);
+    }
+    return [...suyos.values()];
+  }
+
   /**
    * Cuántas tandas más puede apartar un evento que se abre, con `libre` stroops en su bolsa después de su primer sello: las de
    * `TANDAS_APARTADAS`, o las que quepan. Un evento de un solo premio no se queda sin sellar porque no quepa la que sigue.
@@ -407,9 +481,12 @@ export class Eventos {
    * Los sellos de una persona en las últimas 24 horas, por todos sus caminos, y cuándo se libera el lugar del que llena el tope. Uno
    * que no entró no cuenta, y uno que entró tarde y devolvió lo que gastó, tampoco. El que entró tarde y no tenía nada que devolver sí
    * cuenta: su devolución no gasta el tope de devoluciones, y este es el que acota cuántas veces se paga uno así.
+   *
+   * `conSorteo`: solo los que ocupan lugar en un evento, para lo que se le promete a quien solo tiene regalo. Uno que falló en la red o que
+   * entró tarde no hizo su sorteo, y el evento tampoco lo cuenta.
    */
-  delDia(d: Dueno, ahora: number, max: number): { usados: number; liberaEn: number | null } {
-    const filas = this.sellosDe(d, "creado > ?", ahora - DIA_MS);
+  delDia(d: Dueno, ahora: number, max: number, conSorteo = false): { usados: number; liberaEn: number | null } {
+    const filas = this.sellosDe(d, "creado > ?", ahora - DIA_MS, conSorteo ? "AND estado <> 'fallo' AND hash NOT IN (SELECT hash FROM eventos_tandas WHERE evento = 0)" : "");
     const llena = filas.length >= max ? filas[filas.length - max] : undefined;
     return { usados: filas.length, liberaEn: llena ? Number(llena.creado) + DIA_MS : null };
   }
@@ -420,11 +497,11 @@ export class Eventos {
   }
 
   /** Los sellos que cuentan para los topes de una persona: los de su llave, los de sus cuentas de antes unidas y los de su cuenta. */
-  private sellosDe(d: Dueno, filtro: "creado > ?" | "mes = ?", desde: number | string): Array<Record<string, unknown>> {
+  private sellosDe(d: Dueno, filtro: "creado > ?" | "mes = ?", desde: number | string, yAdemas = ""): Array<Record<string, unknown>> {
     const donde = [...(d.persona !== null ? ["titular = ?", `cuenta IN (${CUENTAS_UNIDAS})`] : []), ...(d.cuenta !== null ? ["cuenta = ?"] : [])];
     const enlaces = [...(d.persona !== null ? [d.persona, d.persona, d.persona, d.persona] : []), ...(d.cuenta !== null ? [d.cuenta] : [])];
     const leer = (cual: string, valores: unknown[]) =>
-      this.filas(`SELECT creado FROM uso WHERE metodo = 'seal' AND ${filtro} AND estado IN ${CUENTAN} AND hash NOT IN (SELECT hash FROM devoluciones WHERE sorteos > 0) AND (${cual}) ORDER BY creado`, desde, ...valores);
+      this.filas(`SELECT creado FROM uso WHERE metodo = 'seal' AND ${filtro} AND estado IN ${CUENTAN} AND hash NOT IN (SELECT hash FROM devoluciones WHERE sorteos > 0) ${yAdemas} AND (${cual}) ORDER BY creado`, desde, ...valores);
     try {
       return leer(donde.join(" OR "), enlaces);
     } catch {
@@ -473,14 +550,16 @@ export class Eventos {
     if (this.sinTablas) return;
     this.sql.exec("DELETE FROM eventos_tandas WHERE evento IN (SELECT id FROM eventos WHERE inicio < ?)", antes);
     this.sql.exec("DELETE FROM eventos_tandas WHERE evento = 0 AND ms < ?", antes);
+    this.sql.exec("DELETE FROM eventos_pases WHERE evento IN (SELECT id FROM eventos WHERE inicio < ?)", antes);
     this.sql.exec("DELETE FROM eventos WHERE inicio < ?", antes);
   }
 
-  /** Las dos tablas para el exporte, o nada si nunca se abrió un evento: sin la regla, el exporte es el de siempre. */
+  /** Las tablas para el exporte, o nada si nunca se abrió un evento: sin la regla, el exporte es el de siempre. Los pases, solo si hay alguno. */
   exportar(): Record<string, Array<Record<string, unknown>>> {
     if (this.sinTablas) return {};
     const eventos = this.filas("SELECT * FROM eventos ORDER BY id");
-    return eventos.length ? { eventos, eventos_tandas: this.filas("SELECT * FROM eventos_tandas ORDER BY ms, hash") } : {};
+    const eventos_pases = this.filas("SELECT * FROM eventos_pases ORDER BY evento, llave");
+    return eventos.length ? { eventos, eventos_tandas: this.filas("SELECT * FROM eventos_tandas ORDER BY ms, hash"), ...(eventos_pases.length ? { eventos_pases } : {}) } : {};
   }
 
   /**
