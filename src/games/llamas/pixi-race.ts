@@ -6,7 +6,7 @@ import { T, getLang, t } from "../../i18n";
 import { auditaCon, paceFactor, params, setGameLength, yaContaron, type Beacon } from "../../state";
 import { hayPeloton, normalCarrera } from "../../duraciones";
 import { cabe, centrar, crecer, dentro, unir, type Vista, type Zona } from "../pixi/encuadre";
-import { beep, beepFor, fanfare, isMuted, audio, note } from "../../sound";
+import { beep, beepFor, fanfare, isMuted, audio, conectarTribuna, note } from "../../sound";
 import { enOrden, tension } from "../drama";
 import { nombresDelJuego } from "../nombres";
 import { WINNER_HOLD, clamp, winnersLabel } from "../overlay";
@@ -2019,13 +2019,15 @@ function crowdNoise(): ((tension: number) => void) & { stop: () => void; hush: (
   lp2.Q.value = 0.7;
   const g = ctx.createGain();
   g.gain.value = 0;
-  src.connect(bp).connect(lp).connect(lp2).connect(g).connect(ctx.destination);
+  src.connect(bp).connect(lp).connect(lp2).connect(g);
+  const conectar = conectarTribuna(g);
   src.start();
   let dead = false;
   /** Desde el respiro, la tribuna ya no sigue a la tensión. */
   let fija = false;
   const set = (tension: number): void => {
     if (dead || fija) return;
+    conectar();
     g.gain.setTargetAtTime(isMuted() ? 0 : 0.012 + 0.05 * tension * tension, ctx.currentTime, 0.25);
     bp.frequency.setTargetAtTime(800 + 500 * tension, ctx.currentTime, 0.4);
   };
@@ -2039,12 +2041,14 @@ function crowdNoise(): ((tension: number) => void) & { stop: () => void; hush: (
     hush: () => {
       if (dead) return;
       fija = true;
+      conectar();
       g.gain.setTargetAtTime(isMuted() ? 0 : 0.008, ctx.currentTime, 0.05);
     },
     /** La ovación: sube de golpe y queda festejando. */
     burst: () => {
       if (dead) return;
       fija = true;
+      conectar();
       const t = ctx.currentTime;
       const top = isMuted() ? 0 : 0.12;
       // Desde donde esté (callada si hubo respiro; si se saltó, no).
