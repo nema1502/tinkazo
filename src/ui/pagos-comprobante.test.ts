@@ -67,6 +67,11 @@ describe("el panel de ganadores del comprobante", () => {
     expect(panelDelComprobante(revision({ ganadores: [] }), "")).toBeNull();
   });
 
+  it("un suplente no es un ganador con un pago pendiente", () => {
+    const base = revision(), sello = { ...base.registro!.sello!, meta: "Libros (gana la primera persona, la siguiente es suplente)" };
+    expect(panelDelComprobante(revision({ registro: { ...base.registro, sello } }), "Libros")?.ganadores).toEqual([{ puesto: 0, entrada: base.nombres[0] }]);
+  });
+
   it("no se muestra si los ganadores no son cuentas", () => {
     expect(panelDelComprobante(revision({ nombres: ["Ana", "Luis", "Marta"] }), "")).toBeNull();
   });

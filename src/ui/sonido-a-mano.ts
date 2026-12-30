@@ -26,13 +26,15 @@ function lugar(casa: HTMLElement): [HTMLElement, Element | null] | null {
 }
 
 let puesto = false;
-export function sonidoAMano(): void {
-  if (puesto) return;
+/** `suena`: si se oye, además de estar prendido. Devuelve cómo volver a pintarlo. */
+export function sonidoAMano(suena = (): boolean => !isMuted()): () => void {
+  const nada = (): void => undefined;
+  if (puesto) return nada;
   const b = document.getElementById("st-sound"), casa = b?.parentElement;
-  if (!b || !casa) return;
+  if (!b || !casa) return nada;
   puesto = true;
   const palabra = document.createElement("span"), pintar = (): void => {
-    const es = getLang() === "es", si = !isMuted();
+    const es = getLang() === "es", si = suena();
     palabra.textContent = es ? (si ? "Sí" : "No") : si ? "On" : "Off";
     if (b.firstChild !== palabra || b.childNodes.length !== 1) b.replaceChildren(palabra);
     b.dataset.ico = si ? "volumen" : "mudo";
@@ -67,4 +69,5 @@ export function sonidoAMano(): void {
   onLangChange(pintar);
   pintar();
   mudar();
+  return pintar;
 }

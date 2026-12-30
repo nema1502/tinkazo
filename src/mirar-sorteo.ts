@@ -1,177 +1,109 @@
-export { readRule } from "../packages/sdk/src/rule";
-import { readRule } from "../packages/sdk/src/rule";
-import { getLang } from "./idioma";
-import { anclaDe, MIN_LEAD_SECS } from "./protocol/verificacion";
+import { conTodosSusEstilos } from "./carga-con-salida";
+import { conTope } from "./games/tope-del-3d";
+import { preguntarYa } from "./numero-recien";
+import type { Revision } from "./protocol/verificacion";
 import { roundTime } from "./protocol/quicknet";
-import { leerLosPuestos } from "./redes";
-import { playableGame } from "./state";
-import { escenas } from "./ui/repeticion-enlace";
-import { ponerVerElShow } from "./ui/ofrecer-repeticion";
+import { CASI_S } from "./ui/pasos";
 import type { SorteoAVer } from "./ui/reproducir-show";
+import { abrirElSonido } from "./video-camino";
 
-const decir = (es: string, en: string): string => getLang() === "en" ? en : es;
-const distinto = () => decir("Los datos no coinciden. Pedí el comprobante completo.", "The details don't match. Ask for the full receipt.");
-const corte = () => decir("Revisá la conexión y volvé a abrir el enlace.", "Check your connection and reopen the link.");
-const vencido = () => decir("El enlace venció o ya no está disponible. Pedí otro.", "The link expired or is no longer available. Ask for another one.");
+/**
+ * Quien abre un comprobante antes de que salga el número espera en la misma página, y si el enlace dice con qué juego, el show arranca solo.
+ * Baja aparte: un sorteo ya terminado no lo usa. Acá no se sortea ni se graba nada, solo se vuelve a revisar.
+ */
 
-// El servicio de #954 autoriza la cuenta o la referencia en cada consulta.
-// Sin ese servicio no se puede deducir el permiso ni el juego a partir del número.
-type Acceso = {
-  network: string; contract: string; id: string; game: string;
-  round: number; count: number; listHash: string; expiresAt: number;
-};
-type Resolver = (pedido: { id: string } | { reference: string }) => Promise<Acceso | null>;
+/** Con más que esto, Falta un momento no sería cierto: se dice a qué hora sale. */
+const UN_MOMENTO_S = 300;
+/** Cada cuánto se vuelve a mirar la hora: el teléfono pudo dormirse o corregir su reloj. Con el número lejos, cada minuto. */
+const VUELTA_S = 20;
+const VUELTA_LEJOS_S = 60;
+const OTRA_VEZ_S = 2;
+/** Lo que puede durar una vuelta con las fuentes colgadas, cada una hasta su plazo. Si dice más, el teléfono se durmió en el medio. */
+export const VUELTA_LARGA_S = 45;
+/** Cada cuánto se mira si el resultado ya quedó grabado. */
+const GRABAR_S = 3;
+/**
+ * Lo más que un show que arranca solo hace esperar antes de taparlo todo. Con internet lento no llega: ahí queda el cartel, con Ver el show
+ * y Ver quién ganó, y nadie se queda mirando Ya casi sin salida.
+ */
+export const LLEGADA_DEL_SHOW_MS = 6_000;
 
-export function esperarRonda(lugar: HTMLElement, ronda: number, sigue: () => boolean): Promise<void> {
-  const reloj = document.createElement("span");
-  reloj.setAttribute("role", "timer");
-  lugar.append(reloj);
-  return new Promise(fin => {
-    const tic = () => {
-      const segundos = Math.ceil(roundTime(ronda) - Date.now() / 1000);
-      if (!sigue() || segundos <= 0) {
-        reloj.remove();
-        fin();
-        return;
-      }
-      reloj.textContent = decir("Faltan ", "Starts in ") + segundos + " s";
-      setTimeout(tic, 500);
-    };
-    tic();
-  });
+/** Duerme hasta `s` segundos. Quien vuelve a la página, o prende el teléfono, no espera lo que faltaba. */
+const dormir = (s: number): Promise<void> => new Promise((ya) => {
+  const listo = (): void => {
+    clearTimeout(reloj);
+    document.removeEventListener("visibilitychange", alVolver);
+    ya();
+  };
+  const alVolver = (): void => void (document.hidden || listo());
+  const reloj = setTimeout(listo, s * 1000);
+  document.addEventListener("visibilitychange", alVolver);
+});
+
+let adelantado = false;
+/** Baja el show de antes, así arranca apenas sale el número. Si no baja ahora, se pide de nuevo al mostrarlo. */
+export function adelantarElShow(nombres: readonly string[]): void {
+  if (adelantado) return;
+  adelantado = true;
+  void import("./ui/reproducir-show").then((m) => m.adelantar(nombres)).catch(() => undefined);
 }
 
-export async function mirarSorteo(hash: string, resolver?: Resolver): Promise<void> {
-  const personal = /^#sorteo=([1-9]\d{0,19})$/.exec(hash)?.[1];
-  const invitado = /^#espectador=([\w-]{22,128})$/.exec(hash)?.[1];
-  const main = document.querySelector("main")!;
-  const caja = document.createElement("section"), estado = document.createElement("h1");
-  caja.className = "verdict";
-  estado.setAttribute("role", "status");
-  caja.append(estado);
-  main.replaceChildren(caja);
-  const sigue = () => caja.isConnected && location.hash === hash;
-  const salir = (mensaje: string): false => {
-    if (sigue()) {
-      estado.textContent = mensaje;
-      caja.replaceChildren(estado);
+/** Si el número ya está publicado, sin mirar nada más del sorteo. */
+const yaSalio = (ronda: number): Promise<boolean> => preguntarYa(ronda).then(() => true, () => false);
+
+/**
+ * Espera el número y devuelve lo que se revisó con él. `decir` recibe qué tan cerca está. Pasada la hora se sigue probando `paciencia`
+ * segundos: la ronda tarda un poco en publicarse y el reloj del aparato puede ir adelantado. Se cuentan los que se pasó probando y no los
+ * que dice el reloj: un teléfono que se durmió en la espera despierta con la hora pasada hace rato y todavía no preguntó nada.
+ *
+ * Antes de la hora pregunta cada tanto si ya salió: con el reloj del aparato atrasado, la hora llega tarde.
+ */
+export async function esperarElNumero(r: Revision, paciencia: number, revisar: () => Promise<Revision>, decir: (falta: "lejos" | "poco" | "casi") => void): Promise<Revision> {
+  const sale = roundTime(r.ronda);
+  let probando = 0;
+  while (r.veredicto === "sin-red" && probando < paciencia) {
+    const empezo = Date.now() / 1000, falta = sale - empezo, lejos = falta > UN_MOMENTO_S;
+    decir(lejos ? "lejos" : falta > CASI_S ? "poco" : "casi");
+    if (falta > 0) {
+      await dormir(lejos ? Math.min(VUELTA_LEJOS_S, falta - UN_MOMENTO_S) : Math.min(VUELTA_S, falta > CASI_S ? falta - CASI_S : falta));
+      if (Date.now() / 1000 >= sale || (await yaSalio(r.ronda))) r = await revisar();
+    } else if ((r = await revisar()).veredicto === "sin-red") {
+      await dormir(OTRA_VEZ_S);
+      probando += Math.max(OTRA_VEZ_S, Math.min(VUELTA_LARGA_S, Date.now() / 1000 - empezo));
     }
-    return false;
-  };
-  if (!resolver || (!personal && !invitado)) {
-    salir(decir("No se pudo abrir este enlace. Pedí el comprobante a quien organizó.", "Can't open this link. Ask the organizer for the receipt."));
-    return;
   }
-  const pedir = () => resolver(personal ? { id: personal } : { reference: invitado! });
-  estado.textContent = decir("Consultando el sorteo…", "Checking the draw…");
-  const acceso = await pedir().catch(() => undefined);
-  if (!acceso) { salir(acceso === null ? vencido() : corte()); return; }
-  const { network, contract, id, round, listHash, count, game } = acceso;
-  const ancla = anclaDe({ net: network, contract, id });
-  if (network !== "testnet" || ancla.tipo !== "oficial" || (personal && personal !== id) ||
-      !Number.isSafeInteger(count) || count < 2 || count > 5000 || !Number.isSafeInteger(round) || round < 1 ||
-      !/^[a-f0-9]{64}$/.test(listHash) || !/^[a-z]+$/.test(game)) {
-    salir(distinto());
-    return;
-  }
-  const vigente = async (dato = pedir()): Promise<boolean> => {
-    const actual = await dato.catch(() => undefined);
-    if (!sigue()) return false;
-    if (actual === undefined) return salir(corte());
-    if (!actual || !Number.isFinite(actual.expiresAt) || actual.expiresAt <= Date.now()) return salir(vencido());
-    return actual.network === network && actual.contract === contract && actual.id === id && actual.round === round &&
-      actual.count === count && actual.game === game && actual.listHash === listHash || salir(distinto());
-  };
-  if (!await vigente(Promise.resolve(acceso))) return;
-  const reloj = document.createElement("p");
-  reloj.setAttribute("role", "timer");
-  caja.append(reloj);
-  let esperando = false, intentos = 0;
-  const leer = async (): Promise<void> => {
-    const dato = await leerLosPuestos(ancla);
-    if (!sigue()) return;
-    if (dato.que !== "sin-resultado" && dato.que !== "salio") {
-      salir(dato.que === "sin-red" ? corte() : distinto());
-      return;
-    }
-    const { sello } = dato;
-    if (sello.listHash !== listHash || sello.count !== count || sello.round !== round || roundTime(round) < sello.sealedAt + MIN_LEAD_SECS) {
-      salir(distinto());
-      return;
-    }
-    if (dato.que === "sin-resultado") {
-      esperando = true;
-      const tic = (): void => {
-        if (!sigue()) return;
-        if (Date.now() >= acceso.expiresAt) { salir(vencido()); return; }
-        const segundos = Math.ceil(roundTime(round) - Date.now() / 1000);
-        if (segundos > 0) {
-          estado.textContent = decir("Esperando la ronda", "Waiting for the round");
-          reloj.textContent = segundos + " s";
-          setTimeout(tic, 500);
-          return;
-        }
-        reloj.textContent = "";
-        estado.textContent = decir("Confirmando el resultado…", "Confirming the result…");
-        if (++intentos > 15) {
-          salir(decir("Todavía no se registró. Volvé a abrir el enlace en un rato.", "Not recorded yet. Reopen this link later."));
-          return;
-        }
-        setTimeout(async () => { if (sigue() && await vigente()) await leer(); }, intentos === 1 ? 0 : 2000);
-      };
-      tic();
-      return;
-    }
-    if (!await vigente()) return;
-    reloj.remove();
-    const regla = readRule(sello.meta, sello.numWinners);
-    const ganan = dato.lugares.slice(0, regla.winners), suplentes = dato.lugares.slice(regla.winners);
-    const puestos = ganan.map((_, i) => i);
-    const plan = escenas("1:" + [game, ...puestos].join("."), puestos.length);
-    const resultado = document.createElement("div");
-    const revelar = async () => {
-      if (!await vigente()) return;
-      const lista = (es: string, en: string, numeros: number[]) => {
-        const p = document.createElement("p");
-        p.textContent = decir(es, en) + ": " + numeros.join(", ");
-        return p;
-      };
-      const premios = lista("Ganan", "Winners", ganan);
-      premios.dataset.ganan = "";
-      resultado.replaceChildren(premios);
-      if (suplentes.length) {
-        const reservas = lista("Suplentes", "Alternates", suplentes);
-        reservas.dataset.suplentes = "";
-        resultado.append(reservas);
-      }
-      const comprobar = document.createElement("a");
-      comprobar.href = "#publico/testnet/" + contract + "/" + id;
-      comprobar.textContent = decir("Comprobar los puestos", "Check the places");
-      resultado.append(comprobar);
-      estado.textContent = decir("Lugares de la lista", "Places on the list");
-    };
-    ofrecer(caja, estado, plan[0] && playableGame(plan[0].juego, count, undefined, puestos) === game ? {
-      premio: regla.what, plan,
-      r: { nombres: Array.from({ length: count }, (_, i) => String(i + 1)), ganadores: ganan.map(n => n - 1),
-        ronda: round, firma: dato.firma, semilla: dato.semilla, huella: listHash },
-    } : null, esperando, vigente, () => void revelar());
-    caja.append(resultado);
-  };
-  await leer();
+  return r;
 }
 
-export function ofrecer(caja: HTMLElement, estado: HTMLElement, show: SorteoAVer | null, automatico: boolean, vigente: () => Promise<boolean>, revelar: () => void): void {
-  const sinJuego = () => { estado.textContent = decir("No se pudo mostrar el juego. Podés ver los puestos.", "Can't show the game. You can view the places."); };
-  estado.textContent = decir("¿Querés ver el show?", "Watch the show?");
-  const directo = document.createElement("button");
-  directo.type = "button";
-  directo.className = "ghost s-boton";
-  directo.textContent = decir("Ver el resultado sin el juego", "View the result without the game");
-  directo.onclick = revelar;
-  caja.append(directo);
-  if (!show) return sinJuego();
-  const lugar = document.createElement("div");
-  directo.before(lugar);
-  ponerVerElShow(lugar, [show], { vigente, alTerminar: revelar, sinJuego });
-  if (automatico) lugar.querySelector("button")?.click();
+/**
+ * El número recién salió y al resultado le faltan unos segundos para quedar grabado. Vuelve a revisar mientras `sigue` diga que sí, y le pasa
+ * a `alSaber` lo último que se supo. Una revisión que no llegó no borra la de antes.
+ */
+export async function esperarQueSeGrabe(r: Revision, revisar: () => Promise<Revision>, sigue: () => boolean, alSaber: (r: Revision) => void = () => undefined): Promise<Revision> {
+  while (r.veredicto === "pendiente" && sigue()) {
+    await dormir(GRABAR_S);
+    const ahora = await revisar().catch(() => r);
+    if (ahora.veredicto !== "sin-red") alSaber((r = ahora));
+  }
+  return r;
+}
+
+/** Con la pestaña tapada el show pasaría sin que nadie lo vea: arranca cuando vuelve. */
+const aLaVista = (): Promise<void> => new Promise((ya) => {
+  if (!document.hidden) return ya();
+  const oir = (): void => {
+    if (document.hidden) return;
+    document.removeEventListener("visibilitychange", oir);
+    ya();
+  };
+  document.addEventListener("visibilitychange", oir);
+});
+
+/** Muestra el show. Falso si la persona lo cerró sin ver quién ganó. Si no se pudo mostrar, o tarda en llegar, falla. */
+export async function verElShow(show: SorteoAVer): Promise<boolean> {
+  await aLaVista();
+  const hasta = performance.now() + LLEGADA_DEL_SHOW_MS, queda = (): number => Math.max(0, hasta - performance.now());
+  const parte = await conTope(conTodosSusEstilos(import("./ui/reproducir-show")), queda(), null);
+  if (!parte) throw new Error("El show tarda en llegar");
+  return parte.reproducir([{ ...show, enVivo: true }], abrirElSonido(), queda());
 }

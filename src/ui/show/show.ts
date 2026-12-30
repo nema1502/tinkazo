@@ -251,12 +251,21 @@ function abrirCapa(clase: string): Capa {
   return suya;
 }
 
+/** Hasta cuántos suplentes se nombran en el show. Con más se dice cuántos son, y la lista queda en el comprobante. */
+const SUPLENTES_CON_NOMBRE = 3;
+/** Los suplentes, en una línea que no se confunde con quienes ganaron. Vacío si no hay. */
+function losSuplentes({ nombres, suplentes = [] }: ShowQueEmpieza): string {
+  const g = gentioDe(nombres), n = suplentes.length;
+  if (n > SUPLENTES_CON_NOMBRE) return t("vSuplentesCuantos").replace("{n}", String(n));
+  return n ? `${t(n === 1 ? "vSuplente" : "vSuplentes")}: ${suplentes.map((i) => g.persona(nombres[i] ?? "")).join(", ")}` : "";
+}
+
 /** Lo que dice la escena de una persona. */
 export function datosDeGano(s: ShowQueEmpieza, ganador: number): DatosDeGano {
   const g = gentioDe(s.nombres), linea = s.nombres[ganador] ?? "", nombre = g.persona(linea), lugar = (s.lugar ?? 1) - 1, premio = s.stand ? "" : premioDe(s, lugar);
   const dibujo = premio ? cualPremio(premio, getLang()) : null;
   const faltan = s.lugar !== undefined && s.vistos.filter((k) => k !== lugar).length + 1 < s.total;
-  const seCuenta = !faltan && s.sinResultado !== true, suyo = !s.stand && esQuienMira(nombre);
+  const seCuenta = !faltan && s.sinResultado !== true, suplentes = faltan ? "" : losSuplentes(s), suyo = !s.stand && esQuienMira(nombre);
   return {
     nombre, clave: g.clave(linea),
     premio: dibujo ? { dibujo, nombre: premio } : null,
@@ -269,8 +278,9 @@ export function datosDeGano(s: ShowQueEmpieza, ganador: number): DatosDeGano {
     ejemplo: sinGrabar(),
     logo: s.sinResultado !== true && logoDelSorteo() !== null,
     evento: document.body.style.getPropertyValue("--evento"),
-    sinSello: sinSelloAhora(app.frozen),
-    entre: seCuenta && app.frozen ? (sinSelloAhora(app.frozen) ? t("redSinSelloEtiqueta") : entreCuantos(app.frozen.names, [linea])) : "",
+    // Los suplentes, como lo que quedó sin sello, van en la placa en cualquier pantalla.
+    sinSello: sinSelloAhora(app.frozen) || suplentes !== "",
+    entre: suplentes ? suplentes : seCuenta && app.frozen ? (sinSelloAhora(app.frozen) ? t("redSinSelloEtiqueta") : entreCuantos(app.frozen.names, [linea])) : "",
   };
 }
 
@@ -511,7 +521,7 @@ function abrirTodos(s: ShowQueEmpieza, ganadores: readonly Ganador[], r: Resulta
     const queEs = (titulo.textContent = ts(s.turnos ? ("turnsResultTitle" as "ganaron") : s.stand ? "salieron" : "ganaron"));
     // Entre cuántos salió, como en la foto del sorteo: un orden de turnos no lo lleva. Tampoco si alguien no estaba: quienes ya tenían su
     // premio salieron de otra lista, con más gente, y una sola cuenta no vale para todos. Que no tiene sello se dice siempre.
-    const entre = !app.frozen ? "" : sinSelloAhora(app.frozen) ? t("redSinSelloEtiqueta") : s.turnos || quienes.some((g) => g.lugar < 0) ? "" : entreCuantos(app.frozen.names, quienes.map((g) => g.nombre));
+    const entre = (quienes.length < s.total ? "" : losSuplentes(s)) || (!app.frozen ? "" : sinSelloAhora(app.frozen) ? t("redSinSelloEtiqueta") : s.turnos || quienes.some((g) => g.lugar < 0) ? "" : entreCuantos(app.frozen.names, quienes.map((g) => g.nombre)));
     if (entre) titulo.append(nodo("small", "sg-entre", entre));
     decirEscena(c.raiz, queEs, quienes.map((g) => g.nombre), entre);
     // Si son los mismos, siguen los que ya subieron: una tabla nueva cortaría su entrada.
@@ -1020,6 +1030,13 @@ function siAbre(abrir: () => Capa): Capa | null {
   }
 }
 
+/** Dibuja los muñecos de quienes van a estar en el show que viene. Devuelve con qué saber si ya están. */
+export function dibujarLaGente(nombres: readonly string[]): () => boolean {
+  // Cuándo se puede dibujar lo sabe la herramienta, que en el celular de quien mira no se arma.
+  prepararRetratos();
+  return prepararRetratosDe(laGenteDe(paraMostrar(nombres)).todos.map((q) => q.clave));
+}
+
 let mirando = false;
 
 /** Termina enseguida, o cuando ya está lo de varios ganadores si los hay: un ejemplo que arranca solo lo espera. */
@@ -1074,10 +1091,8 @@ export function montarElShow(): void | Promise<void> {
 
   ponerPantallaDelShow({
     gente(nombres) {
-      // Cuándo se puede dibujar lo sabe la herramienta, que en el celular de quien mira no se arma.
-      prepararRetratos();
       void adelantarLoDeVarios();
-      const estan = prepararRetratosDe(laGenteDe(paraMostrar(nombres)).todos.map((q) => q.clave));
+      const estan = dibujarLaGente(nombres);
       return () => estan() && !vieneLoDeVarios();
     },
     tarjeta(el, premio, premios) {

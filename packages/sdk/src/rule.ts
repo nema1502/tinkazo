@@ -12,9 +12,9 @@ import { TinkazoError } from "./errors";
  * La regla se escribe con palabras en el texto que se sella, antes de que exista el número. Así nadie puede cambiarla después, la
  * lee cualquiera en el comprobante, y `verify` la vuelve a aplicar.
  *
- * Eso lo sabe este paquete y todavía no la página que abre el comprobante (src/verify.ts): ella nombra a una persona ganadora por
- * cada lugar que salió. Con lugares de más mostraría como ganadoras a personas que no ganaron, y las pondría en el mensaje para
- * compartir. Por eso `makeRule` no deja sellar un sorteo así hasta que la página lea la regla.
+ * La página que abre el comprobante (src/verify.ts) lee de acá quiénes quedaron de suplentes, y todavía no saltea a quien ya ganó: nombra
+ * a una persona por cada lugar que salió. Con lugares de más mostraría como ganadoras a personas que no ganaron, y las pondría en el
+ * mensaje para compartir. Por eso `makeRule` no deja sellar un sorteo así.
  *
  * Con una participación por persona y sin suplentes no hay regla que escribir: es el sorteo de siempre.
  */

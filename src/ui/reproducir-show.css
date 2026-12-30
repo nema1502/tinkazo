@@ -5,6 +5,8 @@
 .st-telon { position: fixed; inset: 0; z-index: 40; background: #171126; }
 /* Que es una repetición, al lado de la llama. */
 .st-brand > .st-repeticion { padding: 0 8px 1px 0; font-size: 16px; font-weight: 800; letter-spacing: 0; line-height: 1.2; text-transform: none; }
+/* El que arranca solo no es una repetición: sin la palabra, queda la llama sola. */
+.st-brand > .st-repeticion:empty { display: none; }
 
 /* Por encima de la tarjeta, del juego y de quien ganó (66 la más alta), y debajo de los cuadritos: qué es esto, y la equis. */
 body[data-repitiendo] { --rep-lado: clamp(48px, 5.4vh, 80px); --rep-borde: max(12px, env(safe-area-inset-right, 0px)); }

@@ -7,6 +7,8 @@ import "./version-nueva";
 import "./al-imprimir";
 import { $, esc } from "./dom";
 import { debajoDeLaEscena, elShowDe, ponerVerElShow } from "./ui/ofrecer-repeticion";
+import type { SorteoAVer } from "./ui/reproducir-show";
+import { repartir, type Reparto } from "./suplentes";
 import { separarShow } from "./ui/separar-show";
 import { filaVisible, htmlDeLosGanadores, lugarDeLaLista } from "./ui/ganadores-de-la-verificacion";
 import { formaDeLista, hayLineasDePersona } from "./campana/forma-de-lista";
@@ -17,7 +19,7 @@ import { isSecretSanta } from "./modos/amigo";
 import { isTurnOrder } from "./modos/turnos";
 import { getLang, onLangChange, texto as t, textos } from "./idioma";
 import { contarLaListaCerrada } from "./lista-cerrada";
-import { avatar } from "./state";
+import { avatar, motionReduced } from "./state";
 import { HUELLAS_DE_EJEMPLO } from "./ejemplo";
 import { empiezaElCodigo, esCodigo, esElCodigo, tieneCodigos } from "./forma-de-codigo";
 import { QUICKNET, fetchRound, roundTime, roundUrl } from "./protocol/quicknet";
@@ -31,6 +33,8 @@ import { mandandoConFicha } from "./ui/marca-del-camino";
 import { crearLectorDeHistorial, type SelloDelHistorial } from "./stellar/historial";
 import { leerRegistroConRespaldo } from "./registro-con-respaldo";
 import { PLAZO_DEL_RELAY_MS, conPlazo } from "./pedido-con-plazo";
+import { preguntarYa, todaviaNo } from "./numero-recien";
+import { callarQuienGano } from "./callar-quien-gano";
 import type { ChainHistory, ChainRaffle } from "./stellar/seals";
 import { detalleDeLaRed, rotuloDelModo, rotuloDelVeredicto } from "./verificacion-modo";
 import { codigoDelSello, detalleDelHistorial, detalleSinHistorial, detalleTecnico, porQueDelHistorial, porQueNoCuadra, porQueSinHistorial, queHacer } from "./verificacion-textos";
@@ -59,6 +63,7 @@ import { guardarElLugar } from "./ui/video/lugar";
 import { hayVideo } from "./ui/video/puerta";
 import { sePuede, tieneVideo, yaSePuede } from "./ui/video/se-puede";
 import { conSalida, conTodosSusEstilos } from "./carga-con-salida";
+import { conTope } from "./games/tope-del-3d";
 import { laPersonaLoPidio, recargarSolo } from "./sin-vueltas";
 import { sabeDescomprimir } from "./sabe-descomprimir";
 import { recargarPagina } from "./se-va";
@@ -139,10 +144,13 @@ function repartoParaVerificacion(nombres: readonly string[]): boolean {
  * no se pudo terminar. Lo decide la verificación estricta (`src/protocol/verificacion.ts`):
  * su verde ya exige un contrato oficial. El contador del sitio no manda nada de un
  * sorteo de otro contrato (un comprobante de un contrato anterior), que el Worker
- * rechazaría (`contar.ts`). Se cuenta lo primero que se le muestra a la persona.
+ * rechazaría (`contar.ts`). Se cuenta una sola vez, lo primero que se le muestra a la persona: a quien espera en la página
+ * el cartel le cambia solo cuando el resultado se graba, y sigue siendo una verificación.
  */
+let finContado = false;
 function contarFin(verdict: PropsDe<"proof_verdict">["verdict"]): void {
-  if (ref) contarVeredicto(verdict, ref);
+  if (ref && !finContado) contarVeredicto(verdict, ref);
+  finContado = true;
 }
 
 function paint(): void {
@@ -229,6 +237,9 @@ function pintarTecnico(lineas: string[]): void {
   $("verdict-tech-body").textContent = lineas.join("\n");
 }
 
+/** La hora ya pasó en este aparato y las fuentes contestan que el número todavía no salió: su reloj va adelantado. */
+let relojAdelantado = false;
+
 /**
  * Lo de afuera que necesita la revisión: el faro, la firma, la cadena y el
  * historial de transacciones. Este último es lo que deja comprobar un sorteo cuando
@@ -238,7 +249,16 @@ function pintarTecnico(lineas: string[]): void {
 const DEPENDENCIAS = {
   verificarFirma: verifyRoundAsync,
   // Con plazo por pedido: un relay colgado cuenta como uno que falló, y se pasa al siguiente (`pedido-con-plazo.ts`).
-  traerFirma: async (round: number): Promise<string> => (await fetchRound(round, { attempts: 6, delayMs: 1500, fetchFn: conPlazo(fetch, PLAZO_DEL_RELAY_MS) })).signature,
+  traerFirma: async (round: number): Promise<string> => {
+    relojAdelantado = false;
+    if (roundTime(round) > Date.now() / 1000) return (await preguntarYa(round)).signature;
+    try {
+      return (await fetchRound(round, { attempts: 6, delayMs: 1500, fetchFn: conPlazo(fetch, PLAZO_DEL_RELAY_MS) })).signature;
+    } catch (e) {
+      relojAdelantado = todaviaNo(e);
+      throw e;
+    }
+  },
   // Si el servicio de lectura no contesta, el otro de su lista (`registro-con-respaldo.ts`).
   leerRegistro: leerRegistroConRespaldo,
   leerHistorial: crearLectorDeHistorial(),
@@ -273,7 +293,7 @@ export { cercanosParaAvisar };
  * fragmento no trae un sorteo, y recargar con él mostraba en rojo Algo no cuadra.
  */
 export function alCambiarElFragmento(hash: string, recargar: () => void): void {
-  if (/^#[zr]./.test(hash) || /^#(sorteo|espectador)=/.test(hash) || hash.startsWith("#publico/")) recargar();
+  if (/^#[zr]./.test(hash) || hash.startsWith("#publico/")) recargar();
 }
 
 /**
@@ -335,10 +355,6 @@ function noBajoSinNombres(): void {
 
 async function main(): Promise<void> {
   const fragmento = location.hash;
-  if (/^#(sorteo|espectador)=/.test(fragmento)) {
-    window.addEventListener("hashchange", () => recargarSolo());
-    return conSalida(import("./mirar-sorteo"), m => m.mirarSorteo(fragmento), noBajoSinNombres);
-  }
   if (fragmento.startsWith("#publico/")) {
     // Sin la lista no hay dónde buscarse ni lista que marcar: mientras se consulta, eso no aparece (`sitio/comprobar.css`).
     document.body.classList.add("s-sin-nombres");
@@ -358,6 +374,7 @@ async function main(): Promise<void> {
     pintarLaLeyenda();
     repintarDetalles();
     if (actual) contar(actual.proof, actual.r);
+    else pintarLaEspera?.();
     pintarSellos();
     pintarNoche();
   });
@@ -415,52 +432,113 @@ async function main(): Promise<void> {
   set("vCheckRound", "working");
 
   // Cuántos ganaron un sorteo sin sello (protocolo §8). Con sello manda lo sellado y esto no se mira.
-  const juego = new URLSearchParams(location.search).get("juego");
-  const mirar = anclaDelVeredicto.tipo === "oficial" && (!!showDelEnlace || !!juego);
-  const revisar = (deps = DEPENDENCIAS) => revisarComprobante(proof, deps, { k: cuantosGanaron(proof) });
-  // Antes de la ronda no se agotan los reintentos del faro. Primero se contrasta el sello.
-  let revision = await revisar(mirar ? { ...DEPENDENCIAS, traerFirma: async ronda => {
-    if (roundTime(ronda) > Date.now() / 1000) throw new Error("ronda futura");
-    return DEPENDENCIAS.traerFirma(ronda);
-  } } : DEPENDENCIAS);
-  espectador = mirar;
-  if (mirar || (revision.registro?.sello?.meta ?? (revision.historial?.ok ? revision.historial.sello.meta : undefined))?.endsWith(")")) {
-    const m = await conSalida(import("./mirar-sorteo"), parte => parte, () => null);
-    if (!m) return noBajoSinNombres();
-    const sigue = () => fragmento === location.hash;
-    if (!sigue()) return;
-    const esperar = mirar && revision.veredicto === "sin-red" && revision.falta === "sin-ronda" && !!revision.registro?.sello &&
-      roundTime(revision.ronda) > Date.now() / 1000;
-    if (esperar) {
-      await m.esperarRonda($("verdict-detail"), revision.ronda, sigue);
-      if (!sigue()) return;
-      revision = await revisar();
-    }
-    if (!sigue()) return;
-    if (revision.veredicto === "verde" || revision.veredicto === "pendiente") {
-      const regla = m.readRule(premioDe(revision, undefined, premiosPorDefecto()), revision.ganadores.length);
-      suplentes = revision.ganadores.slice(regla.winners);
-      if (suplentes.length) premioSinRegla = regla.what;
-      const ganadores = revision.ganadores.slice(0, regla.winners);
-      const plan = showDelEnlace ?? (juego && /^[a-z]+$/.test(juego) ? "1:" + [juego, ...ganadores.keys()].join(".") : null);
-      const show = elShowDe({ ...revision, ganadores }, plan, regla.what, true);
-      if (mirar) {
-        deVisita = show;
-        $("verdict-detail").textContent = "";
-        const caja = document.createElement("div");
-        $("verdict").append(caja);
-        await new Promise<void>(fin => m.ofrecer(caja, $("verdict-title"), show, esperar, async () => sigue(), fin));
-        caja.remove();
-        if (!sigue()) return;
-      }
-    }
-  }
+  const leido = proof, revisar = (): Promise<Revision> => revisarComprobante(leido, DEPENDENCIAS, { k: cuantosGanaron(leido) });
+  const { revision, callar, seguir } = await mirarloEnVivo(proof, await revisar(), revisar);
+  pintarLaEspera = null;
   actual = { proof, r: revision };
   pintarComprobaciones(proof, revision);
+  callar?.();
   contar(proof, revision);
-  if (ref && preguntaConResultado(revision)) montarConfianza($("confianza"), ref);
+  seguir?.();
+  preguntarSiConfio(revision);
   // Después del resultado y de las comprobaciones, la leyenda del juego (si el enlace trae `?juego=`).
   pintarLaLeyenda();
+}
+
+/** Pasada la hora del número, los segundos que se lo sigue esperando. */
+const PACIENCIA_S = 60;
+/** Con el reloj del aparato adelantado, cuántas veces se renueva esa paciencia: cinco minutos en total. */
+const VECES_CON_EL_RELOJ_ADELANTADO = 5;
+/** Lo que dura el show de cada juego, con su tarjeta y quien ganó, en segundos: mientras tanto, quien abre el enlace lo ve desde el principio. */
+const DURA_EL_SHOW_S = 75;
+/** Lo más que el veredicto de un número ya salido espera a que baje lo que arranca el show. */
+const LLEGADA_MS = 4_000;
+
+/** Lo que se dice mientras se espera el número, para volver a decirlo en otro idioma. */
+let pintarLaEspera: (() => void) | null = null;
+
+/** Las veces que se vuelve a mirar si el resultado ya quedó grabado, y a cuántas se ofrece cómo terminarlo. */
+const VECES_QUE_SE_MIRA = 20;
+const VECES_ANTES_DE_OFRECER = 5;
+/** Recién salió el número y se está grabando: cómo terminarlo a mano se ofrece solo si tarda (`seguirHastaQueSeGrabe`). */
+let seVaAGrabar = false;
+
+/**
+ * Un sorteo que está por salir se espera acá, y si el enlace dice con qué juego, el show arranca solo (`mirar-sorteo.ts`). Con el número
+ * recién salido y el show en marcha, se ve desde el principio. Cualquier otro sigue de largo: primero el veredicto, como siempre. A quien
+ * pidió menos movimiento en su aparato no le arranca nada solo: ve el resultado, con Ver el show en su lugar.
+ *
+ * `callar` tapa quién ganó hasta que se lo pidan: el show se cerró antes, o no llegó a mostrarse, tampoco si lo que no bajó es esto.
+ */
+async function mirarloEnVivo(proof: Proof, revision: Revision, revisar: () => Promise<Revision>): Promise<{ revision: Revision; callar?: () => void; seguir?: () => void }> {
+  const paso = Date.now() / 1000 - roundTime(revision.ronda), sello = revision.registro?.sello;
+  const espera = revision.veredicto === "sin-red" && revision.falta === "sin-ronda" && !!sello && !sello.drawn && (paso < PACIENCIA_S || relojAdelantado);
+  const solo = esParaMirar(proof) && !motionReduced(), show = solo ? elShowDelEnlace(proof, revision) : null;
+  if (!espera && !(show && paso < DURA_EL_SHOW_S * show.plan.length)) return { revision };
+  // Con el número ya afuera, el veredicto no espera a que baje esto.
+  const m = await conTope(conSalida(import("./mirar-sorteo"), (parte) => parte, () => null), espera ? null : LLEGADA_MS, null);
+  const tapar = (elShow: SorteoAVer) => (): void => {
+    const boton = document.createElement("button");
+    boton.dataset.i = "vVerQuien";
+    boton.textContent = t("vVerQuien");
+    callarQuienGano(boton, elShow, () => void (actual && contar(actual.proof, actual.r)));
+  };
+  if (!m) return show ? { revision, callar: tapar(show) } : { revision };
+  const decir = (titulo: string, detalle: () => string): void => {
+    pintarLaEspera = () => verdict("partial", titulo, detalle());
+    pintarLaEspera();
+  };
+  let r = revision;
+  if (espera) {
+    pintarComprobaciones(proof, r);
+    const habra = solo && habraShow(proof, r, sello.numWinners);
+    // Lo que ya se probó al abrir, si fue pasada la hora, cuenta.
+    let paciencia = PACIENCIA_S - Math.max(0, Math.min(paso, performance.now() / 1000, m.VUELTA_LARGA_S)), van = 0;
+    do {
+      // Con el reloj adelantado no se sabe cuánto falta: no dice Ya casi.
+      const adelantado = relojAdelantado && (van > 0 || paso >= PACIENCIA_S);
+      r = await m.esperarElNumero(r, paciencia, revisar, (falta) => {
+        if (falta === "lejos") return decir("vVerdictWaiting", () => laHoraEnQueSale(r, "vEsperaLejos"));
+        if (habra) m.adelantarElShow(r.nombres);
+        decir(falta === "poco" || adelantado ? "espMomento" : "cortinaNumero", () => t(habra ? "vEsperaSola" : "vEsperaSinShow"));
+      });
+      paciencia = PACIENCIA_S;
+    } while (relojAdelantado && r.veredicto === "sin-red" && ++van < VECES_CON_EL_RELOJ_ADELANTADO);
+  }
+  const elShow = solo ? elShowDelEnlace(proof, r) : null;
+  const listo = (): { revision: Revision; seguir?: () => void } => {
+    seVaAGrabar = r.veredicto === "pendiente";
+    return seVaAGrabar ? { revision: r, seguir: () => seguirHastaQueSeGrabe(m, proof, r, revisar) } : { revision: r };
+  };
+  if (!elShow) return listo();
+  let termino = false;
+  decir("cortinaNumero", () => t("vEsperaSola"));
+  // Mientras dura el show, el resultado casi siempre termina de grabarse: al cerrarlo ya se sabe, y no hay otra espera.
+  void m.esperarQueSeGrabe(r, revisar, () => !termino, (ahora) => void (termino || (r = ahora)));
+  const vio = await m.verElShow(elShow).catch(() => false);
+  termino = true;
+  if (vio || (r.veredicto !== "verde" && r.veredicto !== "pendiente")) return listo();
+  return { ...listo(), callar: tapar(elShow) };
+}
+
+/** Quién ganó ya está a la vista, sin esperar a que quede grabado. Apenas se graba, el cartel lo dice en su lugar, sin recargar. */
+function seguirHastaQueSeGrabe(m: typeof import("./mirar-sorteo"), proof: Proof, r: Revision, revisar: () => Promise<Revision>): void {
+  let van = 0;
+  void m.esperarQueSeGrabe(r, revisar, () => {
+    if (van === VECES_ANTES_DE_OFRECER) void offerToFinish(proof, r).catch(() => undefined);
+    return van++ < VECES_QUE_SE_MIRA;
+  }, (ahora) => {
+    if (ahora.veredicto === "mal") return recargarSolo();
+    if (ahora.veredicto !== "verde") return;
+    actual = { proof, r: ahora };
+    $("finish-box").style.display = "none";
+    pintarComprobaciones(proof, ahora);
+    contar(proof, ahora);
+    // Lo que con el resultado sin grabar no se podía decir.
+    pintarPrueba(ahora);
+    pintarPagos(ahora, elPremio(proof, ahora));
+    preguntarSiConfio(ahora);
+  });
 }
 
 /**
@@ -492,6 +570,11 @@ export function preguntaConResultado(r: Pick<Revision, "veredicto" | "motivos" |
   if (r.veredicto !== "mal") return false;
   const seHizo = r.registro !== null && r.registro.resultado !== null;
   return seHizo && !r.motivos.some((m) => SIN_ESTE_SORTEO.has(m));
+}
+
+/** La monta una sola vez, con el primer resultado sobre el que se puede opinar. */
+function preguntarSiConfio(revision: Revision): void {
+  if (ref && preguntaConResultado(revision)) montarConfianza($("confianza"), ref);
 }
 
 /** Cada comprobación, con lo que se vio. */
@@ -588,7 +671,7 @@ export function pintarComprobaciones(proof: Proof, r: Revision): void {
     const conLineas = hayLineasDePersona(r.nombres);
     const turnos = !conLineas && isTurnOrder(r.nombres.length, r.ganadores.length, proof.prize ?? "");
     // Una línea de persona no se muestra nunca: cada ganadora con una es su lugar en la lista.
-    set(turnos ? "vCheckOrden" : "vCheckWinner", bien ? (sinSello ? "pending" : "ok") : "bad", ganan(r).map((i) => (esLineaDePersona(r.nombres[i]) ? lugarDeLaLista(i) : r.nombres[i])).join(", "));
+    set(turnos ? "vCheckOrden" : "vCheckWinner", bien ? (sinSello ? "pending" : "ok") : "bad", repartoDe(r).ganan.map((i) => (esLineaDePersona(r.nombres[i]) ? lugarDeLaLista(i) : r.nombres[i])).join(", "));
   }
 
   // Sin registro externo, la cuenta cierra pero la lista no está atestiguada.
@@ -603,8 +686,6 @@ let contado = false;
 const ESPERA_DE_LOS_SELLOS_MS = 2500;
 /** Ya se puede decir el verde: se terminó de mirar, o no se pudo. */
 let verdeListo = false;
-/** El verde (o el amarillo de la misma lista) ya se contó para el embudo: una vez, y lo que de verdad se mostró. */
-let verdeContado = false;
 
 /** La búsqueda se alarga: el cartel dice lo que ya se sabe, sin dar el verde. */
 function decirQueSeBusca(): void {
@@ -627,6 +708,9 @@ function decirElVerde(): void {
  * no entraba, y un sorteo sin premio salía "Se lleva: Sorteo de comunidad".
  */
 const META_POR_DEFECTO = "defaultMeta";
+
+/** A qué hora sale el número. "05:49 p. m." ya trae su punto: la oración cierra con uno solo. */
+const laHoraEnQueSale = (r: Revision, frase: "vVerdictWaitingDetail" | "vEsperaLejos" = "vVerdictWaitingDetail"): string => t(frase).replace("{h}", hora(roundTime(r.ronda)).replace(/\.$/, ""));
 
 /** La hora de un instante (segundos), en el idioma de la página. */
 const hora = (s: number): string =>
@@ -715,8 +799,7 @@ function contar(proof: Proof, r: Revision): void {
       // cosas es culpa del organizador: nada de "Algo no cuadra".
       const sale = roundTime(r.ronda);
       if (Number.isFinite(sale) && sale > Math.floor(Date.now() / 1000)) {
-        // "05:49 p. m." ya trae su punto: la oración cierra con uno solo.
-        verdict("partial", "vVerdictWaiting", t("vVerdictWaitingDetail").replace("{h}", hora(sale).replace(/\.$/, "")));
+        verdict("partial", "vVerdictWaiting", laHoraEnQueSale(r));
         if (primeraVez) contarFin("yellow");
       } else {
         verdict("working", "vCannotFinish", t("vRoundUnreachable"));
@@ -757,7 +840,7 @@ function contar(proof: Proof, r: Revision): void {
   // comprobante verde decía "Se lleva: un auto 0 km"). El número del sorteo y la
   // red van en la foto solo si la cadena los atestiguó; con el sello del historial, el
   // número no viaja en la transacción y no se afirma (la red sí: es la de su hash).
-  const premio = premioSinRegla ?? premioDe(r, proof.prize, premiosPorDefecto());
+  const premio = elPremio(proof, r);
   const fecha = sello?.sealedAt ?? delHistorial?.closedAt ?? (r.veredicto === "libre" ? proof.sealedAt : undefined);
   if (primeraVez) {
     renderResult(proof, r, premio, {
@@ -786,7 +869,7 @@ function contar(proof: Proof, r: Revision): void {
     // Con el sello del historial, la noche sale del historial de la red: el contrato ya no la guarda. Son muchos
     // pedidos, así que solo para un comprobante que dice ser una tanda de un evento (trae sus hermanas).
     if (atestiguado && delHistorial && proof.noche) void cargarNoche(proof, r, null);
-    if (!espectador && r.veredicto === "pendiente") void offerToFinish(proof, r).catch(() => undefined);
+    if (r.veredicto === "pendiente" && !seVaAGrabar) void offerToFinish(proof, r).catch(() => undefined);
   }
 
   if (r.veredicto === "verde") {
@@ -823,12 +906,12 @@ function contar(proof: Proof, r: Revision): void {
       verdict("ok", "vVerdictOkChain", t(proof.net === "testnet" ? "vVerdictOkChainDetailTest" : "vVerdictOkChainDetail"));
       ofrecerElEnlaceSinNombres(r, premio);
     }
-    if (!verdeContado) contarFin(sellosRepetidos || numero !== null ? "yellow" : "green");
-    verdeContado = true;
+    contarFin(sellosRepetidos || numero !== null ? "yellow" : "green");
   } else if (r.veredicto === "pendiente") {
     // Un solo texto, se pueda o no terminar en esta página: eso se sabe después, y el veredicto no cambia de idea a la vista
     // (issue 701). Quién lo termina lo dicen el botón o la línea de abajo.
-    verdict("partial", "vVerdictPending", t("vVerdictPendingDetailOrganiza"));
+    // Con quién ganó tapado (`callar-quien-gano.ts`) no hay ninguno que ver: ese texto llega cuando lo pide.
+    verdict("partial", "vVerdictPending", document.body.classList.contains("s-callado") ? "" : t("vVerdictPendingDetailOrganiza"));
     if (primeraVez) contarFin("yellow");
   } else {
     // Sin registro externo, la cuenta cierra pero la lista no está atestiguada.
@@ -848,17 +931,37 @@ function ofrecerElEnlaceSinNombres(r: Revision, premio: string): void {
   if (sinNombresOfrecido || r.fuente !== "estado" || ancla.tipo !== "oficial" || !r.registro?.resultado || !sello ||
       isTurnOrder(sello.count, sello.numWinners, sello.meta) || isSecretSanta(sello.count, sello.numWinners, sello.meta) || isSecretSanta(r.nombres.length, r.ganadores.length, premio)) return;
   sinNombresOfrecido = true;
-  void conSalida(import("./redes"), (m) => m.ofrecerRedes(debajoDeLaEscena($("btn-compartir")), ancla, { lugares: r.ganadores.map((i) => i + 1), total: r.nombres.length }), () => undefined);
+  void conSalida(import("./redes"), (m) => m.ofrecerRedes(debajoDeLaEscena($("btn-compartir")), ancla, { ...enLugares(repartoDe(r)), total: r.nombres.length }), () => undefined);
 }
 
 /** Con qué juego se vio, si el enlace lo dice. Es presentación: no entra en lo que se comprueba. */
 let showDelEnlace: unknown;
-let deVisita: ReturnType<typeof elShowDe> = null;
-let espectador = false;
-let suplentes: number[] = [];
-let premioSinRegla: string | undefined;
-const ganan = (r: Revision) => r.ganadores.slice(0, r.ganadores.length - suplentes.length);
-const premiosPorDefecto = () => (["es", "en"] as const).map((l) => textos(l)[META_POR_DEFECTO]).filter((x): x is string => typeof x === "string");
+
+/** Quiénes ganaron y quiénes quedaron de suplentes. Lo decide lo sellado, nunca el enlace: sin sello leído, todos ganaron. */
+function repartoDe(r: Pick<Revision, "ganadores"> & Partial<Revision>): Reparto {
+  return repartir(r.registro?.sello?.meta ?? (r.historial?.ok ? r.historial.sello.meta : ""), r.ganadores);
+}
+/** Lo mismo en lugares de la lista, que empiezan en 1. */
+const enLugares = ({ ganan, suplentes }: Reparto): { lugares: number[]; suplentes: number[] } => ({ lugares: ganan.map((i) => i + 1), suplentes: suplentes.map((i) => i + 1) });
+/** Qué se sorteaba, sin la regla de los suplentes. */
+function elPremio(proof: Proof, r: Revision): string {
+  const { suplentes, que } = repartoDe(r), porDefecto = (["es", "en"] as const).map((l) => textos(l)[META_POR_DEFECTO]).filter((x): x is string => typeof x === "string");
+  return suplentes.length ? que : premioDe(r, proof.prize, porDefecto);
+}
+
+/** El enlace se hizo antes de que saliera el número (no trae su firma) y dice con qué juego verlo. */
+const esParaMirar = (proof: Proof): boolean => anclaDe(proof).tipo === "oficial" && !proof.signature && (!!showDelEnlace || !!elJuegoPedido());
+const elJuegoPedido = (): string | null => /^[a-z]+$/.exec(new URLSearchParams(location.search).get("juego") ?? "")?.[0] ?? null;
+/** El show que dice el enlace. Uno para mirar puede traer solo el juego (`?juego=`): ahí salen todos juntos. */
+function elShowDelEnlace(proof: Proof, r: Revision): SorteoAVer | null {
+  const { ganan, suplentes } = repartoDe(r), mirar = esParaMirar(proof);
+  const show = elShowDe({ ...r, ganadores: ganan }, showDelEnlace ?? (mirar ? `1:${[elJuegoPedido(), ...ganan.keys()].join(".")}` : undefined), elPremio(proof, r), mirar);
+  return show && suplentes.length ? { ...show, suplentes } : show;
+}
+
+/** Si al salir el número va a haber show. Falta saber quién gana, y eso no cambia si se puede mostrar. */
+const habraShow = (proof: Proof, r: Revision, k: number): boolean =>
+  !!elShowDelEnlace(proof, { ...r, veredicto: "pendiente", firmaOk: true, firma: "-", semilla: "-", ganadores: Array.from({ length: k }, (_, i) => i) });
 
 /** Lo de Compartir, con lo que se comprobó. Con `true`, abre directo en el video (#748). Lo pone `renderResult`. */
 let mandarLoComprobado: ((enVideo: boolean) => void) | null = null;
@@ -870,10 +973,10 @@ let mandarLoComprobado: ((enVideo: boolean) => void) | null = null;
  * Si el enlace dice con qué juego se vio, ese lugar es de Ver el show, y el video va en el renglón de abajo de la escena.
  */
 function ofrecerElVideo(proof: Proof, r: Revision, premio: string): void {
-  const boton = $("btn-compartir"), elShow = espectador ? deVisita : elShowDe(r, showDelEnlace, premio);
+  const boton = $("btn-compartir"), elShow = elShowDelEnlace(proof, r);
   if (elShow && boton.parentElement) ponerVerElShow(guardarElLugar(boton.parentElement), [elShow]);
-  if (suplentes.length || import.meta.env.VITE_VIDEO_DESCARGA === "0" || !hayVideo()) return;
-  const visto = { ...proof, names: r.nombres, ganadores: r.ganadores.map((i) => r.nombres[i] ?? ""), prize: premio, signature: r.firma };
+  if (import.meta.env.VITE_VIDEO_DESCARGA === "0" || !hayVideo()) return;
+  const visto = { ...proof, names: r.nombres, ganadores: repartoDe(r).ganan.map((i) => r.nombres[i] ?? ""), prize: premio, signature: r.firma };
   const compartir = $("btn-compartir"), fila = compartir.parentElement;
   if (!fila || !visto.signature || !tieneVideo(visto)) return;
   const poner = (): void => {
@@ -973,6 +1076,8 @@ async function ofrecerLosOtros(proof: Proof): Promise<void> {
   const b = document.createElement("button");
   b.type = "button";
   b.className = "ghost";
+  // Lleva a algo de esta página, que espera tapado mientras no se diga quién ganó (`callar-quien-gano.css`).
+  b.dataset.abajo = "";
   b.textContent = otros.length === 1 ? t("otroVerDatos").replace("{id}", x.id) : t("otroVerTodos");
   b.addEventListener("click", () => {
     const donde = $("sec-seals");
@@ -1371,6 +1476,8 @@ export async function offerToFinish(
   box.style.display = "flex";
   const altoDelBoton = box.offsetHeight;
   mostrarLaLineaDeQuienOrganiza(box, btn, note);
+  // Quien vino a mirar nunca lo termina: le queda la línea, con a dónde ir si es quien lo organizó.
+  if (esParaMirar(proof)) return void (box.style.visibility = "");
   const alto = Math.max(altoDelBoton, box.offsetHeight);
   if (alto > 0) box.style.minHeight = `${alto}px`;
   const mostrar = (): void => {
@@ -1558,6 +1665,12 @@ export function renderList(proof: Proof): void {
   else $("v-net").textContent = t("noAnchor");
 }
 
+/** El resultado en una línea, en lo técnico, y si salió del contrato. */
+function pintarPrueba(r: Revision, delContrato = r.veredicto === "verde"): void {
+  $("v-proof").textContent =
+    `round=${r.ronda}, signature=${(r.firma ?? "").slice(0, 20)}…, randomness=${(r.semilla ?? "").slice(0, 20)}…, winners=[${r.ganadores.join(",")}]${delContrato ? ", on-chain ✓" : ""}`;
+}
+
 export function renderResult(
   proof: Proof,
   r: Revision,
@@ -1565,9 +1678,8 @@ export function renderResult(
   extra: { fromChain: boolean; fecha?: number; numero?: string; red?: string },
 ): void {
   const names = r.nombres;
-  const winners = ganan(r);
+  const { ganan: winners, suplentes } = repartoDe(r);
   const signature = r.firma ?? "";
-  const randomness = r.semilla ?? "";
   $("sec-result").style.display = "block";
   $("v-round").textContent = `${t("seed")} ${r.ronda}`;
   // Un orden de turnos (ganan tantas personas como hay en la lista y el nombre empieza con «Turnos») se muestra con la misma
@@ -1591,17 +1703,14 @@ export function renderResult(
     ? htmlDeTurnos(names, winners, { titulo: false, sinSufijos: reparto })
     : htmlDeLosGanadores(names, winners, premio, conCaraNueva() ? null : avatar, reparto);
   if (suplentes.length) {
-    const lista = document.createElement("p");
-    lista.dataset.suplentes = "";
-    const pintar = () => {
-      lista.textContent = (getLang() === "es" ? "Suplentes: " : "Alternates: ") + suplentes.map(i => mostrar(names[i] ?? "", i)).join(", ");
-    };
-    pintar();
-    onLangChange(pintar);
-    $("v-winners").append(lista);
+    const renglon = document.createElement("p"), rotulo = document.createElement("b");
+    renglon.className = "v-suplentes";
+    rotulo.dataset.i = suplentes.length === 1 ? "vSuplente" : "vSuplentes";
+    rotulo.textContent = t(rotulo.dataset.i);
+    renglon.append(rotulo, " ", suplentes.map((i) => mostrar(names[i] ?? "", i)).join(", "));
+    $("v-winners").append(renglon);
   }
-  $("v-proof").textContent =
-    `round=${r.ronda}, signature=${signature.slice(0, 20)}…, randomness=${randomness.slice(0, 20)}…, winners=[${winners.join(",")}]${suplentes.length ? `, alternates=[${suplentes.join(",")}]` : ""}${extra.fromChain ? ", on-chain ✓" : ""}`;
+  pintarPrueba(r, extra.fromChain);
   $<HTMLAnchorElement>("v-drand").href = roundUrl(r.ronda);
   // Compartir otra vez: el enlace de esta página es el comprobante, tal como llegó
   // (sin la consulta: el idioma o el tema de quien lo mira no viajan); el mensaje y

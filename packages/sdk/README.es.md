@@ -163,8 +163,7 @@ No sirve para eventos con varios sorteos (v3).
 - **No le esconde la lista a quien tiene el comprobante.** A la red solo llegan una huella, el texto, las cantidades y el resultado. El enlace lleva todos los nombres, o todos los id: compartilo con quien puede verlos. Con `codes: true` lleva códigos. Eso no es anónimo: vos sabés quién es cada uno, y el enlace muestra cuántas participaciones tiene cada código.
 - **La página de tinkazo.app todavía no muestra los nombres de un sorteo con códigos.** Dice si el sorteo es cierto, con códigos en el lugar de los nombres, y que con códigos nadie puede saber si la misma gente estuvo en otro sorteo. Ahí cada persona se busca por su código y no por su nombre: dale a cada quien el suyo. `Tinkazo.verify` sí da lo que se selló de quienes salieron: el nombre, o el id si lo tenía. El nombre de un id buscalo en tus datos.
 - **No pasa de 32 lugares** por sorteo, contando suplentes, ni de 5000 participaciones.
-- **La página de tinkazo.app muestra a los suplentes como si hubieran ganado.** Pone a todas las personas que salieron en una sola lista, y también en el mensaje que ayuda a compartir. El texto del sorteo dice dónde terminan los que ganaron. Para anunciar, usá `result.winners`.
-- **Todavía no junta más participaciones con varias personas ganadoras distintas.** Esa página mostraría como ganadoras a personas que no lo son, así que `seal()` dice que no.
+- **Todavía no junta más participaciones con varias personas ganadoras distintas.** La página de tinkazo.app mostraría como ganadoras a personas que no lo son, así que `seal()` dice que no.
 
 ## Cómo funciona
 
