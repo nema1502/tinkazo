@@ -2,16 +2,18 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { adelantarHerramienta, CALMA_MS } from "./portada-adelanta";
 
-const pedidos = () => [...document.head.querySelectorAll<HTMLLinkElement>("link[href^='/assets/']")];
-const llega = (que: "load" | "error" = "load") => pedidos().forEach((l) => l.dispatchEvent(new Event(que)));
 const conRed = (connection: unknown) => Object.defineProperty(navigator, "connection", { value: connection, configurable: true });
+const llega = (ok = true) => ({ ok, arrayBuffer: async () => new ArrayBuffer(0) });
+const pedir = vi.fn();
+const pasan = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 let listo: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => {
   vi.useFakeTimers();
   vi.stubGlobal("requestIdleCallback", (f: () => void) => setTimeout(f));
+  vi.stubGlobal("fetch", pedir.mockReset().mockImplementation(async () => llega()));
   document.head.innerHTML = `<script data-herramienta="main-a.js textos-b.js hojas-c.css"></script>`;
-  listo = vi.spyOn(document, "readyState", "get").mockReturnValue("interactive");
+  listo = vi.spyOn(document, "readyState", "get").mockReturnValue("complete");
   conRed(undefined);
 });
 afterEach(() => {
@@ -21,54 +23,57 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("hasta que la portada no terminó de cargar no pide nada, y después baja sin correr", async () => {
+it("hasta que la portada no terminó de cargar no pide nada, y después baja todo con la prioridad más baja", async () => {
+  listo.mockReturnValue("interactive");
   const armar = vi.fn();
   adelantarHerramienta(armar);
-  await vi.advanceTimersByTimeAsync(5000);
-  expect(pedidos()).toHaveLength(0);
+  await pasan(5000);
+  expect(pedir).not.toHaveBeenCalled();
   dispatchEvent(new Event("load"));
-  expect(pedidos().map((l) => [l.rel, l.getAttribute("href"), l.getAttribute("fetchpriority")])).toEqual([
-    ["modulepreload", "/assets/main-a.js", "low"],
-    ["modulepreload", "/assets/textos-b.js", "low"],
-    ["prefetch", "/assets/hojas-c.css", "low"],
-  ]);
-  await vi.advanceTimersByTimeAsync(5000);
+  expect(pedir.mock.calls).toEqual(["main-a.js", "textos-b.js", "hojas-c.css"].map((n) => [`/assets/${n}`, { priority: "low" }]));
+  expect(document.querySelector("link")).toBeNull();
+  await pasan(CALMA_MS - 1);
   expect(armar).not.toHaveBeenCalled();
-});
-
-it("la arma recién con todo bajado y el celular en calma, aunque Safari no avise de la hoja", async () => {
-  listo.mockReturnValue("complete");
-  const armar = vi.fn();
-  adelantarHerramienta(armar);
-  for (const l of pedidos()) if (l.rel === "modulepreload") l.dispatchEvent(new Event("load"));
-  await vi.advanceTimersByTimeAsync(CALMA_MS - 1);
-  expect(armar).not.toHaveBeenCalled();
-  await vi.advanceTimersByTimeAsync(50);
+  await pasan(50);
   expect(armar).toHaveBeenCalledTimes(1);
 });
 
-it("si un archivo no llega, no la arma: nadie pidió nada y no hay de qué avisar", async () => {
-  listo.mockReturnValue("complete");
+it("no la arma mientras alguien desliza la página: espera a que la deje quieta", async () => {
   const armar = vi.fn();
   adelantarHerramienta(armar);
-  llega("error");
-  await vi.advanceTimersByTimeAsync(10_000);
+  await pasan(0);
+  for (let i = 0; i < 6; i++) {
+    await pasan(CALMA_MS - 100);
+    document.dispatchEvent(new Event("scroll", { bubbles: true }));
+  }
+  expect(armar).not.toHaveBeenCalled();
+  await pasan(CALMA_MS + 50);
+  expect(armar).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  ["se corta la red", () => Promise.reject(new TypeError("Failed to fetch"))],
+  ["el servidor no lo encuentra", async () => llega(false)],
+  ["se corta a la mitad", async () => ({ ok: true, arrayBuffer: () => Promise.reject(new TypeError("network error")) })],
+])("si %s, aunque sea en la hoja, no la arma: nadie pidió nada y no hay de qué avisar", async (_que, falla) => {
+  pedir.mockImplementation((u: string) => (u.endsWith(".css") ? falla() : Promise.resolve(llega())));
+  const armar = vi.fn();
+  adelantarHerramienta(armar);
+  await pasan(10_000);
   expect(armar).not.toHaveBeenCalled();
 });
 
 it.each([{ saveData: true, effectiveType: "4g" }, { effectiveType: "2g" }, { effectiveType: "slow-2g" }])("con %o no baja nada que no se haya pedido", async (red) => {
-  listo.mockReturnValue("complete");
   conRed(red);
   adelantarHerramienta(vi.fn());
-  await vi.advanceTimersByTimeAsync(10_000);
-  expect(pedidos()).toHaveLength(0);
+  await pasan(10_000);
+  expect(pedir).not.toHaveBeenCalled();
 });
 
 it("sin la lista del armado no hace nada", async () => {
-  listo.mockReturnValue("complete");
   document.head.innerHTML = "";
   const armar = vi.fn();
   adelantarHerramienta(armar);
-  await vi.advanceTimersByTimeAsync(10_000);
+  await pasan(10_000);
   expect(armar).not.toHaveBeenCalled();
 });

@@ -116,9 +116,8 @@ const cargar = esperarHerramienta({
   },
   guardada,
   prepararIngreso: () => {
-    // La ventana y la cuenta primero, en paralelo. Entrar espera al borrador y la retoma, como siempre.
+    // La cuenta no se pide suelta: ya viene con la herramienta, y un import() propio la parte en dos trozos que se necesitan entre sí.
     void cargaOpcional(import("./ingreso/escena/ventana"));
-    void cargaOpcional(import("./ui/wallet-ui"));
   },
   // Un turno después: `cargar` ya existe para cuando el idioma lo necesite.
   verPortada: () => {
