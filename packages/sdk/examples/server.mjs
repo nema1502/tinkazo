@@ -11,8 +11,12 @@
  *
  * What it takes care of: one draw per campaign, however many times it is asked for and whatever fails in between. Asking again after
  * a failure picks up the draw that was already sealed. Several campaigns at once are fine: their lists are sealed one by one. For
- * the same reason, do not sign with the same account from two servers. What is yours to add: who may call it, and load() and save(), with
+ * the same reason, do not sign with the same account from two servers. It seals names or ids: with codes you would also have to keep
+ * `sealed.tickets`, so it says no to `codes`. What is yours to add: who may call it, and load() and save(), with
  * your database. With them, a draw that a restart cut short goes on by itself. Without them, a restart forgets every draw.
+ *
+ * "unrecorded" means the winners are known and cannot change, and the network does not have the result yet, for example because your account
+ * ran out of balance. `notRecorded` says why. Fix it and ask again, or restart: it records that same result.
  */
 import { createServer } from "node:http";
 import { Tinkazo, TinkazoError, keySigner } from "tinkazo";
@@ -21,6 +25,7 @@ import { Tinkazo, TinkazoError, keySigner } from "tinkazo";
 const port = Number(process.env.PORT ?? 8787);
 const signer = process.env.STELLAR_SECRET ? keySigner(process.env.STELLAR_SECRET) : undefined;
 const tinkazo = await Tinkazo.connect({ network: "testnet", ...(signer ? { signer } : {}) });
+if (tinkazo.lowBalance) console.warn(`${tinkazo.address} has little balance left. Give it some before the next draw.`);
 
 /** Every draw that was saved: [[campaign, draw], ...]. A draw is plain data that fits in JSON, and it has the list inside. */
 async function load() {
@@ -90,13 +95,14 @@ function sealNow(campaign, draw) {
   });
 }
 
-/** With the receipt, tinkazo.resume(receipt) finishes the draw after a restart. */
+/** With the receipt and the same people, tinkazo.resume() finishes the draw after a restart. */
 const sealedView = ({ id, drawsAt, receipt }) => ({ status: "sealed", id, drawsAt, receipt });
 
 /** Seals the list, or picks up what was already sealed. While a seal may have gone in, it never sends another one. */
 async function seal(campaign, draw) {
   const { people, repeated } = draw.ask;
-  if (draw.shown.receipt) return tinkazo.resume(draw.shown.receipt);
+  // Always with the people too: the receipt alone does not say who each id is.
+  if (draw.shown.receipt) return tinkazo.resume(draw.shown.receipt, { people, repeated });
   if (draw.sent) {
     try {
       return await tinkazo.resume(draw.sent.transaction, { people, repeated });
@@ -135,10 +141,11 @@ async function seal(campaign, draw) {
 async function run(campaign, draw) {
   try {
     const sealed = await seal(campaign, draw);
-    draw.shown = sealedView(sealed);
+    // Winners that were already shown stay there while the result is recorded.
+    draw.shown = { ...draw.shown, ...sealedView(sealed) };
     await save(campaign, draw);
-    const { winners, alternates, receipt } = await sealed.draw();
-    draw.shown = { ...draw.shown, status: "done", winners, alternates, receipt };
+    const { winners, alternates, receipt, recorded, notRecorded } = await sealed.draw();
+    draw.shown = { ...draw.shown, status: recorded ? "done" : "unrecorded", winners, alternates, receipt, ...(notRecorded ? { notRecorded } : {}) };
   } catch (e) {
     const known = e instanceof TinkazoError;
     draw.shown = { ...draw.shown, status: "failed", error: known ? { code: e.code, message: e.message, fix: e.fix } : { code: "unexpected" } };
@@ -148,12 +155,12 @@ async function run(campaign, draw) {
 
 function start(campaign, ask) {
   const before = draws.get(campaign);
-  if (before && before.shown.status !== "failed") return before.shown;
+  if (before && !["failed", "unrecorded"].includes(before.shown.status)) return before.shown;
   // After a failure, the list that counts is the first one that may have been sealed, not the one that comes now.
   const sealed = before?.shown.receipt || before?.sent || before?.sealing;
   // Everything that was asked for goes to seal(), which says no to what it does not know instead of sealing with another rule.
   const draw = sealed ? before : { ask };
-  const { error, ...rest } = draw.shown ?? {};
+  const { error, notRecorded, ...rest } = draw.shown ?? {};
   draw.shown = { ...rest, status: "sealing" };
   draws.set(campaign, draw);
   void run(campaign, draw);
@@ -179,6 +186,7 @@ createServer(async (request, response) => {
     if (request.method === "POST" && pathname === "/draws") {
       const { campaign, ...ask } = await body(request);
       if (typeof campaign !== "string" || !campaign) return reply(400, { error: "campaign is missing" });
+      if (ask.codes) return reply(400, { error: "this server does not keep tickets, so it cannot seal with codes" });
       const draw = start(campaign, ask);
       return reply(draw.status === "sealing" ? 202 : 200, draw);
     }

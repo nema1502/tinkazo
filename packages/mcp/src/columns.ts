@@ -38,6 +38,20 @@ export function saysName(header: string): boolean {
   return words.some((w) => FIRST.has(w) || LAST.has(w) || w === "name" || w === "names") && words.every((w) => FIRST.has(w) || LAST.has(w) || WITH_THEM.has(w) || MIDDLE.has(w));
 }
 
+/** Lo que numera a quien se anota en un evento, o a su compra. */
+const SIGN_UP = new Set("folio folios ticket tickets boleto boletos entrada entradas inscripcion inscripciones orden order".split(" "));
+const WITH_SIGN_UP = new Set("n o no nro num nr numero number id code codigo de del la el of the evento event compra purchase".split(" "));
+
+/**
+ * Si una columna es la del número de inscripción, que cada evento vuelve a empezar. El de socio, la matrícula o el celular también pueden ir
+ * uno detrás del otro, y son de la persona en cualquier archivo. "Registro" no alcanza: en muchos lados es el número de un estudiante o de
+ * un profesional. Ante la duda es de la persona, y se pregunta de más.
+ */
+export function numbersSignUps(header: string): boolean {
+  const words = wordsIn(header);
+  return words.some((w) => SIGN_UP.has(w)) && words.every((w) => SIGN_UP.has(w) || WITH_SIGN_UP.has(w));
+}
+
 /** Lo que dice un encabezado conocido, o nada. */
 export function roleOf(header: string): Role | undefined {
   const words = wordsIn(header);
