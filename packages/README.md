@@ -14,10 +14,10 @@ Lo que se puede usar afuera del sitio. El sitio no los importa.
 pnpm exec vitest run packages/sdk/examples.test.mjs -t "retoma veinte"
 ```
 
-La prueba reemplaza la red y conecta el ejemplo al SDK local. Fuera de la prueba, las funciones usan Testnet y el SDK crea una cuenta de prueba para firmar. No uses datos reales: el título es público y quien tenga el comprobante puede leer la lista. C01 a C20 son etiquetas ficticias, no secretos.
+La prueba reemplaza la red y conecta el ejemplo al SDK local. Fuera de la prueba, las funciones usan Testnet y el SDK crea una cuenta de prueba para firmar. No uses datos reales: el título es público y quien tenga el comprobante puede leer la lista. C01 a C20 son etiquetas ficticias, no secretos ni los códigos que arma `codes: true`.
 
-1. Revisá `request`: dos ganadores y un suplente. Tras confirmar, llamá a `start()` **una vez** y guardá el objeto devuelto (ID y lista) antes de seguir.
-2. Si se corta después de guardar, recuperá el objeto y llamá a `finish(saved)`. Retoma por ID con la misma lista, sin volver a sellar. Si no llegaste a obtener el ID, no vuelvas a empezar a ciegas: consultá la [guía del SDK](sdk/README.es.md).
+1. Revisá `request`: dos ganadores y un suplente. Tras confirmar, llamá a `start()` **una vez** y guardá el objeto devuelto (el comprobante entero y la lista) antes de seguir.
+2. Si se corta después de guardar, recuperá el objeto y llamá a `finish(saved)`. Retoma con el comprobante y la misma lista, sin volver a sellar. El comprobante dice además qué transacción selló la lista, y con eso el sorteo se puede comprobar aunque la red ya no lo guarde: con el número solo, no. Si no llegaste a obtener el comprobante, no vuelvas a empezar a ciegas: consultá la [guía del SDK](sdk/README.es.md).
 3. Compará `verification` con `result`. Pasá el mismo `result.receipt` al [botón Comprobalo](check/README.es.md). La prueba coteja por separado el orden de los ganadores y el suplente con el lector del botón.
 4. Si una billetera deja `recorded: false`, el resultado ya existe: usá `record()` sobre el sorteo retomado para registrarlo. Repetir la presentación no registra ni elige de nuevo.
 
@@ -33,7 +33,8 @@ Se eligen por su carpeta y no por su nombre: el proyecto entero también se llam
 pnpm --filter "./packages/*" typecheck
 pnpm --filter "./packages/*" build
 pnpm exec vitest run packages       # contra una red de mentira, sin salir a internet
-node packages/check-built.mjs       # lo armado, como lo recibe quien lo instala, y el ejemplo para una app
+node packages/check-built.mjs       # lo armado, como lo recibe quien lo instala, y los ejemplos con sus tipos
+node packages/distribution/test.mjs # lo mismo, empaquetado e instalado en otra carpeta, con npm y Chrome
 ```
 
 `pruebas/red-de-mentira.ts` hace de Stellar y de drand, con su propio reloj. `firmas.json` trae firmas de drand de verdad.

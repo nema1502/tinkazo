@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { gzipSync } from "node:zlib";
 import { runnerImport } from "vite";
@@ -14,11 +15,19 @@ const packages = join(import.meta.dirname, "..");
 const project = mkdtempSync(join(tmpdir(), "tinkazo-pack-"));
 const modules = join(project, "node_modules");
 const license = readFileSync(join(packages, "../LICENSE"), "utf8");
+const windows = process.platform === "win32";
+// En Windows `npm` es un guion que solo abre la consola. Se corre lo que ese guion corre, que está al lado de Node.
+const npmCommand = windows ? [process.execPath, join(dirname(process.execPath), "node_modules/npm/bin/npm-cli.js")] : ["npm"];
+// Sin la configuración de quien lo corre: la carpeta de la persona es el proyecto. Windows necesita además saber dónde está.
+const own = windows
+  ? { USERPROFILE: project, APPDATA: project, LOCALAPPDATA: project, SystemRoot: process.env.SystemRoot, TEMP: tmpdir(), TMP: tmpdir() }
+  : { HOME: project };
 
 function npm(...args) {
-  return execFileSync("npm", [...args, "--ignore-scripts", "--no-audit", "--no-fund", "--no-update-notifier"], {
+  const [command, ...before] = npmCommand;
+  return execFileSync(command, [...before, ...args, "--ignore-scripts", "--no-audit", "--no-fund", "--no-update-notifier"], {
     cwd: project,
-    env: { PATH: process.env.PATH, HOME: project, npm_config_registry: "https://registry.npmjs.org/", npm_config_globalconfig: join(project, "empty.npmrc") },
+    env: { PATH: process.env.PATH, ...own, npm_config_registry: "https://registry.npmjs.org/", npm_config_globalconfig: join(project, "empty.npmrc") },
   });
 }
 
@@ -42,6 +51,7 @@ try {
   for (const [pkg, file, phase, limit] of [
     [sdk, "index.js", "Node, sin dependencias"],
     [sdk, "tinkazo.browser.js", "inicial"],
+    [sdk, "offline.js", "antes de conectar"],
     [check, "tinkazo-check.js", "inicial", 5000],
     [check, "tinkazo-check-more.js", "diferido", 180000],
   ]) {
@@ -52,7 +62,8 @@ try {
     console.log(path, phase, code.length, "bytes, gzip:", gzip, integrity);
     if (limit) assert.ok(gzip < limit);
     if (file === "index.js") continue;
-    assert.ok(code.includes(license.trim()));
+    // El armado escribe los avisos con LF, y Git en Windows puede dejar la licencia con CRLF.
+    assert.ok(code.includes(license.replaceAll("\r\n", "\n").trim()), file);
     files.set(file, { path, code, integrity });
   }
 
@@ -60,11 +71,15 @@ try {
   writeFileSync(consumer, `
     import * as sdk from "${sdk.name}";
     import * as web from "${sdk.name}/browser";
+    import { reviewDraw, type DrawReview } from "${sdk.name}/offline";
     import "${check.name}";
     const button: HTMLElementTagNameMap["tinkazo-check"] = document.createElement("tinkazo-check");
     export const entries: (typeof sdk)[] = [sdk, web];
+    export const review: DrawReview = reviewDraw({ what: "2 places", people: ["P-1", "P-2"], winners: 1 });
+    export const total: number = review.ok ? review.entries : review.errors.length;
   `);
-  execFileSync(join(packages, "../node_modules/.bin/tsc"), ["--strict", "--module", "nodenext", "--target", "es2022", "--noEmit", consumer], { cwd: project, stdio: "inherit" });
+  const tsc = join(dirname(createRequire(join(packages, "sdk/package.json")).resolve("typescript/package.json")), "bin/tsc");
+  execFileSync(process.execPath, [tsc, "--strict", "--module", "nodenext", "--target", "es2022", "--noEmit", consumer], { cwd: project, stdio: "inherit" });
   // El botón necesita DOM. En Node solo se ejecutan las dos entradas del SDK.
   writeFileSync(consumer, `export { Tinkazo as node } from "${sdk.name}"; export { Tinkazo as web } from "${sdk.name}/browser";`);
   const entries = await import(pathToFileURL(consumer));
@@ -81,5 +96,6 @@ try {
   }
   await testPage(files, project);
 } finally {
-  rmSync(project, { recursive: true, force: true });
+  // Windows tarda un momento en soltar los archivos del navegador que se acaba de cerrar.
+  rmSync(project, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
 }

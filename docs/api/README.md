@@ -1,12 +1,19 @@
 # Contrato HTTP propuesto
 
-[OpenAPI 3.1.1](../../public/docs/openapi-v1.yaml) se sirve como archivo estático en `/docs/openapi-v1.yaml`. El servidor `.invalid` es ficticio. No hay un servicio al que enviar datos.
+**Es una propuesta y el servicio todavía no existe.** No hay ninguna dirección a la que mandar datos.
+
+**This is a proposal and the service does not exist yet.** There is no address to send data to.
+
+[OpenAPI 3.1.1](../../public/docs/openapi-v1.yaml) se sirve como archivo estático en `/docs/openapi-v1.yaml`. El servidor `.invalid` es ficticio.
+
+Todavía no cubre lo que el SDK ya hace con `id`, con `codes` ni con el código de quienes ganan.
 
 ## Comprobar un cambio
 
-Desde la raíz, con las dependencias del proyecto y Python 3 con PyYAML y jsonschema 4.10 o posterior:
+Desde la raíz, con las dependencias del proyecto y Python 3.12 o posterior (en Windows, `python` en lugar de `python3`):
 
 ```sh
+python3 -m pip install -r packages/api/requirements.txt
 python3 packages/api/check.py
 pnpm exec vitest run packages/api/contract.test.mjs
 ```

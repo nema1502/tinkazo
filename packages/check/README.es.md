@@ -45,7 +45,7 @@ Para versiones posteriores a la v3 el botón avisa que el formato es más nuevo,
 
 **Por defecto el enlace lleva todos los nombres de la lista, y queda escrito en tu página.** Quien mire el código de la página los puede leer a todos, no solo a quienes ganaron. Usalo donde esos nombres se puedan ver.
 
-Con [códigos v2](../sdk/README.es.md), `receipt` deja visibles todos los códigos y las aperturas que compartas. Usá el enlace sin abrir para no mostrar ninguna sal ni nombre. Nunca pongas ahí el CSV ni las referencias privadas. `tinkazo:checked` trae los puestos con códigos, no la lista ni las aperturas. El botón comprueba el sorteo, no los nombres abiertos. Para eso usá `codes.verify`. Con códigos nuevos, `repeated` no reconoce a la misma gente.
+Con [códigos](../sdk/README.es.md#adentro-de-tu-app), el enlace deja a la vista todos los códigos, y el nombre y la sal de quienes ya abriste. Para no mostrar ningún nombre, poné el comprobante de antes del sorteo o uno preparado con `codes` y sin abrir. Nunca pongas ahí los papeles ni el archivo. El botón y `tinkazo:checked` dan el nombre de quienes salieron si el enlace lo trae y da su código. Si no, queda el código. El aviso no lleva la lista ni las sales.
 
 Si el comprobante lo escribe otra persona, ponelo con `setAttribute("receipt", enlace)` y no pegando texto en tu HTML.
 

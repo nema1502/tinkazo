@@ -6,7 +6,7 @@ import yaml
 from jsonschema import Draft202012Validator as Schema
 
 here = Path(__file__).parent
-api = yaml.safe_load((here / '../../public/docs/openapi-v1.yaml').read_text())
+api = yaml.safe_load((here / '../../public/docs/openapi-v1.yaml').read_text(encoding='utf-8'))
 assert api['openapi'] == '3.1.1' and api['info']['version'].startswith('1.')
 components = api['components']
 schemas = components['schemas']
@@ -79,7 +79,7 @@ for path, operations in paths.items():
 for route in ('/v1/draws/review', '/v1/draws'):
     body = paths[route]['post']['requestBody']['content']['application/json']
     validator = Schema(body['schema'])
-    for label, options, expected in json.loads((here / 'cases.json').read_text()):
+    for label, options, expected in json.loads((here / 'cases.json').read_text(encoding='utf-8')):
         request = {'what': 'Taller', 'people': ['P1', 'P2', 'P3'], **options}
         if route == '/v1/draws':
             request.update(campaign='taller', edition='01')

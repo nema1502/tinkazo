@@ -1,8 +1,13 @@
+# PROPUESTA. El servicio todavía no existe: no hay ninguna dirección a la que mandar datos.
+# PROPOSAL. The service does not exist yet: there is no address to send data to.
 openapi: 3.1.1
 info:
-  title: Sorteos de Tinkazo (propuesta, sin servicio activo)
+  title: Sorteos de Tinkazo (propuesta, sin servicio activo) / Tinkazo draws (proposal, no live service)
   version: 1.0.0
   description: |
+    Esto es una propuesta y el servicio todavía no existe.
+    This is a proposal and the service does not exist yet.
+
     Participación gratuita. Sólo se crea en Testnet, cuyo historial puede perderse.
     JSON UTF-8 de hasta 8 000 000 bytes por pedido. Omití los campos opcionales
     que no uses, no envíes null. Los GET nunca sellan, sortean ni registran.

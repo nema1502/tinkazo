@@ -181,6 +181,27 @@ jobs:
           pnpm --fail-if-no-match --filter "./packages/*" typecheck
           pnpm --fail-if-no-match --filter "./packages/*" build
           node packages/check-built.mjs
+      # Y lo que se entrega: los .tgz, instalados en una carpeta vacía con npm. Lo que se importa, sus tipos y sus licencias salen de
+      # ahí, y el botón carga en Chrome desde otro origen con su huella (docs/distribution.md).
+      # Instala desde el registro de npm, que puede fallar sin culpa de nadie: corre solo si cambian los paquetes, el sorteo y la cadena que
+      # traen adentro, las dependencias o este archivo. Lo demás que toman del sitio lo miran sus pruebas y el armado de arriba. Sin una
+      # base que se pueda leer, corre por las dudas.
+      - name: Los paquetes, empaquetados e instalados afuera
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          git fetch -q --depth=1 origin "$BASE" || true
+          if git cat-file -e "$BASE^{commit}" 2>/dev/null && git diff --quiet "$BASE" HEAD -- packages src/protocol src/stellar docs/distribution.md LICENSE package.json pnpm-lock.yaml pnpm-workspace.yaml .github/workflows/ci.yml; then
+            echo "El cambio no toca los paquetes ni lo que traen: no se instalan afuera."
+          else
+            node packages/distribution/test.mjs
+          fi
+      # El contrato HTTP propuesto (public/docs/openapi-v1.yaml) viaja con el sitio: sus esquemas, ejemplos, rutas y permisos.
+      - name: El contrato HTTP propuesto
+        run: |
+          python3 -m venv "$RUNNER_TEMP/contrato"
+          "$RUNNER_TEMP/contrato/bin/pip" install --disable-pip-version-check --only-binary :all: -r packages/api/requirements.txt
+          "$RUNNER_TEMP/contrato/bin/python" packages/api/check.py
       # Patrocinio a medias: la carpeta de la llave y lo que comparte con el sitio sin ningún error de tipos, y el resto
       # del portero sin errores que no tenía antes de la llave, comparados por archivo, código y texto
       # (workers/patrocinio/tipos-llave.mjs).

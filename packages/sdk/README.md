@@ -63,7 +63,9 @@ It is one file, so you can also copy it next to your page. The page has to come 
 | `tinkazo.earlier(people)` | Recent draws of this same list sealed with this package, from any account |
 | `Tinkazo.verify(receipt)` | Checks a receipt against the network. Needs no account. It takes the whole link, not the short one (`tinkazo.app/c/...`): open that one and copy the address of the page |
 
-`verify` reads full single-draw receipts (v1 and v2). For an unsupported format, check `receipt-unreadable` and `details.reason`: `short-link` needs the full address, `event` is a multi-draw event (v3), and `newer-version` needs a newer reader. Open the original receipt at tinkazo.app. The SDK reads the fragment locally, not the supplied host.
+To check a list or choose a game without connecting an account there is a separate entry, `tinkazo/offline`: see [before connecting](offline.md).
+
+`verify` reads full single-draw receipts (v1 and v2). For an unsupported format, check `receipt-unreadable` and `details.reason`: `short-link` needs the full address, `event` is a multi-draw event (v3), and `newer-version` needs a newer version of this package. Open those at tinkazo.app. `resume`, `finish` and `codes.verify` say the same. The SDK reads the fragment locally, not the supplied host.
 
 `seal` also takes `alternates`, `order: true` for turns, `sameCanWinTwice` and `repeated`, for a name that is there twice (with `"once"`, the lower `entries` counts). Capital letters, accents, spaces and signs do not make another name: "Ana Paz" and "ana-paz." are the same one. To give someone more entries, pass `{ name: "Ana", entries: 3 }`, from 1 to 10: with more entries, a draw has one winner and no alternates, or `sameCanWinTwice: true`. Anything else inside a person is an error, so a typo does not change someone's chances.
 
@@ -112,32 +114,35 @@ In a web page, `feePayer` can ask your server, where the key is. Your server sig
 
 [All of this in one file](examples/your-app.ts).
 
-## Drawing with codes (v2)
+## Preparing the codes before sealing
+
+With `codes: true`, the same program that knows the names makes the codes and seals. If someone who should not see the names seals, such as a service, or if you want to keep everything in a file, prepare them first with `codes`:
 
 ```js
 import { codes, Tinkazo } from "tinkazo";
 
 const list = codes.prepare(Array.from({ length: 20 }, (_, i) => `Person ${i + 1}`));
 const file = list.exportFile("en");
-// Before sealing, save the CSV privately and list.hashHex separately.
+// Before sealing, save the file in private and the fingerprint, list.hashHex, apart from it.
 const saved = codes.restore(file, list.hashHex);
-// Deliver one reference privately to each person.
-const references = saved.references(); // code order, not sign-up order
 const tinkazo = await Tinkazo.connect();
+// Without codes: true, because they are codes already.
 const sealed = await tinkazo.seal({ what: "Workshop", people: saved.people, winners: 2, alternates: 1 });
-// Save sealed.receipt to resume without sealing again.
-const result = await sealed.draw();
-const receipt = await saved.reveal(result.receipt);
+// Save sealed.receipt to pick it up without sealing again.
+const result = await sealed.draw(); // the ones who came out, as codes
+const receipt = await saved.reveal(result.receipt); // the same receipt, with their names
 
-// On another site, without the file or an account:
+// On another page, without the file or an account:
 const check = await codes.verify(receipt);
-// Privately, with your own reference: codes.positions(check.lines, reference)
+// Each person with their ticket, in private: codes.positions(check.lines, ticket)
 ```
 
-- **On your page:** nothing is stored automatically. The private CSV is not encrypted. `restore` needs the original and the fingerprint, even after a reload. If lost, the receipt still verifies with codes, but opening a name requires someone to have kept its salt. Keep the file and references out of logs and HTML. Each reference includes the name, full code, salt and `chances`. Pass the complete coded list to `positions`. It returns zero-based indices or `[]` if the reference does not match, entries are malformed or the list exceeds 5000 entries. Also check against `list.lines` before sealing.
-- **For sealing or sending to a service:** only `list.people` and public options. Keep private data out of `what`. Use `{ name, entries }` for multiple entries, with the same restrictions as `seal`. Duplicate names are rejected. Prepare fresh codes for every draw: `earlier()` and `repeated` compare fingerprints and cannot detect the same people under new codes.
-- **For sharing:** `result.receipt` carries every coded entry, not just a summary. Use only your own saved receipt with `reveal`, never one supplied by someone else: another organizer could seal those codes again. Wait for a verified result (use `sealed.record()` if recording is pending). The new link also publishes the names and salts of winners and alternates. Entry counts are visible, so anonymity is not guaranteed. Not for v3 events.
-- **For checking:** `check.verification` checks the draw with codes. Use `check.winners` and `check.alternates` only with `check.openings === "valid"`. `closed` means no openings, `invalid` means they do not match and `unchecked` means the draw was not confirmed. The [button](../check/README.md) exposes `receipt` in HTML and reports codes in `tinkazo:checked`, without checking openings.
+- **What you keep:** `saved.tickets` work the same as `sealed.tickets` in `resume`, `finish` and `earlier`. They come in the order of the codes. Give each one only to its person. The file is a CSV that is not encrypted, with the name, the code, the salt and the entries of each person. If you gave an `id`, it keeps the id and not the name, because nothing could tell if someone changed that name. After `restore`, the winners come back with their `id`, and `name` is that id too: look the name up in your own data. Nothing is saved for you, and `restore` needs the original file and the fingerprint. Keep the file and the tickets out of logs and HTML. If you lose them, the draw still counts and only codes are seen.
+- **What you send to whoever seals:** only `list.people` and what is public. Do not put private data in `what`. The list is checked as in `seal()`, with the same errors. There is no `repeated` here: leave one row for each person, with their entries added up, or give everyone an `id`. Prepare new codes for every draw.
+- **What you share:** `result.receipt` carries every code and no name. `reveal` adds the names and the salts of the ones who came out, alternates too, once the result is recorded. If it is not, the error has `details.status` in `pending`: call `sealed.record()` first. With no network the code is `network-down`, and you can call it again. Pass it only your own saved receipt, never one that somebody else sent you, who could have sealed those codes again.
+- **What anyone can check:** `check.verification` is the same that `Tinkazo.verify` gives, `check.lines` is the list of codes, and `check.openings` says how the names are: `closed` if the link brings none, `valid` if they are all there and each one gives its code, `invalid` if one does not, and `unchecked` if the draw could not be confirmed. `check.notices` has what is worth a look and makes nothing false: with `same-name`, some of the people who came out have the same name or almost, such as the ids `aB3xK9` and `ab3xk9`, which are two people. `check.winners` and `check.alternates` come only with `valid`. `positions` gives the places of a person on the list, counting from zero, or `[]` if the ticket does not match.
+
+It does not work for events with several draws (v3).
 
 ## Examples
 

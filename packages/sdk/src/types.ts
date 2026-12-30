@@ -241,42 +241,46 @@ export interface Verification {
   readonly sealedAt: Date | undefined;
 }
 
-/** Private. Give each participant only their own reference. */
-export interface CodeReference {
-  readonly name: string;
-  readonly code: string;
-  readonly salt: string;
-  readonly chances: number;
-}
-
+/** A list turned into codes before sealing. What `seal({ codes: true })` does on its own, for when somebody else seals. */
 export interface PreparedCodes {
-  /** Public input for seal(), with one code per person. */
+  /** Public input for seal(), with one code per person. They are codes already, so leave `codes: true` out. */
   readonly people: readonly Person[];
+  /** The list as it is sealed. */
   readonly lines: readonly string[];
+  /** The fingerprint of the list. Save it apart from the file: `restore()` asks for it. */
   readonly hashHex: string;
-  /** Private, in code order. */
-  references(): readonly CodeReference[];
-  /** Private CSV. Save it before sealing. */
+  /** Private: the same as `sealed.tickets`, in code order. Left out when the list is printed or turned into JSON. */
+  readonly tickets: readonly Ticket[];
+  /**
+   * Private CSV. Save it before sealing. It keeps what is sealed for each person: the id if there was one, and then not the name. The first
+   * column says which, so `restore()` gives the id back as `id`, and also as `name`.
+   */
   exportFile(language: "es" | "en"): string;
-  /** Use only your own saved receipt. Returns a new link with the drawn entries opened. */
+  /**
+   * Use only your own saved receipt. Returns a new link with the drawn entries opened. With no network it throws `network-down`, and
+   * `draw-not-found` with `details.status` "pending" if the result is not recorded yet.
+   */
   reveal(receipt: string, options?: { fetch?: typeof fetch }): Promise<string>;
 }
 
 export interface CodeVerification {
-  /** The draw itself, with codes, independent of the openings. */
+  /** The draw itself, the same as `Tinkazo.verify()`. It can be valid with openings that are not. */
   readonly verification: Verification;
   readonly lines: readonly string[];
   readonly openings: "closed" | "valid" | "invalid" | "unchecked";
+  /** Worth a look, and nothing is false because of them. `same-name`: people who came out with the same name, or almost. `out-of-order`: the codes are not in the usual order. */
+  readonly notices: readonly { readonly code: string; readonly message: string }[];
   /** Names only when both the draw and all openings are valid. */
   readonly winners: readonly Winner[];
   readonly alternates: readonly Winner[];
 }
 
 export interface CodeTools {
-  prepare(people: People): PreparedCodes;
+  /** Each person goes once, with their `entries`: there is no `repeated` here. */
+  prepare(people: AppPeople): PreparedCodes;
   restore(file: string | Uint8Array, hashHex: string): PreparedCodes;
-  /** Zero-based positions, or none if the reference does not match. */
-  positions(lines: readonly string[], reference: CodeReference): number[];
+  /** Where one person is on the list, counting from zero, or nothing if the ticket does not match. It takes the ones of `sealed.tickets` too. */
+  positions(lines: readonly string[], ticket: Ticket): number[];
   verify(receipt: string, options?: { fetch?: typeof fetch }): Promise<CodeVerification>;
 }
 
