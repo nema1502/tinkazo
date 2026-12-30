@@ -51,7 +51,7 @@ describe("el mensaje de un sorteo sin sello", () => {
   }
 
   it("la forma exacta", () => {
-    expect(mensajeDeSorteo("es", { ganadores: ["Ana"], total: 12, premio: "", enlace, sinSello: true })).toBe(`Ganó Ana, sin sello\n${enlace}`);
+    expect(mensajeDeSorteo("es", { ganadores: ["Ana"], total: 12, premio: "", enlace, sinSello: true })).toBe(`Mirá cómo salió el sorteo sin sello\n${enlace}`);
   });
 });
 
@@ -118,10 +118,10 @@ describe("evento con un sorteo sellado y uno sin sello", () => {
 
   it("el mensaje cuenta cuántos van sin sello y no promete que se pueda comprobar", () => {
     const d = { titulo: "Meetup", sorteos: 2, enlaces: enlaceEvento };
-    expect(mensajeDeEvento("es", { ...d, sinSello: 1 })).toBe(`Meetup: 2 sorteos, 1 sin sello\n${enlaceEvento}`);
-    expect(mensajeDeEvento("en", { ...d, sinSello: 1 })).toBe(`Meetup: 2 draws, 1 unsealed\n${enlaceEvento}`);
-    expect(mensajeDeEvento("es", { ...d, sorteos: 1, sinSello: 1 })).toBe(`Meetup: 1 sorteo, sin sello\n${enlaceEvento}`);
-    expect(mensajeDeEvento("en", { ...d, sorteos: 1, sinSello: 1 })).toBe(`Meetup: 1 draw, unsealed\n${enlaceEvento}`);
+    expect(mensajeDeEvento("es", { ...d, sinSello: 1 })).toBe(`Mirá cómo salió. Meetup: 2 sorteos, 1 sin sello\n${enlaceEvento}`);
+    expect(mensajeDeEvento("en", { ...d, sinSello: 1 })).toBe(`See how it turned out. Meetup: 2 draws, 1 unsealed\n${enlaceEvento}`);
+    expect(mensajeDeEvento("es", { ...d, sorteos: 1, sinSello: 1 })).toBe(`Mirá cómo salió. Meetup: 1 sorteo, sin sello\n${enlaceEvento}`);
+    expect(mensajeDeEvento("en", { ...d, sorteos: 1, sinSello: 1 })).toBe(`See how it turned out. Meetup: 1 draw, unsealed\n${enlaceEvento}`);
     for (const lang of ["es", "en"] as const) expect(mensajeDeEvento(lang, { ...d, sinSello: 0 })).not.toMatch(MARCA[lang]);
   });
 

@@ -363,8 +363,8 @@ function ganaronYSuplentes(sellado: string, lugares: readonly string[]): string 
   return `${esc(t(ganan.length > 1 ? "histWonMany" : "histWon"))} <b>${esc(ganan.join(", "))}</b>${aparte}`;
 }
 
-/** Quiénes ganaron y quiénes quedaron de suplentes, con sus nombres: vacío lo que no se sepa. */
-const nombresDelReparto = (e: Entry): { ganan: string[]; suplentes: string[] } => separarEnReparto(e.prize, ganadoresDe(e));
+/** Quiénes ganaron, con sus nombres y sin los suplentes: vacío si no se sabe. */
+const quienesGanaron = (e: Entry): string[] => separarEnReparto(e.prize, ganadoresDe(e)).ganan;
 
 /**
  * Junta lo que recuerda este equipo con lo que trajo la cadena.
@@ -1237,8 +1237,7 @@ function enlazarRearmado(): void {
     if (compartir) {
       const fila = pintadas[Number(compartir.dataset.compartir)];
       if (fila?.proof && fila.winners?.length) {
-        const { ganan, suplentes } = nombresDelReparto(fila);
-        void compartirSorteo(fila.proof, ganan, getLang(), logoPorHuella(fila.logo), { alAbrir: enVideo(compartir), evento: eventoDelEnlace.get(fila.proof)?.nombre, ausentes: fila.ausentes, ...(suplentes.length ? { suplentes } : {}), ...empresaDe(fila) });
+        void compartirSorteo(fila.proof, quienesGanaron(fila), getLang(), logoPorHuella(fila.logo), { alAbrir: enVideo(compartir), evento: eventoDelEnlace.get(fila.proof)?.nombre, ausentes: fila.ausentes, ...empresaDe(fila) });
       }
       return;
     }
@@ -1618,9 +1617,9 @@ function enlazarEventos(): void {
       const r = sorteoDeClave(compartirEnlace.dataset.compartirEnlace ?? "");
       const suya = r ? entradaDelEnlace(r.s.enlace) : undefined;
       if (r && !enlaceEnDuda(r.s.enlace)) {
-        // Los suplentes salen de la regla sellada de su fila, si este equipo todavía la tiene.
-        const { ganan, suplentes } = suya ? separarEnReparto(suya.prize, r.s.ganadores) : { ganan: r.s.ganadores, suplentes: [] };
-        void compartirSorteo(r.s.enlace, ganan, getLang(), logoPorHuella(suya?.logo), { alAbrir: enVideo(compartirEnlace), evento: r.ev.nombre, ausentes: suya?.ausentes, ...(suplentes.length ? { suplentes } : {}), ...empresaDe(suya) });
+        // Quiénes son suplentes sale de la regla sellada de su fila, si este equipo todavía la tiene: no van en la foto.
+        const { ganan } = suya ? separarEnReparto(suya.prize, r.s.ganadores) : { ganan: r.s.ganadores };
+        void compartirSorteo(r.s.enlace, ganan, getLang(), logoPorHuella(suya?.logo), { alAbrir: enVideo(compartirEnlace), evento: r.ev.nombre, ausentes: suya?.ausentes, ...empresaDe(suya) });
       }
     }
   });

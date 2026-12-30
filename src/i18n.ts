@@ -3169,19 +3169,18 @@ export const T: Record<Lang, Dict> = {
     histGrupoT: "Sorteos del {f}", histGrupoCompartir: "Compartir el evento",
     evParte: "Parte {i} de {n}",
     // Los mensajes que salen hacia un chat (src/modos/mensajes.ts): una línea y el enlace en el renglón de abajo.
-    msgGano: "Ganó {w}", msgGanaron: "Ganaron {w}", msgSinSello: "{m}, sin sello",
-    // Adelante de la línea de un sorteo de Prueba. Prueba sola se lee como prueba de que ganó: de prueba dice que es un ensayo.
+    // Invitan a verlo y nunca dicen quién ganó: eso se descubre en el show.
+    msgMira: "Mirá cómo salió {sorteo}", msgMiraEvento: "Mirá cómo salió. {titulo}",
+    // Adelante de un orden de turnos de Prueba. Prueba sola se lee como prueba de que ganó: de prueba dice que es un ensayo.
     msgPrueba: "Sorteo de prueba",
     msgEvSinSello: "sin sello", msgEvAlgunosSin: "{s} sin sello",
     // Un evento que junta sorteos de Prueba y de Oficial: el mensaje dice cuántos, y la página lo marca en cada uno.
     msgEvUnoDePrueba: "1 de prueba", msgEvAlgunosDePrueba: "{k} de prueba", evDetalleOkMezcla: "Los que dicen Sorteo de prueba se hicieron para practicar y se borran cada tanto.",
-    // El aviso a quien ganó dice siempre de qué sorteo es: de la empresa, o del día.
+    // Cada mensaje dice siempre de qué sorteo es: de la empresa, o del día.
     msgDeEmpresa: "de {e}", msgDelDia: "del {f}", msgElSorteo: "el sorteo {de}", msgElSorteoSin: "el sorteo sin sello {de}",
     msgElSorteoPrueba: "el sorteo de prueba {de}",
-    msgTell: "{w}, ganaste {sorteo}", msgTellPremio: "{w}, ganaste en {sorteo}: {premio}", msgTellPremioAdentro: "{w}, ganaste {premio} en {sorteo}",
-    msgTellVarios: "{w}, ganaron {sorteo}", msgTellVariosPremio: "{w}, ganaron en {sorteo}: {premio}",
-    msgTellMuchos: "{cuantos} en {sorteo}", msgTellMuchosPremio: "{cuantos} en {sorteo}: {premio}",
-    cmpElegirFoto: "Elegí la foto para compartir", cmpGrupo: "Resultado completo", cmpMensaje: "Copiar mensaje",
+    msgTell: "{w}, tenés que ver cómo salió {sorteo}", msgTellVarios: "{w}, tienen que ver cómo salió {sorteo}",
+    cmpElegirFoto: "Elegí la foto para compartir", cmpGrupo: "Resultado completo",
     cmpSorteo: "Compartir el sorteo", cmpBtn: "Compartir",
     // --- La página del enlace corto, c.html (21 de octubre de 2026).
     cTitulo: "Comprobante de un sorteo en Tinkazo",
@@ -3194,7 +3193,7 @@ export const T: Record<Lang, Dict> = {
     cRotoT: "Este enlace no se puede abrir", cRotoB: "Puede que se haya copiado mal o le falte un pedazo. Pedile a quien te lo mandó que lo comparta de nuevo.",
     cOtraVez: "Probar de nuevo", cPortada: "Ir a la portada",
     // --- La pantalla de compartir (src/ui/pantalla-compartir.ts): la foto, un botón y tres íconos, sin ninguna frase.
-    cmpMandar: "Mandar", cmpCopiarEnlace: "Copiar enlace", cmpHistoria: "Historia", cmpBajarFoto: "Bajar la foto",
+    cmpMandar: "Mandar", cmpMandarEnlace: "Mandar el enlace", cmpCopiarEnlace: "Copiar enlace", cmpHistoria: "Historia", cmpBajarFoto: "Bajar la foto",
     cmpPega: "Pegá la foto", cmpAdjunta: "Adjuntá la foto", cmpBajada: "¡Lista!",
     cmpPreparando: "Preparando la foto", cmpFotoAlt: "Foto: {m}", cmpSinFoto: "La foto no salió",
     cmpFotoAltGana: "Foto: {m}. En el dibujo, su personaje levanta el premio con los dos brazos.",
@@ -6747,18 +6746,17 @@ export const T: Record<Lang, Dict> = {
     histGrupoT: "Draws from {f}", histGrupoCompartir: "Share the event",
     evParte: "Part {i} of {n}",
     // The messages that go out to a chat (src/modos/mensajes.ts): one line, and the link on the line below.
-    msgGano: "{w} won", msgGanaron: "{w} won", msgSinSello: "{m}, unsealed draw",
+    // They invite people to watch and never say who won: the show does.
+    msgMira: "See how {sorteo} turned out", msgMiraEvento: "See how it turned out. {titulo}",
     msgPrueba: "Test draw",
     msgEvSinSello: "unsealed", msgEvAlgunosSin: "{s} unsealed",
     // An event with both Test and Official draws: the message says how many, and the page marks each one.
     msgEvUnoDePrueba: "1 of them a test", msgEvAlgunosDePrueba: "{k} of them tests", evDetalleOkMezcla: "The ones marked Test draw were made for practice and get wiped from time to time.",
-    // The note to whoever won always says which draw it was: the company's, or the date's.
+    // Every message says which draw it was: the company's, or the date's.
     msgDeEmpresa: "{e}", msgDelDia: "{f}", msgElSorteo: "the {de} draw", msgElSorteoSin: "the unsealed {de} draw",
     msgElSorteoPrueba: "the {de} test draw",
-    msgTell: "{w}, you won {sorteo}", msgTellPremio: "{w}, you won in {sorteo}: {premio}", msgTellPremioAdentro: "{w}, you won in {sorteo}: {premio}",
-    msgTellVarios: "{w}, you won {sorteo}", msgTellVariosPremio: "{w}, you won in {sorteo}: {premio}",
-    msgTellMuchos: "{cuantos} in {sorteo}", msgTellMuchosPremio: "{cuantos} in {sorteo}: {premio}",
-    cmpElegirFoto: "Choose a photo to share", cmpGrupo: "Full result", cmpMensaje: "Copy message",
+    msgTell: "{w}, you have to see how {sorteo} turned out", msgTellVarios: "{w}, you have to see how {sorteo} turned out",
+    cmpElegirFoto: "Choose a photo to share", cmpGrupo: "Full result",
     cmpSorteo: "Share the draw", cmpBtn: "Share",
     // --- The short link page, c.html (21 October 2026).
     cTitulo: "A draw's receipt on Tinkazo",
@@ -6771,7 +6769,7 @@ export const T: Record<Lang, Dict> = {
     cRotoT: "This link can't be opened", cRotoB: "It may have been copied wrong or be missing a piece. Ask whoever sent it to share it again.",
     cOtraVez: "Try again", cPortada: "Go to the home page",
     // --- The share screen (src/ui/pantalla-compartir.ts): the photo, one button and three icons, with no sentences.
-    cmpMandar: "Send", cmpCopiarEnlace: "Copy link", cmpHistoria: "Story", cmpBajarFoto: "Save photo",
+    cmpMandar: "Send", cmpMandarEnlace: "Send the link", cmpCopiarEnlace: "Copy link", cmpHistoria: "Story", cmpBajarFoto: "Save photo",
     cmpPega: "Paste the photo", cmpAdjunta: "Attach the photo", cmpBajada: "Saved!",
     cmpPreparando: "Getting the photo ready", cmpFotoAlt: "Photo: {m}", cmpSinFoto: "The photo didn't come out",
     cmpFotoAltGana: "Photo: {m}. In the drawing, their character lifts the prize with both arms.",

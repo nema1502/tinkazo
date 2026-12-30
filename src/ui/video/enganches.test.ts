@@ -94,7 +94,7 @@ describe("compartir", () => {
     expect((await h.paquetes[0]?.preparar())?.qr).toBe("");
   });
 
-  it("si el video tarda demasiado en bajar se dice que va la foto, y al llegar después no cambia la pantalla", async () => {
+  it("si el video tarda demasiado en bajar se dice que queda la foto, y al llegar después no cambia la pantalla", async () => {
     let llega = (): void => undefined;
     const montar = vi.fn(), tarda = new Promise((r) => (llega = () => r({ paraLaPantalla: () => montar })));
     vi.doMock("./puerta", async (de) => ({ ...(await de<object>()), bajarElVideo: () => tarda }));
@@ -112,7 +112,7 @@ describe("compartir", () => {
     await tarda;
     const decir = vi.fn(), sinVideo = vi.fn();
     (await h.paquetes[0]?.video)?.({ decir, sinVideo } as never);
-    expect(decir).toHaveBeenCalledExactlyOnceWith("El video no salió. Va la foto");
+    expect(decir).toHaveBeenCalledExactlyOnceWith("El video no salió. Acá está la foto");
     expect(sinVideo).toHaveBeenCalledOnce();
     expect(montar).not.toHaveBeenCalled();
   });
@@ -127,7 +127,7 @@ describe("compartir", () => {
     abrirSorteo(datos, "es", { video: videosDeAhora, alAbrir: "video" });
     const decir = vi.fn(), sinVideo = vi.fn();
     (await h.paquetes[1]?.video)?.({ decir, sinVideo } as never);
-    expect(decir).toHaveBeenCalledExactlyOnceWith("El video no salió. Va la foto");
+    expect(decir).toHaveBeenCalledExactlyOnceWith("El video no salió. Acá está la foto");
     expect(sinVideo).toHaveBeenCalledOnce();
   });
 });

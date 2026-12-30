@@ -91,9 +91,9 @@ describe("la página de verificación trae las claves de turnos y de participaci
     // La lista de turnos y su copia (lista-de-turnos.ts), el encabezado y «El orden recomputado» (verify.ts).
     const usa = ["turnsWord", "turnsResultTitle", "turnsSend", "copied", "vCheckOrden"];
     // El mensaje para el grupo, con y sin sello (modos/mensajes.ts, por compartir.ts).
-    usa.push("turnsMsgCab", "turnsMsgSin", "msgGano", "msgGanaron", "msgSinSello", "msgPrueba", "redSinSelloEtiqueta");
+    usa.push("turnsMsgCab", "turnsMsgSin", "msgMira", "msgElSorteo", "msgElSorteoSin", "msgElSorteoPrueba", "msgPrueba", "redSinSelloEtiqueta");
     // La pantalla de compartir (pantalla-compartir.ts).
-    usa.push("cmpSorteo", "cmpMandar", "cmpCopiarEnlace", "cmpHistoria", "cmpBajarFoto", "cmpPega", "cmpAdjunta", "cmpVeLista", "cmpVeListaUno", "cmpBajada", "tellWhatsapp", "salaCerrar");
+    usa.push("cmpSorteo", "cmpMandar", "cmpMandarEnlace", "cmpCopiarEnlace", "cmpHistoria", "cmpBajarFoto", "cmpPega", "cmpAdjunta", "cmpVeLista", "cmpVeListaUno", "cmpBajada", "tellWhatsapp", "salaCerrar");
     // La foto del orden (compartir.ts).
     usa.push("turnsOption", "evPersonas", "cmpFotoAlt");
     // La lista con participaciones: la cuenta de arriba y cuántas tiene cada persona (verify.ts).

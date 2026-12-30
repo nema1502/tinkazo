@@ -13,10 +13,13 @@ import { conSalida } from "../carga-con-salida";
  * La pantalla de compartir: la foto, un botón y tres íconos. Es una sola para el resultado, los turnos, los equipos, un evento, Mis
  * sorteos, el celular de quien mira, la verificación y la campaña de una empresa: cada uno le pasa su mensaje y sus fotos.
  *
- * - Mandar: en el celular, la cuadrada con el mensaje por la hoja de compartir del teléfono. En la compu va directo a WhatsApp
- *   Web, sin la hoja del sistema, que muchas veces no lo trae: copia la foto, abre WhatsApp con el texto escrito y dice que falta
- *   pegarla. Si no la puede copiar, baja la que no lleva QR: el mensaje ya trae el enlace, y lo que queda en la carpeta de
- *   descargas es lo que se puede publicar.
+ * - Mandar el enlace (`soloEnlace`), en un sorteo o un evento: el mensaje solo, por la hoja de compartir del teléfono o, en la compu,
+ *   por WhatsApp Web. La foto dice quién ganó, y eso se descubre en el show: queda a la vista de quien organiza y sale con los otros
+ *   botones.
+ * - Mandar, en lo demás (un orden de turnos, la tarjeta de quien ganó, la campaña): en el celular, la cuadrada con el mensaje por la
+ *   hoja. En la compu va directo a WhatsApp Web, sin la hoja del sistema, que muchas veces no lo trae: copia la foto, abre WhatsApp
+ *   con el texto escrito y dice que falta pegarla. Si no la puede copiar, baja la que no lleva QR: el mensaje ya trae el enlace, y lo
+ *   que queda en la carpeta de descargas es lo que se puede publicar.
  * - Copiar enlace: el enlace solo, sin foto. No está si no hay enlace.
  * - Historia: la vertical, que se ve mientras se abre la hoja: nadie manda algo que no vio. En la compu se baja.
  * - Bajar la foto: la cuadrada sin QR, que se ve en el recuadro mientras dice que se bajó.
@@ -50,6 +53,8 @@ export interface ParaCompartir {
   mensaje: string;
   /** Lo que copia Copiar enlace: el enlace, o los de las partes de un evento. Vacío si no hay ninguno. */
   enlace: string;
+  /** Mandar lleva el mensaje solo, sin la foto: dice quién ganó. */
+  soloEnlace?: true;
   /** El nombre de los archivos, sin la extensión. */
   archivo: string;
   fotos: () => Promise<Fotos> | FotosEnCamino;
@@ -236,7 +241,6 @@ export function abrirPantallaDeCompartir(p: Paquete, lang: Lang = getLang()): vo
   const aviso = q<HTMLElement>(".pco-aviso");
 
   let selector: HTMLSelectElement | undefined;
-  let copiarMensaje: HTMLButtonElement | undefined;
   let version = 0;
   const direcciones: string[] = [];
   let mandar: File | null = null;
@@ -245,6 +249,7 @@ export function abrirPantallaDeCompartir(p: Paquete, lang: Lang = getLang()): vo
   let mensaje = "";
   let enlace = "";
   let alt = "";
+  let sinLaFoto = false;
   let saleElEnlace: () => void = () => undefined;
   /** La que se baja, cuando termine de dibujarse. */
   let laDeBajar: Promise<File | null> = Promise.resolve(null);
@@ -330,12 +335,17 @@ export function abrirPantallaDeCompartir(p: Paquete, lang: Lang = getLang()): vo
     return fin === "no-dejo" && dlg.isConnected;
   };
 
-  /** El navegador no dejó abrir WhatsApp: la foto ya está copiada o bajada, y el botón pasa a ser WhatsApp, que abre en el acto. */
+  /** Lo que dice el botón principal: lo que de verdad manda. */
+  const rotularMandar = (): void => {
+    mandarB.dataset.ico = frenado ? "mensaje" : "compartir";
+    (mandarB.querySelector("span") as HTMLElement).textContent = cad(lang, frenado ? "tellWhatsapp" : sinLaFoto ? "cmpMandarEnlace" : "cmpMandar");
+  };
+
+  /** El navegador no dejó abrir WhatsApp: la foto, si va, ya está copiada o bajada, y el botón pasa a ser WhatsApp, que abre en el acto. */
   let frenado: { pegar: boolean } | null = null;
   const alAbrirWhatsapp = (abrio: boolean, pegar: boolean): void => {
     frenado = abrio ? null : { pegar };
-    mandarB.dataset.ico = abrio ? "compartir" : "mensaje";
-    (mandarB.querySelector("span") as HTMLElement).textContent = cad(lang, abrio ? "cmpMandar" : "tellWhatsapp");
+    rotularMandar();
     if (abrio) p.alCompartir?.("whatsapp");
   };
   /** La foto que hay que pegar o adjuntar queda a la vista y marcada. */
@@ -346,6 +356,14 @@ export function abrirPantallaDeCompartir(p: Paquete, lang: Lang = getLang()): vo
   };
 
   const mandarPorLaWeb = async (): Promise<void> => {
+    if (sinLaFoto) {
+      alAbrirWhatsapp(abrirWhatsapp(mensaje), false);
+      if (frenado) return;
+      // Un toque doble abre una sola pestaña.
+      ocupar(true);
+      await esperar(ANTES_DE_ABRIR_WHATSAPP);
+      return ocupar(false);
+    }
     if (frenado) {
       const { pegar } = frenado;
       if (mandar) pedirLaFoto(pegar);
@@ -372,26 +390,25 @@ export function abrirPantallaDeCompartir(p: Paquete, lang: Lang = getLang()): vo
 
   const alMandar = async (): Promise<void> => {
     saleElEnlace();
-    const datos: ShareData = mandar ? { files: [mandar], text: mensaje } : { text: mensaje };
+    const datos: ShareData = mandar && !sinLaFoto ? { files: [mandar], text: mensaje } : { text: mensaje };
     if (frenado || !esCelular() || !sePuedeCompartir(datos)) return mandarPorLaWeb();
     if (await intentarLaHoja(datos)) await mandarPorLaWeb();
   };
 
-  const alCopiar = async (boton = copiarB, texto = enlace): Promise<void> => {
+  const alCopiar = async (): Promise<void> => {
     const actual = version;
     aMano.hidden = true;
     saleElEnlace();
     // Adentro del diálogo: lo de afuera no se puede seleccionar mientras está abierto.
-    const ok = await copiarTexto(texto, dlg);
+    const ok = await copiarTexto(enlace, dlg);
     if (actual !== version) return;
     if (ok) {
-      marcarHecho(boton, cad(lang, "copied"));
+      marcarHecho(copiarB, cad(lang, "copied"));
       p.alCompartir?.("copy");
       return;
     }
-    // Sin portapapeles: el texto queda a la vista, ya elegido, para copiarlo a mano.
-    aMano.setAttribute("aria-label", cad(lang, boton === copiarB ? "cmpCopiarEnlace" : "cmpMensaje"));
-    aMano.value = texto;
+    // Sin portapapeles: el enlace queda a la vista, ya elegido, para copiarlo a mano.
+    aMano.value = enlace;
     aMano.hidden = false;
     aMano.select();
   };
@@ -489,9 +506,6 @@ export function abrirPantallaDeCompartir(p: Paquete, lang: Lang = getLang()): vo
       elegir.add(new Option(cad(lang, "cmpGrupo")));
       for (const t of tarjetas) elegir.add(new Option(t.rotulo));
       ve.before(elegir);
-      copiarB.insertAdjacentHTML("afterend", opcion("data-mensaje", "copiar", cad(lang, "cmpMensaje")));
-      const copiar = copiarMensaje = q<HTMLButtonElement>("[data-mensaje]");
-      alTocar(copiar, () => void alCopiar(copiar, mensaje));
       elegir.addEventListener("change", () => {
         const tarjeta = tarjetas[elegir.selectedIndex - 1];
         intento++;
@@ -501,10 +515,10 @@ export function abrirPantallaDeCompartir(p: Paquete, lang: Lang = getLang()): vo
         verVertical(false);
         verLaBajada(false);
         frenado = null;
-        mandarB.dataset.ico = "compartir";
-        q("[data-mandar] span").textContent = cad(lang, "cmpMandar");
+        sinLaFoto = !tarjeta && !!listo.soloEnlace;
+        rotularMandar();
         mandar = paraBajar = vertical = null;
-        mandarB.disabled = bajarB.disabled = historiaB.disabled = copiarB.disabled = copiar.disabled = true;
+        mandarB.disabled = bajarB.disabled = historiaB.disabled = copiarB.disabled = true;
         ve.hidden = aMano.hidden = true;
         aMano.value = "";
         for (const x of [mandarB, copiarB]) x.removeAttribute("aria-describedby");
@@ -525,9 +539,10 @@ export function abrirPantallaDeCompartir(p: Paquete, lang: Lang = getLang()): vo
     const actual = ++version, inicio = intento;
     const vigente = (): boolean => actual === version && dlg.isConnected;
     dlg.classList.toggle("pco-individual", individual);
-    if (copiarMensaje) copiarMensaje.hidden = !individual;
     copiarB.hidden = individual;
     ({ mensaje, enlace, alt = "", alMandar: saleElEnlace = () => undefined } = listo);
+    sinLaFoto = !!listo.soloEnlace;
+    rotularMandar();
     const pedirLasTres = () => {
       const pedidas = listo.fotos();
       const plazo = esperar(PLAZO_DE_LAS_FOTOS).then(() => null);
@@ -576,12 +591,11 @@ export function abrirPantallaDeCompartir(p: Paquete, lang: Lang = getLang()): vo
       [mandar, paraBajar, vertical] = [m, b, v];
       caja.replaceChildren(...imagenes);
     })().catch(() => undefined);
-    // Quien abrió la pantalla para mandar la foto (la campaña) no tiene otra cosa que mandar: sin ella, una línea suelta por WhatsApp
-    // no anuncia nada. Se dice con palabras y Mandar queda apagado. Cerrar y volver a tocar la pide de nuevo.
-    const soloLaFoto = p.alAbrir === "mandar" && !enlace;
+    // En la campaña y en la tarjeta de quien ganó no hay otra cosa que mandar: sin la foto, una línea suelta por WhatsApp no lleva a
+    // ningún lado. Se dice con palabras y Mandar queda apagado. Cerrar y volver a tocar la pide de nuevo.
+    const soloLaFoto = (p.alAbrir === "mandar" || individual) && !enlace;
     mandarB.disabled = soloLaFoto && !mandar;
     if (mandarB.disabled) decir(cad(lang, "cmpSinFoto"), true);
-    if (copiarMensaje) copiarMensaje.disabled = !individual;
     copiarB.disabled = !enlace;
     // Sin enlace no hay qué copiar: quedan dos íconos, y no uno que no hace nada.
     copiarB.hidden = !enlace;

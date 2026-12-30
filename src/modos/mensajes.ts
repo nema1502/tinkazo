@@ -1,18 +1,18 @@
 import { type Lang, textos } from "../idioma";
-import { lugaresDeMeta, premioDeLugarEn } from "../ui/lugares-de-meta";
-import { withRepeatCounts } from "../ui/repeated-names";
 import { isTurnOrder, ordenSinComprobante, turnOrderText } from "./turnos";
 
 /**
- * Los mensajes que salen de Tinkazo hacia un chat: una línea que dice qué es y el enlace en el renglón de abajo. Nada más. Una
- * línea larga queda tapada en el chat, y con dos enlaces se arma la vista previa del equivocado. La foto dice el resto.
+ * Los mensajes que salen de Tinkazo hacia un chat: una línea que invita a verlo y el enlace en el renglón de abajo. Nada más. Una
+ * línea larga queda tapada en el chat, y con dos enlaces se arma la vista previa del equivocado.
+ *
+ * Quién ganó no se dice nunca, ni qué, ni cuántas personas: el chat lo muestra en la notificación, sin que nadie abra nada, y eso se
+ * descubre viendo el show. Un orden de turnos y un Amigo secreto son otra cosa: ahí el resultado es para usarlo.
  *
  * Los usan el resultado (`draw.ts`), la pantalla de compartir (`compartir.ts`), Mis sorteos, el celular de quien mira y la página
  * de verificación: un mismo sorteo se cuenta igual desde todos lados. Por eso sale todo de `idioma.ts`, sin el diccionario entero.
  *
- * Lo que protege a quien lo recibe va adentro de la línea: Sorteo de prueba adelante, sin sello al final, y en el aviso a quien
- * ganó, de qué sorteo es y si es de prueba. Un ganaste con un enlace, sin decir dónde, es la forma exacta de una estafa, y en Prueba
- * armar un sorteo no cuesta nada.
+ * Lo que protege a quien lo recibe va adentro de la línea: de qué sorteo es, y si es de prueba o sin sello. Un mensaje con un enlace,
+ * sin decir de dónde viene, es la forma exacta de una estafa, y en Prueba armar un sorteo no cuesta nada.
  */
 
 /** El texto de una clave en el idioma pedido. Si falta, la clave misma. */
@@ -54,10 +54,12 @@ export interface SorteoDelMensaje {
   equipos?: boolean;
   /** La empresa que sortea, si es su campaña. */
   empresa?: { nombre: string };
+  /** El nombre del evento, si se sabe. */
+  evento?: string;
 }
 
-/** Hasta cuántas personas se nombran. Con más, cuántas son: la foto y el enlace dicen quiénes. */
-export const A_NOMBRAR = 3;
+/** Hasta cuántas personas nombra el aviso a quien ganó. Con más, la invitación de todos. */
+const A_NOMBRAR = 3;
 
 const juntaPersonas = (d: SorteoDelMensaje): boolean => d.personas !== undefined && d.personas !== d.total;
 
@@ -70,9 +72,12 @@ function conQuien(lang: Lang, d: SorteoDelMensaje, linea: string): string {
   return antes ? `${antes}: ${linea}` : linea;
 }
 
+/** La invitación a verlo: "Mirá cómo salió el sorteo de Café del Centro". */
+const invitacion = (lang: Lang, d: SorteoDelMensaje): string => conElEvento(d, rellenar(cad(lang, "msgMira"), { sorteo: elSorteo(lang, d) }));
+
 /**
- * El mensaje de un sorteo: "Ganó Gabriela Flores" y el enlace. Un orden de turnos dice que es un orden, y no quién ganó. Si no tiene
- * comprobante no hay enlace que lo muestre, así que ahí el orden entero va en el mensaje.
+ * El mensaje de un sorteo: la invitación y el enlace. Un orden de turnos dice que es un orden. Si no tiene comprobante no hay enlace
+ * que lo muestre, así que ahí el orden entero va en el mensaje.
  */
 export function mensajeDeSorteo(lang: Lang, d: SorteoDelMensaje): string {
   const deTurnos = isTurnOrder(d.total, d.ganadores.length, d.premio);
@@ -82,14 +87,7 @@ export function mensajeDeSorteo(lang: Lang, d: SorteoDelMensaje): string {
     const suelta = conQuien(lang, d, linea) === linea;
     return conEnlace(conQuien(lang, d, suelta ? linea : minuscula(linea)), d.enlace);
   }
-  const quienes = juntaPersonas(d) ? withRepeatCounts(lang, d.ganadores) : [...d.ganadores];
-  const n = quienes.length;
-  const plantilla = n === 1 ? "msgGano" : n <= A_NOMBRAR ? "msgGanaron" : d.equipos && !juntaPersonas(d) ? "fotoGanaronEquipos" : "fotoGanaron";
-  // El verbo va primero en español: después de los dos puntos, en minúscula. En inglés va primero el nombre, que no se toca.
-  const texto = cad(lang, plantilla);
-  const sola = conQuien(lang, d, "") === "";
-  const linea = rellenar(!sola && lang === "es" ? minuscula(texto) : texto, { w: lista(lang, quienes), n });
-  return conEnlace(conQuien(lang, d, d.sinSello ? rellenar(cad(lang, "msgSinSello"), { m: linea }) : linea), d.enlace);
+  return conEnlace(invitacion(lang, d), d.enlace);
 }
 
 /**
@@ -115,8 +113,8 @@ export function amigoMessage(lang: Lang, d: { prize?: string }): string {
 }
 
 /**
- * El mensaje de un evento: "Meetup de diciembre: 3 sorteos" y su enlace, o los de sus partes. Uno de Prueba lo dice al contar: 3
- * sorteos de prueba. Si el nombre ya dice que son sorteos, va adelante: De prueba: Sorteos del 20 de octubre. Uno que junta los dos
+ * El mensaje de un evento: "Mirá cómo salió. Meetup de diciembre: 3 sorteos" y su enlace, o los de sus partes. Uno de Prueba lo dice al
+ * contar: 3 sorteos de prueba. Si el nombre ya dice que son sorteos, va adelante: De prueba: Sorteos del 20 de octubre. Uno que junta los dos
  * modos (`algunosDePrueba`) dice cuántos son de prueba: 3 sorteos, 1 de prueba.
  */
 export function mensajeDeEvento(lang: Lang, d: { titulo: string; sorteos: number; enlaces: string; sinSello?: number; prueba?: boolean; algunosDePrueba?: number }): string {
@@ -132,7 +130,7 @@ export function mensajeDeEvento(lang: Lang, d: { titulo: string; sorteos: number
     ...(dePrueba ? [rellenar(cad(lang, dePrueba === 1 ? "msgEvUnoDePrueba" : "msgEvAlgunosDePrueba"), { k: dePrueba })] : []),
     ...(sin === 0 ? [] : [sin === d.sorteos ? cad(lang, "msgEvSinSello") : rellenar(cad(lang, "msgEvAlgunosSin"), { s: sin })]),
   ].join(", ");
-  return conEnlace(todos && yaLoDice ? `${cad(lang, "fotoPrueba")}: ${linea}` : linea, d.enlaces);
+  return conEnlace(rellenar(cad(lang, "msgMiraEvento"), { titulo: todos && yaLoDice ? `${cad(lang, "fotoPrueba")}: ${linea}` : linea }), d.enlaces);
 }
 
 /** Un premio que empieza con un artículo o un número entra en la frase en español: ganaste una mochila. Uno que no, se deja como se escribió. */
@@ -152,36 +150,28 @@ export function nombreDePila(nombre: string): string {
 /** "16 de diciembre" / "December 16". */
 const diaYMes = (lang: Lang, segundos: number): string => new Intl.DateTimeFormat(lang === "es" ? "es" : "en-US", { day: "numeric", month: "long" }).format(new Date(segundos * 1000));
 
+/** El nombre del evento, si el sorteo es de uno. El de una empresa va con el nombre de ella. */
+const suEvento = (d: SorteoDelMensaje): string => (d.empresa?.nombre ? "" : (d.evento ?? "").trim().replace(/\s+/g, " "));
+/** El nombre que le puso quien organiza va aparte y como lo escribió: puede empezar con la palabra Sorteo. */
+const conElEvento = (d: SorteoDelMensaje, linea: string): string => [linea, suEvento(d)].filter(Boolean).join(". ");
+
 /** De qué sorteo es, con la empresa o con la fecha, y si es de prueba o sin sello: el sorteo de prueba del 16 de diciembre. */
 function elSorteo(lang: Lang, d: SorteoDelMensaje): string {
-  const cual = d.empresa?.nombre ? rellenar(cad(lang, "msgDeEmpresa"), { e: d.empresa.nombre }) : d.fecha ? rellenar(cad(lang, "msgDelDia"), { f: diaYMes(lang, d.fecha) }) : "";
+  const cual = d.empresa?.nombre ? rellenar(cad(lang, "msgDeEmpresa"), { e: d.empresa.nombre }) : d.fecha && !suEvento(d) ? rellenar(cad(lang, "msgDelDia"), { f: diaYMes(lang, d.fecha) }) : "";
   return rellenar(cad(lang, d.sinSello ? "msgElSorteoSin" : dePrueba(d) ? "msgElSorteoPrueba" : "msgElSorteo"), { de: cual }).replace(/\s+/g, " ").trim();
 }
 
 /**
- * La línea del aviso a quien ganó: "Gabriela, ganaste una mochila en el sorteo de Café del Centro". Dice siempre de qué sorteo es,
- * con la empresa o con la fecha, y si es de prueba: el sorteo de prueba del 16 de diciembre. Si el premio no empieza con un
- * artículo va al final, para no romper una marca.
+ * La línea del aviso a quien ganó: "Gabriela, tenés que ver cómo salió el sorteo de Café del Centro". La llama por su nombre y la invita,
+ * sin decirle que ganó ni qué: lo descubre en el show, con el mismo enlace. Dice siempre de qué sorteo es.
  */
 export function lineaParaQuienGano(lang: Lang, d: SorteoDelMensaje): string {
   const quienes = juntaPersonas(d) ? [...new Set(d.ganadores)] : [...d.ganadores];
-  const varios = quienes.length > 1;
-  // Con un premio por lugar, a quien ganó uno solo se le dice el suyo, y a varios los de sus lugares, sin los rótulos. Si son más de
-  // los que se leen en una línea, la línea no los nombra: los dice la foto.
-  const deLugar = lugaresDeMeta(d.premio) ? [...new Set(d.ganadores.map((_, i) => premioDeLugarEn(d.premio, i + 1) ?? "").filter(Boolean))] : null;
-  const suyos = deLugar && (!varios || deLugar.length <= A_NOMBRAR) ? deLugar.map((p, i) => (i > 0 && lang === "es" ? (premioConArticulo(p) ?? p) : p)) : null;
-  const premio = suyos ? lista(lang, suyos) : deLugar ? "" : d.premio.trim();
-  const sorteo = elSorteo(lang, d);
-  if (quienes.length > A_NOMBRAR) {
-    const cuantos = rellenar(cad(lang, d.equipos && !juntaPersonas(d) ? "fotoGanaronEquipos" : "fotoGanaron"), { n: quienes.length });
-    return rellenar(cad(lang, premio ? "msgTellMuchosPremio" : "msgTellMuchos"), { cuantos, sorteo, premio });
-  }
+  if (!quienes.length || quienes.length > A_NOMBRAR) return invitacion(lang, d);
   const pila = quienes.map((q) => (d.equipos ? q : nombreDePila(q)));
   // Dos personas con el mismo primer nombre van con el nombre entero: las dos tienen que saber que es para ellas.
   const w = lista(lang, pila.map((p, i) => (pila.indexOf(p) !== pila.lastIndexOf(p) ? (quienes[i] ?? p) : p)));
-  const adentro = lang === "es" && !varios ? premioConArticulo(premio) : null;
-  const clave = !premio ? (varios ? "msgTellVarios" : "msgTell") : adentro ? "msgTellPremioAdentro" : varios ? "msgTellVariosPremio" : "msgTellPremio";
-  return rellenar(cad(lang, clave), { w, sorteo, premio: adentro ?? premio });
+  return conElEvento(d, rellenar(cad(lang, quienes.length > 1 ? "msgTellVarios" : "msgTell"), { w, sorteo: elSorteo(lang, d) }));
 }
 
 /** El aviso a quien ganó: su línea y el enlace. */

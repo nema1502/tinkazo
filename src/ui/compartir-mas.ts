@@ -50,7 +50,7 @@ export function sumarCopiarYCorreo(dlg: HTMLElement, mensaje: () => string, alCo
       fila.after(aMano);
       aMano.focus();
       aMano.select();
-      // Se lee desde quién ganó, y no desde el final del enlace.
+      // Se lee desde el principio, y no desde el final del enlace.
       aMano.scrollTop = 0;
     });
   });
