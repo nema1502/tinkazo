@@ -11,7 +11,7 @@ vi.mock("../../ui/show/ganaron", () => ({}));
 
 import { mandarMiFoto, pintarAQuienGano, pisaElTitular, type LoQueSalio } from "./gano";
 
-const s: LoQueSalio = { ronda: 1, nombres: ["Ana Quispe", "Beto Rojas"], ganadores: [0], vistos: [0], recien: 0, total: 2, turnos: false, premio: "Bici" };
+const s: LoQueSalio = { ronda: 1, nombres: ["Ana Quispe", "Beto Rojas"], ganadores: [0], vistos: [0], cerrados: [], recien: 0, total: 2, turnos: false, premio: "Bici" };
 beforeEach(() => abre.mockReset());
 
 describe("mandar mi foto", () => {

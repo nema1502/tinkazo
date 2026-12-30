@@ -6,6 +6,7 @@ import { caraDeRenglon, vestirCaras } from "../ui/cara-de-persona";
 import { cintas } from "../ui/espera";
 import { EN_EL_MOMENTO } from "../ui/tapa-la-sala";
 import { claveDeLaEspera } from "../ui/pasos";
+import { deSinVer } from "./sin-ver";
 import { pintarEspera, puntosDeEspera } from "../ui/espera-viva/index";
 
 /**
@@ -33,12 +34,12 @@ export interface Caras {
   lugarDeSoy: () => HTMLElement | null;
   /** Una línea sola con los puntos de la espera: entrando, el número que llega, la sala que sigue. */
   linea: (clave: string, texto: string, juego: string) => void;
-  /** `sinLista`: la de ahora todavía no llegó, y no hay dónde buscarse. */
-  espera: (o: { cortada: boolean; sinLista: boolean; seSortea: string | null; orden: boolean; personas: number; nombres: { h: string; n: readonly string[] } | null }) => void;
+  /** `sinLista`: la de ahora todavía no llegó, y no hay dónde buscarse. `huboOtro`: la sala ya mostró uno que acá no se vio. Quién ganó no se dice. */
+  espera: (o: { cortada: boolean; sinLista: boolean; huboOtro?: boolean; seSortea: string | null; orden: boolean; personas: number; nombres: { h: string; n: readonly string[] } | null }) => void;
   /** `suPremio`: lo que se le dice a quien mira si este sorteo la reemplaza, o vacío. */
   cuenta: (o: { clave: string; seSortea: string | null; orden: boolean; falta: number | null; ronda: number; juego: string; loLanzaAMano: boolean; suPremio: string; nombres: { h: string; n: readonly string[] } | null }) => void;
-  /** Lo que salió. `falto`: quien ganó y no estaba, si alguien. Devuelve si la cara es nueva: entonces hay que conectar sus botones. `quien`: cómo se leyó a cada uno en el juego. */
-  salio: (o: { clave: string; quienes: { nombre: string; quien?: string | undefined; premio: string }[]; sigue: string; terminado: boolean; falto: string }) => boolean;
+  /** Lo que salió. `falto`: quien ganó y no estaba, si alguien. Devuelve si la cara es nueva: entonces hay que conectar sus botones. `quien`: cómo se leyó a cada uno en el juego. `cerrados`: los lugares que la sala ya mostró y acá no se vieron, con Ver el show. */
+  salio: (o: { clave: string; quienes: { nombre: string; quien?: string | undefined; premio: string }[]; cerrados: readonly { lugar: number; premio: string }[]; sigue: string; terminado: boolean; falto: string }) => boolean;
   /** El festejo propio, arriba de lo que salió. */
   mio: (o: { titulo: string; premio: string; linea: string } | null) => void;
   aviso: (texto: string) => void;
@@ -92,9 +93,9 @@ export function crearCaras(el: HTMLElement): Caras {
     espera: (o) => {
       poner(
         "espera",
-        String(o.cortada),
+        `${o.cortada}:${o.huboOtro === true}`,
         `<div class="jv-mio" role="alert"></div><p class="jv-t" role="status">${esc(t(o.cortada ? "jvCorte" : "jvEspera"))}</p>` +
-          `<p class="espera-t">${esc(t(o.cortada ? "jvCorteB" : "jvEsperaB"))}</p>` +
+          `<p class="espera-t">${esc(!o.cortada && o.huboOtro ? deSinVer("huboOtro") : t(o.cortada ? "jvCorteB" : "jvEsperaB"))}</p>` +
           `<div class="jv-que"></div><div class="jv-soy-lugar"></div><div class="espera-nombres"></div>`,
       );
       ponerQue(o.seSortea, o.orden, o.personas);
@@ -125,7 +126,9 @@ export function crearCaras(el: HTMLElement): Caras {
           `<p class="espectador-fin-t">${esc(t("pantallaT"))}</p>` +
           `<ol class="espectador-ganadores${o.quienes.length > 1 ? " varios" : ""}"></ol>` +
           `<p class="jv-sigue" role="status"></p>` +
-          (o.terminado
+          (o.cerrados.length
+            ? `<div class="espectador-acc"><button class="primary" type="button" data-otra-vez data-ico="ver">${esc(deSinVer("ver"))}</button></div>`
+            : o.terminado
             ? `<div class="espectador-acc"><button class="ghost" type="button" data-otra-vez data-ico="ver">${esc(t("espVerDeNuevo"))}</button>` +
               `<button class="ghost" type="button" data-compartir data-ico="compartir">${esc(t("cmpBtn"))}</button>` +
               `<button class="ghost" type="button" data-comprobar data-ico="oficial">${esc(t("jvComprobar"))}</button></div>` +
@@ -149,6 +152,14 @@ export function crearCaras(el: HTMLElement): Caras {
           }),
         );
         vestirCaras(uno(".espectador-ganadores"), () => paraMostrar(app.frozen?.names ?? []));
+        uno(".espectador-ganadores")?.append(
+          ...o.cerrados.map(({ lugar, premio }) => {
+            const li = document.createElement("li");
+            li.className = "jv-cerrado";
+            li.textContent = premio || `${lugar + 1}.`;
+            return li;
+          }),
+        );
       }
       escribir(uno(".jv-sigue"), [o.falto, o.sigue].filter(Boolean).join(" "));
       return nueva;

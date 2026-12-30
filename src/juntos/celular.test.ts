@@ -12,8 +12,10 @@ const h = vi.hoisted(() => ({
   comprobado: true,
   corregir: vi.fn(),
   /** Cómo va el show de este celular, si hace falta decirlo. */
-  estado: null as { aSuTiempo?: boolean; falta?: number } | null,
+  estado: null as { aSuTiempo?: boolean; falta?: number; atraso?: number } | null,
   saltar: vi.fn(),
+  /** Lo que la sala ya mostró y este celular repasa se ve entero en el acto, salvo que la prueba lo quiera mirar. */
+  repasoAMano: false,
   /** Lo que tarda en cerrarse un show cortado, si no es en el acto. */
   cierre: null as Promise<void> | null,
   shows: [] as { o: Record<string, unknown>; jugar: { horario: { inicio: number; alcanzar?: boolean; yaSePuede?: () => boolean }; avisos: Record<string, (...a: unknown[]) => void> } | null; fin: ((c: boolean) => void) | null; cancelado: boolean }[],
@@ -44,6 +46,7 @@ import { marcaDe } from "./marca";
 import { segundosDelJuego } from "../ui/espectador-regla";
 import { dondeDelFragmento, huellaDeLaLista, marcaDeQuitado, type Donde, type Leida, type Pizarra } from "./pizarra";
 import { DETRAS_DE_LA_SALA_MS } from "./ritmo";
+import { anotarQueVi } from "../lo-que-vi";
 import { anotarQueSalio, cajaDeSoy } from "./soy";
 
 const CONTRATO = "CDNWNY26VWXM7ISXJD2OFWDUAPIOAJTR5TMAXFFHWWUHZWGCEWDKYV3A";
@@ -86,6 +89,9 @@ const showDeMentira = {
       jugar: (conHora, fin) => {
         s.jugar = conHora as typeof s.jugar;
         s.fin = fin;
+        if (h.repasoAMano || conHora.horario.yaSePuede) return;
+        h.shows.splice(h.shows.indexOf(s), 1);
+        fin(true);
       },
     };
   },
@@ -140,6 +146,7 @@ beforeEach(() => {
   h.corregir.mockReset();
   h.saltar.mockReset();
   h.comprobado = true;
+  h.repasoAMano = false;
   h.cierre = null;
   olvidarElReloj();
   contador = 1;
@@ -1235,7 +1242,7 @@ describe("nunca se adelanta a la sala", () => {
       await hasta(t + PAUSA + 20_000);
       expect(ganadores()).toEqual([]);
       escribe(sellada({ x: "m", m: 1 }));
-      await pasar(4_000);
+      await pasar(7_000);
       expect(ganadores()).toEqual(salen(1));
     });
   });
@@ -1632,21 +1639,21 @@ describe("nunca se adelanta a la sala", () => {
       await pasar(4_000);
       expect(show(0).cancelado).toBe(false);
     });
-    it("en la vista de siempre se corta, como hasta ahora", async () => {
+    it("en la vista de siempre tampoco se corta (#955)", async () => {
       const t = await enMarcha();
       await hasta(t + 10_000);
       h.estado = { falta: -2 };
       escribe(sellada({ x: "m", m: 1 }));
       await pasar(4_000);
-      expect(show(0).cancelado).toBe(true);
+      expect([show(0).cancelado, h.corregir.mock.calls.length]).toEqual([false, 0]);
     });
-    it("lo que dejó el show anterior no cuenta: si este recién arranca y la sala lo saltó, se corta", async () => {
+    it("lo que dejó el show anterior no cuenta: si este recién arranca y la sala lo saltó, corre hasta poco antes de quién gana", async () => {
       h.estado = { falta: -2 };
       const t = await enMarcha({}, { vestido: conOtraCara() });
       await hasta(t + 3_000);
       escribe(sellada({ x: "m", m: 1 }));
       await pasar(4_000);
-      expect(show(0).cancelado).toBe(true);
+      expect([show(0).cancelado, h.corregir.mock.calls.length]).toEqual([false, 1]);
     });
     it("si la sala ya va por el premio que sigue, no se queda mirando este", async () => {
       const t = await enMarcha({ w: 3, o: 1 }, { vestido: conOtraCara() });
@@ -1659,12 +1666,22 @@ describe("nunca se adelanta a la sala", () => {
     });
   });
 
-  it("si la sala lo salta, el celular también", async () => {
-    const t = await enMarcha();
+  it("si la sala lo salta acá no se corta: el juego corre hasta cuatro segundos antes de quién gana, eso se ve entero, y recién ahí se dice (#955)", async () => {
+    const t = await enMarcha(), iba = show(0).jugar?.horario.inicio as number;
     await hasta(t + 3_000);
+    h.estado = { falta: 24, atraso: 1 };
     escribe(sellada({ x: "m", m: 1 }));
     await pasar(4_000);
-    expect(show(0).cancelado).toBe(true);
+    expect(show(0).cancelado).toBe(false);
+    // Le faltaban veintitrés segundos de reloj: el juego se adelanta diecinueve.
+    expect(h.corregir.mock.calls[0]?.[0]).toBeCloseTo(iba - 19_000, -2);
+    h.estado = { falta: 3, atraso: 0 };
+    await pasar(4_000);
+    expect(h.corregir).toHaveBeenCalledTimes(1);
+    expect(puede()).toBe(true);
+    expect(ganadores()).toEqual([]);
+    show(0).fin?.(true);
+    await pasar(500);
     expect(ganadores()).toEqual(salen(1));
   });
 
@@ -2053,22 +2070,51 @@ describe("un sorteo que la sala mostró y este celular no vio (#593)", () => {
     document.querySelector<HTMLButtonElement>(".jv-soy-op")?.click();
   };
   const DICE = "Salió tu nombre en el sorteo anteriorUn termoAcercate a quien organiza.";
+  /** El 3, 2, 1 de quien se entera de algo que no vio. */
+  const cuenta = (): string => document.querySelector(".jv-tres")?.textContent ?? "";
   beforeEach(() => {
     soy(gano);
     despues();
     otras["Lista002"] = { n: quedan };
   });
 
-  it.each([["la sala arma otra lista", armando], ["ya selló el que sigue", elQueSigue]])("con la página recién abierta y %s, quien ganó lo lee arriba de la espera, y queda anotado", async (_, pone) => {
-    escribe(pone());
+  it("con la página recién abierta y la sala armando otra lista, quien ganó se entera después de contar tres, y queda anotado (#955)", async () => {
+    escribe(armando());
     abrir();
-    await pasar(3_000);
-    expect(mio()).toBe(DICE);
+    await pasar(500);
+    expect([mio(), cuenta()]).toEqual(["", "3"]);
+    expect(guardado().salio).toBeUndefined();
+    await pasar(3_500);
+    expect([mio(), cuenta()]).toEqual([DICE, ""]);
     expect(guardado()).toMatchObject({ nombre: gano, salio: true, premio: "Un termo" });
     // Se decide varias veces por segundo: el lector lo oye una sola.
     const puesto = document.querySelector(".jv-mio")?.firstChild;
     await pasar(7_000);
     expect(document.querySelector(".jv-mio")?.firstChild).toBe(puesto);
+  });
+
+  it("con el que sigue ya sellado no se le dice nada: se entera cuando ese termina (#955)", async () => {
+    escribe(elQueSigue());
+    abrir();
+    await pasar(8_000);
+    expect([cara(), mio(), cuenta(), guardado().salio]).toEqual(["cuenta", "", "", undefined]);
+    escribe(armando());
+    await pasar(12_000);
+    expect([cara(), mio(), guardado().salio]).toEqual(["espera", DICE, true]);
+  });
+
+  it("a quien no ganó, la espera solo le dice que hubo otro sorteo, y a quien ya lo vio no (#955)", async () => {
+    soy(quedan[0] as string);
+    escribe(armando());
+    abrir();
+    await pasar(3_000);
+    expect(texto()).toContain("Ya hubo otro sorteo.");
+    expect(texto()).not.toContain(gano);
+    cerrarJuntos();
+    anotarQueVi(T, [0]);
+    abrir();
+    await pasar(3_000);
+    expect(texto()).not.toContain("Ya hubo otro sorteo.");
   });
 
   it.each([["la sala arma otra lista", armando, "espera"], ["ya selló el que sigue", elQueSigue, "cuenta"]])("quien recién entra y elige su nombre cuando %s se entera en ese toque, aunque ya lo hayan sacado", async (_, pone, donde) => {
@@ -2078,6 +2124,8 @@ describe("un sorteo que la sala mostró y este celular no vio (#593)", () => {
     await pasar(3_000);
     expect([cara(), mio()]).toEqual([donde, ""]);
     elegir(gano);
+    expect([mio(), cuenta()]).toEqual(["", "3"]);
+    await pasar(3_000);
     expect(mio()).toBe(DICE);
     // No va en el que sigue: no se lo saluda como si fuera.
     expect(texto()).not.toContain(`Hola, ${gano}`);
@@ -2107,6 +2155,7 @@ describe("un sorteo que la sala mostró y este celular no vio (#593)", () => {
     abrir();
     await pasar(3_000);
     elegir(gano);
+    await pasar(3_000);
     expect(mio()).toBe(DICE);
   });
 
@@ -2136,7 +2185,7 @@ describe("un sorteo que la sala mostró y este celular no vio (#593)", () => {
       otras["Lista002"] = { n: q };
       escribe({ ...armando(), q: q.length, l: { ...suya, h: huellaDeLaLista(q) }, t: t as never });
       abrir();
-      await pasar(3_000);
+      await pasar(6_000);
       expect([mio(), guardado().duda], quien).toEqual([`Salió tu nombre en el sorteo anteriorUn termo${dice}`, duda]);
       cerrarJuntos();
     }
@@ -2153,6 +2202,7 @@ describe("un sorteo que la sala mostró y este celular no vio (#593)", () => {
       await pasar(3_000);
       expect([cara(), ganadores()]).toEqual(["salio", [otroGana]]);
       if (recien) elegir(gano);
+      await pasar(6_000);
       expect(mio()).toBe(DICE);
       cerrarJuntos();
     }
@@ -2196,14 +2246,14 @@ describe("un sorteo que la sala mostró y este celular no vio (#593)", () => {
     localStorage.setItem("tinkazo.juntos.soy", JSON.stringify({ noche: DONDE.id, nombre: salen(6)[3], t: NACE - 30_000 }));
     escribe({ ...armando(), t: { ...T, w: 6, m: 6, z: "6 en orden: Bici, Termo, - x4.", g: salen(6).map((n, k): [number, string] => [k, n]) } });
     abrir();
-    await pasar(3_000);
+    await pasar(6_000);
     expect(mio()).toBe("Salió tu nombre en el sorteo anteriorAcercate a quien organiza.");
     expect(guardado()).toMatchObject({ salio: true, premio: "" });
   });
 
   it("alcanza con la pizarra: no baja ninguna lista ni pide ningún número de ese sorteo", async () => {
     const pedidas: string[] = [], rondas: number[] = [];
-    escribe(elQueSigue());
+    escribe(armando());
     abrir({ leer: async (d) => (pedidas.push(d.id), leer(d)), traer: async (round) => (rondas.push(round), { round, randomness: semilla, signature: h.firma }) });
     await pasar(9_000);
     expect(mio()).toBe(DICE);

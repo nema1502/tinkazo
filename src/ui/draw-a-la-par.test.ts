@@ -221,15 +221,15 @@ describe("con la cara nueva y las animaciones del sistema apagadas", () => {
     expect(document.getElementById("motion-note")?.style.display).toBe("none");
   });
 
-  it("el celular de quien mira no juega nada que su dueño no pidió, y si después sortea en esa página, sí", async () => {
+  it("al celular de quien mira le toca la versión tranquila, en el mundo quieto y con su tarjeta, y si después sortea en esa página, el juego (#955)", async () => {
     const state = await sellar();
     const { showALaPar, draw } = await import("./draw");
     showALaPar({ personas: V.list.length, premios: 3, orden: false, resultado: Promise.resolve(undefined), deAUno: true });
-    expect(h.tarjetas).toHaveLength(0);
-    expect(state.skipMotion()).toBe(true);
+    expect(h.tarjetas).toHaveLength(1);
+    expect([state.skipMotion(), state.showTranquilo()]).toEqual([false, true]);
     const sorteo = draw();
     await vi.waitFor(() => expect(h.juego).toHaveBeenCalled());
-    expect(state.skipMotion()).toBe(false);
+    expect([state.skipMotion(), state.showTranquilo()]).toEqual([false, false]);
     h.fin?.();
     await sorteo;
   });
