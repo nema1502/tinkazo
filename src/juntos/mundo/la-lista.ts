@@ -9,7 +9,7 @@ import { bytesToHex } from "../../protocol/quicknet";
 import { app } from "../../state";
 import { nodo } from "../../ui/mundo/piezas";
 import { parseNames } from "../../ui/participants";
-import { encajar, pasarPorTramos } from "../../ui/sala";
+import { encajar, enUnTelefono, pasarPorTramos } from "../../ui/sala";
 import { claveDelSello, sinSelloAhora } from "../../ui/sin-sello-textos";
 
 /**
@@ -36,14 +36,14 @@ export function crearLaLista(signal: AbortSignal): LaLista {
   el.append(cuenta, huella, nombres, pie);
   let puesta = "";
   const medir = (): void => {
-    // En un celular nadie proyecta: se lee cómoda y se recorre con el dedo.
-    const corre = Math.min(innerWidth, innerHeight) < 520;
+    // En un celular nadie proyecta: se lee cómoda y se recorre con el dedo. Con el zoom muy alto la lista no tiene alto propio y
+    // baja la página entera (pantalla.css): ahí cualquier letra "entraba" y salía enorme.
+    const corre = enUnTelefono() || getComputedStyle(nombres).overflowY === "visible";
     nombres.toggleAttribute("data-corre", corre);
     if (corre) {
       nombres.removeAttribute("data-tramos");
       nombres.style.fontSize = "19px";
-    }
-    else encajar(nombres);
+    } else encajar(nombres);
   };
   // El título en dos renglones o un aviso le cambian el lugar.
   const mirador = typeof ResizeObserver === "function" ? new ResizeObserver(medir) : null;

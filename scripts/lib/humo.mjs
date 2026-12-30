@@ -1,15 +1,36 @@
 import { SELECTOR } from "./juegos.mjs";
 
+// Salieron del selector y su enlace sigue abriendo: ninguna otra corrida los mira.
+export const EN_OBSERVACION = ["chovena", "teleferico", "oruro"];
+
 export function demos(base) {
-  return SELECTOR.map((id) => new URL("/?demo=" + encodeURIComponent(id) + "&lead=3", base).href);
+  return [...SELECTOR, ...EN_OBSERVACION].map((id) => new URL("/?demo=" + encodeURIComponent(id) + "&lead=3", base).href);
 }
 
-// browser.mjs recoge Runtime.consoleAPICalled de tipo error. Los avisos del
-// controlador de video de Chrome no pasan por ahí; no filtrar por palabras.
-export function erroresDeHumo(juego, visto, consola, excepciones) {
+// Cuando un cuadro lanza, el sitio cierra el estadio y muestra a quien ganó
+// (cuadro-seguro.ts), y sin 3D sigue en 2D: los dos lo dicen con un aviso, y
+// para la prueba son un juego roto.
+const SHOW_ROTO = ["[tinkazo] un cuadro del show falló", "[3d] no arrancó"];
+
+// browser.mjs recoge Runtime.consoleAPICalled. Los avisos del controlador de
+// video de Chrome no pasan por los errores; no filtrar esos por palabras.
+export function erroresDeHumo(juego, { visto, corona, consola = [], avisos = [], excepciones = [] }) {
   const errores = [...excepciones, ...consola];
-  if (juego && visto !== juego) errores.push("No se dibujó " + juego);
+  if (!juego) return errores;
+  errores.push(...avisos.filter((a) => SHOW_ROTO.some((roto) => a.startsWith(roto))));
+  if (visto !== juego) errores.push("No se dibujó " + juego);
+  if (!corona) errores.push("El show de " + juego + " no llegó a la corona");
   return errores;
+}
+
+// Con --selector: una comprobación por juego, para la línea final de cada uno
+// y para --json. `codigos` son los de salida, en el orden de las direcciones.
+export function resumenDelSelector(urls, codigos) {
+  return urls.map((url, i) => ({
+    name: "humo de " + new URL(url).searchParams.get("demo"),
+    ok: codigos[i] === 0,
+    detail: codigos[i] === 0 ? "" : "salió con " + codigos[i],
+  }));
 }
 
 // El estadio se desarma antes de ver al ganador. Registrar durante la demo

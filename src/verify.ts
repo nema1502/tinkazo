@@ -4,6 +4,7 @@
 // salía oscura igual (revisión visual, 21 de octubre de 2026).
 import "./pagina";
 import "./version-nueva";
+import "./al-imprimir";
 import { $, esc } from "./dom";
 import { pintarLeyenda } from "./ui/leyenda";
 import { filaVisible, htmlDeLosGanadores, lugarDeLaLista } from "./ui/ganadores-de-la-verificacion";

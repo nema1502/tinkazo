@@ -42,6 +42,7 @@ export class CDP {
     this.pending = new Map();
     this.exceptions = [];
     this.consoleErrors = [];
+    this.consoleWarnings = [];
     ws.addEventListener("message", (ev) => {
       const msg = JSON.parse(ev.data);
       if (msg.id && this.pending.has(msg.id)) {
@@ -51,8 +52,9 @@ export class CDP {
       } else if (msg.method === "Runtime.exceptionThrown") {
         const d = msg.params.exceptionDetails;
         this.exceptions.push(d.exception?.description || d.text);
-      } else if (msg.method === "Runtime.consoleAPICalled" && msg.params.type === "error") {
-        this.consoleErrors.push(msg.params.args.map((a) => a.value ?? a.description).join(" "));
+      } else if (msg.method === "Runtime.consoleAPICalled" && (msg.params.type === "error" || msg.params.type === "warning")) {
+        const lista = msg.params.type === "error" ? this.consoleErrors : this.consoleWarnings;
+        lista.push(msg.params.args.map((a) => a.value ?? a.description).join(" "));
       }
     });
     // Si la página se cae, lo que estaba esperando su respuesta falla en vez

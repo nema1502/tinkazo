@@ -60,11 +60,11 @@ vi.mock("../protocol/quicknet", async (orig) => ({
   fetchRound: (...a: unknown[]) => h.ronda(...a),
 }));
 vi.mock("../protocol/firma", () => ({ verifyRoundAsync: async () => true }));
-vi.mock("./freeze", () => ({ rotarJuego: () => undefined, secondsToRound: () => 0, unfreeze: () => undefined, alElegirDespuesDelResultado: () => undefined, irAlSelectorParaOtro: () => undefined, juegoParaVerDeNuevo: () => undefined, marcarShow: () => undefined, pintarNotaDelJuego: () => undefined }));
+vi.mock("./freeze", () => ({ rotarJuego: () => undefined, secondsToRound: () => 0, unfreeze: () => undefined, alElegirDespuesDelResultado: () => undefined, irAlSelectorParaOtro: () => undefined, juegoParaVerDeNuevo: () => undefined, marcarShow: (en: boolean) => void document.body.toggleAttribute("data-show", en), pintarNotaDelJuego: () => undefined }));
 vi.mock("./pantalla-completa", () => ({ pedirPantallaCompleta: () => undefined, soltarPantallaCompleta: () => undefined }));
 vi.mock("./gamecard", () => ({ CARD_SECONDS: 3.5, showGameCard: () => null }));
 vi.mock("./wallet-ui", () => ({ currentSession: () => ({ address: "GAAA", aMano: false }) }));
-vi.mock("./qr", () => ({ pintarQrDelComprobante: async () => true }));
+vi.mock("./qr", () => ({ pintarQr: async () => true, pintarQrDelComprobante: async () => true }));
 vi.mock("./leyenda", () => ({ pintarLeyenda: () => undefined }));
 vi.mock("./participants", () => ({ setList: () => undefined, listaVinoDeLuma: () => false }));
 vi.mock("./premios", () => ({ marcarSalio: () => undefined, olvidarSalieron: () => undefined, ponerPremio: () => undefined }));
@@ -227,34 +227,77 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   document.querySelectorAll(".pantalla, .espera").forEach((e) => e.remove());
+  document.body.removeAttribute("data-show");
 });
 
 describe("las teclas del control de presentación en cada momento del sorteo", () => {
-  it("F5 y Shift+F5 solo frenan la recarga desde el sello hasta cerrar el resultado en grande", async () => {
-    const comprobar = (frena: boolean) => {
-      for (const shiftKey of [false, true]) {
-        const tecla = new KeyboardEvent("keydown", { key: "F5", shiftKey, cancelable: true });
-        window.dispatchEvent(tecla);
-        expect(tecla.defaultPrevented).toBe(frena);
-      }
-      const recargar = new KeyboardEvent("keydown", { key: "r", ctrlKey: true, cancelable: true });
-      window.dispatchEvent(recargar);
-      expect(recargar.defaultPrevented).toBe(false);
-    };
-    comprobar(false);
+  /** F5 y Mayús + F5, los dos que puede mandar el control: si frenan la recarga. Ctrl + R nunca se toca. */
+  const comprobarF5 = (frena: boolean, momento: string): void => {
+    const apretar = (o: KeyboardEventInit): boolean => !(document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...o }));
+    expect([apretar({ key: "F5" }), apretar({ key: "F5", shiftKey: true }), apretar({ key: "r", ctrlKey: true })], momento).toEqual([frena, frena, false]);
+  };
+
+  it("F5 frena la recarga desde el toque de Sellar hasta cerrar el resultado en grande, y antes y después no", async () => {
+    const { marcarTocoSellar } = await import("./logo-a-tiempo"), { marcarSellandoAhora } = await import("./sellando"), { marcarToqueQueEspera } = await import("./toque-que-espera");
+    comprobarF5(false, "sin nada en camino");
+    marcarToqueQueEspera(Date.now() + 5_000);
+    comprobarF5(true, "el toque espera la llave");
+    marcarToqueQueEspera(null);
+    marcarTocoSellar(true);
+    comprobarF5(true, "Sellar recién tocado");
+    marcarSellandoAhora(true);
+    marcarTocoSellar(false);
+    comprobarF5(true, "el sello va a la red");
+    marcarSellandoAhora(false);
+    comprobarF5(false, "el sello no salió");
     const { draw } = await sellado(false);
-    comprobar(true);
+    comprobarF5(true, "sellado y esperando");
     const espera = document.createElement("div");
     espera.className = "espera";
     document.body.appendChild(espera);
     void draw();
     await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(1));
     espera.remove();
-    comprobar(true);
+    comprobarF5(true, "el juego");
     await terminaElShow(true, 1);
-    comprobar(true);
+    comprobarF5(true, "el resultado en grande");
     document.querySelector(".pantalla")!.remove();
-    comprobar(false);
+    comprobarF5(false, "el resultado cerrado");
+  });
+
+  it("F5 también frena con un código agrandado encima de la espera", async () => {
+    HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) { this.open = true; };
+    HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
+      this.open = false;
+      this.dispatchEvent(new Event("close"));
+    };
+    await sellado(true);
+    const { abrirEnGrande } = await import("./qr-grande"), chico = document.createElement("img");
+    document.body.append(chico);
+    abrirEnGrande({ desde: chico, para: "lista", dibujo: chico, enlace: "https://tinkazo.app/lista#x" });
+    const grande = document.querySelector<HTMLDialogElement>("dialog.qr-grande");
+    try {
+      expect(grande?.contains(document.activeElement)).toBe(true);
+      comprobarF5(true, "el código en grande");
+    } finally {
+      grande?.close();
+      chico.remove();
+    }
+  });
+
+  it("con algo colgado a la vista y ningún sorteo detrás, F5 recarga", async () => {
+    const { app } = await import("../state");
+    app.frozen = app.drawn = null;
+    const estadio = document.getElementById("stadium") as HTMLElement, cortina = document.createElement("div");
+    cortina.className = "cortina";
+    document.body.append(cortina);
+    estadio.style.display = "block";
+    comprobarF5(false, "la cortina y el estadio, sin sello");
+    // El juego ya terminó y el estadio no se fue.
+    await sellado(false);
+    app.drawn = { beacon: { round: 1 }, winners: TRES } as never;
+    comprobarF5(false, "el estadio colgado, con el sorteo hecho");
+    cortina.remove();
   });
 
   it("desde la espera en grande: nada hasta el resultado en grande quieto, y ahí un premio por pulsación", async () => {

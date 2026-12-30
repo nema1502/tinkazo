@@ -25,8 +25,9 @@
 # Dos grupos:
 #   - Los de siempre cuentan: si fallan, la corrida queda en rojo. Son las palabras que el
 #     sitio no puede decir (sin navegador), las páginas de lectura (las mismas que ya mira la
-#     revisión de cada pedido) y la prueba de humo de cada juego del selector, que carga la
-#     demostración con la ronda real de drand y exige dibujo, ganador y consola sin errores.
+#     revisión de cada pedido) y la prueba de humo de cada juego del selector y de los que
+#     están en observación, que carga la demostración con la ronda real de drand y exige
+#     dibujo, ganador y consola sin errores.
 #   - Los EXPERIMENTALES (`experimental: true`) pueden fallar sin poner la corrida en rojo
 #     (`continue-on-error`): la máquina de GitHub no tiene placa de video, Chrome dibuja con
 #     WebGL por software, y las tipografías de Linux miden distinto a las de la máquina donde
@@ -167,7 +168,7 @@ jobs:
             navegador: true
             experimental: false
           - id: humo-selector
-            nombre: prueba de humo de cada juego del selector
+            nombre: prueba de humo de cada juego
             comando: 'node scripts/smoke.mjs http://localhost:4173 --selector --timeout 120000'
             navegador: true
             experimental: false

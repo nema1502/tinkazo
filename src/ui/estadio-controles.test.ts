@@ -25,7 +25,7 @@ const tocar = (el: Element, pointerType = "touch", cae: Element = el): void => {
 beforeEach(async () => {
   vi.useFakeTimers();
   saltos = 0;
-  document.body.innerHTML = `<div id="stadium" style="display:none"><canvas></canvas><div class="st-top"><div class="st-actions"><button id="st-skip">Saltar</button></div></div></div>`;
+  document.body.innerHTML = `<div class="stadium" id="stadium" style="display:none"><canvas></canvas><div class="st-top"><div class="st-actions"><button id="st-skip">Saltar</button></div></div></div>`;
   saltar().addEventListener("click", () => saltos++);
   iniciarControlesDelEstadio();
   st().style.display = "block";
@@ -33,13 +33,31 @@ beforeEach(async () => {
 });
 
 describe("los botones del estadio", () => {
+  /** Las reglas que esconden el puntero, tal como las lee el navegador. */
+  const escondenElPuntero = (): string[] => {
+    const hoja = document.createElement("style");
+    hoja.textContent = readFileSync("src/styles.css", "utf8");
+    document.head.append(hoja);
+    const reglas = (de: CSSRuleList): CSSRule[] => [...de].flatMap((r) => ("cssRules" in r ? [r, ...reglas((r as CSSMediaRule).cssRules)] : [r]));
+    const todas = reglas((hoja.sheet as CSSStyleSheet).cssRules).filter((r): r is CSSStyleRule => r instanceof CSSStyleRule && r.style.cursor === "none");
+    hoja.remove();
+    return todas.map((r) => r.selectorText);
+  };
+
   it("el puntero del mouse sigue a los botones, incluso encima del lienzo", async () => {
-    const css = readFileSync("src/styles.css", "utf8");
-    expect(css).toMatch(/@media [^{]*pointer: fine[^{]*\{[^}]*\.stadium:not\(\.st-vivo\) \*[^}]*\.sin-puntero \*[^}]*cursor: none/);
+    const reglas = escondenElPuntero(), escondido = (): boolean => reglas.some((s) => lienzo().matches(s));
+    expect(reglas.length).toBeGreaterThan(0);
+    expect(escondido()).toBe(false);
     await vi.advanceTimersByTimeAsync(4000);
-    expect(st().classList.contains("st-vivo")).toBe(false);
+    expect(escondido()).toBe(true);
     lienzo().dispatchEvent(new MouseEvent("pointermove", { bubbles: true }));
-    expect(st().classList.contains("st-vivo")).toBe(true);
+    expect(escondido()).toBe(false);
+  });
+
+  it("donde nadie inició los controles, como en la página de quien mira, el puntero no se esconde", () => {
+    const reglas = escondenElPuntero();
+    document.body.innerHTML = '<div class="stadium" id="stadium" style="display:block"><canvas id="race-canvas"></canvas></div>';
+    expect(reglas.some((s) => st().matches(s) || lienzo().matches(s))).toBe(false);
   });
 
   it("se ven al abrirse, se esconden solos y un toque los vuelve a mostrar", async () => {

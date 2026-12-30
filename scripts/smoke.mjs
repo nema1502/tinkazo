@@ -7,14 +7,16 @@
  * Abre la URL, espera hasta que la expresión sea verdadera (por defecto: hay
  * una tarjeta de ganador) y luego imprime un resumen del DOM y los errores de
  * consola. Sale con código 1 si la condición no se cumple a tiempo o si hubo
- * excepciones o errores de consola. --escena exige el dibujo de ?demo=.
- * --selector recorre todos los juegos desde la URL base, uno por vez.
+ * excepciones o errores de consola. --escena exige el dibujo de ?demo= y que
+ * el show llegue a la corona. --selector recorre desde la URL base todos los
+ * juegos del selector y los que están en observación, uno por vez, y termina
+ * con una línea por juego. Con --json, el resumen.
  *
  * Para revisar un juego a fondo, usá `scripts/audit-game.mjs`.
  */
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { demos, erroresDeHumo, observarDibujo } from "./lib/humo.mjs";
+import { demos, erroresDeHumo, observarDibujo, resumenDelSelector } from "./lib/humo.mjs";
 import { launch } from "./lib/browser.mjs";
 import { emitirJson } from "./lib/resumen.mjs";
 
@@ -32,12 +34,12 @@ const waitExpr = opt("--wait", "document.querySelectorAll('.winner-name').length
 const timeoutMs = Number(opt("--timeout", "40000"));
 
 if (args.includes("--selector")) {
-  let fallos = 0;
-  for (const demo of demos(url)) {
-    const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), demo, "--escena", "--timeout", String(timeoutMs)], { stdio: "inherit" });
-    if (r.status !== 0) fallos++;
-  }
-  process.exit(fallos ? 1 : 0);
+  const urls = demos(url);
+  const codigos = urls.map((demo) => spawnSync(process.execPath, [fileURLToPath(import.meta.url), demo, "--escena", "--timeout", String(timeoutMs)], { stdio: "inherit" }).status);
+  const checks = resumenDelSelector(urls, codigos);
+  for (const c of checks) console.log(`${c.ok ? "OK" : "FALLA"} ${c.name}${c.detail ? `: ${c.detail}` : ""}`);
+  emitirJson({ auditor: "smoke", objetivo: url, checks });
+  process.exit(checks.every((c) => c.ok) ? 0 : 1);
 }
 const juego = args.includes("--escena") ? new URL(url).searchParams.get("demo") : null;
 if (args.includes("--escena") && !juego) {
@@ -67,13 +69,15 @@ try {
     })`),
   );
   const visto = juego ? await page.eval("window.__humoVisto || null") : null;
-  const errores = erroresDeHumo(juego, visto, page.consoleErrors, page.exceptions);
+  const corona = juego ? await page.eval("!!document.getElementById('race-canvas')?.dataset.corona") : false;
+  const errores = erroresDeHumo(juego, { visto, corona, consola: page.consoleErrors, avisos: page.consoleWarnings, excepciones: page.exceptions });
   const bien = ok && errores.length === 0;
-  if (juego) console.log("  escena:", visto ?? "sin dibujo");
+  if (juego) console.log("  escena:", visto ?? "sin dibujo", corona ? "con corona" : "sin corona");
   console.log(`${bien ? "OK" : ok ? "ERROR" : "TIMEOUT"} tras ${(elapsed / 1000).toFixed(1)} s · ${url}`);
   for (const [k, v] of Object.entries(summary)) {
     console.log(`  ${k}: ${Array.isArray(v) ? JSON.stringify(v) : String(v).slice(0, 160)}`);
   }
+  if (errores.length) console.log("  por qué:", errores.slice(0, 5));
   if (page.exceptions.length) console.log("  excepciones:", page.exceptions.slice(0, 3));
   if (page.consoleErrors.length) console.log("  console.error:", page.consoleErrors.slice(0, 3));
   emitirJson({

@@ -29,7 +29,7 @@ vi.mock("../../nombre/en-la-noche", () => ({
     n.cambiar = alCambiar;
   },
 }));
-vi.mock("../../ui/mandar", () => ({ mandarTexto: async (x: string) => h.mandar(x), copiarTexto: async (x: string) => h.copiar(x) }));
+vi.mock("../../ui/mandar", async (real) => ({ ...(await real<object>()), mandarTexto: async (x: string) => h.mandar(x), copiarTexto: async (x: string) => h.copiar(x) }));
 // Los cuadritos tapan la pantalla antes de que esta entre: `tarda` es ese rato. En cero, entra en el acto.
 vi.mock("../../ui/show/cuadritos", () => ({
   pasarEnCuadritos: (alCubrir: () => void) => (h.tarda ? new Promise<void>((r) => setTimeout(() => (alCubrir(), r()), h.tarda)) : (alCubrir(), Promise.resolve())),
@@ -327,6 +327,30 @@ describe("la pantalla grande antes de empezar", () => {
     dispatchEvent(new Event("resize"));
     expect(document.querySelectorAll(".vp-premio-n")).toHaveLength(5);
     expect(document.querySelector(".vp-mas")).toBeNull();
+  });
+
+  it.each([["un celular acostado", 844, 390, true], ["una laptop con la ventana baja", 1093, 480, false]])("la lista en %s", async (_, ancho, alto, celular) => {
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("coarse") && celular, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    vi.stubGlobal("innerWidth", ancho);
+    vi.stubGlobal("innerHeight", alto);
+    h.lista = ["Ana Quispe", "Beto Rojas"];
+    await abrirPantalla(null, { lista: true });
+    // En el celular se recorre con el dedo. La laptop proyecta: ahí la letra se ajusta y, si no entran, pasa sola.
+    expect($(".vp-nombres").hasAttribute("data-corre")).toBe(celular);
+  });
+
+  it("con el zoom muy alto la lista no tiene alto propio: queda en 19 px y no la agranda", async () => {
+    vi.stubGlobal("innerWidth", 280);
+    vi.stubGlobal("innerHeight", 400);
+    const hoja = document.createElement("style");
+    hoja.textContent = ".vp-nombres { overflow-y: visible; }";
+    document.head.append(hoja);
+    h.lista = ["Ana Quispe", "Beto Rojas"];
+    await abrirPantalla(null, { lista: true });
+    hoja.remove();
+    expect($(".vp-nombres").style.fontSize).toBe("19px");
+    expect($(".vp-nombres").hasAttribute("data-corre")).toBe(true);
+    expect($(".vp-nombres").hasAttribute("data-tramos")).toBe(false);
   });
 
   it("el en vivo se termina con dos toques: el primero dice qué pasa", async () => {

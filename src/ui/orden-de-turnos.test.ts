@@ -58,9 +58,9 @@ describe("el resultado de un orden de turnos", () => {
     expect(c.querySelector(".winner-prize")).toBeNull();
     expect(c.textContent).not.toMatch(/Se lleva|No está|Siguiente|premio|ganador|gana/i);
     expect(c.querySelector("#winner-lista-t")?.textContent).toBe("El orden de los turnos");
-    // Con más de ocho turnos, «Mandar» está arriba y abajo de la lista; con pocos, solo abajo.
+    // Con más de ocho turnos, «Mandar el orden» está arriba y abajo de la lista; con pocos, solo abajo.
     expect(c.querySelectorAll("button")).toHaveLength(n > 8 ? 2 : 1);
-    expect(c.querySelector("button")?.textContent).toBe("Mandar");
+    expect(c.querySelector("button")?.textContent).toBe("Mandar el orden");
     // Los nombres no abren etiquetas.
     expect(c.querySelectorAll("b, i, script")).toHaveLength(0);
   });
@@ -159,7 +159,7 @@ describe("un orden de turnos repartido", () => {
   });
 });
 
-describe("«Mandar»", () => {
+describe("«Mandar el orden»", () => {
   it.each(["resultado", "comprobación"])("manda en el mismo toque desde cada botón: %s", async (vista) => {
     const { htmlDeTurnos } = await import("./lista-de-turnos");
     const names = nombres(12), orden = ganadoresDe(12);
@@ -183,6 +183,44 @@ describe("«Mandar»", () => {
     }
     expect(compartir).toHaveBeenCalledTimes(botones.length);
     expect(abrir).toHaveBeenCalledTimes(botones.length);
+  });
+
+  it("en la compu abre WhatsApp y además lo deja copiado, y lo dice en el mismo botón hasta que la persona vuelve", async () => {
+    vi.useFakeTimers();
+    const pasos: string[] = [], tapada = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+    vi.stubGlobal("open", () => (pasos.push("abre"), {}));
+    document.execCommand = () => (pasos.push("copia " + (document.activeElement as HTMLTextAreaElement).value), true);
+    try {
+      const c = pintar(nombres(2), [1, 0], "Turnos"), boton = c.querySelector("[data-copiar-orden]") as HTMLButtonElement;
+      boton.focus();
+      alCopiarOrden({ target: boton } as unknown as Event);
+      // Primero copia: con la otra pestaña delante el navegador ya no deja.
+      expect(pasos).toEqual(["copia 1. Persona <2> & Co\n2. Persona <1> & Co", "abre"]);
+      expect(document.activeElement).toBe(boton);
+      tapada.mockReturnValue(true);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(boton.textContent).toBe(T.es.copied);
+      tapada.mockReturnValue(false);
+      document.dispatchEvent(new Event("visibilitychange"));
+      expect(boton.textContent).toBe(T.es.copied);
+      await vi.advanceTimersByTimeAsync(1_600);
+      expect(boton.textContent).toBe("Mandar el orden");
+    } finally {
+      Reflect.deleteProperty(document, "execCommand");
+      vi.useRealTimers();
+    }
+  });
+
+  it("en el celular se manda y no se toca lo que la persona tenía copiado", async () => {
+    const copiar = vi.fn(async () => undefined), compartir = vi.fn(async () => undefined);
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    vi.stubGlobal("navigator", { share: compartir, clipboard: { writeText: copiar } });
+    const boton = pintar(nombres(3), ganadoresDe(3), "Turnos").querySelector("[data-copiar-orden]") as HTMLButtonElement;
+    alCopiarOrden({ target: boton } as unknown as Event);
+    await vi.waitFor(() => expect(compartir).toHaveBeenCalledOnce());
+    await Promise.resolve();
+    expect(copiar).not.toHaveBeenCalled();
+    expect(boton.textContent).toBe("Mandar el orden");
   });
 
   it("con más de ocho turnos está arriba y abajo, y los dos copian lo mismo; la comprobación no lo duplica", async () => {
@@ -225,7 +263,7 @@ describe("«Mandar»", () => {
       await vi.advanceTimersByTimeAsync(0);
       expect(boton.textContent).toBe(T.es.copied);
       await vi.advanceTimersByTimeAsync(2000);
-      expect(boton.textContent).toBe("Mandar");
+      expect(boton.textContent).toBe("Mandar el orden");
     } finally {
       vi.useRealTimers();
       vi.unstubAllGlobals();
@@ -335,7 +373,7 @@ describe("la pantalla grande de un orden de turnos", () => {
 describe("las palabras de turnos", () => {
   it("en los dos idiomas, sin las palabras de ganar", () => {
     const prohibidas = /ganador|ganan?\b|premio|pozo|suerte|aportes|winner|\bwins?\b|prize|\bpot\b|luck|rifa|lotería|raffle|lottery|pasanaku/i;
-    for (const clave of ["turnsWord", "turnsResultTitle", "turnsCopy", "turnsPie", "turnsAgainFew"]) {
+    for (const clave of ["turnsWord", "turnsResultTitle", "turnsSend", "turnsPie", "turnsAgainFew"]) {
       for (const l of ["es", "en"] as const) {
         const v = T[l][clave];
         expect(typeof v, `${l}.${clave}`).toBe("string");
@@ -345,6 +383,6 @@ describe("las palabras de turnos", () => {
     }
     expect(T.en.turnsWord).toBe("Turn");
     expect(T.en.turnsResultTitle).toBe("The turn order");
-    expect(T.en.turnsCopy).toBe("Copy the order");
+    expect(T.en.turnsSend).toBe("Send the order");
   });
 });
