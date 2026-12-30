@@ -1738,10 +1738,51 @@ export async function freeze(opciones: OpcionesDeSellado = {}): Promise<void> {
       }
       // Desde acá cada camino dice lo suyo: la línea de un toque de antes se va.
       lineaDeLaEspera(null, "es");
-      const conLlave = llaveDelSello?.sellarConLlave(opciones as { sinLlave?: boolean }, paginaDelSello()) ?? null;
+      const pagina = paginaDelSello();
+      let conLlave = llaveDelSello?.sellarConLlave(opciones as { sinLlave?: boolean }, pagina) ?? null;
       if (conLlave) {
-        const internet = vigilarInternet(() => false);
-        await conLlave.finally(() => internet.soltar());
+        // Con el sello de la llave en camino, si internet se corta y quedó sin saberse (el pendiente guardado), al volver se
+        // sigue con el mismo toque: pregunta por lo guardado (la ruta 9), sin pedir otro desbloqueo ni firmar otro sello.
+        const desdeElToque = opciones.trasElCorte ?? opciones.tocadoEn ?? Date.now();
+        const huella = bytesToHex(listHash(pagina.nombres()));
+        const quien = currentSession()?.address ?? null;
+        const btn = $<HTMLButtonElement>("btn-freeze");
+        let internet = vigilarInternet(algoDeLaListaSinResolver);
+        let espero = false;
+        let restauro = false;
+        try {
+          while (conLlave) {
+            const fin = await conLlave;
+            if (fin !== "sin-resolver" || !algoDeLaListaSinResolver() || !(await internet.seCorto())) break;
+            espero = true;
+            restauro = true;
+            btn.disabled = true;
+            delete btn.dataset.i;
+            btn.textContent = pasoEnLaTecla = t("selloEsperaInternet");
+            hideTxStatus("seal-status");
+            pagina.marcarMandando(true);
+            pagina.marcarSellado(true);
+            const vuelta = await internet.cuandoVuelva(desdeElToque + VIDA_DEL_TOQUE_MS);
+            internet.soltar();
+            if (vuelta !== "volvio") break;
+            if (currentSession()?.address !== quien || bytesToHex(listHash(parseNames())) !== huella) break;
+            pasoEnLaTecla = "";
+            restauro = false;
+            internet = vigilarInternet(algoDeLaListaSinResolver);
+            llaveDelSello?.seguirElMismoToque(desdeElToque);
+            conLlave = llaveDelSello?.sellarConLlave(opciones as { sinLlave?: boolean }, pagina) ?? null;
+            if (!conLlave) restauro = true;
+            else internet.paso();
+          }
+        } finally {
+          internet.soltar();
+          if (espero) pasoEnLaTecla = "";
+          if (restauro) {
+            pagina.marcarMandando(false);
+            pagina.marcarSellado(false);
+            llaveDelSello?.pintarElBoton(btn);
+          }
+        }
         return;
       }
     }

@@ -1484,6 +1484,52 @@ describe("el botón de sellar con la llave, vuelta 4 de la revisión", () => {
     return () => pedidas;
   }
 
+  it("cuando el sello queda sin saberse, el toque devuelve que quedó sin resolver para que la página espere y siga al volver internet", async () => {
+    const huella = await huellaDeLaLista();
+    h.lp = llaveFalsa({
+      tocar: () => Promise.resolve({ tipo: "incierto" }),
+      seguir: async () => {
+        localStorage.setItem("tinkazo.llave.testnet.pendiente", JSON.stringify([filaDelSello(huella)]));
+        return { tipo: "fallo", fallo: "F3-incierto" };
+      },
+    });
+    const m = await import("./llave-sello");
+    m.caminoDelBoton(boton(), () => undefined);
+    await new Promise((r) => setTimeout(r, 0));
+    const p = paginaFalsa();
+    p.pedirLaGrande = () => false;
+    expect(await m.sellarConLlave({}, p)).toBe("sin-resolver");
+  });
+
+  it("con un sello guardado de esta lista no se firma otro: el toque solo pregunta por el guardado y lo retoma con su número", async () => {
+    const huella = await huellaDeLaLista();
+    localStorage.setItem("tinkazo.llave.testnet.pendiente", JSON.stringify([filaDelSello(huella)]));
+    let preguntas = 0;
+    let desbloqueos = 0;
+    h.lp = llaveFalsa({
+      tocar: (_lista, alDesbloquear, alPreguntar) => {
+        if (alPreguntar) {
+          preguntas++;
+          alPreguntar();
+          return Promise.resolve({ tipo: "sellado" });
+        }
+        desbloqueos++;
+        alDesbloquear();
+        return Promise.resolve({ tipo: "enviado" });
+      },
+      seguir: async () => ({ tipo: "sellado", raffleId: 42n, sello: { ronda: 7, cuenta: C_DE_PRUEBA }, retomado: { ganadores: 1, meta: "Una mochila", premio: "Una mochila", desde: Date.now() } }),
+    });
+    const m = await import("./llave-sello");
+    m.caminoDelBoton(boton(), () => undefined);
+    await new Promise((r) => setTimeout(r, 0));
+    const p = paginaFalsa();
+    p.pedirLaGrande = () => false;
+    await m.sellarConLlave({}, p);
+    expect([desbloqueos, preguntas, h.contados.filter(([e]) => e === "seal_sent").length]).toEqual([0, 1, 0]);
+    expect(p.sellada).toHaveLength(1);
+    expect(p.retomadas).toHaveLength(0);
+  });
+
   it("si la página no quiere la espera en grande (el stand, el ensayo o la grande apagada), el primer toque en la espera no pide la pantalla completa", async () => {
     sessionStorage.clear();
     const pedidas = contarPantallaCompleta();

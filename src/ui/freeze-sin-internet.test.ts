@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sinIntervalosSueltos } from "./prueba-sin-intervalos";
 import type { Internet } from "../stellar/como-esta-internet";
 
@@ -24,6 +24,8 @@ const h = vi.hoisted(() => ({
   verLaRed: vi.fn(async (_tocadoEn?: number) => false),
   hayCuenta: true,
   recargar: vi.fn(),
+  sellarConLlave: vi.fn(),
+  seguirElMismoToque: vi.fn(),
 }));
 
 vi.mock("../stellar/como-esta-internet", async (orig) => ({ ...(await orig<typeof import("../stellar/como-esta-internet")>()), comoEstaInternet: async () => h.internet }));
@@ -122,6 +124,8 @@ beforeEach(() => {
   h.confirma.mockReset().mockResolvedValue(true);
   h.sealOnChain.mockReset();
   h.sealOnChain.mockResolvedValue({ raffleId: 1n, txHash: "H" });
+  h.sellarConLlave.mockReset();
+  h.seguirElMismoToque.mockReset();
   h.resolver.mockReset();
   armarPagina();
   vi.spyOn(performance, "now").mockReturnValue(10_000);
@@ -408,5 +412,68 @@ describe("la página recargada con la lista ya sellada", () => {
   it("con la cuenta ya adentro baja al reponer el sello", async () => {
     await reponer();
     expect(h.bajarAntes).toHaveBeenCalled();
+  });
+});
+
+describe("internet se corta con el sello de la llave en camino", () => {
+  const C_DE_PRUEBA = "CADH6HCP45N4TT2KTW2WXAXAJU63BAK5OHWX6SXUDALWAZTKUQXG23IW";
+
+  /** Deja la página con lo de la llave cargado y un sello guardado de esta lista, como después de un F3-incierto. */
+  async function conLaLlave() {
+    vi.stubEnv("VITE_LLAVE", "prueba");
+    vi.doMock("./llave-sello", () => ({
+      caminoDelBoton: () => false,
+      pintarElBoton: () => undefined,
+      avisarQuePideLaHuella: () => undefined,
+      esperarElToque: () => undefined,
+      seguirElMismoToque: (d: number) => h.seguirElMismoToque(d),
+      sellarConLlave: (o: unknown, p: unknown) => h.sellarConLlave(o, p),
+    }));
+    const { listHash } = await import("../protocol/canonical");
+    const { bytesToHex } = await import("../protocol/quicknet");
+    const huella = bytesToHex(listHash(h.names));
+    localStorage.setItem("tinkazo.llave.testnet.pendiente", JSON.stringify([{ cuenta: C_DE_PRUEBA, huella, cantidad: 2, ganadores: 1, meta: "Una pizza", ronda: 7, nonce: "1", vence: 100, func: "AAAA", auth: "BBBB", desde: Date.now() }]));
+    const f = await import("./freeze");
+    f.refreshFreezeLabel();
+    for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0));
+    return f;
+  }
+
+  afterEach(() => {
+    vi.doUnmock("./llave-sello");
+    vi.unstubAllEnvs();
+    localStorage.clear();
+  });
+
+  it("con el sello de la llave en camino, si se corta internet espera y sigue solo cuando vuelve", async () => {
+    let primera: (r: string) => void = () => undefined;
+    let segunda: () => void = () => undefined;
+    const p1 = new Promise<string>((r) => (primera = r));
+    const p2 = new Promise<void>((r) => (segunda = r));
+    const llamadas: Array<Record<string, unknown>> = [];
+    h.sellarConLlave.mockImplementation((opciones: Record<string, unknown>) => {
+      llamadas.push(opciones);
+      return llamadas.length === 1 ? p1 : p2;
+    });
+    const { freeze } = await conLaLlave();
+    const { app } = await import("../state");
+    const sello = freeze();
+    await vi.waitFor(() => expect(h.sellarConLlave).toHaveBeenCalledTimes(1), espera);
+    h.internet = "sin";
+    primera("sin-resolver");
+    await new Promise((r) => setTimeout(r, 30));
+    expect(linea()).toBe("No tenés internet. Sigo solo apenas vuelva.");
+    expect(tecla().textContent).toBe("Esperando internet…");
+    expect(tecla().disabled).toBe(true);
+    h.internet = "bien";
+    dispatchEvent(new Event("online"));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(h.sellarConLlave).toHaveBeenCalledTimes(2);
+    expect(h.seguirElMismoToque).toHaveBeenCalledTimes(1);
+    expect(h.seguirElMismoToque).toHaveBeenCalledWith(expect.any(Number));
+    segunda();
+    await sello;
+    expect(app.frozen).toBeNull();
+    expect(linea()).toBe("");
   });
 });
