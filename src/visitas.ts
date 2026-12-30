@@ -1,21 +1,28 @@
-import type { PropsDe } from "../workers/enlaces/src/conteo";
+/**
+ * Nuestro conteo de visitas (#855): cuántas veces se abre cada página y desde cuántos navegadores, nunca quién.
+ *
+ * Va pegado a la analítica (`countVisits` de `analytics.ts`), que es la única que lo llama: una vez por página abierta,
+ * con sus mismas reglas y con la dirección ya cortada por `cleanUrl`. Está apagado: sin `VITE_VISITAS=1` en el armado
+ * este archivo ni viaja. Y aunque se prenda, no cuenta antes del día que dicen los términos (`visitas-desde.ts`).
+ *
+ * El navegador guarda solo la fecha de su última visita. Esa fecha no sale: sale el período más grande que empieza.
+ */
+import { PAGINAS, type PropsDe, diaUtc } from "../workers/enlaces/src/conteo";
+import { contar, enPractica } from "./contar";
+import { DIA_DE_LAS_VISITAS } from "./visitas-desde";
 
-// Solo después del servicio y de publicar los Términos fechados en ambos idiomas.
-// Las entradas consultan esta constante para que el sitio apagado no incluya el contador.
-export const ENABLED = false;
 const LAST_VISIT = "tinkazo.visita";
 type Visit = PropsDe<"visita">;
 
-function pageName(path: string, pages: readonly Visit["pagina"][]): Visit["pagina"] | undefined {
-  const route = path.replace(/^\/en(?:\/|$)/, "/");
+/** Cuando ya es ese día en todo el mundo: con el día UTC, en Bolivia se contaría desde la noche anterior. */
+const START = Date.parse(DIA_DE_LAS_VISITAS) + 12 * 3_600_000;
+
+/** El nombre genérico de la página, o nada si no está en la lista. `url` viene de `cleanUrl`: sin códigos ni nombres. */
+function pageName(url: string): Visit["pagina"] | undefined {
+  const route = new URL(url).pathname.replace(/^\/en(?:\/|$)/, "/");
   if (route === "/" || route === "/index.html") return "portada";
-  if (/^\/blog(?:\/|$)/.test(route)) return "blog";
-  if (/^\/c\//.test(route)) return "c";
-  if (/^\/v\//.test(route)) return "v";
-  if (/^\/vivo\/?$/.test(route)) return "vivo";
-  // Las rutas de una sola palabra sin extensión abren eventos con nombre.
-  if (/^\/(?!prueba\/?$)[^/.]+[/.]?$/.test(path)) return "n";
-  return pages.find(name => route === `/${name}.html`);
+  const folder = /^\/(blog|c|v|n|vivo)(?:\/|$)/.exec(route)?.[1];
+  return PAGINAS.find((name) => name === folder || route === `/${name}.html`);
 }
 
 function period(previous: string | null, today: string): Visit["navegador"] {
@@ -24,30 +31,19 @@ function period(previous: string | null, today: string): Visit["navegador"] {
   if (previous.slice(0, 7) !== today.slice(0, 7)) return "mes";
   const monday = new Date(today);
   monday.setUTCDate(monday.getUTCDate() - (monday.getUTCDay() + 6) % 7);
-  return previous < monday.toISOString().slice(0, 10) ? "semana" : "dia";
+  return previous < diaUtc(monday.getTime()) ? "semana" : "dia";
 }
 
-/** Conserva la carga opcional de Vercel aunque el contador propio esté apagado. */
-export async function countVisits(analytics: { countVisits(): void }, enabled = ENABLED): Promise<void> {
-  analytics.countVisits();
-  if (!enabled) return;
-  const [{ contar, puedeContar, enPractica }, { PAGINAS }] = await Promise.all([
-    import("./contar"), import("../workers/enlaces/src/conteo"),
-  ]);
-  function record(): void {
-    try {
-      if (!puedeContar({ hostname: location.hostname }, navigator, window.parent !== window) || enPractica()) return;
-      const pagina = pageName(location.pathname, PAGINAS);
-      if (!pagina) return;
-      const today = new Date().toISOString().slice(0, 10);
-      const navegador = period(localStorage.getItem(LAST_VISIT), today);
-      localStorage.setItem(LAST_VISIT, today);
-      if (localStorage.getItem(LAST_VISIT) === today) contar("visita", { pagina, navegador });
-    } catch {
-      // Sin almacenamiento no contamos: parecería un navegador nuevo cada vez.
-    }
+export function recordVisit(url: string): void {
+  try {
+    const now = Date.now();
+    const pagina = pageName(url);
+    if (now < START || !pagina || enPractica()) return;
+    const today = diaUtc(now);
+    const navegador = period(localStorage.getItem(LAST_VISIT), today);
+    localStorage.setItem(LAST_VISIT, today);
+    if (localStorage.getItem(LAST_VISIT) === today) contar("visita", { pagina, navegador });
+  } catch {
+    // Sin almacenamiento no contamos: parecería un navegador nuevo cada vez.
   }
-  if ((document as Document & { prerendering?: boolean }).prerendering) {
-    document.addEventListener("prerenderingchange", record, { once: true });
-  } else record();
 }

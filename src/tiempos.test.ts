@@ -3,7 +3,6 @@ import { measure, type Sample } from "./tiempos";
 import { report } from "./tiempos-informe";
 
 const context = { page: "vivo", device: "celular", mode: "sala", cause: "normal", extra: "#privado" } as const;
-const allowed = () => true;
 const samples: Sample[] = [];
 const sink = (s: Sample) => samples.push(s);
 afterEach(() => {
@@ -27,6 +26,7 @@ function browser() {
   vi.stubGlobal("window", Object.assign(win, { top: win }));
   vi.stubGlobal("document", doc);
   vi.stubGlobal("navigator", nav);
+  vi.stubGlobal("location", new URL("https://tinkazo.app/vivo"));
   const close = () => win.dispatchEvent(new Event("pagehide"));
   return { doc, nav, pending, close, win };
 }
@@ -35,7 +35,7 @@ it("entrega solo categorías y valores, una vez al ocultar, incluyendo entradas 
   const { pending, close, doc } = browser();
   let now = 90;
   vi.stubGlobal("performance", { now: () => now });
-  const marks = measure(context, allowed, sink)!;
+  const marks = measure(context, sink)!;
   marks.ready();
   const visible = marks.touch();
   now = 112;
@@ -58,7 +58,7 @@ it("entrega solo categorías y valores, una vez al ocultar, incluyendo entradas 
 
 it("INP agrupa por interacción y descarta una de cada 50, CLS separa ventanas y omite entradas recientes", () => {
   const { pending, close } = browser();
-  measure(context, allowed, sink);
+  measure(context, sink);
   const events = pending.get("event")!;
   for (let interactionId = 1; interactionId <= 50; interactionId++) events.push({ interactionId, duration: 24 });
   events.push({ interactionId: 1, duration: 400 }, { interactionId: 1, duration: 300 }, { interactionId: 2, duration: 200 });
@@ -79,14 +79,14 @@ it("excluye marcos, precarga, automatización, páginas ocultas y pedidos de pri
   ] as const) {
     const previous = Reflect.get(target, key);
     Reflect.set(target, key, value);
-    expect(measure(context, allowed, sink)).toBeUndefined();
+    expect(measure(context, sink)).toBeUndefined();
     Reflect.set(target, key, previous);
   }
-  let permit = false;
-  expect(measure(context, () => permit, sink)).toBeUndefined();
-  permit = true;
-  measure(context, () => permit, sink);
-  permit = false;
+  vi.stubGlobal("location", new URL("http://localhost/vivo"));
+  expect(measure(context, sink)).toBeUndefined();
+  vi.stubGlobal("location", new URL("https://tinkazo.app/vivo"));
+  measure(context, sink);
+  nav.doNotTrack = "1";
   close();
   expect(samples).toEqual([]);
 });
@@ -94,29 +94,32 @@ it("excluye marcos, precarga, automatización, páginas ocultas y pedidos de pri
 it("no acepta categorías libres ni siquiera al iniciar", () => {
   browser();
   for (const key of ["page", "mode", "cause", "device"]) {
-    expect(measure({ ...context, [key]: "#privado" }, allowed, sink)).toBeUndefined();
+    expect(measure({ ...context, [key]: "#privado" }, sink)).toBeUndefined();
   }
 });
 
 it("sin observadores no inventa un cero", () => {
   const { close } = browser();
   vi.stubGlobal("PerformanceObserver", undefined);
-  measure(context, allowed, sink);
+  measure(context, sink);
   close();
   expect(samples).toEqual([]);
 });
 
 it("combina frecuencias móviles antes del p75 y descarta datos inválidos", () => {
-  const row = { ...context, stage: "lcp", value: 100, count: 2 } as const;
-  const invalid = ["page", "device", "mode", "cause", "stage", "value", "count"].map(key => ({ ...row, [key]: "#privado" }));
+  const row = { ...context, stage: "lcp", value: 100, count: 20 } as const;
+  const invalid = ["page", "device", "mode", "cause", "stage", "value", "count"].map(key => ({ ...row, count: 40, [key]: "#privado" }));
   const totals = { visits: 12, errors: 0, extra: "#privado" };
-  expect(report("vivo", {}, invalid)?.p75.lcp).toBe("sin dato");
+  expect(report("vivo", {}, invalid)).toMatchObject({ visits: null, errors: null, p75: { lcp: null } });
   const result = report("vivo", totals, [
     row, { ...row, value: -1 }, { ...row, value: Infinity }, { ...row, value: NaN },
-    { ...row, value: 200, count: 1, mode: "general" }, { ...row, value: 900, count: 1 },
-    { ...row, device: "otro", count: 20 }, { ...row, page: "portada", count: 20 }, { ...row, stage: "cls", value: 0 },
+    { ...row, value: 200, count: 10, mode: "general" }, { ...row, value: 900, count: 10 },
+    { ...row, device: "otro", count: 200 }, { ...row, page: "portada", count: 200 }, { ...row, stage: "cls", value: 0, count: 30 },
   ]);
-  expect(result).toEqual({ page: "vivo", visits: 12, errors: 0, p75: {
-    lcp: 200, inp: "sin dato", cls: 0, ready: "sin dato", response: "sin dato",
-  } });
+  expect(result).toEqual({ page: "vivo", visits: 12, errors: 0, p75: { lcp: 200, inp: null, cls: 0, ready: null, response: null } });
+});
+
+it("con menos de 30 mediciones de celulares no hay número", () => {
+  const lcp = (count: number) => report("vivo", {}, [{ ...context, stage: "lcp", value: 100, count }, { ...context, device: "otro", stage: "lcp", value: 100, count: 100 }])?.p75.lcp;
+  expect([lcp(29), lcp(30)]).toEqual([null, 100]);
 });

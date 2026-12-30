@@ -379,10 +379,10 @@ export function diaUtc(ms: number): string {
 }
 
 const ES_DIA = /^\d{4}-\d{2}-\d{2}$/;
-const DIA_MS = 86_400_000;
+export const DIA_MS = 86_400_000;
 
 /** Si es un día de verdad (`2026-02-30` no lo es). */
-function esDia(s: string): boolean {
+export function esDia(s: string): boolean {
   if (!ES_DIA.test(s)) return false;
   const ms = Date.parse(`${s}T00:00:00Z`);
   return Number.isFinite(ms) && diaUtc(ms) === s;

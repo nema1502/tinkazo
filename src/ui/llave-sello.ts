@@ -1825,7 +1825,7 @@ async function seguir(
   // Mientras se mandaba, en esta página entró otra persona: lo que pasó con ese sello no se le muestra ni le cierra la lista. Si quedó
   // sellada, queda anotada en Mis sorteos de quien la selló. Si no se sabe, el sello guardado es suyo y lo sigue cuando vuelva.
   const ahoraEs = persona();
-  if (reloj) {
+  if (import.meta.env.VITE_MEDIR_SELLO === "1" && reloj) {
     const duda = fin.tipo === "fallo" && (fin.fallo === "F3-incierto" || fin.fallo === "ajeno");
     try {
       performance.clearMarks("tinkazo:sello");

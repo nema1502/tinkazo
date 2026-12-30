@@ -111,7 +111,7 @@ it("distingue días cubiertos sin actividad, huecos e inicio de cada medición",
 it("no completa sumas parciales ni pierde las otras fuentes si cae el portero", () => {
   const data = example();
   const gate = data.gate!.mainnet!;
-  delete gate.paid!.days[end];
+  delete gate.draws!.days[end];
   const result = calculate(data, end, 90);
   expect(result.metrics.paid.total).toBeNull();
   expect(result.metrics.registered.change).toBe(0.5);

@@ -60,7 +60,8 @@ export async function testPage(files, project) {
     const page = await listen();
     const external = await listen();
     const portFile = join(profile, "DevToolsActivePort");
-    for (let i = 0; i < 100 && !existsSync(portFile) && chrome.exitCode === null && chrome.signalCode === null; i++) await sleep(100);
+    // Una máquina de GitHub cargada tarda más de diez segundos en arrancar Chrome: se lo espera un minuto.
+    for (let i = 0; i < 600 && !existsSync(portFile) && chrome.exitCode === null && chrome.signalCode === null; i++) await sleep(100);
     assert.ok(existsSync(portFile), `Chrome no abrió DevTools: ${chrome.signalCode ?? chrome.exitCode ?? "tiempo agotado"}`);
     const port = readFileSync(portFile, "utf8").split("\n")[0];
     const [target] = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();

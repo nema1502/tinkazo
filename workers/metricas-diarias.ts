@@ -1,29 +1,21 @@
+import { DIA_MS, diaUtc, esDia } from "./enlaces/src/conteo";
+
 /** Solo cifras. Cada fuente informa por separado si cubre el período entero. */
 export type Aggregate = { complete: boolean; count: number };
-const missing = "sin dato";
+/** Una cifra que vale, o `null` si no hay dato. Nunca un cero en su lugar: el panel lo muestra como «sin dato». */
+export const countOrNull = (n?: number | null): number | null => typeof n === "number" && Number.isSafeInteger(n) && n >= 0 ? n : null;
+const value = (source?: Aggregate) => source?.complete === true ? countOrNull(source.count) : null;
 
-function value(source?: Aggregate): number | typeof missing {
-  return source?.complete === true && Number.isSafeInteger(source.count) && source.count >= 0
-    ? source.count : missing;
-}
-
-function midnight(day: string): number {
-  if (typeof day !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(day) || day.startsWith("0000")) {
-    throw new RangeError("Fecha inválida");
-  }
-  const date = new Date(`${day}T00:00:00Z`);
-  if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== day) {
-    throw new RangeError("Fecha inválida");
-  }
-  return date.getTime();
+function checkDay(day: string): void {
+  if (!esDia(day)) throw new RangeError("Fecha inválida");
 }
 
 /** Incluye ambos extremos y los días sin lectura. No materializa el intervalo. */
 export function* utcDays(from: string, to: string) {
-  const start = midnight(from);
-  const end = midnight(to);
-  if (start > end) throw new RangeError("Intervalo invertido");
-  for (let ms = start; ms <= end; ms += 86_400_000) yield new Date(ms).toISOString().slice(0, 10);
+  checkDay(from);
+  checkDay(to);
+  if (from > to) throw new RangeError("Intervalo invertido");
+  for (let ms = Date.parse(from); ms <= Date.parse(to); ms += DIA_MS) yield diaUtc(ms);
 }
 
 /** Agregados de todas las salas. Las activaciones de una sala no equivalen a inscripciones. */
@@ -32,7 +24,7 @@ export function roomMetrics(day: string, sources: {
   drawn?: Aggregate;
   registered?: Aggregate;
 }) {
-  midnight(day);
+  checkDay(day);
   return {
     day,
     created: value(sources.created),
@@ -80,7 +72,7 @@ export function sponsorMetrics(day: string, sources: {
   distinctSealers?: Aggregate;
   usage?: DailyUsage;
 }) {
-  midnight(day);
+  checkDay(day);
   const counts = totals(sources.usage);
   return {
     day,
@@ -88,20 +80,20 @@ export function sponsorMetrics(day: string, sources: {
     official: value(sources.official),
     redeemed: value(sources.redeemed),
     distinctSealers: value(sources.distinctSealers),
-    seals: counts?.seals.total ?? missing,
-    internalSeals: counts?.seals.internal ?? missing,
-    keySeals: counts?.seals.key ?? missing,
-    internalKeySeals: counts?.seals.both ?? missing,
-    draws: counts?.draws.total ?? missing,
-    internalDraws: counts?.draws.internal ?? missing,
-    keyDraws: counts?.draws.key ?? missing,
-    internalKeyDraws: counts?.draws.both ?? missing,
+    seals: counts?.seals.total ?? null,
+    internalSeals: counts?.seals.internal ?? null,
+    keySeals: counts?.seals.key ?? null,
+    internalKeySeals: counts?.seals.both ?? null,
+    draws: counts?.draws.total ?? null,
+    internalDraws: counts?.draws.internal ?? null,
+    keyDraws: counts?.draws.key ?? null,
+    internalKeyDraws: counts?.draws.both ?? null,
   };
 }
 
 /** Conteo independiente del mes completo, calculado antes de la purga. */
 export function monthlySealers(monthStart: string, distinctSealers?: Aggregate) {
-  midnight(monthStart);
+  checkDay(monthStart);
   if (!monthStart.endsWith("-01")) throw new RangeError("Se espera el primer día del mes");
   return { monthStart, distinctSealers: value(distinctSealers) };
 }

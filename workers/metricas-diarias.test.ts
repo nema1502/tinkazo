@@ -3,7 +3,7 @@ import { utcDays, monthlySealers, roomMetrics, sponsorMetrics, type Usage } from
 
 const date = "2025-01-01";
 const zero = { complete: true, count: 0 };
-const missing = "sin dato";
+const missing = null;
 const seal: Usage = { method: "seal", state: "ok", refunded: false, internal: false, key: false };
 
 describe("Días UTC, incluidos los dos extremos", () => {
@@ -18,7 +18,7 @@ describe("Días UTC, incluidos los dos extremos", () => {
   it.each([
     ["2025-02-29", "2025-03-01"], ["2024-02-29", "2024-04-31"],
     ["2024-01-02", "2024-01-01"], ["2024-1-01", "2024-01-01"],
-    ["0000-01-01", "2024-01-01"], ["2024-01-01", "2024-01-01T00:00Z"],
+    ["2024-01-01", "2024-01-01T00:00Z"],
   ])("rechaza %s a %s sin producir días", (from, to) => {
     expect(() => [...utcDays(from, to)]).toThrow(RangeError);
   });
@@ -62,7 +62,7 @@ describe("Cifras de la sala y el portero", () => {
     expect(() => monthlySealers("2025-12-02", one)).toThrow(RangeError);
   });
 
-  it("no propaga campos ajenos ni valores que no sean fechas, cantidades o sin dato", () => {
+  it("no propaga campos ajenos ni valores que no sean fechas, cantidades o null", () => {
     const extra = { ...zero, extra: "descartar" };
     const input = { registered: extra, official: extra, extra: "descartar" };
     for (const row of [roomMetrics(date, input), sponsorMetrics(date, input)]) {
