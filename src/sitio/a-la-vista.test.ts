@@ -225,6 +225,19 @@ describe("la caja de la red en la pantalla del mundo", () => {
     sello.insertAdjacentHTML("afterend", '<button data-i="selloNoAhora" class="ghost mini">x</button>');
     for (const p of CORTOS) expect(seVen(p).slice(0, 2)).toEqual([false, false]);
   });
+
+  it("acostado, con un aviso de la red la hoja también cede: el nombre del evento, Cambiar juego, Ver detalle y lo de la escena", () => {
+    document.body.dataset.mundoVivo = "";
+    document.body.innerHTML = '<main><section id="sec-participants"><div class="mu-hoja"><div class="mu-escena"><div class="ea-lugar"></div><div class="mu-cortas"></div><div class="mu-repisa"></div><div class="mu-nivel"><div class="mu-abajo"></div></div></div><div id="momento-mesa"><div id="tecla"><p id="seal-status" class="txstatus" style="display: none"></p><div id="red-estado" class="red-estado rojo" style="display: block"><p>x</p></div><details class="txdetalle"></details></div></div></div></section></main>';
+    const tomar = (q: string): Element => document.querySelector(q) as Element;
+    const evento = tomar(".ea-lugar"), cortas = tomar(".mu-cortas"), repisa = tomar(".mu-repisa"), cambiar = tomar(".mu-abajo"), detalle = tomar(".txdetalle");
+    const ACOSTADO = { ancho: 844, alto: 390 };
+    for (const p of [ACOSTADO, { ancho: 1024, alto: 560 }, CELULAR, COMPU]) {
+      const de = cascada(["src/styles.css", "src/ui/mundo/mundo.css"], p), cede = p === ACOSTADO, quien = `${p.ancho}x${p.alto}`;
+      expect([de(evento, "display") !== "none", de(cambiar, "display") !== "none", de(detalle, "display") !== "none"], quien).toEqual([!cede, !cede, !cede]);
+      expect([de(cortas, "visibility") === "hidden", de(repisa, "visibility") === "hidden"], quien).toEqual([cede, cede]);
+    }
+  });
 });
 
 describe("el pie de Mis sorteos", () => {
