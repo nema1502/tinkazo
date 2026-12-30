@@ -1,0 +1,102 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { lasEtapas } from "./etapas-del-armado";
+
+describe("las etapas del armado (#1000, segunda parte)", () => {
+  it("corre cada etapa en orden y después de soltar el turno: ninguna arranca a mitad del armado", async () => {
+    const hechas: string[] = [];
+    const armado = lasEtapas(
+      [() => hechas.push("uno"), () => hechas.push("dos"), () => hechas.push("tres")],
+      () => false,
+      () => () => undefined,
+    );
+    expect(hechas).toEqual([]);
+    await armado;
+    expect(hechas).toEqual(["uno", "dos", "tres"]);
+  });
+
+  it("con un sorteo ya en marcha corre todo en el acto, como la barra", async () => {
+    const hechas: string[] = [];
+    const armado = lasEtapas([() => hechas.push("uno"), () => hechas.push("dos")], () => true, () => () => undefined);
+    expect(hechas).toEqual(["uno", "dos"]);
+    await armado;
+  });
+
+  it("si tocan Sellar con etapas pendientes se terminan antes de sellar, y no se vuelven a correr", async () => {
+    let oyente: (() => void) | null = null;
+    let sueltos = 0;
+    const hechas: string[] = [];
+    const armado = lasEtapas(
+      [() => hechas.push("uno"), () => hechas.push("dos")],
+      () => false,
+      (fn) => {
+        oyente = fn;
+        return () => {
+          sueltos++;
+          oyente = null;
+        };
+      },
+    );
+    const avisar = oyente!;
+    avisar();
+    avisar();
+    expect(hechas).toEqual(["uno", "dos"]);
+    expect(sueltos).toBe(1);
+    await armado;
+    expect(hechas).toEqual(["uno", "dos"]);
+  });
+
+  it("después de la última etapa suelta el toque de Sellar y la promesa queda cumplida", async () => {
+    let sueltos = 0;
+    const armado = lasEtapas(
+      [() => undefined],
+      () => false,
+      () => () => {
+        sueltos++;
+      },
+    );
+    await armado;
+    expect(sueltos).toBe(1);
+  });
+});
+
+describe("main.ts arma la herramienta por etapas y no repite las visuales sueltas", () => {
+  const main = readFileSync(join(process.cwd(), "src/main.ts"), "utf8");
+
+  it("llama a las etapas con el sorteo y el toque de Sellar", () => {
+    expect(main).toContain("lasEtapas(");
+    expect(main).toContain("armarLoVisual");
+    expect(main).toContain("armarLosMomentos");
+  });
+
+  it("las visuales que se fueron a su archivo ya no se llaman en main.ts", () => {
+    for (const suelta of [
+      "\niniciarControlesDelEstadio();",
+      "\niniciarLaMarcaSiHay();",
+      "\niniciarLogoEnElEstadio();",
+      "\nmontarAvisoDePlata();",
+      "\ninitStandSala();",
+      "\ninitOrganizadorInteractivo();",
+      "\niniciarFeedback(",
+      "\ninstallVersionNotice(",
+      "\niniciarTerminosAlSellar(",
+      "\ninitLumaAyuda();",
+      "\nconectarVitrina(",
+      "\niniciarFicha();",
+      "\nponerPaginaDeLaMesa(",
+      "\nmontarMomentos();",
+    ]) {
+      expect(main).not.toContain(suelta);
+    }
+  });
+
+  it("lo que la herramienta necesita para responder un toque sigue en main.ts, en su orden", () => {
+    expect(main.indexOf("\nbindParticipants();")).toBeGreaterThan(0);
+    expect(main.indexOf("\ninitVistas();")).toBeGreaterThan(0);
+    expect(main.indexOf("\ninitWalletUI();")).toBeGreaterThan(main.indexOf("\ninitVistas();"));
+    expect(main.indexOf("\niniciarRed(")).toBeGreaterThan(main.indexOf("\ninitStand("));
+    expect(main.indexOf("\nrefreshFreezeLabel();")).toBeGreaterThan(0);
+    expect(main.indexOf("\nelse laBarraDespues(iniciarBarra, enPlenoSorteo, alCambiarElToqueDeSellar);")).toBeGreaterThan(0);
+  });
+});
