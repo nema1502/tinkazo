@@ -22,4 +22,4 @@ export const SOMBRAS = {
 export const HUELLA = "d9088a";
 
 /** La del modelo, las poses y el guion con que se hicieron: si algo de eso cambia, una prueba pide sacarlas de nuevo. */
-export const FUENTE = "7ac487e6004845bc";
+export const FUENTE = "7d7e06960998b6b4";

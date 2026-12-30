@@ -4,6 +4,7 @@ import {
 } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { hash } from "../tres/ids";
+import type { PiezaSuya } from "../vineta/camara-3d";
 
 /**
  * Las llamas de la carrera en 3D: lanudas, con el lomo tapado por su aguayo, el collar de borlas y los pompones en las orejas con que se
@@ -495,6 +496,8 @@ export interface Tropilla {
   volcar(rigs: readonly RigLlama[]): void;
   /** Mientras dura `pintar` están solo estas llamas, sin su sombra. Después vuelven todas las del último cuadro. */
   sola(rigs: readonly RigLlama[], pintar: () => void): void;
+  /** Lo que es de esa llama en cada malla del último cuadro, sin su sombra: para dibujarla de cerca en la viñeta (`vineta/camara-3d.ts`). */
+  piezasDe(rig: RigLlama): PiezaSuya[];
   /** La hora del juego, para la lana que se mueve con el aire. */
   hora(t: number): void;
   /** Con la sombra de verdad prendida, la mancha queda solo donde pisa. */
@@ -670,6 +673,10 @@ transformed += suelta * vec3(-0.9 + 1.1 * sin(ola), 0.35 * sin(ola * 1.7), 0.8 *
       } finally {
         tropilla.volcar(todas);
       }
+    },
+    piezasDe(rig) {
+      const i = ultimas.indexOf(rig);
+      return i < 0 ? [] : partes.flatMap((p) => (p.malla && p.malla.count > 0 && p.mat !== matSombra ? [{ de: p.malla, desde: i * p.copias, cuantas: p.copias }] : []));
     },
     hora: (t) => void (aire.value = t),
     sombraDeVerdad(on) {

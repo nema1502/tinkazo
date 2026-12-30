@@ -220,6 +220,11 @@ export interface Gente {
   montar(i: number, lomo: Matrix4): void;
   /** Deja a uno solo a la vista, para dibujarlo aparte. Devuelve cómo volver a mostrar a todos. */
   soloA(i: number | readonly number[]): () => void;
+  /**
+   * Lo mismo con una sola persona y sin volver a subir nada a la placa: la malla dibuja solo sus triángulos. Para dibujarla aparte en cada cuadro,
+   * como en la viñeta (`src/games/vineta/`). Devuelve cómo volver a mostrar a todos.
+   */
+  recortar(i: number): () => void;
   /** Lleva a alguien a una postura. La usa `posar`. */
   acomodar(i: number, pose: Pose, t: number, como: ComoPosa): void;
   /** Pinta a alguien de dorado, o lo devuelve a sus colores. Solo para quien ganó, y recién con el golpe. */
@@ -262,6 +267,8 @@ export function crearGente(claves: readonly Clave[], { distancia = "cerca", camb
   const versiones = quien.map((): ({ base: number; piezas: Molde[] } | null)[] => [null, null, null]);
   const geo = new BufferGeometry(), vinilo = crearVinilo(n), datos = vinilo.datos;
   let idx = new Uint32Array(0), indice = new BufferAttribute(idx, 1), puestos: Puesto[] = [];
+  /** Dónde empiezan los triángulos de cada uno, y al final dónde terminan todos. */
+  const tramos: number[] = [];
   /** Pone en la geometría los puntos de todas las versiones que hay. */
   const juntar = (): void => {
     let V = 0, I = 0;
@@ -318,11 +325,13 @@ export function crearGente(claves: readonly Clave[], { distancia = "cerca", camb
     versiones.forEach((suyas, i) => {
       const espejo = quien[i]!.lado === "derecha", version = suyas[niveles[i]!]!;
       let v = version.base;
+      tramos[i] = q;
       for (const m of version.piezas) {
         for (let k = 0; k < m.idx.length; k++) idx[q++] = v + m.idx[espejo && k % 3 ? k + (k % 3 === 1 ? 1 : -1) : k]!;
         v += m.pos.length / 3;
       }
     });
+    tramos[n] = q;
     geo.setDrawRange(0, q);
     geo.index!.needsUpdate = true;
   };
@@ -379,6 +388,10 @@ export function crearGente(claves: readonly Clave[], { distancia = "cerca", camb
         lugares.forEach((l, i) => void l.copy(antes[i]!));
         g.fin();
       };
+    },
+    recortar(i) {
+      geo.setDrawRange(tramos[i] ?? 0, (tramos[i + 1] ?? 0) - (tramos[i] ?? 0));
+      return () => geo.setDrawRange(0, tramos[n] ?? 0);
     },
     acomodar(i, pose, t, { desde, k = 1, mira, atento = 1, avance, arriba, animo, lado, arregla }) {
       const p = quien[i]!, ladea = p.pose === "ladeada" ? 0.1 : p.pose === "atenta" ? -0.07 : 0, espejo = p.lado === "derecha", ala = ALA[p.pelo] ?? 0;

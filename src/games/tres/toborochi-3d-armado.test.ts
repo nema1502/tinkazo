@@ -29,6 +29,8 @@ vi.mock("./gente/ropa", async (original) => {
  */
 
 type Nivel = "alta" | "media" | "baja" | "minima";
+/** Lo último que un juego le dio al motor para verse de cerca en la viñeta. */
+let deCerca: Parameters<Motor3D["conVineta"]>[0] | null = null;
 function motorDePrueba(nivel: Nivel): Motor3D {
   const escena = new Scene(), camara = new PerspectiveCamera();
   return {
@@ -36,6 +38,7 @@ function motorDePrueba(nivel: Nivel): Motor3D {
     ajustes: { nivel, pixelRatio: 1, sombras: "no", particulas: nivel === "alta" ? 1 : 0.25, antialias: false },
     renderer: { compile: () => undefined, info: { render: { calls: 0, triangles: 0 } } },
     alCambiarNivel: () => undefined,
+    conVineta: (o: typeof deCerca) => void (deCerca = o),
     pantalla: () => null,
     cuadro(e: EntradaToborochi, p: PerfilMapa, dibujar: (mapa: ReturnType<typeof crearMapa>, pose: Pose3D) => void) {
       const pose: Pose3D = { pos: [0, 0, 10], mira: [0, 0, 0], fov: 0.6, giro: 0 };
@@ -210,6 +213,23 @@ describe("los programas de la placa", () => {
     expect(veces).toBe(0);
     // El colibrí y las rayas del viento recién salen a mitad del show.
     expect(escondidas).toBeGreaterThan(1);
+  });
+});
+
+describe("alguien de cerca, para la viñeta", () => {
+  it("da su flor y su muñeco, y nada de los demás. La cara está más arriba que el medio", () => {
+    const vista = fabrica(motorDePrueba("baja"), { tema: "oscuro", auditar: false });
+    expect(deCerca?.juego).toBe("toborochi");
+    vista.frame(entradaDe(1366, 768));
+    const r = deCerca?.retratar(4), suya = r?.piezas.filter((p) => "de" in p) ?? [];
+    expect(suya.map((p) => ("de" in p ? [p.desde, p.cuantas] : null))).toEqual([[4, 1], [4, 1], [4, 1]]);
+    expect(r?.piezas.filter((p) => "malla" in p)).toHaveLength(1);
+    expect([...(r?.mira ?? [NaN]), ...(r?.cara ?? [NaN]), r?.alto].every((x) => Number.isFinite(x))).toBe(true);
+    expect(r?.cara[1]).toBeGreaterThan(r?.mira[1] ?? Infinity);
+    // Todo lo que puede ir adentro se anuncia antes, para armar sus programas.
+    const todas = new Set(deCerca?.todas());
+    for (const p of r?.piezas ?? []) expect(todas.has("de" in p ? p.de : p.malla)).toBe(true);
+    vista.destruir();
   });
 });
 

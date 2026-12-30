@@ -1,0 +1,15 @@
+/* Las tres imágenes de la tarjeta de cómo se juega (`principio-vista.ts`): esto hacemos, así te vas, así ganás. Van sin ningún rótulo, entre el nombre del
+   juego y su regla, que no cambia de tamaño. En una pantalla ancha, una al lado de la otra. En un celular parado, una debajo de la otra. */
+.gc-principio { list-style: none; margin: 0; padding: 0; width: 100%; display: flex; justify-content: center; gap: clamp(10px, 2vw, 32px); }
+.gc-principio li { flex: 0 1 auto; width: min(31%, 45vh); animation: gc-una .4s cubic-bezier(.34, 1.56, .64, 1) both; }
+.gc-principio img { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; border-radius: clamp(12px, 2vh, 26px); border: clamp(3px, .5vh, 7px) solid #f6efe2; box-shadow: 0 clamp(4px, .8vh, 10px) 0 rgb(15 10 28 / .9); }
+@keyframes gc-una { from { opacity: 0; transform: translateY(18px) scale(.9); } }
+/* Con las imágenes la regla llega más abajo: lo oscuro de atrás también, así ninguna línea de la pista la cruza. */
+body[data-mundo] .game-card:has(.gc-con-principio)::before { background: linear-gradient(rgb(18 12 32 / .9), rgb(18 12 32 / .8) 78%, rgb(18 12 32 / 0)); }
+@media (max-width: 699px) and (orientation: portrait) {
+  .gc-principio { flex-direction: column; align-items: center; gap: clamp(8px, 1.4vh, 14px); }
+  .gc-principio li { width: auto; }
+  .gc-principio img { width: auto; height: clamp(60px, min(16vh, 28vh - 96px), 170px); }
+}
+@media (prefers-reduced-motion: reduce) { .gc-principio li { animation: none; } }
+html[data-mov="apagado"] .gc-principio li { animation: none; }

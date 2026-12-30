@@ -137,6 +137,8 @@ export function repartirEtiquetas(
   antes?: Map<number, LugarDeAntes>,
   /** La hora del juego en este cuadro, en segundos. */
   hora = 0,
+  /** Donde no va ninguna ficha, ni las que se ven siempre: la viñeta (`src/games/vineta/`), con su marco abierto. Una que solo entre ahí no se ve. */
+  prohibidas: readonly Zona[] = [],
 ): LugarEtiqueta[] {
   const figuras: readonly CaraSuelta[] = [...pedidos, ...otrasCabezas], cabezas = figuras.map((p) => ({ id: p.id, caja: cajaDeCabeza(p) }));
   const orden = [...pedidos].sort((a, b) => b.prioridad - a.prioridad || (a.z ?? -a.y) - (b.z ?? -b.y) || a.id - b.id);
@@ -221,15 +223,15 @@ export function repartirEtiquetas(
   };
   const costoDe = (us: readonly Ubicada[]): number => us.reduce((a, u) => a + u.costo, 0);
   // Las que se ven siempre, primero. Si a una no le quedó un buen lugar, se prueba de nuevo empezando por ella, y se queda la mejor.
-  let turno = orden.filter((p) => p.prioridad >= PRIORIDAD_SIEMPRE), prueba = enOrden(turno, []), fijas = prueba;
+  let turno = orden.filter((p) => p.prioridad >= PRIORIDAD_SIEMPRE), prueba = enOrden(turno, prohibidas), fijas = prueba;
   for (let v = 0; v < turno.length && turno.length <= SE_REPIENSAN && costoDe(fijas) > 0.01; v++) {
     const peor = prueba.reduce((a, u, i) => (u.costo > prueba[a]!.costo ? i : a), 0);
     turno = [turno[peor || turno.length - 1]!, ...turno.filter((_, i) => i !== (peor || turno.length - 1))];
-    prueba = enOrden(turno, []);
+    prueba = enOrden(turno, prohibidas);
     if (costoDe(prueba) < costoDe(fijas) - 1e-9) fijas = prueba;
   }
   for (const u of fijas) if (u.recuerdo) antes?.set(u.lugar.id, u.recuerdo);
-  const demas = enOrden(orden.filter((p) => p.prioridad < PRIORIDAD_SIEMPRE), fijas.flatMap((u) => u.caja ?? []));
-  const lugares = new Map([...fijas, ...demas].map((u) => [u.lugar.id, u.lugar]));
+  const demas = enOrden(orden.filter((p) => p.prioridad < PRIORIDAD_SIEMPRE), [...prohibidas, ...fijas.flatMap((u) => u.caja ?? [])]);
+  const lugares = new Map([...fijas, ...demas].map((u) => [u.lugar.id, u.caja && prohibidas.some((z) => choca(u.caja as Zona, z)) ? { ...u.lugar, visible: false } : u.lugar]));
   return pedidos.map((p) => lugares.get(p.id) as LugarEtiqueta);
 }

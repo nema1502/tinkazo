@@ -594,6 +594,7 @@ export function planCarrera(ctx: Contexto, op: OpcionesCarrera = {}): Plan<Datos
   for (const e of tiempos.echadas) {
     decir(5, e.t, {
       texto: () => ctx.txt("carEcha", nom(e.quien), variante(`eco:${e.quien}`)),
+      nombra: e.quien,
       calor: calorEn(e.t),
       hecho: { tipo: "salio", quien: e.quien },
       hacer: (k) => {
@@ -608,6 +609,7 @@ export function planCarrera(ctx: Contexto, op: OpcionesCarrera = {}): Plan<Datos
       texto: () => ctx.txt("carAdelante", nom(c.quien), variante(`adl:${c.quien}:${Math.round(c.t)}`)),
       calor: calorEn(c.t),
       hecho: { tipo: "adelante", quien: c.quien },
+      nombra: c.quien,
       hacer: (k) => k.sonido.tono(9, "evento", { dur: 0.1, vol: 0.04 }),
     }, "adelante");
   };
@@ -837,7 +839,7 @@ export function planCarrera(ctx: Contexto, op: OpcionesCarrera = {}): Plan<Datos
     if (mejor.hueco < 1.85) continue;
     if (mejor.espera && mejor.hasta !== undefined) mejor.espera.t = mejor.hasta;
     const quien = nueva ? lider(mejor.t) : duena(mejor.t);
-    decir(2, mejor.t, { texto: () => ctx.txt("carVa", nom(quien)), calor: calorEn(mejor.t) }, "adelante");
+    decir(2, mejor.t, { texto: () => ctx.txt("carVa", nom(quien)), nombra: quien, calor: calorEn(mejor.t) }, "adelante");
     if (!nueva) {
       nombraA.set((cand[cand.length - 1] as Cand).linea, quien);
       leidas.push({ t: mejor.t, plan: mejor.t, importante: false, nombra: quien });

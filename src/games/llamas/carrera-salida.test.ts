@@ -1,58 +1,99 @@
-import { describe, expect, it } from "vitest";
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it } from "vitest";
+import { currentPace, forzarRitmo, paceFactor, setCardSeconds, setGameLength, type Pace } from "../../state";
+import { acomodarFila, columnasDelMas, cuantosEn, lugarDelSigno, primeraALaVista, quienesSalieron, VUELA } from "../vineta/fila";
+import type { LugarDeVineta } from "../vineta/lugar";
+import { aireMasChico, vinetaEn, type Vineta } from "../vineta/reglas";
 import { formaDelGrupo } from "./carrera-filas";
 import { formaDe, hudDe, type Pantalla } from "./carrera-forma";
 import { CUERPO } from "./carrera-marcha";
 import { ENSANCHE } from "./carrera-obstaculos";
 import { ctxDe } from "./carrera-prueba";
-import { acomodarFila, AIRE_ENTRE, bajoDelMedallon, cintaALaHora, columnasDelMas, corrida, cuantosEn, filaDe, lugarDelMedallon, lugarDelSigno, poseDe, primeraALaVista, relatoAjeno, rinconDeLaFila, seApagaEn, tarjetaDeTanda, ventanaEn, ventanasDe, vistaConMedallon, VUELA } from "./carrera-salida";
+import { cintaALaHora, filaDe, gestosEn, lugarEnLaCarrera, nombraAOtra, quienSenala, rinconDeLaFila, seApagaEn, tarjetaDeTanda, vinetasDeLaCarrera, vistaConVineta } from "./carrera-salida";
 import { planCarrera, RECTA, type Datos } from "./carrera-show";
 
-/** Los tres tiempos de quien se queda: se la señala, tiende su aguayo y su cara va a la fila del picnic. */
+/** Quien se queda en el camino: su viñeta, y su cara en la fila del picnic. Las viñetas y la fila, en segundos de reloj. */
 
 /** Las medidas del estadio de verdad: la banda de arriba y lo que se le reserva al relator. */
 const pantalla = (w: number, h: number): Pantalla => ({ w, h, u: w < h ? Math.min(w / 420, h / 900) : h / 720, retrato: w < h, top: w <= 520 ? 100 : 82, bottom: h - (w <= 520 ? 118 : 106) });
 const datos = (n: number, semilla = 1): Datos => planCarrera(ctxDe(n, semilla)).datos as Datos;
+const RITMOS: readonly Pace[] = ["rapido", "normal", "epico"];
+afterEach(() => { forzarRitmo(null); setCardSeconds(0); setGameLength(0); });
 
-describe("cada salida tiene sus tres tiempos", () => {
-  for (const n of [9, 12, 24, 40]) for (const s of [1, 2]) {
-    it(`con ${n} personas (ronda ${s}) cada una tiene su momento, y nunca hay dos a la vez`, () => {
-      const d = datos(n, s), v = ventanasDe(d.tiempos.echadas, d.marcas);
-      expect(v.map((x) => x.quien)).toEqual([...d.tiempos.echadas].sort((a, b) => a.t - b.t).map((e) => e.quien));
-      v.forEach((x, i) => {
-        // A quien lleva la marca de la punta se la señala recién cuando la suelta.
-        if (d.duena(x.desde - 0.01) !== x.quien) expect(x.t - x.desde).toBeGreaterThanOrEqual(0.47);
-        expect(x.hasta - x.t).toBeGreaterThanOrEqual(0.53);
-        // Entre una y la siguiente queda aire: la anterior termina de irse y se ve salir su cara.
-        const sigue = v[i + 1];
-        if (sigue) expect(sigue.desde - x.hasta).toBeGreaterThanOrEqual(AIRE_ENTRE - 1e-9);
-      });
-      // Todo termina antes de la recta: el final es solo de quienes corren.
-      for (const x of v) expect(x.hasta + VUELA).toBeLessThan(d.tAbre);
-    });
-    it(`con ${n} personas (ronda ${s}) a la fila van justo quienes ya no corren, y una sola vez`, () => {
-      const d = datos(n, s), fila = filaDe(d.tandas, ventanasDe(d.tiempos.echadas));
-      expect(fila).toHaveLength(n - d.lanes.length);
-      expect(new Set(fila.map((x) => x.quien)).size).toBe(fila.length);
-      for (const x of fila) expect(d.lanes).not.toContain(x.quien);
-      expect(cuantosEn(fila, 0)).toBe(0);
-      expect(cuantosEn(fila, d.tAbre)).toBe(fila.length);
-    });
-  }
-  it("mientras se anuncia que cambió quien va adelante no hay una cara grande de otra persona encima", () => {
-    let anunciados = 0;
-    for (const n of [12, 18, 24, 30, 40]) for (let s = 1; s <= 4; s++) {
-      const d = datos(n, s), v = ventanasDe(d.tiempos.echadas, d.marcas);
-      for (const c of d.cambiosDePunta) {
-        anunciados++;
-        const x = ventanaEn(v, c.t);
-        // Solo puede seguir la que está terminando de irse justo en el borde.
-        if (x) expect(Math.min(c.t - x.desde, x.hasta - c.t), `${n} ronda ${s} a los ${c.t}`).toBeLessThan(0.05);
+/** Una carrera con la cuenta del show: cuánto se estira en ese ritmo, con la tarjeta puesta. */
+function carrera(n: number, semilla: number, ritmo: Pace): { d: Datos; estira: number; v: Vineta[] } {
+  const plan = planCarrera(ctxDe(n, semilla)), d = plan.datos as Datos;
+  setGameLength(plan.duracion, 4.4, plan.normal ?? null);
+  setCardSeconds(3.5);
+  forzarRitmo(ritmo);
+  const estira = paceFactor();
+  return { d, estira, v: vinetasDeLaCarrera(d, currentPace(), estira) };
+}
+/** El aire más chico entre dos caras grandes antes de la viñeta viva: 0,18 s del plan. */
+const AIRE_DE_ANTES = 0.18;
+
+describe("cada llama que para tiene su viñeta", () => {
+  it.each([9, 12, 18, 20, 24, 26, 28, 30])("con %i personas, en los tres ritmos: ninguna sin la suya, ninguna dos veces, y su hora no se mueve", (n) => {
+    for (const ritmo of RITMOS) for (let s = 1; s <= 12; s++) {
+      const { d, estira, v } = carrera(n, s, ritmo), que = `${n} ${ritmo} ronda ${s}`, pasos = v.flatMap((x) => x.pasos), echadas = [...d.tiempos.echadas].sort((a, b) => a.t - b.t);
+      expect(pasos.map((p) => p.quien), que).toEqual(echadas.map((e) => e.quien));
+      pasos.forEach((p, i) => expect(p.t, que).toBeCloseTo((echadas[i] as { t: number }).t * estira, 9));
+      // Nunca dos a la vez, y el aire más chico nunca es menor que el de antes.
+      expect(aireMasChico(v), que).toBeGreaterThanOrEqual(AIRE_DE_ANTES * Math.min(1, estira) - 1e-9);
+      if (n <= 24 && ritmo === "normal") expect(aireMasChico(v), que).toBeGreaterThanOrEqual(0.8 - 1e-9);
+      // Se ve la causa antes de cada hecho, y las viñetas terminan antes de la recta final.
+      for (const x of v) {
+        expect(x.hecho - x.abre, que).toBeGreaterThanOrEqual(0.29);
+        // Ninguna pasa tan rápido que no se llegue a leer, tampoco con treinta.
+        expect(x.cierra - x.abre, que).toBeGreaterThanOrEqual(1.2 - 1e-9);
+        expect(x.cierra, que).toBeLessThanOrEqual(d.tCrown * estira - 3 + 1e-9);
+        expect(x.pasos.length, que).toBeLessThanOrEqual(2);
       }
+      for (const x of [v[0], v.at(-1)]) expect(x?.pasos, que).toHaveLength(1);
     }
-    expect(anunciados).toBeGreaterThan(5);
-    // Los demás tiempos no se tocan: sin un cambio cerca, la ventana es la entera.
-    expect(ventanasDe([{ t: 10, quien: 1 }], [{ t: 3 }])).toEqual([{ quien: 1, t: 10, desde: 9, hasta: 11.3 }]);
+  }, 60_000);
+  it("con doce en Normal cada una va sola y entera, y la primera dura más", () => {
+    for (let s = 1; s <= 12; s++) {
+      const { v } = carrera(12, s, "normal");
+      expect(v).toHaveLength(4);
+      expect(v.map((x) => x.pasos.length)).toEqual([1, 1, 1, 1]);
+      for (const x of v) expect(x.cierra - x.abre).toBeGreaterThanOrEqual(1.6 - 1e-9);
+      expect((v[0] as Vineta).cierra - (v[0] as Vineta).abre).toBeCloseTo(2.2);
+    }
   });
+  it("con ocho o menos nadie se queda en el camino: no hay viñeta ni fila", () => {
+    const { d, v } = carrera(4, 4, "normal");
+    expect(v).toEqual([]);
+    expect(filaDe(d.tandas, v)).toEqual([]);
+  });
+  it("a quién le toca no sabe quién gana: con otra ganadora escrita en los datos, las mismas viñetas", () => {
+    const { d, estira, v } = carrera(18, 3, "normal");
+    expect(vinetasDeLaCarrera({ ...d, campeona: d.lanes.at(-1), ganadores: [0] } as never, "normal", estira)).toEqual(v);
+  });
+  it("mientras se ve a alguien de cerca el relator no nombra a otra persona, y a ella sí", () => {
+    const { v } = carrera(12, 2, "normal"), x = v[1] as Vineta, quien = x.pasos[0]!.quien;
+    expect(nombraAOtra(v, quien, x.hecho)).toBe(false);
+    expect(nombraAOtra(v, quien + 1, x.hecho)).toBe(true);
+    expect(nombraAOtra(v, quien + 1, x.cierra + 0.01)).toBe(false);
+  });
+  it("la llama mira lo que la tentó antes de echarse, y quien la monta se ríe recién después", () => {
+    const { v } = carrera(12, 2, "normal"), x = v[1] as Vineta, en = (t: number) => gestosEn(v, t)[0];
+    expect(gestosEn(v, x.abre - 0.4)).toEqual([]);
+    expect(en(x.hecho - 0.1)).toMatchObject({ persona: x.pasos[0]!.quien, rie: false });
+    expect(en(x.hecho - 0.1)?.tienta).toBeGreaterThan(0.9);
+    expect(en(x.hecho + 0.35)).toMatchObject({ tienta: 0, rie: true });
+  });
+  it("el aro del piso señala a la de la viñeta, y con dos pasa a la segunda cuando la primera ya se echó", () => {
+    const paso = (t: number, quien: number) => ({ t, quien, clase: "sale", motivo: "choclo" }) as const;
+    const v: Vineta[] = [{ pasos: [paso(10, 4), paso(11.2, 6)], abre: 9.6, hecho: 10, cierra: 11.6 }];
+    expect(quienSenala(v, 9.5)).toBeNull();
+    expect(quienSenala(v, 10)).toMatchObject({ quien: 4, k: 1 });
+    expect(quienSenala(v, 11.1)).toMatchObject({ quien: 6, k: 1 });
+    expect(quienSenala(v, 11.6)).toBeNull();
+  });
+});
+
+describe("quienes no pasan el portón", () => {
   it("quienes no pasan el portón se van apagando en la tarjeta desde que pasó la última, y se llega a leer quién quedó afuera", () => {
     for (const n of [31, 40, 100, 200]) for (const s of [1, 2]) {
       const d = datos(n, s);
@@ -74,99 +115,40 @@ describe("cada salida tiene sus tres tiempos", () => {
     }
     expect(tarjetaDeTanda([], 5)).toBeNull();
   });
-  it("nunca se señala como que se queda a quien todavía lleva la marca de la punta", () => {
-    let conMarca = 0;
-    for (const n of [9, 12, 18, 24, 30, 40]) for (let s = 1; s <= 10; s++) {
-      const d = datos(n, s), v = ventanasDe(d.tiempos.echadas, d.marcas);
-      for (const x of v) {
-        if (d.duena(x.t - 0.01) === x.quien) conMarca++;
-        for (let t = x.desde; t < x.t - 1e-6; t += 0.02) expect(d.duena(t), `${n} ronda ${s} a los ${t}`).not.toBe(x.quien);
-      }
-    }
-    // Pasa de verdad: si no, la prueba no miraba nada.
-    expect(conMarca).toBeGreaterThan(0);
-    expect(ventanasDe([{ t: 10, quien: 1 }], [{ t: 3, quien: 1 }])).toEqual([{ quien: 1, t: 10, desde: 10, hasta: 11.3 }]);
-    expect(ventanasDe([{ t: 10, quien: 1 }], [{ t: 3, quien: 1 }, { t: 9.7, quien: 2 }])[0]?.desde).toBeCloseTo(9.7);
-  });
-  it("con ocho o menos nadie se queda en el camino: no hay medallón ni fila", () => {
-    const d = datos(4);
-    expect(ventanasDe(d.tiempos.echadas)).toEqual([]);
-    expect(filaDe(d.tandas, [])).toEqual([]);
-  });
 });
 
-describe("el medallón", () => {
-  const v = { quien: 3, desde: 9.3, t: 10, hasta: 10.9 };
-  it("primero se ve a la persona con lo que la tentó, después el aguayo con la comida, y al final se va", () => {
-    const antes = poseDe(v, 9.8), despues = poseDe(v, 10.6), fuera = poseDe(v, 11.2);
-    expect(antes.globo).toBeGreaterThan(0.9);
-    expect(antes.aguayo).toBe(0);
-    expect(antes.comida).toBe(0);
-    expect(despues.globo).toBe(0);
-    expect(despues.aguayo).toBe(1);
-    expect(despues.comida).toBeGreaterThan(0.9);
-    // Que ya no corre: la cara se apaga y le cae el sello, recién con la echada, y llega a verse antes de que la cara salga volando.
-    expect([antes.apagada, antes.sello]).toEqual([0, 0]);
-    expect(despues.apagada).toBe(1);
-    expect(despues.sello).toBeGreaterThan(0.95);
-    expect(poseDe({ ...v, hasta: 10.53 }, 10.5)).toMatchObject({ apagada: 1, sello: 1, alfa: 1 });
-    expect(fuera.alfa).toBe(0);
-    expect(poseDe(v, 9.2).alfa).toBe(0);
-  });
-  it("quien va adelante también se ve primero con lo que la tentó, aunque se la señale recién con la echada", () => {
-    const w = { quien: 3, desde: 10, t: 10, hasta: 11.3 };
-    expect(corrida(w)).toBeCloseTo(0.5);
-    expect(poseDe(w, 10.4)).toMatchObject({ globo: 1, aguayo: 0, sello: 0, alfa: 1 });
-    // Y le queda lugar para el aguayo y para el sello, que se llega a ver.
-    expect(poseDe(w, 11).sello).toBe(1);
-    expect(poseDe(w, 11).aguayo).toBe(1);
-    // A las demás no se les corre nada, y si la siguiente está muy cerca manda el sello.
-    expect(corrida(v)).toBe(0);
-    expect(corrida({ ...w, hasta: 10.6 })).toBe(0);
-    // En las carreras de verdad: cada una llega a tener su sello entero antes de irse.
-    let corridas = 0;
-    for (const n of [12, 24, 40]) for (let s = 1; s <= 5; s++) {
-      const d = datos(n, s);
-      for (const x of ventanasDe(d.tiempos.echadas, d.marcas)) {
-        if (corrida(x) > 0.3) corridas++;
-        expect(poseDe(x, x.hasta - 0.02).sello, `${n} ronda ${s}`).toBeGreaterThan(0.9);
-      }
+/** Lo que medía la cara de quien se queda antes de la viñeta, en una pantalla parada. */
+const LA_DE_ANTES = (w: number, h: number): number => Math.min(0.18 * w, 0.1 * h);
+describe("en qué pantallas hay viñeta", () => {
+  it("en todas las paradas: del celular más chico a un proyector parado, y en una tableta la cara no es menor que la de antes", () => {
+    for (let w = 320; w <= 1440; w += 20) for (let h = Math.ceil(1.12 * w); h <= Math.min(2560, 2.3 * w); h += 24) {
+      if (h < 560) continue;
+      const p = pantalla(w, h), l = lugarEnLaCarrera(p, hudDe(p), 22, 16), que = `${w} por ${h}`;
+      if (!l) expect.fail(que);
+      if (l.cara < Math.min(64, LA_DE_ANTES(w, h)) - 1e-6) expect.fail(`${que}: ${l.cara}`);
     }
-    expect(corridas).toBeGreaterThan(0);
-  });
-  it("con menos movimiento cuenta lo mismo sin rebotar, saltar ni levantar polvo", () => {
-    for (let t = v.desde - 0.1; t < v.hasta + 0.3; t += 0.01) {
-      const p = poseDe(v, t, true);
-      expect([p.salto, p.aplasta, p.polvo]).toEqual([0, 0, 0]);
-      for (const x of [p.escala, p.globo, p.aguayo, p.comida, p.sello]) expect([0, 1]).toContain(x);
+    for (const [w, h] of [[768, 1024], [810, 1080], [600, 960], [720, 1280], [1080, 1920]] as const) {
+      const p = pantalla(w, h), l = lugarEnLaCarrera(p, hudDe(p), 22, 16) as LugarDeVineta;
+      expect(l.cara, `${w} por ${h}`).toBeGreaterThanOrEqual(LA_DE_ANTES(w, h) - 1e-6);
+      // Arriba a la izquierda, donde las filas de atrás no llegan.
+      expect(l.caja.x1, `${w} por ${h}`).toBeLessThanOrEqual(0.41 * w + 0.5);
     }
-    expect(poseDe(v, 9.8, true)).toMatchObject({ escala: 1, alfa: 1, globo: 1, aguayo: 0, sello: 0 });
-    expect(poseDe(v, 10.6, true)).toMatchObject({ globo: 0, aguayo: 1, comida: 1, apagada: 1, sello: 1 });
-    expect(poseDe(v, 11.2, true).alfa).toBe(0);
   });
-  it("entra sola en su ventana", () => {
-    expect(ventanaEn([v], 9.29)).toBeNull();
-    expect(ventanaEn([v], 9.31)?.quien).toBe(3);
-    expect(ventanaEn([v], 10.9)).toBeNull();
+  it("y en todas las anchas", () => {
+    const faltan: string[] = [];
+    for (let h = 340; h <= 1440; h += 20) for (const r of [1, 4 / 3, 1.5, 16 / 9, 2.16, 2.4]) {
+      const w = Math.round(h * r), p = pantalla(w + 1, h);
+      // Una ventana más chica que un celular acostado no cuenta.
+      if (w < 540) continue;
+      if (!lugarEnLaCarrera(p, hudDe(p), 22, Math.max(14, 0.026 * h))) faltan.push(`${w} por ${h}`);
+    }
+    expect(faltan).toEqual([]);
   });
-  for (const [w, h] of [[390, 844], [390, 664], [320, 568], [844, 390], [667, 375], [1366, 768], [1920, 1080]] as const) {
-    it(`en ${w} por ${h} entra entero entre lo de arriba y el relator, también con el nombre en dos renglones, y la cara se ve grande`, () => {
-      const p = pantalla(w, h), arriba = hudDe(p).bajo, letra = p.retrato ? 16 : Math.max(16, 0.026 * h), m = lugarDelMedallon({ ...p, arriba, piso: p.bottom, letra });
-      const abajo = m.y + 0.86 * m.lado + 2.51 * Math.max(letra, 0.27 * m.lado);
-      expect(m.lado).toBeGreaterThanOrEqual(p.retrato ? 0.15 * w : 0.15 * h);
-      expect(m.x - 1.2 * m.lado).toBeGreaterThanOrEqual(0);
-      expect(m.x + 1.2 * m.lado).toBeLessThanOrEqual(w);
-      expect(abajo).toBeLessThanOrEqual(p.bottom + 1e-6);
-      expect(m.y - (p.retrato ? 0.6 : 1) * m.lado).toBeGreaterThanOrEqual(arriba - 1e-6);
-      // Parado termina cerca de la mitad de la pantalla: abajo están las llamas más grandes.
-      if (p.retrato) expect(m.y + 1.3 * m.lado).toBeLessThanOrEqual((h < 600 ? 0.52 : 0.5) * h);
-    });
-  }
 });
 
 /** El 3D tiene su cámara. Sin él, las filas de llamas llegaban hasta arriba y quedaban debajo de la cara grande. */
-describe("sin 3D, la cámara le hace lugar a la cara grande", () => {
-  for (const [w, h] of [[390, 844], [390, 664], [360, 640], [320, 568], [844, 390], [667, 375], [1366, 768], [1920, 1080]] as const) {
+describe("sin 3D, la cámara le hace lugar a la viñeta", () => {
+  for (const [w, h] of [[390, 844], [390, 664], [360, 640], [320, 568], [768, 1024], [1080, 1920], [844, 390], [667, 375], [1366, 768], [1920, 1080]] as const) {
     it(`en ${w} por ${h} ninguna llama ni su nombre queda debajo, y el grupo entra entero`, () => {
       // Con nombres comunes y con los más largos que entran en una ficha.
       for (const n of [9, 12, 24, 30, 40]) for (const letras of [7, 13]) {
@@ -175,16 +157,20 @@ describe("sin 3D, la cámara le hace lugar a la cara grande", () => {
         const atras = Math.max(0, d.gente.length - 1) * d.orden.entrePuestos * cuerpo + (forma.arriba ? nombreW / 2 + forma.largo / 2 : nombreW + forma.largo);
         const asoma = forma.arriba ? Math.max(0, nombreW - forma.largo) / 2 : 0;
         const ancla = Math.max(0.5 * w, Math.min(0.8 * w, atras + 0.03 * w));
-        const m = lugarDelMedallon({ ...p, plano: true, arriba: hudDe(p).bajo, piso: p.bottom, letra }), v = vistaConMedallon(p, { ...forma, ancla }, { camX: 1000, atras, asoma, m, letra });
+        const l = lugarEnLaCarrera(p, hudDe(p), 22, letra);
+        expect(l, que).not.toBeNull();
+        const m = l as LugarDeVineta, v = vistaConVineta(p, { ...forma, ancla }, { camX: 1000, atras, asoma, lugar: m });
         const X = (x: number): number => w / 2 + (x - v.x) * v.z, Y = (y: number): number => h / 2 + (y - v.y) * v.z, frente = 1000 + ancla - w / 2;
-        expect(v.z, que).toBeGreaterThanOrEqual(0.6);
+        expect(v.z, que).toBeGreaterThanOrEqual(p.retrato ? 0.55 : 0.6);
         expect(v.z, que).toBeLessThanOrEqual(1);
         // Las patas de la última fila, encima del relator.
         expect(Y(forma.yPie(forma.filas - 1)), que).toBeLessThanOrEqual(p.bottom + 1);
-        if (p.retrato) expect(Y(forma.yPie(0) - forma.alto), que).toBeGreaterThanOrEqual(bajoDelMedallon(m, letra));
-        else {
+        if (p.retrato) {
+          if (m.forma === "acostada") expect(m.caja.y0, que).toBeGreaterThanOrEqual(p.bottom - 4 * p.u - 1);
+          else expect(Y(forma.yPie(0) - forma.alto), que).toBeGreaterThanOrEqual(m.caja.y1);
+        } else {
           // El hocico de la primera y su nombre, que va arriba y puede ser más ancho que ella.
-          expect(X(frente + asoma), que).toBeLessThanOrEqual(m.x - 1.5 * m.lado);
+          expect(X(frente + asoma), que).toBeLessThanOrEqual(m.caja.x0);
           expect(X(frente - atras), que).toBeGreaterThanOrEqual(0);
         }
       }
@@ -192,32 +178,26 @@ describe("sin 3D, la cámara le hace lugar a la cara grande", () => {
   }
 });
 
-describe("el relator y la cara grande no se contradicen", () => {
-  it("con la cara de la siguiente ya en grande, la caja no sigue diciendo que se queda la anterior", () => {
-    let tapadas = 0;
-    for (const n of [12, 24, 40]) for (let s = 1; s <= 4; s++) {
-      const plan = planCarrera(ctxDe(n, s)), d = plan.datos as Datos, v = ventanasDe(d.tiempos.echadas, d.marcas), cede = relatoAjeno(plan.guion, v);
-      const lineas = plan.guion.filter((l) => l.texto !== undefined).sort((a, b) => a.t - b.t);
-      for (const x of v) for (let t = x.desde; t < x.hasta; t += 0.02) {
-        const l = lineas.filter((y) => y.t <= t).at(-1);
-        if (l?.hecho?.tipo !== "salio" || l.hecho.quien === x.quien) continue;
-        const callada = cede.some((c) => t >= c.desde - 1e-9 && t < c.hasta);
-        // Una línea que acaba de salir se termina de leer.
-        expect(callada || t - l.t < 0.9, `${n} ronda ${s} a los ${t}`).toBe(true);
-        if (callada) tapadas++;
-      }
-      // Nunca calla la línea de quien se está yendo ni una que habla de otra cosa.
-      for (const c of cede) {
-        const l = lineas.filter((y) => y.t <= c.desde).at(-1);
-        expect(l?.hecho?.tipo).toBe("salio");
-        expect(lineas.some((y) => y.t > c.desde && y.t < c.hasta)).toBe(false);
-      }
-    }
-    expect(tapadas).toBeGreaterThan(20);
-  });
-});
-
 describe("la fila del picnic", () => {
+  it.each([9, 12, 24, 40])("con %i personas van justo quienes ya no corren, y una sola vez", (n) => {
+    for (const s of [1, 2]) {
+      const { d, estira, v } = carrera(n, s, "normal"), fila = filaDe(d.tandas, v, estira);
+      expect(fila).toHaveLength(n - d.lanes.length);
+      expect(new Set(fila.map((x) => x.quien)).size).toBe(fila.length);
+      for (const x of fila) expect(d.lanes).not.toContain(x.quien);
+      expect(cuantosEn(fila, 0)).toBe(0);
+      expect(cuantosEn(fila, d.tAbre * estira)).toBe(fila.length);
+      // Las marcas prendidas del contador más las caras de la fila son siempre todos: nadie está en los dos lados, ni en ninguno.
+      for (let t = d.tSalida; t < d.tAbre; t += 0.25) {
+        const siguen = d.vivas(t), salieron = quienesSalieron(fila, t * estira);
+        expect(siguen.filter((q) => salieron.includes(q)), `${n} ronda ${s} a los ${t}`).toEqual([]);
+        expect(siguen.length + salieron.length, `${n} ronda ${s} a los ${t}`).toBe(n);
+      }
+      // Y cada cara llega antes de la recta.
+      for (const x of v) expect(x.cierra + VUELA).toBeLessThan(d.tAbre * estira + 0.8);
+      expect(vinetaEn(v, d.tAbre * estira + 1)).toBeNull();
+    }
+  });
   it("la cinta sigue entera hasta que hay alguien para poner en la fila", () => {
     expect(cintaALaHora(0, 12, 800, 500)).toBe(800);
     expect(cintaALaHora(11.4, 12, 800, 500)).toBe(800);

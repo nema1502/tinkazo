@@ -23,6 +23,7 @@ import { APLASTE, capasDeFlores, copaDe, fondoDelTronco, panzaDe } from "./tobor
 import { geoCorazon, geoEspina, geoFlor, geoFlorChica, geoMata, geoPetalo, geoRacimo, geoRamas, geoTronco, radioDelTronco, type MedidasTronco, type RamaFija } from "./toborochi-3d-piezas";
 import { escala3D } from "./camara";
 import type { OpcionesVista, Fabrica3D, Lanzador, Vista3D } from "./tipos";
+import type { Retratada } from "../vineta/camara-3d";
 
 export type { EntradaToborochi, FlorE, PantallaFlor } from "./toborochi-3d-mapa";
 
@@ -135,6 +136,9 @@ interface Armado {
   n: number;
   actualizar(e: EntradaToborochi, s: number): void;
   pantallaDe(id: number): PantallaFlor | null;
+  /** Alguien de cerca, con su flor, para la viñeta. Y lo que puede ir ahí adentro. */
+  retratar(i: number): Retratada | null;
+  todas(): readonly Object3D[];
   /** Lo que el mundo le presta a la fiesta de quien ganó. */
   fiesta(): MundoDeFiesta;
   /** Deja de dibujar a esa persona, que desde el golpe la lleva la fiesta. */
@@ -220,6 +224,14 @@ export const fabrica: Fabrica3D<EntradaToborochi> = (motor, o) => {
     antes = e;
     return cierre ? { ...e, tau: cierre.tau + (e.t - cierre.t), apaga: 0, luz: 1 } : e;
   };
+
+  // Quien queda colgando de un hilo se ve de cerca (`src/games/vineta/`).
+  motor.conVineta({
+    juego: "toborochi", luces: [hemi, sol],
+    fondo: () => ({ cielo: P.bandas[1]![0], horizonte: P.bandas[3]![0], piso: P.suelo }),
+    todas: () => armado?.todas() ?? [],
+    retratar: (i) => armado?.retratar(i) ?? null,
+  });
 
   /** A quiénes ya los dibuja la fiesta. Al girar el celular se arma otro árbol, y ahí tampoco van. */
   const enLaFiesta = new Set<number>();
@@ -939,6 +951,16 @@ function armar(delShow: Motor3D, o: Pick<OpcionesVista, "tema" | "caja">, P: Pal
     actualizar,
     pantallaDe,
     fiesta: deFiesta,
+    todas: () => [petalos.malla, estambres.malla, contornos.malla, ...(gente.piezaDe(0) ? [(gente.piezaDe(0) as { pieza: { malla: Object3D } }).pieza.malla] : [])],
+    retratar(i) {
+      const c = gente.caja(i), suyo = gente.piezaDe(i), s = mundo.scale.x;
+      if (!c) return null;
+      const x = c.x * s, z = c.z * s, medio = ((c.arriba + c.abajo) / 2) * s, cara = suyo?.cara;
+      return {
+        piezas: [...[contornos, petalos, estambres].map((q) => ({ de: q.malla, desde: i, cuantas: 1 })), ...(suyo ? [suyo.pieza] : [])],
+        mira: [x, medio, z], cara: cara ? [cara.x, cara.y, cara.z] : [x, medio, z], alto: Math.max(2.9 * g.r, 1.08 * (c.arriba - c.abajo)) * s, lado: -0.22, sube: 0.04,
+      };
+    },
     sacar: (i) => gente.sacar(i),
     soltar() {
       motor.escena.remove(mundo);
