@@ -217,6 +217,10 @@ const REF = { net: "testnet", contract: CONTRATO_V2, id: "7n" };
 const COMPARTE = { enlace: ENLACE, ganadores: GANAN, total: 18, gente: V.list, personas: 18, premio: PREMIO, fecha: 1 };
 const veces = <T>(n: number, x: T): T[] => Array.from({ length: n }, () => x);
 
+// Solo la tercera URL tiene el plan completo. Guardar después conserva el mismo show.
+const SHOW = { show: "1:race.2:race.1:race.0" };
+const enlaces = <T extends typeof COMPROBANTE>(p: T) => [[p], [p], [{ ...p, ...SHOW }]];
+
 /** Un sorteo sellado que se graba mientras la sala mira. */
 const CON_SELLO = {
   fetchRound: [[RONDA]],
@@ -227,7 +231,7 @@ const CON_SELLO = {
     ...veces(3, [{ ...FILA, ...CON_NUMERO, porGrabar: false, drawTx: TX, proof: ENLACE }]),
   ],
   renderHistory: veces(3, ["GAAA"]),
-  proofUrl: veces(3, [{ ...COMPROBANTE, ...ANCLADO, stx: SELLO, dtx: TX }]),
+  proofUrl: enlaces({ ...COMPROBANTE, ...ANCLADO, stx: SELLO, dtx: TX }),
   pintarQrDelComprobante: veces(3, [ENLACE]),
   contar: [
     ["draw_confirmed", { network: "testnet" }],
@@ -248,7 +252,7 @@ const SIN_SELLO = {
   remember: veces(3, [{ ...FILA, sinSello: true, proof: ENLACE }]),
   renderHistory: veces(3, ["GAAA"]),
   // Sin contrato, cuántos ganaron lo lleva el comprobante.
-  proofUrl: veces(3, [{ ...COMPROBANTE, sinSello: true, numWinners: 3 }]),
+  proofUrl: enlaces({ ...COMPROBANTE, sinSello: true, numWinners: 3 }),
   pintarQrDelComprobante: veces(3, [ENLACE]),
   contar: [
     ["share", { channel: "copy" }, null],
@@ -264,7 +268,7 @@ const A_MANO = {
   fetchRound: [[RONDA]],
   remember: [[{ ...FILA, ...CON_NUMERO, porGrabar: true }], ...veces(3, [{ ...FILA, ...CON_NUMERO, porGrabar: true, proof: ENLACE }])],
   renderHistory: veces(3, ["GAAA"]),
-  proofUrl: veces(3, [{ ...COMPROBANTE, ...ANCLADO }]),
+  proofUrl: enlaces({ ...COMPROBANTE, ...ANCLADO }),
   refDe: veces(3, [REF]),
   pintarQrDelComprobante: veces(3, [ENLACE]),
 };
@@ -296,7 +300,7 @@ describe("con la v2, las llamadas son las de siempre, una por una", () => {
       drawOnChain: CON_SELLO.drawOnChain,
       contar: [["draw_confirmed", { network: "testnet" }]],
       acreditarEnSegundoPlano: [["GAAA", "primer_sorteo"]],
-      proofUrl: [[{ ...COMPROBANTE, ...ANCLADO, dtx: TX }]],
+      proofUrl: [[{ ...COMPROBANTE, ...ANCLADO, dtx: TX, ...SHOW }]],
       refDe: [[REF]],
       pintarQrDelComprobante: [[ENLACE]],
       remember: [[{ ...FILA, ...CON_NUMERO, porGrabar: false, drawTx: TX, proof: ENLACE }]],

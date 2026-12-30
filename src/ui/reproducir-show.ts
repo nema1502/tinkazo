@@ -1,7 +1,7 @@
 import "./reproducir-show.css";
 import type { Revision } from "../protocol/verificacion";
 import type { escenas } from "./repeticion-enlace";
-import { forceMotion, playableGame, setLugarDelShow, setNumerosDelShow, setShowJunto } from "../state";
+import { forceMotion, setLugarDelShow, setNumerosDelShow, setShowJunto } from "../state";
 import { getLang } from "../idioma";
 import { soundLabel, toggleSound } from "../sound";
 import { skipGame } from "../games/overlay";
@@ -48,7 +48,7 @@ export async function reproducir(r: Revision, plan: ReturnType<typeof escenas>, 
       const numeros = puestos.map(k => k + 1);
       const rueda = solo && juego === "wheel";
       const lista = rueda ? { names: [...r.nombres], winners } : sin;
-      if (sin.names.length < 2 || playableGame(juego, lista.names.length, lista.names, lista.winners) !== juego) throw new Error("scene");
+      // ofrecerRepeticion ya validó el plan entero antes de mostrar el botón.
       setLugarDelShow(solo ? { lugar: numeros[0]!, total: r.ganadores.length, anteriores, lugares: vistos.map(k => k + 1) } : null);
       setNumerosDelShow(solo || vistos.length ? numeros : null);
       setShowJunto(!solo && vistos.length ? { ganan: winners.length, juegan: sin.names.length } : null);
