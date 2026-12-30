@@ -23,6 +23,9 @@ const ENTRADA = "src/participar.ts";
 const FUERA_DE_LA_ENTRADA = [
   // Ganaste, quien no ganó, quien salió de la lista y la campaña terminada con un resultado.
   "src/campana/despues.ts",
+  // El momento de saber quién ganó.
+  "src/campana/momento.ts",
+  "src/momento/tres-dos-uno.ts",
   // La cuenta regresiva del sorteo y su ritmo de consultas.
   "src/campana/empieza.ts",
   // Ganaste según la cuenta, y lo de los dólares de una campaña de personas.
