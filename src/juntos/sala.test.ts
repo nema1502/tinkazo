@@ -543,6 +543,11 @@ describe("cada premio a la vez", () => {
     avisarQueMostro(f, 1);
     await pasar(50);
     expect(await leida()).toMatchObject({ x: "m", m: 1 });
+    // Ya va por otra lista: de aquel dice que mostró los tres premios, no uno.
+    app.frozen = app.drawn = null;
+    h.nombres = ["Uno", "Dos", "Tres"];
+    await pasar(20_000);
+    expect((await leida()).t).toMatchObject({ m: 3, w: 3, g: [[0, NOMBRES[0]], [1, NOMBRES[1]], [2, NOMBRES[2]]] });
   });
 
   it("si va a horario lo dice, y desde ahí la sala no se puede atrasar", async () => {

@@ -242,7 +242,8 @@ function loQueSalioDe(f: NonNullable<typeof app.frozen>, m: number): Salio | nul
   if (!g.length && !faltan.size) return null;
   const personas = [...new Set(dicen.map(nombreDePersona))], suyos = new Set(g.map(([, n]) => nombreDePersona(n))), seLlaman = new Set([...suyos].map(sinNumero));
   const n = personas.filter((x) => !suyos.has(x) && seLlaman.has(sinNumero(x))).slice(0, MAX_SALIERON);
-  return { ...cualEs(f), m, w, q: personas.length, ...(f.prize ? { z: f.prize } : {}), g, ...(n.length ? { n } : {}) };
+  // Con todos los premios en un mismo juego, un solo show los mostró todos: el celular sabe así que a quien falta en `g` lo sacó la sala.
+  return { ...cualEs(f), m: deAUno ? m : w, w, q: personas.length, ...(f.prize ? { z: f.prize } : {}), g, ...(n.length ? { n } : {}) };
 }
 /** Anota en la noche lo que la sala va mostrando. Quien no estaba deja de figurar en cuanto se lo marca, o al sortear lo suyo de nuevo. */
 function anotarLoQueSalio(): void {

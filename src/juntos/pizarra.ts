@@ -79,7 +79,7 @@ export interface Salio {
   net: NetworkName;
   k: string;
   i: string;
-  /** Cuántos de sus shows terminó, cuántos premios eran, y entre cuántas personas. */
+  /** Cuántos premios mostró, que son todos si salieron en un mismo juego, cuántos eran, y entre cuántas personas. */
   m: number;
   w: number;
   q: number;
