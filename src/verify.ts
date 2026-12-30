@@ -273,7 +273,7 @@ export { cercanosParaAvisar };
  * fragmento no trae un sorteo, y recargar con él mostraba en rojo Algo no cuadra.
  */
 export function alCambiarElFragmento(hash: string, recargar: () => void): void {
-  if (/^#[zr]./.test(hash) || hash.startsWith("#publico/")) recargar();
+  if (/^#[zr]./.test(hash) || /^#(sorteo|espectador)=/.test(hash) || hash.startsWith("#publico/")) recargar();
 }
 
 /**
@@ -335,6 +335,10 @@ function noBajoSinNombres(): void {
 
 async function main(): Promise<void> {
   const fragmento = location.hash;
+  if (/^#(sorteo|espectador)=/.test(fragmento)) {
+    window.addEventListener("hashchange", () => recargarSolo());
+    return conSalida(import("./mirar-sorteo"), m => m.mirarSorteo(fragmento), noBajoSinNombres);
+  }
   if (fragmento.startsWith("#publico/")) {
     // Sin la lista no hay dónde buscarse ni lista que marcar: mientras se consulta, eso no aparece (`sitio/comprobar.css`).
     document.body.classList.add("s-sin-nombres");
@@ -411,7 +415,46 @@ async function main(): Promise<void> {
   set("vCheckRound", "working");
 
   // Cuántos ganaron un sorteo sin sello (protocolo §8). Con sello manda lo sellado y esto no se mira.
-  const revision = await revisarComprobante(proof, DEPENDENCIAS, { k: cuantosGanaron(proof) });
+  const juego = new URLSearchParams(location.search).get("juego");
+  const mirar = anclaDelVeredicto.tipo === "oficial" && (!!showDelEnlace || !!juego);
+  const revisar = (deps = DEPENDENCIAS) => revisarComprobante(proof, deps, { k: cuantosGanaron(proof) });
+  // Antes de la ronda no se agotan los reintentos del faro. Primero se contrasta el sello.
+  let revision = await revisar(mirar ? { ...DEPENDENCIAS, traerFirma: async ronda => {
+    if (roundTime(ronda) > Date.now() / 1000) throw new Error("ronda futura");
+    return DEPENDENCIAS.traerFirma(ronda);
+  } } : DEPENDENCIAS);
+  espectador = mirar;
+  if (mirar || (revision.registro?.sello?.meta ?? (revision.historial?.ok ? revision.historial.sello.meta : undefined))?.endsWith(")")) {
+    const m = await conSalida(import("./mirar-sorteo"), parte => parte, () => null);
+    if (!m) return noBajoSinNombres();
+    const sigue = () => fragmento === location.hash;
+    if (!sigue()) return;
+    const esperar = mirar && revision.veredicto === "sin-red" && revision.falta === "sin-ronda" && !!revision.registro?.sello &&
+      roundTime(revision.ronda) > Date.now() / 1000;
+    if (esperar) {
+      await m.esperarRonda($("verdict-detail"), revision.ronda, sigue);
+      if (!sigue()) return;
+      revision = await revisar();
+    }
+    if (!sigue()) return;
+    if (revision.veredicto === "verde" || revision.veredicto === "pendiente") {
+      const regla = m.readRule(premioDe(revision, undefined, premiosPorDefecto()), revision.ganadores.length);
+      suplentes = revision.ganadores.slice(regla.winners);
+      if (suplentes.length) premioSinRegla = regla.what;
+      const ganadores = revision.ganadores.slice(0, regla.winners);
+      const plan = showDelEnlace ?? (juego && /^[a-z]+$/.test(juego) ? "1:" + [juego, ...ganadores.keys()].join(".") : null);
+      const show = elShowDe({ ...revision, ganadores }, plan, regla.what, true);
+      if (mirar) {
+        deVisita = show;
+        $("verdict-detail").textContent = "";
+        const caja = document.createElement("div");
+        $("verdict").append(caja);
+        await new Promise<void>(fin => m.ofrecer(caja, $("verdict-title"), show, esperar, async () => sigue(), fin));
+        caja.remove();
+        if (!sigue()) return;
+      }
+    }
+  }
   actual = { proof, r: revision };
   pintarComprobaciones(proof, revision);
   contar(proof, revision);
@@ -545,7 +588,7 @@ export function pintarComprobaciones(proof: Proof, r: Revision): void {
     const conLineas = hayLineasDePersona(r.nombres);
     const turnos = !conLineas && isTurnOrder(r.nombres.length, r.ganadores.length, proof.prize ?? "");
     // Una línea de persona no se muestra nunca: cada ganadora con una es su lugar en la lista.
-    set(turnos ? "vCheckOrden" : "vCheckWinner", bien ? (sinSello ? "pending" : "ok") : "bad", r.ganadores.map((i) => (esLineaDePersona(r.nombres[i]) ? lugarDeLaLista(i) : r.nombres[i])).join(", "));
+    set(turnos ? "vCheckOrden" : "vCheckWinner", bien ? (sinSello ? "pending" : "ok") : "bad", ganan(r).map((i) => (esLineaDePersona(r.nombres[i]) ? lugarDeLaLista(i) : r.nombres[i])).join(", "));
   }
 
   // Sin registro externo, la cuenta cierra pero la lista no está atestiguada.
@@ -714,8 +757,7 @@ function contar(proof: Proof, r: Revision): void {
   // comprobante verde decía "Se lleva: un auto 0 km"). El número del sorteo y la
   // red van en la foto solo si la cadena los atestiguó; con el sello del historial, el
   // número no viaja en la transacción y no se afirma (la red sí: es la de su hash).
-  const porDefecto = (["es", "en"] as const).map((l) => textos(l)[META_POR_DEFECTO]).filter((x): x is string => typeof x === "string");
-  const premio = premioDe(r, proof.prize, porDefecto);
+  const premio = premioSinRegla ?? premioDe(r, proof.prize, premiosPorDefecto());
   const fecha = sello?.sealedAt ?? delHistorial?.closedAt ?? (r.veredicto === "libre" ? proof.sealedAt : undefined);
   if (primeraVez) {
     renderResult(proof, r, premio, {
@@ -744,7 +786,7 @@ function contar(proof: Proof, r: Revision): void {
     // Con el sello del historial, la noche sale del historial de la red: el contrato ya no la guarda. Son muchos
     // pedidos, así que solo para un comprobante que dice ser una tanda de un evento (trae sus hermanas).
     if (atestiguado && delHistorial && proof.noche) void cargarNoche(proof, r, null);
-    if (r.veredicto === "pendiente") void offerToFinish(proof, r).catch(() => undefined);
+    if (!espectador && r.veredicto === "pendiente") void offerToFinish(proof, r).catch(() => undefined);
   }
 
   if (r.veredicto === "verde") {
@@ -811,6 +853,12 @@ function ofrecerElEnlaceSinNombres(r: Revision, premio: string): void {
 
 /** Con qué juego se vio, si el enlace lo dice. Es presentación: no entra en lo que se comprueba. */
 let showDelEnlace: unknown;
+let deVisita: ReturnType<typeof elShowDe> = null;
+let espectador = false;
+let suplentes: number[] = [];
+let premioSinRegla: string | undefined;
+const ganan = (r: Revision) => r.ganadores.slice(0, r.ganadores.length - suplentes.length);
+const premiosPorDefecto = () => (["es", "en"] as const).map((l) => textos(l)[META_POR_DEFECTO]).filter((x): x is string => typeof x === "string");
 
 /** Lo de Compartir, con lo que se comprobó. Con `true`, abre directo en el video (#748). Lo pone `renderResult`. */
 let mandarLoComprobado: ((enVideo: boolean) => void) | null = null;
@@ -822,9 +870,9 @@ let mandarLoComprobado: ((enVideo: boolean) => void) | null = null;
  * Si el enlace dice con qué juego se vio, ese lugar es de Ver el show, y el video va en el renglón de abajo de la escena.
  */
 function ofrecerElVideo(proof: Proof, r: Revision, premio: string): void {
-  const boton = $("btn-compartir"), elShow = elShowDe(r, showDelEnlace, premio);
+  const boton = $("btn-compartir"), elShow = espectador ? deVisita : elShowDe(r, showDelEnlace, premio);
   if (elShow && boton.parentElement) ponerVerElShow(guardarElLugar(boton.parentElement), [elShow]);
-  if (import.meta.env.VITE_VIDEO_DESCARGA === "0" || !hayVideo()) return;
+  if (suplentes.length || import.meta.env.VITE_VIDEO_DESCARGA === "0" || !hayVideo()) return;
   const visto = { ...proof, names: r.nombres, ganadores: r.ganadores.map((i) => r.nombres[i] ?? ""), prize: premio, signature: r.firma };
   const compartir = $("btn-compartir"), fila = compartir.parentElement;
   if (!fila || !visto.signature || !tieneVideo(visto)) return;
@@ -1517,7 +1565,7 @@ export function renderResult(
   extra: { fromChain: boolean; fecha?: number; numero?: string; red?: string },
 ): void {
   const names = r.nombres;
-  const winners = r.ganadores;
+  const winners = ganan(r);
   const signature = r.firma ?? "";
   const randomness = r.semilla ?? "";
   $("sec-result").style.display = "block";
@@ -1542,8 +1590,18 @@ export function renderResult(
   $("v-winners").innerHTML = turnos
     ? htmlDeTurnos(names, winners, { titulo: false, sinSufijos: reparto })
     : htmlDeLosGanadores(names, winners, premio, conCaraNueva() ? null : avatar, reparto);
+  if (suplentes.length) {
+    const lista = document.createElement("p");
+    lista.dataset.suplentes = "";
+    const pintar = () => {
+      lista.textContent = (getLang() === "es" ? "Suplentes: " : "Alternates: ") + suplentes.map(i => mostrar(names[i] ?? "", i)).join(", ");
+    };
+    pintar();
+    onLangChange(pintar);
+    $("v-winners").append(lista);
+  }
   $("v-proof").textContent =
-    `round=${r.ronda}, signature=${signature.slice(0, 20)}…, randomness=${randomness.slice(0, 20)}…, winners=[${winners.join(",")}]${extra.fromChain ? ", on-chain ✓" : ""}`;
+    `round=${r.ronda}, signature=${signature.slice(0, 20)}…, randomness=${randomness.slice(0, 20)}…, winners=[${winners.join(",")}]${suplentes.length ? `, alternates=[${suplentes.join(",")}]` : ""}${extra.fromChain ? ", on-chain ✓" : ""}`;
   $<HTMLAnchorElement>("v-drand").href = roundUrl(r.ronda);
   // Compartir otra vez: el enlace de esta página es el comprobante, tal como llegó
   // (sin la consulta: el idioma o el tema de quien lo mira no viajan); el mensaje y
