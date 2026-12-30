@@ -1,50 +1,41 @@
-import type { Datos } from "./bolillas-plan";
+import { CANICAS_MAX, type Datos } from "./bolillas-plan";
 
 /**
- * La grilla de Bolillas con más de doce personas: qué nombres se ven, cuándo y en qué casilla. Puro, sin PixiJS.
+ * Los nombres que van en el cielo en Bolillas: con más de doce, los del grupo que tira, y en una pantalla parada, los doce al empezar, que
+ * en el banco no entran. Qué nombres se ven, cuándo y en qué casilla. Puro, sin PixiJS.
  *
- * La letra manda. Si todos los nombres entran a la letra que se lee desde el fondo de la sala, es una sola hoja con toda la
- * lista. Si no entran, la grilla pasa hojas: en cada una van los de la oleada del momento y algunos de los que juegan en el
- * círculo, y nadie falta ni se repite. Hasta el 21 de diciembre de 2026 se achicaba todo para que entrara, y con doscientas
- * personas en 1280 x 720 cada nombre medía unos 9 px.
+ * La letra manda: nunca baja de la que se lee desde el fondo. Si los de un grupo no entran, pasan de a hojas, y nadie falta ni se repite.
  */
 
-/** Una hoja de la grilla: a quiénes muestra (en el orden de la lista) y desde y hasta cuándo. */
+/** Una hoja: a quiénes muestra (en el orden de la lista) y desde y hasta cuándo. */
 export interface Hoja {
   gente: number[];
   desde: number;
   hasta: number;
-  /** El segundo en que suman su color los de esta hoja que salen: el de su oleada, o antes si la oleada pasa varias hojas. */
-  tacha: number;
+  /** Desde qué segundo se sabe quiénes de la hoja siguen: ahí llevan su color, y los demás se apagan. Nunca en la del principio. */
+  sabe: number;
 }
 
-/** Lo que se queda cada oleada, ya con su color, antes de pasar a la hoja siguiente. */
-const RESPIRO = 1.1;
-/** En qué parte de su rato suma el color una hoja, cuando una oleada no entra en una sola. */
-const TACHA_EN = 0.55;
+/** Cuánto quedan los nombres de un grupo después de saberse quiénes siguen, en segundos de verdad. */
+const QUEDAN = 1.1;
 
-/** Las hojas de la grilla, con lugar para `caben` nombres en cada una. Sin oleadas (doce personas o menos), ninguna. */
-export function hojasDe(d: Pick<Datos, "n" | "canicas" | "oleadas" | "tGrilla">, caben: number): Hoja[] {
-  if (!d.oleadas.length) return [];
-  const orden = (gente: readonly number[]): number[] => [...gente].sort((a, b) => a - b);
-  const primera = d.oleadas[0] as (typeof d.oleadas)[number];
-  if (d.n <= caben) return [{ gente: orden(Array.from({ length: d.n }, (_, i) => i)), desde: 0, hasta: d.tGrilla, tacha: primera.t }];
-  const lugar = Math.max(1, Math.floor(caben));
+/** Las hojas, con lugar para `caben` nombres en cada una. `parada`, si la pantalla es más alta que ancha. */
+export function hojasDe(d: Pick<Datos, "n" | "tandas" | "tiros" | "tAchica" | "E">, caben: number, parada: boolean): Hoja[] {
+  const orden = (gente: readonly number[]): number[] => [...gente].sort((a, b) => a - b), lugar = Math.max(1, Math.floor(caben));
+  if (d.n <= CANICAS_MAX) {
+    const primero = d.tiros[0]?.tTira ?? 3 * d.E;
+    return parada && d.n > 3 ? [{ gente: orden(Array.from({ length: d.n }, (_, i) => i)), desde: 0, hasta: Math.max(2.6 * d.E, Math.min(3.4 * d.E, Number.isFinite(primero) ? primero : Infinity)), sabe: Infinity }] : [];
+  }
   const hojas: Hoja[] = [];
   let desde = 0;
-  d.oleadas.forEach((o, w) => {
-    const hasta = w === d.oleadas.length - 1 ? d.tGrilla : o.t + RESPIRO;
-    // Los del círculo, repartidos entre las oleadas por su asiento (que ya viene mezclado): no dicen nada de quién gana.
-    const siguen = d.canicas.filter((_, s) => s % d.oleadas.length === w);
-    const cuantas = Math.ceil((o.gente.length + siguen.length) / lugar);
-    const dura = (hasta - desde) / cuantas;
-    for (let h = 0; h < cuantas; h++) {
-      const deEsta = (xs: readonly number[]): number[] => xs.filter((_, i) => i % cuantas === h);
-      const a = desde + h * dura;
-      // Los de la oleada y los del círculo se reparten por separado, y el segundo reparto arranca de la última hoja: así
-      // ninguna queda con un nombre más de los que entran.
-      const extra = siguen.filter((_, i) => cuantas - 1 - (i % cuantas) === h);
-      hojas.push({ gente: orden([...deEsta(o.gente), ...extra]), desde: a, hasta: a + dura, tacha: cuantas === 1 ? o.t : a + dura * TACHA_EN });
+  d.tandas.forEach((y, k) => {
+    const sigue = d.tandas[k + 1]?.baja ?? d.tAchica, hasta = Math.max(y.t + 0.3 * d.E, Math.min(sigue + 0.1 * d.E, y.t + QUEDAN * d.E)), gente = orden(y.gente), cuantas = Math.ceil(gente.length / lugar);
+    if (cuantas === 1) hojas.push({ gente, desde, hasta, sabe: y.t });
+    else {
+      // No entran en una: pasan todos antes de saberse, y después queda una hoja solo con quienes siguen.
+      const dura = (y.t - desde) / cuantas;
+      for (let h = 0; h < cuantas; h++) hojas.push({ gente: gente.filter((_, i) => i % cuantas === h), desde: desde + h * dura, hasta: desde + (h + 1) * dura, sabe: Infinity });
+      hojas.push({ gente: orden(y.siguen).slice(0, lugar), desde: y.t, hasta, sabe: y.t });
     }
     desde = hasta;
   });

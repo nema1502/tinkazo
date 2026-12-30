@@ -633,7 +633,7 @@ describe("el relevo a mitad del show", () => {
     expect(siguen.quienesSiguen()).toBeNull();
   });
 
-  it("en Bolillas, quien ya salió sigue ahí con el color de su canica, como si el mundo hubiera estado desde el principio", async () => {
+  it("en Bolillas, quien ya salió sigue ahí con el color de su bolilla, como si el mundo hubiera estado desde el principio", async () => {
     const [{ relevoDelEstadio }, siguen] = await Promise.all([import("./relevo"), import("./siguen")]);
     const r = relevoDelEstadio(estadio(), true, beacon.randomness);
     r.gente(NOMBRES, [2]);

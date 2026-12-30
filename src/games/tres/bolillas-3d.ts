@@ -1,32 +1,30 @@
-import {
-  BoxGeometry, BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, Group, InstancedMesh, Matrix4, MeshLambertMaterial, Points, Quaternion, ShaderMaterial, Vector3,
-} from "three";
-import { anuncioDeDiana, coloresCanica, RADIO_MANO, RADIO_VIDRIO, vidrioDePersona } from "../pixi/bolillas-arte";
-import { MANO_LARGA, RODADO_CASI, RODAR_ENTRA, TIZA_DE, andarCasi, type Datos, type Mapeo, type Pun } from "../pixi/bolillas-plan";
+import { BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, Group, Matrix4, Points, Quaternion, ShaderMaterial, Vector3 } from "three";
+import { coloresCanica, vidrioDePersona } from "../pixi/bolillas-arte";
+import { CANICAS_MAX, bolillaDe, duenosDe, estanciaDe, hoyoEn, radioDe, temblorDe, type Datos, type Mapeo, type Tramo } from "../pixi/bolillas-plan";
+import { BOLILLA_R, hundida, radioCon, radioDelHoyo } from "../pixi/bolillas-tierra";
 import { golpesDePremios } from "../pixi/kit/golpes";
-import { armarGente, clavesDelSalar, detalleDeLaRonda, gradasQueSeVen, type GenteDelSalar } from "./bolillas-3d-gente";
-import { alCostado, POCOS } from "./fiesta/costados";
-import { A_TODAS, crearMira, SALTO, dondeQueda, esParada, horaDelSol, luzDe, puestoDeGanar, suave, vitralesDe, type Hora, type Mancha, type P3, type Pant, type Puesto, type Toma } from "./bolillas-3d-mira";
-import { K, armarSalar, esFina, type Salar } from "./bolillas-3d-salar";
+import { armarClaro, type Claro } from "./bolillas-3d-claro";
+import { armarGente, clavesDeLaRonda, cuantasSeVen, detalleDeLaRonda, type GenteDelJuego } from "./bolillas-3d-gente";
+import { K, esFina } from "./bolillas-3d-luces";
+import { A_TODAS, CABEZA_DE, SALTO, claroDe, crearMira, esParada, lomaEn, luzDe, puestoDeGanar, suLuz, suave, tomaDelLugar, type Hora, type P3, type Pant, type Puesto, type Toma } from "./bolillas-3d-mira";
 import { armarVidrios, type Tres, type Vidrios } from "./bolillas-3d-vidrio";
-import { CABEZA_DE, PIES_DE, VUELVE, altoDelBloque, armarCoreografia, porElCostado, type Coreografia, type Vuelo } from "./bolillas-3d-vuelos";
 import { perfil } from "./camara";
-import { hash } from "./ids";
 import type { ConFiesta } from "./fiesta";
+import { POCOS, alCostado } from "./fiesta/costados";
 import type { Distancia } from "./gente/gente";
+import { hash } from "./ids";
 import { compilarYa, definir3D } from "./motor";
 import type { EntradaBase, Fabrica3D, Lanzador, Montaje3D, Vista3D } from "./tipos";
 
 /**
- * Bolillas en 3D: el último sol, en el Salar de Uyuni.
+ * Bolillas en 3D: un hoyo en la tierra donde entra una sola bolilla, bajo un árbol enorme.
  *
- * Cada canica guarda un color. Por turnos, una saca a otra del círculo de tiza: la que sale rebota y vuelve a la mano de su dueño, que la
- * levanta, y su color se abre en la sal como un vitral, que queda hasta el final. El sol baja. La última atrapa el último rayo y pinta
- * el Salar entero.
+ * De a una, cada persona baja a la raya y tira la suya con el dedo. Si le pega a la que está adentro, la saca y se para al lado del hoyo. Si
+ * no, se sienta en el pasto con la suya brillando al lado. Gana quien se queda en el hoyo.
  *
  * El plan (`pixi/bolillas-plan.ts`) decide todo y esta vista lo dibuja: cada cuadro es función de la hora. Dónde están la cámara y la
- * gente lo dice `bolillas-3d-mira.ts`; por dónde vuela cada canica, `bolillas-3d-vuelos.ts`; qué hace cada persona,
- * `bolillas-3d-gente.ts`; el lugar, `bolillas-3d-salar.ts`, y el vidrio, `bolillas-3d-vidrio.ts`.
+ * gente lo dice `bolillas-3d-mira.ts`, qué hace cada persona, `bolillas-3d-gente.ts`, cómo se tira, `bolillas-3d-dedo.ts`, el lugar,
+ * `bolillas-3d-claro.ts`, y el vidrio, `bolillas-3d-vidrio.ts`.
  *
  * Se registra solo (`registro.ts` busca todo `*-3d.ts` que exporte `lanzador3D`) y se enchufa por `bolillasPixi3D`.
  */
@@ -35,7 +33,7 @@ import type { EntradaBase, Fabrica3D, Lanzador, Montaje3D, Vista3D } from "./tip
 export interface EntradaBolillas extends EntradaBase {
   /** El plan de la ronda, o null mientras no esté. */
   plan: Datos | null;
-  /** Cómo cae el círculo en la escena de PixiJS. Esta vista tiene su propia cámara y no lo usa: queda para quien la mida. */
+  /** Cómo cae el hoyo en la escena de PixiJS. Esta vista tiene su propia cámara y no lo usa: queda para quien la mida. */
   mapeo: Mapeo;
   /** La lista, en su orden: de cada nombre sale su personaje. */
   nombres: readonly string[];
@@ -48,96 +46,95 @@ export interface EntradaBolillas extends EntradaBase {
   cartel?: number;
   /** La cámara de la largada, que está quieta. En el show no va. */
   toma?: Toma;
+  /** Quien mira pidió menos movimiento: el golpe no sacude la pantalla. */
+  quieto?: boolean;
 }
 
-/** Los colores de uno de los doce vidrios, y los de la canica de alguien. */
+/** Los colores de uno de los doce vidrios, y los de la bolilla de alguien. */
 const vidrio = (cual: number): Tres => {
   const c = coloresCanica(cual);
   return [c.base, c.llama, c.llama2];
 };
 const vidrioDe = (d: Datos, persona: number): Tres => vidrio(vidrioDePersona(d, persona));
 
-/** Lo que giró una canica hasta este segundo: cada empuje suma lo suyo y ninguna vuelve de golpe a como estaba. */
-export function giroDe(d: Datos, slot: number, t: number, sale: Quaternion): Quaternion {
-  const eje = new Vector3(), q = new Quaternion();
-  const gira = (x: number, y: number, z: number, cuanto: number): void => void sale.premultiply(q.setFromAxisAngle(eje.set(x, y, z).normalize(), cuanto));
-  sale.setFromAxisAngle(eje.set(hash(slot, 91) - 0.5, hash(slot, 92) - 0.5, hash(slot, 93) - 0.5).normalize(), 6.28 * hash(slot, 94));
-  const rueda = (a: Pun, b: Pun, f: number): void => {
-    const dx = b.x - a.x, dz = b.y - a.y, l = Math.hypot(dx, dz);
-    if (l > 1e-6 && f > 0) gira(dz, 0, -dx, (l * Math.min(1, f)) / RADIO_VIDRIO);
-  };
-  const en = d.entradas[slot];
-  // En el aire da una vuelta entera, así llega como salió.
-  if (en && t > en.t && t < en.t + RODAR_ENTRA) gira(1, 0.3, 0, (6.2832 * (t - en.t)) / RODAR_ENTRA);
-  for (const x of d.tiros) {
-    if (x.mio === slot && t >= x.tMano) rueda(x.choque, x.empuje.hasta, x.t > x.tMano ? suave((t - x.tMano) / (x.t - x.tMano)) : 1);
-    if (x.slot === slot && t >= x.t) {
-      rueda(x.empuje.donde, x.salida.tiza, (t - x.t) / Math.max(1e-6, x.salida.vuelo));
-      gira(1, 0.4, 0.2, 6.2832 * Math.min(1, Math.max(0, (t - x.t - x.salida.vuelo) / VUELVE)));
+/** Lo que giró una bolilla hasta este segundo: rueda lo que anduvo, y ninguna vuelve de golpe a como estaba. */
+export function giroDe(d: Datos, persona: number, t: number, sale: Quaternion): Quaternion {
+  const eje = new Vector3(), q = new Quaternion(), r = radioDe(d, persona, t);
+  const gira = (x: number, z: number, cuanto: number): void => void sale.premultiply(q.setFromAxisAngle(eje.set(x, 0, z).normalize(), cuanto));
+  sale.setFromAxisAngle(eje.set(hash(persona, 91) - 0.5, hash(persona, 92) - 0.5, hash(persona, 93) - 0.5).normalize(), 6.28 * hash(persona, 94));
+  for (const x of d.caminos[persona] as Tramo[]) {
+    if (t < x.t0) break;
+    const u = Math.min(1, (t - x.t0) / Math.max(1e-6, x.t1 - x.t0));
+    if (x.que === "rueda" || x.que === "arco") {
+      const dx = x.b.x - x.a.x, dz = x.b.y - x.a.y, l = Math.hypot(dx, dz), f = x.que === "rueda" ? u + x.frena * u * (1 - u) : u;
+      if (l > 1e-6) gira(dz, -dx, (l * f) / r);
+    } else if (x.que === "vuelta") {
+      const f = 1 - (1 - u) ** (1 + x.frena), a = x.a0 + (x.a1 - x.a0) * f;
+      gira(Math.cos(a), Math.sin(a), ((x.a1 - x.a0) * f * x.r) / r);
     }
-  }
-  if (slot === d.casi.slot && t >= d.casi.t) {
-    const { desde, titila } = d.casi, llega = d.casi.t + RODADO_CASI;
-    rueda(desde, titila, andarCasi((t - d.casi.t) / RODADO_CASI));
-    // El titileo sobre la tiza: un vaivén que muere en cero justo con el golpe.
-    const u = (t - llega) / Math.max(0.1, d.duracion - llega);
-    if (u > 0 && u < 1) gira(titila.y, 0, -titila.x, 0.3 * Math.sin(Math.PI * u) * Math.sin(u * 17));
   }
   return sale;
 }
 
-/** Dónde queda en la sal la canica de alguien que gana, hasta que la levanta. */
-const dondeEspera = (d: Datos, persona: number): Pun => {
-  const s = d.canicas.indexOf(persona);
-  return s === d.casi.slot ? d.casi.titila : dondeQueda(d, s);
-};
-
 /**
- * El último sol. Cuando se mete, la penumbra entra por los costados y se cierra (`pozo`) hasta dejar un solo rayo, quieto, encima de la
- * canica que queda. Con varios premios se cierra sobre el círculo entero, que no dice cuál es cuál, y el rayo cae en cada una con su golpe.
+ * La bolilla que sube de adelante del pecho al puño, por el costado de la mano que la lleva: a la altura de la cara nunca va por delante de
+ * ella. `cabeza` es el medio de la cabeza, `mano` la que la levanta, `alto` lo que mide la persona y `r` el radio de la bolilla.
  */
-export function ultimoSol(d: Datos, { t, tr }: Hora): { rayo: { x: number; z: number; fuerza: number; ancho: number }; pozo: { x: number; z: number; r: number; fuerza: number } } {
-  const desde = horaDelSol(d), m = d.ganadores.length, golpes = golpesDePremios(m, d.n).en, u = suave((t - desde) / Math.max(0.2, (d.duracion - desde) * 0.86));
-  const nada = { rayo: { x: 0, z: 0, fuerza: 0, ancho: 0.2 }, pozo: { x: 0, z: 0, r: 60, fuerza: 0 } };
-  if (!(t > desde) || !m) return nada;
-  const primero = golpes[0] as number, abre = suave((tr - primero) / 0.5);
-  if (m === 1) {
-    const q = dondeEspera(d, d.ganadores[0] as number);
-    return { rayo: { x: q.x, z: q.y, fuerza: suave((u - 0.45) / 0.5) * (1 - suave((tr - 0.3) / 0.8)), ancho: 0.2 }, pozo: { x: q.x, z: q.y, r: 4.5 * (1 - u) ** 2 + 0.24, fuerza: suave(u * 3) * (1 - abre) } };
-  }
-  // A quién le toca: el último lugar cuyo golpe ya cae. El rayo llega un instante antes, cuando ya no queda nada que adivinar.
-  let rayo = nada.rayo;
-  for (let lugar = Math.min(3, m) - 1; lugar >= 0; lugar--) {
-    const g = golpes[lugar] as number, sigue = lugar > 0 ? (golpes[lugar - 1] as number) : g + 0.5;
-    if (t < d.duracion || tr < g) break;
-    const q = dondeEspera(d, d.ganadores[lugar] as number);
-    rayo = { x: q.x, z: q.y, fuerza: suave((tr - g) / 0.12) * (1 - suave((tr - sigue + 0.2) / 0.3)), ancho: 0.2 };
-  }
-  return { rayo, pozo: { x: 0, z: 0, r: 4.5 * (1 - u) ** 2 + 1.12, fuerza: suave(u * 3) * (1 - abre) } };
+export function porElCostado(p: P3, cabeza: P3, mano: P3, alto: number, r: number): P3 {
+  const lado = mano[0] < cabeza[0] ? -1 : 1, falta = 0.25 * alto + r - (p[0] - cabeza[0]) * lado;
+  return falta <= 0 ? p : [p[0] + lado * falta * suave(1.6 * Math.max(0, 1 - Math.abs(p[1] - cabeza[1]) / (0.5 * alto))), p[1], p[2]];
 }
 
-const ARRIBA = new Vector3(0, 1, 0);
-const mezcla = (a: P3, b: P3, k: number): P3 => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
-/** Cuántas canicas de tirar puede haber a la vista: las de todos los que quedan en el último turno. */
-const DE_TIRAR = 12;
+/** Un golpe que levanta tierra: cuándo, dónde y con cuánta fuerza. `real`, en segundos desde el golpe final. */
+interface Tierra {
+  t: number;
+  x: number;
+  z: number;
+  f: number;
+  real?: boolean;
+}
+/**
+ * El ¡TINK! con peso, todo en un solo lugar: los pedacitos de tierra que saltan donde pega o cae una bolilla, y cuánto se sacude la pantalla
+ * a la hora `t`, en partes de su alto. Que las dos frenen un instante lo dice el plan.
+ */
+export function golpesConPeso(d: Datos): { tierra: Tierra[]; sacude(t: number): { x: number; y: number } } {
+  const tierra: Tierra[] = [], fuertes: { t: number; f: number }[] = [];
+  for (const x of d.tiros) {
+    const sale = (d.caminos[x.quien] as Tramo[]).find((y) => y.que === "rueda" && Math.abs(y.t0 - x.tTira) < 1e-6);
+    if (sale?.que === "rueda") tierra.push({ t: x.tTira, x: sale.a.x, z: sale.a.y, f: 0.4 });
+    if (x.como === "saca" || x.como === "vueltas" || x.como === "refilon") {
+      tierra.push({ t: x.t, x: 0, z: 0, f: x.como === "refilon" ? 0.7 : 1.3 });
+      fuertes.push({ t: x.t, f: x.como === "refilon" ? 0.5 : x.como === "vueltas" ? 1.3 : 1 });
+    }
+  }
+  for (const xs of d.caminos) for (const x of xs) if (x.que === "arco") tierra.push({ t: x.t1, x: x.b.x, z: x.b.y, f: 0.55 });
+  for (const y of d.tandas) fuertes.push({ t: y.t, f: 0.6 });
+  return {
+    tierra,
+    sacude(t) {
+      const x = fuertes.find((y) => t >= y.t && t < y.t + 0.24 * d.E);
+      if (!x) return { x: 0, y: 0 };
+      const u = (t - x.t) / (0.24 * d.E), k = 0.0075 * x.f * (1 - u) ** 2;
+      return { x: k * Math.sin(u * 23), y: k * Math.cos(u * 19) };
+    },
+  };
+}
+
+
+/** La luz del sol que cae a los pies de quien va ganando: clara, nunca dorada. Alrededor lleva el color de su bolilla, y se ve cuál es la suya. */
+const AL_SOL = 0xffe9c2;
+const mezcla = (a: P3, b: P3, k: number, sube = 0): P3 => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k + sube * 4 * k * (1 - k), a[2] + (b[2] - a[2]) * k];
 
 interface Escena {
   d: Datos;
-  c: Coreografia;
-  /** Dónde pinta su vitral cada quien de la ronda. */
-  manchas: readonly Mancha[];
-  g: GenteDelSalar;
+  g: GenteDelJuego;
   v: Vidrios;
   mira: (h: Hora) => Toma;
   /** Con qué pantalla se hizo la cámara. */
   pantalla: string;
   parada: boolean;
-  /** Lo que se toca y levanta sal: cuándo, dónde y con cuánta fuerza. `real`, en segundos desde el golpe. */
-  polvos: readonly { t: number; x: number; z: number; f: number; real?: boolean }[];
-  /** Los bloques a esa hora: los que se hunden, los que salen y los que se corren, y el color de cada uno cuando le toca. */
-  gradas(t: number, tr: number): void;
-  /** La pantalla se giró: la misma gente, los mismos bloques y las mismas canicas, a sus otros lugares. */
-  girar(parada: boolean): void;
+  peso: ReturnType<typeof golpesConPeso>;
+  tierra: readonly Tierra[];
   soltar(): void;
 }
 
@@ -146,130 +143,61 @@ export const fabrica: Fabrica3D<EntradaBolillas> = (motor, o) => {
   const B = motor.basura, mundo = new Group();
   mundo.scale.setScalar(K);
   motor.escena.add(mundo);
-  let salar: Salar | null = null;
+  let claro: Claro | null = null;
   let esc: Escena | null = null;
-  /** Los programas de la placa se arman en el primer cuadro, que sale con la tarjeta puesta: el último rayo también. */
+  /** Los programas de la placa se arman en el primer cuadro, que sale con la tarjeta puesta. */
   let preparado = false;
 
-  // Los bloques de sal: uno por asiento de la ronda y uno por lugar de las gradas.
-  const bloque = B.add(new BoxGeometry(1, 1, 1).translate(0, 0.5, 0)), deSal = B.add(new MeshLambertMaterial({ color: 0xffffff }));
-  // El polvo de sal de cada golpe y los cristales que flotan.
+  // Los pedacitos de tierra de cada golpe y el polvo que se prende al pasar por la luz.
   const GRANOS = 340, polvo = B.add(new BufferGeometry());
   const deGranos = new BufferAttribute(new Float32Array(GRANOS * 3), 3).setUsage(DynamicDrawUsage), tonos = new BufferAttribute(new Float32Array(GRANOS * 4), 4).setUsage(DynamicDrawUsage), uPantalla = { value: 1000 };
   polvo.setAttribute("position", deGranos);
   polvo.setAttribute("tono", tonos);
   const granos = new Points(polvo, B.add(new ShaderMaterial({
     transparent: true, depthWrite: false, uniforms: { uPantalla },
-    vertexShader: "attribute vec4 tono; uniform float uPantalla; varying vec4 vT; void main() { vT = tono; vec4 p = modelViewMatrix * vec4( position, 1. ); gl_Position = projectionMatrix * p; gl_PointSize = max( 1.5, .11 * uPantalla * projectionMatrix[ 1 ][ 1 ] / - p.z ); }",
-    fragmentShader: "varying vec4 vT; void main() { float a = vT.a * smoothstep( 1., .3, length( gl_PointCoord - .5 ) * 2. ); if ( a < .01 ) discard; gl_FragColor = vec4( vT.rgb, a );\n#include <colorspace_fragment>\n}",
+    vertexShader: "attribute vec4 tono; uniform float uPantalla; varying vec4 vT; void main() { vT = tono; vec4 p = modelViewMatrix * vec4( position, 1. ); gl_Position = projectionMatrix * p; gl_PointSize = max( 1.5, .14 * uPantalla * projectionMatrix[ 1 ][ 1 ] / - p.z ); }",
+    fragmentShader: "varying vec4 vT; void main() { float a = vT.a * smoothstep( 1., .5, length( gl_PointCoord - .5 ) * 2. ); if ( a < .01 ) discard; gl_FragColor = vec4( vT.rgb, a );\n#include <colorspace_fragment>\n}",
   })));
   granos.frustumCulled = false;
-  granos.renderOrder = 7;
+  granos.renderOrder = 10;
   mundo.add(granos);
-
-  const armarBloques = (d: Datos, c: Coreografia, seVe: (persona: number) => boolean): { malla: InstancedMesh; pintar(t: number, tr: number): void; mudar(c: Coreografia): void } => {
-    const cuantos = c.ronda.length + c.gradas.length, malla = new InstancedMesh(bloque, deSal, Math.max(1, cuantos)), m = new Matrix4(), giro = new Quaternion(), tono = new Color(), pos = new Vector3(), escala = new Vector3();
-    malla.count = cuantos;
-    for (let i = 0; i < cuantos; i++) malla.setColorAt(i, tono.setHex(0xf6edf0).multiplyScalar(0.86 + 0.14 * hash(i, 402)));
-    const caja = (i: number, q: Puesto, mira: number, ancho: number, alto: number, fondo: number): void =>
-      malla.setMatrixAt(i, m.compose(pos.set(q.x, 0, q.z), giro.setFromAxisAngle(ARRIBA, mira), alto > 0.001 ? escala.set(ancho * (0.97 + 0.06 * hash(i, 401)), alto, fondo) : escala.setScalar(0)));
-    let bajaron = -1, abierta = 0;
-    /** Los bloques de la ronda salen de la sal cuando bajan las doce, los que ellas dejan se hunden, y los de quienes miran van con ellos. */
-    const acomodar = (t: number, tr = 0): void => {
-      const k = c.bajaron(t), abre = c.seAbrio(tr);
-      if (k === bajaron && abre === abierta) return;
-      [bajaron, abierta] = [k, abre];
-      c.ronda.map((_, i) => c.enRondaAbierta(i, tr)).forEach((q, i) => caja(i, q, q.giro, 0.46 * q.alto, (q.y + altoDelBloque(q)) * k, 0.36 * q.alto));
-      c.gradas.forEach((_, i) => {
-        const q = c.enGradas(i, t, 0, tr), junta = d.n <= A_TODAS ? k : 0;
-        caja(c.ronda.length + i, q, Math.atan2(-q.x, -q.z), 0.64 * q.alto, !seVe(i) ? 0 : c.enLaRonda.includes(i) ? q.y * (1 - k) : q.y, 0.42 + (0.7 * q.alto - 0.42) * junta);
-      });
-      malla.instanceMatrix.needsUpdate = true;
-    };
-    acomodar(0);
-    malla.castShadow = malla.receiveShadow = true;
-    malla.frustumCulled = false;
-    mundo.add(malla);
-    // Cada uno pinta su bloque cuando levanta su canica: la sal toma el color de su vidrio, y ahí queda.
-    const pinta = d.oleadas.flatMap((x) => x.gente.map((i) => ({ i, t: x.t + 0.35 + 0.18 * (1 + Math.sin((c.gradas[i] as Puesto).x * 1.3)) }))), suyo = new Color(), sal = new Color();
-    let antes = -1;
-    return {
-      malla,
-      mudar(otra) {
-        c = otra;
-        bajaron = -1;
-      },
-      pintar(t, tr) {
-        acomodar(t, tr);
-        const hechos = pinta.reduce((a, x) => a + Math.round(20 * suave((t - x.t) / 0.45)), 0);
-        if (hechos === antes) return;
-        antes = hechos;
-        for (const x of pinta) {
-          const de = c.ronda.length + x.i;
-          sal.setHex(0xf6edf0).multiplyScalar(0.86 + 0.14 * hash(de, 402));
-          malla.setColorAt(de, sal.lerp(suyo.setHex(vidrioDe(d, x.i)[0]), 0.82 * suave((t - x.t) / 0.45)));
-        }
-        if (malla.instanceColor) malla.instanceColor.needsUpdate = true;
-      },
-    };
-  };
 
   const sacadas = new Set<number>();
   /** Con cuánto detalle va la ronda en esta pantalla y con lo que aguanta el aparato ahora. */
   const detalle = (d: Datos, mira: Escena["mira"], p: Pant): Distancia => detalleDeLaRonda(motor.ajustes.nivel, p, mira({ t: Number.isFinite(d.duracion) ? d.duracion : 0, tr: 9 }));
   const deLaPantalla = (p: Pant): string => [p.w, p.h, p.k, p.top, p.bottom, p.cartel].join(" ");
+  const conSuTierra = (d: Datos, peso: Escena["peso"], parada: boolean): Tierra[] => {
+    const golpes = golpesDePremios(d.ganadores.length, d.n).en;
+    return [...peso.tierra, ...d.ganadores.map((_, i) => {
+      const q = puestoDeGanar(i, d.ganadores.length, parada);
+      return { t: (golpes[i] as number) + SALTO - 0.03, x: q.x, z: q.z, f: 1.7, real: true };
+    })];
+  };
 
   const armar = (d: Datos, nombres: readonly string[], p: Pant): Escena => {
-    // Las dos coreografías, la de la pantalla parada y la de la acostada, antes de que corra el reloj: si alguien gira el celular en el
-    // medio del juego, la gente se acomoda en el lugar y no hay nada que armar otra vez.
-    const parada = esParada(p), van = [armarCoreografia(d, false), armarCoreografia(d, true)] as const, c = van[parada ? 1 : 0], mira = crearMira(d, p), nivel = motor.ajustes.nivel, fina = esFina(nivel);
-    const S = (salar ??= armarSalar(motor, o.tema, mundo));
-    S.orientar(parada);
-    const g = armarGente(d, c, clavesDelSalar(nombres, d.n), parada, { ronda: detalle(d, mira, p), gradas: d.n > 40 || !fina ? "muylejos" : "lejos", cambia: fina, cuantas: gradasQueSeVen(nivel) });
+    const parada = esParada(p), mira = crearMira(d, p), nivel = motor.ajustes.nivel, fina = esFina(nivel), S = (claro ??= armarClaro(motor, o.tema, mundo));
+    S.acomodar(claroDe(d.n, parada), tomaDelLugar(p, d.n, Math.max(1, d.ganadores.length)), p);
+    const g = armarGente(d, clavesDeLaRonda(nombres, d.n), parada, { cerca: detalle(d, mira, p), lejos: d.n > 40 || !fina ? "muylejos" : "lejos", cambia: fina, cuantas: cuantasSeVen(nivel) });
     mundo.add(...g.mallas);
     for (const quien of sacadas) g.sacar(quien);
-    // Lugar para todo lo que puede haber en la sal a la vez, también para la sombra de cada quien si el aparato deja las de verdad en el medio.
-    const v = armarVidrios(B, mundo, S, d.n + DE_TIRAR, 44 + c.ronda.length, fina);
+    // Lugar para la sombra, la luz y el chorro de cada una, y para la sombra de cada quien.
+    const v = armarVidrios(B, mundo, S, d.n, 3 * d.n + Math.min(d.n, A_TODAS) + 8, fina);
     for (let i = 0; i < d.n; i++) v.pintar(i, vidrioDe(d, i));
-    const claro = coloresCanica(-1);
-    for (let i = 0; i < DE_TIRAR; i++) v.pintar(d.n + i, [claro.base, claro.llama, claro.llama2]);
-    d.ganadores.slice(0, 3).forEach((quien, i) => S.pintar(i, vidrioDe(d, quien)));
-    const { malla: bloques, pintar: gradas, mudar } = armarBloques(d, c, (i) => g.seVe(i) || c.enLaRonda.includes(i)), golpes = golpesDePremios(d.ganadores.length, d.n).en;
-    const polvos = (girada: boolean): Escena["polvos"] => [
-      ...d.entradas.map((e, s) => ({ t: e.t + RODAR_ENTRA, x: d.posiciones[s]?.x ?? 0, z: d.posiciones[s]?.y ?? 0, f: 0.4 })),
-      ...d.tiros.flatMap((x) => [
-        { t: x.tMano - 0.12, x: x.choque.x, z: x.choque.y, f: 0.5 },
-        { t: x.t, x: x.impacto.x, z: x.impacto.y, f: 1 },
-        { t: x.t + x.salida.vuelo, x: x.salida.tiza.x, z: x.salida.tiza.y, f: 0.8 },
-      ]),
-      ...d.ganadores.map((_, i) => {
-        const q = puestoDeGanar(i, d.ganadores.length, girada);
-        return { t: (golpes[i] as number) + SALTO - 0.03, x: q.x, z: q.z, f: 1.7, real: true };
-      }),
-    ];
+    const peso = golpesConPeso(d);
     return {
-      d, c, manchas: vitralesDe(c.ronda, parada), g, v, mira, polvos: polvos(parada), gradas, parada, pantalla: deLaPantalla(p),
-      girar(girada) {
-        const otra = van[girada ? 1 : 0];
-        Object.assign(this, { c: otra, manchas: vitralesDe(otra.ronda, girada), polvos: polvos(girada), parada: girada });
-        S.orientar(girada);
-        g.mudar(otra, girada);
-        mudar(otra);
-      },
+      d, g, v, mira, parada, pantalla: deLaPantalla(p), peso, tierra: conSuTierra(d, peso, parada),
       soltar() {
         g.destruir();
         v.soltar();
-        bloques.removeFromParent();
-        bloques.dispose();
       },
     };
   };
 
   const m = new Matrix4(), q1 = new Quaternion(), punto = new Vector3(), color = new Color();
-  /** Dónde quedó cada canica en el último cuadro, para los nombres. */
+  /** Dónde quedó cada bolilla en el último cuadro, para los nombres. */
   const puestas = new Map<number, { p: P3; r: number }>();
   let vista: Hora = { t: 0, tr: 0 };
-  /** Desde que empieza la fiesta, la última hora que contó el juego: cuando su escena en 2D cierra, el Salar sigue desde ahí. */
+  /** Desde que empieza la fiesta, la última hora que contó el juego: cuando su escena en 2D cierra, el claro sigue desde ahí. */
   let enFiesta: Hora | null = null;
 
   // Si el aparato baja de nivel en el medio del juego, se simplifica lo que ya está: no se vuelve a armar nada, y no se saca a nadie.
@@ -279,83 +207,94 @@ export const fabrica: Fabrica3D<EntradaBolillas> = (motor, o) => {
     esc?.v.aliviar();
   });
 
-  /** Las canicas, lo que dejan en la sal y lo que cada persona tiene en la mano. */
-  const ponerCanicas = (e: Escena, h: Hora, S: Salar, luz: ReturnType<typeof luzDe>, pasado: (lugar: number) => number, vuelos: readonly Vuelo[], prende: (i: number) => number, parada: boolean): void => {
-    const { d, c, g, v } = e, giroSol = Math.atan2(-S.haciaElSol.x, -S.haciaElSol.z), dx = Math.sin(giroSol), dz = Math.cos(giroSol);
+  /** Las bolillas y lo que dejan en la tierra. */
+  const ponerBolillas = (e: Escena, h: Hora, luz: ReturnType<typeof luzDe>, pasado: (lugar: number) => number): void => {
+    const { d, g, v } = e, E = d.E, giroSol = Math.atan2(0.72, -0.69), dx = Math.sin(giroSol), dz = Math.cos(giroSol), hoyo = hoyoEn(d, h.t), M = d.ganadores.length;
     const enMano = (quien: number, cual: "manos" | "habil" | "otra" | "cabeza", sube = 0): P3 => {
       punto.setFromMatrixPosition(g.mano(quien, cual, m));
       return [punto.x, punto.y + sube, punto.z];
     };
-    /** Donde la tiene quien la levanta: en el puño en alto, y al bajarla, entre las dos manos. */
-    const enPuno = (quien: number, r: number, recupera: boolean): P3 => {
-      const juntas = enMano(quien, "manos", r * 0.55);
-      if (!recupera) return juntas;
-      const puno = enMano(quien, "habil"), dos = enMano(quien, "otra"), alza = suave((puno[1] - dos[1]) / 0.1);
+    /** Donde la tiene: entre las dos manos y, si la levanta, arriba del puño. */
+    const enPuno = (quien: number, r: number): P3 => {
+      const juntas = enMano(quien, "manos", r * 0.55), puno = enMano(quien, "habil"), dos = enMano(quien, "otra"), alza = suave((puno[1] - dos[1]) / 0.1);
       return mezcla(juntas, [puno[0], puno[1] + r * 0.95, puno[2]], alza);
     };
-    /** La sombra de color de una canica: en la sal, corrida del lado contrario al sol, más larga cuanto más baja. */
-    const manchita = (p3: P3, r: number, colores: Tres): void => {
-      const sube = Math.max(0, p3[1] - r), largo = r * (2.5 + 2 * luz.baja), lejos = largo * 0.36 + sube * 0.9;
-      v.enLaSal(0, p3[0] + dx * lejos, p3[2] + dz * lejos, r * 2.3, largo, giroSol, (1 - suave(sube / 0.5)) * 0.95, colores);
-    };
+    const enTierra: [P3, number, number][] = [], brillan: { p: P3; r: number; quien: number; k: number }[] = [];
     puestas.clear();
-    d.canicas.forEach((quien, s) => {
-      const vuelo = vuelos[s] as Vuelo, lugar = d.ganadores.indexOf(quien), pasa = pasado(lugar), en = d.entradas[s], sale = d.tiros.find((x) => x.slot === s);
-      const grande = lugar >= 0 && pasa > 0 ? 1 + 0.6 * suave(pasa / 0.5) * puestoDeGanar(lugar, d.ganadores.length, parada).alto : 1, r = RADIO_VIDRIO * grande;
-      const recupera = (sale !== undefined && h.t >= sale.t) || pasa > 0;
-      // En el puño, arriba de los dedos. Contra el pecho, entre las dos manos.
-      const manos = (): P3 => enPuno(quien, r, recupera);
-      // De la mano al aire y del aire a la mano, sin saltos: la mano es donde la dejó la postura de este cuadro.
-      let donde = vuelo.p;
-      if (vuelo.donde === "mano") {
-        donde = manos();
-        if (en && h.t < en.t && h.t > en.t - 0.5) donde = mezcla(donde, enMano(quien, "habil"), suave((h.t - en.t + 0.5) / 0.25));
-      } else if (vuelo.donde === "aire") {
-        if (en && h.t < en.t + RODAR_ENTRA) donde = mezcla(enMano(quien, "habil"), vuelo.p, suave((h.t - en.t) / 0.14));
-        else if (sale && h.t >= sale.t) donde = mezcla(vuelo.p, manos(), suave(((h.t - sale.t - sale.salida.vuelo) / VUELVE - 0.55) / 0.45));
-        else if (pasa > 0) donde = mezcla(vuelo.p, manos(), suave((pasa / SALTO - 0.45) / 0.55));
-      }
-      if (sacadas.has(quien)) return v.sacar(quien);
-      if (pasa > 0) donde = porElCostado(donde, enMano(quien, "cabeza"), enMano(quien, "habil"), g.donde(quien, h).alto, r);
-      v.poner(quien, donde, r, giroDe(d, s, h.t, q1), prende(quien), lugar >= 0 ? suave(pasa / 0.3) : 0);
-      puestas.set(s, { p: donde, r });
-      if (donde[1] < 0.7) manchita(donde, r, vidrioDe(d, quien));
-    });
-    // Quienes no llegan al círculo tienen la suya en la mano todo el juego.
-    if (c.gradas.length) for (let i = 0; i < d.n; i++) if (sacadas.has(i)) v.sacar(i);
-    else if (g.seVe(i) && !d.canicas.includes(i)) v.poner(i, enPuno(i, 0.062, true), 0.062, giroDe(d, i % 12, 0, q1), prende(i));
-    const manos = c.deMano(h.t), tiro = d.tiros.find((y) => h.t < y.tMano + 0.8);
-    for (let i = 0; i < DE_TIRAR; i++) {
-      const x = manos[i];
-      if (!x) {
-        v.sacar(d.n + i);
+    for (let quien = 0; quien < d.n; quien++) {
+      if (sacadas.has(quien)) {
+        v.sacar(quien);
         continue;
       }
-      const suya = enMano(x.quien, "habil"), larga = tiro ? tiro.tMano - MANO_LARGA : 0;
-      const donde = !x.vuela || !tiro ? suya : mezcla(x.p, suya, Math.max(1 - suave((h.t - larga) / 0.12), suave((h.t - tiro.tMano - 0.32) / 0.18)));
-      v.poner(d.n + i, donde, RADIO_MANO * x.crece, q1.setFromAxisAngle(ARRIBA, h.t * 3), 0.2);
-      if (donde[1] < 0.6) manchita(donde, RADIO_MANO * x.crece, [0xe7d9c4, 0xffffff, 0xc9d6e4]);
+      if (!g.seVe(quien)) {
+        // Sin muñeco en este aparato: la suya se ve cuando rueda.
+        const b = bolillaDe(d, quien, h.t);
+        if (b.donde !== "tierra" || !b.p) {
+          v.sacar(quien);
+          continue;
+        }
+      }
+      const b = bolillaDe(d, quien, h.t), lugar = d.ganadores.indexOf(quien), pasa = pasado(lugar), r0 = radioDe(d, quien, h.t), r = r0 * (pasa > 0 ? 1 + 0.45 * suave(pasa / 0.5) : 1);
+      const { ahora } = estanciaDe(d, quien, h.t), sale = (h.t - ahora.desde) / E;
+      let donde: P3, prende = 0, enPiso = false;
+      if (pasa > 0) {
+        // La de quien ganó: con varios premios cae al hoyo con su golpe, y de ahí, a la mano de su dueño.
+        const p = (b.p ?? { x: 0, y: 0, h: r }) as { x: number; y: number; h: number }, enElBorde: P3 = [p.x, p.h, p.y], cayo: P3 = M > 1 ? mezcla(enElBorde, [0, hundida(r0) + 0.02, 0], suave(pasa / 0.2), 0.05) : enElBorde;
+        // Primero va a la altura del pecho, del lado de la mano que la levanta, y recién ahí sube: así no le cruza la cara.
+        const puno = enMano(quien, "habil"), cabeza = enMano(quien, "cabeza"), alto = g.donde(quien, h).alto, lado = puno[0] < cabeza[0] ? -1 : 1, pecho: P3 = [cabeza[0] + lado * (0.25 * alto + r), cabeza[1] - 0.42 * alto, Math.max(puno[2], cabeza[2])];
+        donde = porElCostado(mezcla(mezcla(cayo, pecho, suave((pasa - 0.1) / 0.28), 0.04), enPuno(quien, r), suave((pasa - 0.36) / 0.24)), cabeza, puno, alto, r);
+        prende = 1;
+      } else if (b.donde === "tierra") {
+        const p = b.p as { x: number; y: number; h: number }, tiembla = temblorDe(d, h.t) * (ahora.donde === "hoyo" && !b.rueda ? 0.014 : 0);
+        donde = [p.x + tiembla * Math.sin(h.t * 61), p.h, p.y + tiembla * Math.cos(h.t * 53)];
+        enPiso = true;
+      } else if (b.donde === "mano") {
+        donde = enPuno(quien, r);
+        const q = g.donde(quien, h);
+        if (ahora.donde === "pasto") {
+          // Sentado, la deja al lado, en el pasto, y ahí se queda brillando.
+          const [lx, ly, lz] = suLuz(q as Puesto), k = suave((sale - 1.15) / 0.3), suelo: P3 = [lx, lomaEn(lz) + r * 0.96, lz];
+          donde = mezcla(donde, suelo, k, 0.05);
+          prende = k;
+          if (k > 0) brillan.push({ p: [lx, ly, lz], r, quien, k });
+        }
+      } else {
+        const p = b.p as { x: number; y: number; h: number }, suelo: P3 = [p.x, p.h, p.y], mano = enPuno(quien, r), k = b.donde === "aLaMano" ? suave(b.u) : 1 - suave(b.u);
+        donde = mezcla(suelo, b.donde === "aLaMano" ? mano : enMano(quien, "habil"), k, 0.03);
+        enPiso = k < 0.6;
+      }
+      v.poner(quien, donde, r, giroDe(d, quien, h.t, q1), prende, lugar >= 0 ? suave(pasa / 0.3) : 0);
+      puestas.set(quien, { p: donde, r });
+      if (enPiso && Math.hypot(donde[0], donde[2]) > hoyo) enTierra.push([donde, r, quien]);
     }
-    // El vitral de cada una que volvió, delante de su dueño: queda hasta el final.
-    for (const x of d.tiros) {
-      const u = Math.min(1, (h.t - x.t - x.salida.vuelo - VUELVE + 0.08) / 0.4);
-      if (u <= 0) continue;
-      // Con el golpe crecen y brillan todos a la vez, encima del grande: son los colores de quienes jugaron.
-      const { x: ax, z: az, r: mide } = e.manchas[c.enLaRonda.indexOf(x.diana)] as Mancha, r = mide * (1 + 0.5 * Math.sin(Math.PI * u) * (1 - u)) * (1 - (1 - u) ** 3) * (1 + 0.3 * suave((luz.golpe - 0.2) / 0.8));
-      v.enLaSal(1, ax, az, 2 * r, 2 * r, 0.3, 1, vidrioDe(d, x.diana));
+    // Primero las sombras de la gente, después las de las bolillas y arriba las luces.
+    if (motor.ajustes.sombras !== "mapa") for (let i = 0; i < Math.min(d.n, 400); i++) {
+      if (sacadas.has(i) || !g.seVe(i) || (d.n > A_TODAS && !d.finalistas.includes(i))) continue;
+      const q = g.donde(i, h);
+      v.enLaTierra(2, q.x + dx * q.alto * 0.16, lomaEn(q.z), q.z + dz * q.alto * 0.16, q.alto * 0.62, q.alto * (0.75 + 0.5 * luz.baja), giroSol, 0.75);
     }
-    // A cuál le van a pegar: un aro de tiza que late, menos en el último tiro.
-    const digo = anuncioDeDiana(d, h.t);
-    if (digo) {
-      const mide = 4.6 * RADIO_VIDRIO * (1 + 0.16 * digo.pulso);
-      v.enLaSal(3, digo.tiro.impacto.x, digo.tiro.impacto.y, mide, mide, 0, 0.45 + 0.55 * digo.pulso, [0xe0338f, 0, 0]);
+    for (const [p, r, quien] of enTierra) {
+      const sube = Math.max(0, p[1] - r), largo = r * (2.5 + 1.6 * luz.baja), lejos = largo * 0.32 + sube * 0.9;
+      v.enLaTierra(0, p[0] + dx * lejos, 0.002, p[2] + dz * lejos, r * 2.3, largo, giroSol, (1 - suave(sube / 0.5)) * 0.95, vidrioDe(d, quien));
     }
-    // Sin mapa de sombras, un óvalo debajo de cada uno de la ronda. También en lo más justo: cuesta nada, y sin él la gente flota.
-    // Quien ya se fue a la tarima o a las gradas se lleva el suyo.
-    if (motor.ajustes.sombras !== "mapa") for (const q of c.ronda.flatMap((_, i) => (sacadas.has(c.enLaRonda[i] as number) ? [] : [c.enRondaAbierta(i, h.tr)]))) if (q.y < 0.1) v.enLaSal(2, q.x + dx * q.alto * 0.4, q.z + dz * q.alto * 0.4, q.alto * 0.6, q.alto * (1 + luz.baja), giroSol, 0.8);
+    for (const i of duenosDe(d, h.t)) {
+      // Quien va ganando está parado en un claro de sol.
+      const q = g.donde(i, h), { ahora } = estanciaDe(d, i, h.t);
+      if (!sacadas.has(i) && pasado(d.ganadores.indexOf(i)) < 0) v.enLaTierra(1, q.x, 0.001, q.z, q.alto * 0.95, q.alto * 0.62, 0, 0.62 * suave((h.t - ahora.desde) / E - 0.5), [AL_SOL, vidrioDe(d, i)[0], vidrioDe(d, i)[1]]);
+    }
+    for (const { p, r, quien, k } of brillan) v.enLaTierra(1, p[0], p[1] + 0.004, p[2], r * 6.4 * k, r * 6.4 * k, 0.6 * quien, 0.95 * k, vidrioDe(d, quien));
+    // Con el golpe, los colores de todas corren por la tierra hasta el hoyo.
+    const golpe = golpesDePremios(M, d.n).en[0] as number, corre = M && h.t >= d.duracion ? (h.tr - golpe) / 0.75 : 0;
+    if (corre > 0) {
+      const queda = 1 - 0.55 * suave((h.tr - golpe - 1.1) / 0.9);
+      for (const { p, r, quien } of brillan) {
+        const l = Math.hypot(p[0], p[2]) || 1, a = hoyo * 0.8, medio = (l + a) / 2 / l;
+        v.enLaTierra(3, p[0] * medio, 0.012, p[2] * medio, r * 2.6, l - a, Math.atan2(p[0], p[2]), queda, vidrioDe(d, quien), Math.min(1, corre));
+      }
+    }
   };
 
-  const ponerGranos = (e: Escena, h: Hora, hayGolpe: boolean): void => {
+  const ponerGranos = (e: Escena, h: Hora, hayGolpe: boolean, luz: ReturnType<typeof luzDe>): void => {
     let n = 0;
     const grano = (x: number, y: number, z: number, luce: number, tinte: number): void => {
       if (n >= GRANOS) return;
@@ -363,44 +302,42 @@ export const fabrica: Fabrica3D<EntradaBolillas> = (motor, o) => {
       color.setHex(tinte);
       tonos.setXYZW(n++, color.r, color.g, color.b, luce);
     };
-    for (const [i, x] of e.polvos.entries()) {
-      const edad = (x.real ? (hayGolpe ? h.tr : -1) : h.t) - x.t;
+    for (const [i, x] of e.tierra.entries()) {
+      const edad = x.real ? (hayGolpe ? h.tr : -1) - x.t : (h.t - x.t) / e.d.E;
       if (edad < 0 || edad > 0.55) continue;
       for (let j = 0; j < 12; j++) {
         const a = 6.283 * hash(i * 31 + j, 411), va = (0.25 + 0.5 * hash(i * 31 + j, 412)) * x.f, sube = (0.4 + 0.64 * hash(i * 31 + j, 413)) * x.f;
-        grano(x.x + Math.cos(a) * va * edad, Math.max(0.004, 0.02 + sube * edad - 2.4 * edad * edad), x.z + Math.sin(a) * va * edad * 0.8, 1, 0xffffff);
+        grano(x.x + Math.cos(a) * va * edad, Math.max(0.004, 0.02 + sube * edad - 2.4 * edad * edad), x.z + Math.sin(a) * va * edad * 0.8, 1, j % 3 ? 0xa8512f : 0xe09a6c);
       }
     }
-    // Del golpe en adelante sube polvo de sal, del color que acaba de pintar cada quien que ganó.
-    const desde = golpesDePremios(e.d.ganadores.length, e.d.n).en;
-    if (hayGolpe) e.d.ganadores.slice(0, 3).forEach((quien, lugar) => {
-      const pasa = h.tr - (desde[lugar] as number), de = dondeEspera(e.d, quien), tonosSuyos = vidrioDe(e.d, quien);
-      if (pasa < 0) return;
-      for (let j = 0; j < Math.round((lugar ? 24 : 64) * Math.max(0.3, motor.ajustes.particulas)); j++) {
-        const a = 6.283 * hash(j, 431 + lugar), lejos = (lugar ? 0.2 + hash(j, 434) : 0.4 + 3.4 * hash(j, 434)), sale = 0.05 + 0.16 * lejos + 0.5 * hash(j, 435), vida = pasa - sale;
-        if (vida < 0) continue;
-        const u = (vida * (0.12 + 0.1 * hash(j, 436)) + 0.3 * (1 - Math.exp(-3 * vida))) % 1.5, x = de.x + Math.cos(a) * lejos + 0.06 * Math.sin(vida * 1.3 + j), z = de.y + Math.sin(a) * lejos;
-        grano(x, 0.02 + u, z, 0.95 * suave(vida * 4) * (1 - suave((u - 1) / 0.5)), tonosSuyos[j % 3] as number);
-      }
-    });
-    // Cristales de sal que flotan y se prenden al pasar por la luz.
-    const flotan = Math.round(110 * motor.ajustes.particulas);
+    // El polvo que flota y se prende al pasar por un rayo de sol, más fuerte con el golpe.
+    const flotan = Math.round(90 * motor.ajustes.particulas);
     for (let i = 0; i < flotan; i++) {
-      const x = ((hash(i, 421) + h.t * 0.006 * (0.5 + hash(i, 424))) % 1) * 6 - 3, y = 0.08 + 1.4 * hash(i, 423) + 0.05 * Math.sin(h.t * 0.6 + i);
-      grano(x, y, 1.6 - 5 * hash(i, 422), 0.12 + 0.75 * Math.max(0, Math.sin(h.t * (0.7 + hash(i, 425)) + i * 1.7)) ** 3, i % 3 ? 0xffe9c4 : 0xffd0e4);
+      const x = ((hash(i, 421) + h.t * 0.005 * (0.5 + hash(i, 424))) % 1) * 6 - 3, y = 0.1 + 1.3 * hash(i, 423) + 0.05 * Math.sin(h.t * 0.6 + i);
+      grano(x, y, 1.4 - 4 * hash(i, 422), (0.08 + 0.6 * Math.max(0, Math.sin(h.t * (0.7 + hash(i, 425)) + i * 1.7)) ** 3) * (0.7 + 0.5 * luz.golpe), 0xffe6b0);
     }
     uPantalla.value = motor.tamano().h * motor.ajustes.pixelRatio;
     polvo.setDrawRange(0, n);
     deGranos.needsUpdate = tonos.needsUpdate = true;
   };
 
+  /** Lo que todos miran: la bolilla que rueda, y si no hay ninguna, a quien está en la raya, o el hoyo. */
+  const queMirar = (e: Escena, h: Hora): P3 => {
+    const { d, g } = e;
+    const tiro = d.tiros.find((x) => h.t > x.tTira - 0.9 * d.E && h.t < x.t + 0.45 * d.E);
+    if (!tiro) return [0, 0.1, 0.1];
+    if (h.t >= tiro.tTira) {
+      const p = bolillaDe(d, tiro.quien, h.t).p;
+      if (p) return [p.x, p.h, p.y];
+    }
+    const q = g.donde(tiro.quien, h);
+    return [q.x, 0.4 * q.alto, q.z];
+  };
+
   const laVista: Vista3D<EntradaBolillas> & ConFiesta = {
     conSuGente: true,
     gradasConVarios: true,
-    /**
-     * La fiesta, sin cambiar de lugar: quien ganó, adelante del círculo y con su canica en la mano, y atrás el Salar pintado hasta el
-     * horizonte y la gente con las suyas en alto.
-     */
+    /** La fiesta, sin cambiar de lugar: quien ganó, adelante del hoyo y con su bolilla en la mano, y atrás el claro lleno de luces. */
     fiesta({ ganadores, retrato }) {
       if (!esc) return null;
       const { d, g, v, parada } = esc, alto = 1.05 * K, ahora = vista, adelante = puestoDeGanar(0, d.ganadores.length, parada).z + 0.33;
@@ -416,7 +353,7 @@ export const fabrica: Fabrica3D<EntradaBolillas> = (motor, o) => {
         gente: {
           donde(persona) {
             if (!g.seVe(persona)) return null;
-            const q = g.donde(persona, ahora);
+            const q = g.donde(persona, vista);
             return { x: q.x * K, y: q.y * K, z: q.z * K, giro: q.giro, alto: q.alto * K };
           },
           sacar(persona) {
@@ -431,7 +368,7 @@ export const fabrica: Fabrica3D<EntradaBolillas> = (motor, o) => {
       motor.cuadro(e, perfil(), (_mapa, pose) => {
         const d = e.plan;
         if (!d) return;
-        const p: Pant = { w: e.w, h: e.h, k: e.u, top: e.top, bottom: e.bottom, cartel: e.cartel }, h: Hora = { t: e.t, tr: e.tr }, parada = esParada(p);
+        const p: Pant = { w: e.w, h: e.h, k: e.u, top: e.top, bottom: e.bottom, ...(e.cartel === undefined ? {} : { cartel: e.cartel }) }, h: Hora = { t: e.t, tr: e.tr }, parada = esParada(p);
         if (enFiesta) {
           if (h.tr > enFiesta.tr) enFiesta = { ...h };
           else h.tr = enFiesta.tr + Math.max(0, h.t - enFiesta.t);
@@ -444,48 +381,32 @@ export const fabrica: Fabrica3D<EntradaBolillas> = (motor, o) => {
           esc = armar(d, e.nombres, p);
           vieja?.soltar();
         } else if (esc.pantalla !== deLaPantalla(p)) {
-          if (esc.parada !== parada) esc.girar(parada);
+          if (esc.parada !== parada) {
+            esc.parada = parada;
+            esc.g.mudar(parada);
+            esc.tierra = conSuTierra(d, esc.peso, parada);
+          }
+          claro?.acomodar(claroDe(d.n, parada), tomaDelLugar(p, d.n, Math.max(1, d.ganadores.length)), p);
           esc.mira = crearMira(d, p);
           esc.pantalla = deLaPantalla(p);
           esc.g.detallar(detalle(d, esc.mira, p));
         }
-        const { c, g, v } = esc, S = salar as Salar;
+        const { g, v } = esc, S = claro as Claro;
 
         // La cámara es la suya, con el horizonte siempre derecho.
-        const toma = e.toma ?? esc.mira(h);
+        const toma = e.toma ?? esc.mira(h), sacude = e.quieto ? { x: 0, y: 0 } : esc.peso.sacude(h.t);
         Object.assign(pose, { pos: toma.pos.map((x) => x * K), mira: toma.mira.map((x) => x * K), fov: toma.fov, giro: 0 });
-        motor.camara.setViewOffset(p.w, p.h, -toma.cx, -toma.cy, p.w, p.h);
+        motor.camara.setViewOffset(p.w, p.h, -toma.cx - sacude.x * p.h, -toma.cy - sacude.y * p.h, p.w, p.h);
 
-        const luz = luzDe(d, h), golpes = golpesDePremios(d.ganadores.length, d.n).en, hayGolpe = h.t >= d.duracion && d.ganadores.length > 0;
+        const luz = luzDe(d, h), golpes = golpesDePremios(d.ganadores.length, d.n).en, hayGolpe = h.t >= d.duracion && d.ganadores.length > 0, desde = h.t / d.E;
         const pasado = (lugar: number): number => (hayGolpe && lugar >= 0 && lugar < d.ganadores.length ? h.tr - (golpes[lugar] as number) : -1);
-        S.cuadro({
-          hora: h.t, baja: luz.baja, sombra: luz.sombra, golpe: luz.golpe, ...ultimoSol(d, h),
-          vitrales: [0, 1, 2].map((lugar) => {
-            const pasa = pasado(lugar);
-            if (pasa < 0) return { x: 0, z: 0, r: 0, fuerza: 0 };
-            const q = dondeEspera(d, d.ganadores[lugar] as number), u = Math.min(1, pasa / 0.6);
-            // El del primero corre hasta el horizonte. Los otros, un círculo cada uno.
-            return { x: q.x, z: q.y, r: lugar === 0 ? 0.2 * Math.exp(6.6 * u) : (lugar === 1 ? 1.3 : 0.9) * (1 - (1 - u) ** 3), fuerza: suave(pasa / 0.08) };
-          }),
-        }, pose);
+        const hoyo = hoyoEn(d, h.t), suyo = radioDelHoyo(Math.max(1, d.ganadores.length)), k = d.n > CANICAS_MAX ? Math.min(1, Math.max(0, (hoyo - suyo) / 0.02)) : 0;
+        S.cuadro({ hora: h.t, baja: luz.baja, cerca: luz.cerca, golpe: luz.golpe, hoyo, r: BOLILLA_R + (radioCon(d.n) - BOLILLA_R) * k, foco: Number.isFinite(d.duracion) ? suave(desde / 0.8) * (1 - suave((desde - 2.8) / 0.7)) : 0.6, entra: Number.isFinite(d.duracion) ? 1 - suave(desde / 2.2) : 0, corre: toma.cy / p.h }, pose.pos, pose.mira);
 
-        // Todos miran la canica que se mueve, y si no hay ninguna, el medio del círculo.
-        const vuelos = d.canicas.map((_, s) => c.canica(s, h)), choca = d.tiros.find((x) => h.t > x.tMano && h.t < x.t + 0.3);
-        const mira: P3 = c.deMano(h.t).find((x) => x.vuela)?.p ?? vuelos.find((x) => x.donde === "aire")?.p ?? (choca ? [choca.empuje.donde.x, 0.1, choca.empuje.donde.y] : [0, 0.12, 0.2]);
-        /** Cuánto sol atraviesa la canica que alguien tiene en la mano: la de quien ya la recuperó, entera. */
-        const prende = (persona: number): number => {
-          const s = d.canicas.indexOf(persona);
-          if (s < 0) return 0.25 + 0.75 * suave((h.t - (d.oleadas.find((x) => x.gente.includes(persona))?.t ?? 1e9) - 0.2) / 0.5);
-          const suyo = vuelos[s] as Vuelo, gana = d.ganadores.indexOf(persona);
-          if (gana >= 0) return suave(pasado(gana) / 0.2);
-          return suyo.donde === "mano" && h.t > (d.entradas[s]?.t ?? 0) + 1 ? suave(suyo.hace / 0.25) : 0;
-        };
-        g.cuadro(h, mira);
-        ponerCanicas(esc, h, S, luz, pasado, vuelos, prende, parada);
+        g.cuadro(h, queMirar(esc, h));
+        ponerBolillas(esc, h, luz, pasado);
         v.fin();
-
-        esc.gradas(h.t, hayGolpe ? h.tr : 0);
-        ponerGranos(esc, h, hayGolpe);
+        ponerGranos(esc, h, hayGolpe, luz);
         if (!preparado) {
           preparado = true;
           compilarYa(motor, o.caja);
@@ -495,18 +416,12 @@ export const fabrica: Fabrica3D<EntradaBolillas> = (motor, o) => {
 
     pantallaDe(id) {
       if (!esc) return null;
-      const { d, c, g } = esc, { w, h } = motor.tamano();
+      const { h } = motor.tamano();
       if (id >= CABEZA_DE) {
-        const q = g.donde(id - CABEZA_DE, vista);
+        const q = esc.g.donde(id - CABEZA_DE, vista);
         return motor.pantalla([q.x * K, (q.y + q.alto) * K, q.z * K], [q.x * K, q.y * K, q.z * K]);
       }
-      if (id >= PIES_DE) {
-        const lugar = d.ganadores.indexOf(d.canicas[id - PIES_DE] as number), sube = lugar >= 0 && vista.t >= d.duracion && vista.tr >= (golpesDePremios(d.ganadores.length, d.n).en[lugar] as number);
-        const q = sube ? puestoDeGanar(lugar, d.ganadores.length, w < h) : c.puestoDe(id - PIES_DE), s = motor.proyectar(q.x * K, q.y * K, (q.z + 0.12) * K);
-        return s && { x: s.x, y: s.y, alto: 0 };
-      }
-      // Desde `TIZA_DE`, la canica que salió: su nombre va con ella hasta la mano de su dueño.
-      const a = puestas.get(id >= TIZA_DE ? id - TIZA_DE : id), s = a && motor.proyectar(a.p[0] * K, a.p[1] * K, a.p[2] * K);
+      const a = puestas.get(id), s = a && motor.proyectar(a.p[0] * K, a.p[1] * K, a.p[2] * K);
       if (!a || !s) return null;
       const de = motor.camara.position, lejos = Math.hypot(de.x - a.p[0] * K, de.y - a.p[1] * K, de.z - a.p[2] * K);
       const r = (a.r * K * h) / 2 / Math.tan((motor.camara.fov * Math.PI) / 360) / Math.max(0.1, lejos);

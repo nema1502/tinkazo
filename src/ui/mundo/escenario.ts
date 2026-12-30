@@ -40,7 +40,7 @@ export const PISOS: Partial<Record<Game, readonly [noche: string, dia: string]>>
   wheel: ["#3a3048", "#cbbba4"],
   guajojo: ["#2b2c30", "#c9b79a"],
   toborochi: ["#2a3a26", "#b5d49b"],
-  bolillas: ["#4a2f47", "#d8cbcd"],
+  bolillas: ["#5a2c1e", "#d99a74"],
   ...(import.meta.env.VITE_JUEGOS_DE_PREMIO === "1" ? { salar: ["#1c2a66", "#1c2a66"] } : {}),
 };
 const PISO: readonly [string, string] = ["#3a2438", "#ecd9c0"];

@@ -68,7 +68,7 @@ Los momentos de cámara de cada juego:
 | De pie | Abierta sobre la sala mientras cada uno revisa su nombre, con un respiro suave; con cuatro o menos de pie, se acerca a los finalistas; la carta que queda sola se acerca como héroe antes del cartel |
 | El Trueque | La feria entera al armarse; en cada intento sigue al encargo (1,25×) hasta el puesto que lo recibe; en la entrega se acerca a quien espera (1,45×); al final encuadra todas las rutas, con el cartel por encima; sin desenfoque |
 | El Toborochi (apagado en el selector) | El árbol entero respirando un 1 % (en celular, la copa arriba y la alfombra abajo); en las ráfagas, sacudón chico en el pico e inclinación leve de la escena, nunca sobre una flor; desde «quedan dos», el árbol entero con la ronda (hasta 1,2×, sin desenfoque), nunca la visitada; en el silencio se aleja lo justo para que el cartel no lo tape |
-| Bolillas (apagado en el selector) | El círculo de tiza entero durante los tiros: la cámara no persigue ninguno, y baja de a poco con el sol. En el último turno encuadra a las canicas que quedan y los puntos de la tiza adonde van, nunca a una sola. Con el golpe se abre, con quienes ganan adelante y el Salar pintado atrás |
+| Bolillas | Baja entre las hojas y se queda con el lugar entero mientras tiran: el banco, la raya, el hoyo y el pasto entran siempre, y no persigue a ninguna bolilla. En el último tiro se acerca al hoyo con los dos dueños a los costados, nunca a uno solo. Con el golpe se abre, con quienes ganan adelante y el claro lleno de luces atrás |
 
 ### Volver a la pestaña con el contexto perdido
 
@@ -286,7 +286,9 @@ Desde el 24 de diciembre de 2026 (#851) cada juego tiene un tope de trabajo en u
 | Ruleta | 51 | 50 | 82 mil | 1,4 millones | 2 |
 | Guajojó | 41 | 41 | 33 mil | 1,1 millones | 1 |
 | Toborochi | 40 | 38 | 73 mil | 0,7 millones | 1 |
-| Bolillas | 19 | 19 | 87 mil | 1,0 millones | 0 |
+| Bolillas (bajo el árbol, 30 de diciembre) | 19 | 26 | 93 mil | 0,7 millones | 0 |
+
+**El tope de llamadas de Bolillas es el del Toborochi, 45 y 55 (30 de diciembre de 2026).** Era de 25, hecho para un lugar vacío, y ahora se juega bajo un árbol con pasto, cerros y nubes, como en el Toborochi. Medido en la CI con 12 y con 40 personas pide 26 en el celular justo, y 27 en el de 8 GB con 12. Los triángulos, los puntos y los programas quedaron con el tope de antes, y pinta menos que antes.
 
 En ese celular el lienzo del 3D tiene 0,33 millones de puntos y el de PixiJS, que va encima, 1,32 millones. Cada uno se compara con lo suyo. El del 3D lo llena más el sapo, unas cinco veces, y el de PixiJS, la piñata, una vez y cuarto. La piñata es la que más pinta sumando los dos. La vara que tomamos es de 200 llamadas y 300 mil triángulos por cuadro, y ninguno la pasa. Por trabajo no es la placa lo que los frena: era el procesador, y eran dos cosas. La tabla cuenta trabajo, no fluidez: cuánto más parejo anda cada juego después de esto no se midió, ni en un celular de verdad ni en uno imitado.
 

@@ -2,15 +2,15 @@ import {
   Color, DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, Matrix4, PlaneGeometry, Quaternion, ShaderMaterial, SphereGeometry, Vector3, type Group, type Object3D,
 } from "three";
 import type { P3 } from "./bolillas-3d-mira";
-import { RUIDO_GLSL, VITRAL_GLSL, type Salar } from "./bolillas-3d-salar";
+import { RUIDO_GLSL, type Luces } from "./bolillas-3d-luces";
 import type { Basura } from "./motor";
 
 /**
- * Las canicas de vidrio, a contraluz: el borde oscuro, la media luna encendida del lado de quien mira (es la luz del sol que el vidrio
+ * Las bolillas de vidrio, a contraluz: el borde oscuro, la media luna encendida del lado de quien mira (es la luz del sol que el vidrio
  * junta y saca por el otro lado) y el remolino de tres hojas adentro, que se ve girar. Son una sola malla, sean dos o doscientas: el
  * remolino se dibuja recorriendo el vidrio por adentro en cada píxel, así que no hay piezas ni transparencias que ordenar.
  *
- * Con ellas va lo que dejan en la sal: la sombra de color de cada una y el vitral chico de la que salió.
+ * Con ellas va lo que dejan en la tierra: la sombra de color de cada una y la mancha de luz de la que descansa en el pasto.
  */
 
 /** Los tres colores de un vidrio: el cuerpo y las dos llamas del remolino. */
@@ -93,8 +93,8 @@ void main() {
 }`;
 
 /**
- * Lo que hay en la sal debajo de cada cosa. `forma.x`: 0 es la sombra con su luz de color, 1 es el vitral chico, 2, una sombra sola y 3, un aro de tiza.
- * `forma.y` es cuánto se ve, y `forma.z`, cuánto se estira la sombra hacia quien mira.
+ * Lo que hay en la tierra debajo de cada cosa. `forma.x`: 0 es la sombra con su luz de color, 1, la mancha de luz de la que descansa, 2, una
+ * sombra sola, y 3, un chorro de luz de color que corre hacia el hoyo. `forma.y` es cuánto se ve, y `forma.z`, cuánto corrió, de 0 a 1.
  */
 const LUZ_FRAGMENTO = /* glsl */ `
 varying vec2 vP;
@@ -102,24 +102,25 @@ varying vec3 vA, vB, vC;
 varying vec4 vF;
 uniform float uSombra, uGolpe, uHora;
 ${RUIDO_GLSL}
-${VITRAL_GLSL}
 void main() {
   float r = length( vP );
   vec4 c;
-  if ( vF.x > 2.5 ) c = vec4( vA, ( 1. - smoothstep( .045, .075, abs( r - .86 ) ) ) * ( .7 + .3 * ruido( vP * 14. ) ) );
-  else if ( vF.x > 1.5 ) c = vec4( vec3( .2, .11, .32 ), .42 * smoothstep( 1., .1, r ) );
+  if ( vF.x > 2.5 ) {
+    float largo = vP.y * .5 + .5, cabeza = vF.z * 1.25, baila = .22 * sin( largo * 9. - uHora * 7. );
+    float x = abs( vP.x - baila * largo * ( 1. - largo ) * 3. ), k = smoothstep( 1., .15, x ) * smoothstep( cabeza, cabeza - .12, 1. - largo ) * smoothstep( 1., .9, largo );
+    c = vec4( mix( mix( vA, vB, smoothstep( .2, .8, largo ) ), vec3( 1. ), .45 * smoothstep( .35, .0, x ) ) * 1.15, k * .9 );
+  } else if ( vF.x > 1.5 ) c = vec4( vec3( .2, .08, .1 ), .42 * smoothstep( 1., .1, r ) );
   else if ( vF.x > .5 ) {
-    vec4 v = vitral( vP, .5, vA, vB, vC );
-    vec3 luz = mix( v.rgb * ( 1.14 + .05 * sin( uHora * 2. + vA.x * 9. ) ), v.rgb * .2, .85 * v.a );
-    luz *= mix( 1., .74, uSombra * ( 1. - uGolpe ) );
-    // Con el golpe se encienden, con un borde claro que los separa del vitral grande.
-    luz = mix( luz * ( 1. + .25 * uGolpe ), vec3( 1., .97, .9 ), uGolpe * smoothstep( .84, .9, r ) );
-    c = vec4( luz, .93 * smoothstep( 1., .93, r ) );
+    // La luz que junta el vidrio: el corazón claro, el cuerpo de su color y un remolino de los otros dos, como agua al sol.
+    float a = atan( vP.y, vP.x ), agua = ruido( vec2( a * 2.2 + uHora * .35, r * 5. - uHora * .3 ) ), aro = smoothstep( .5, .72, r ) * smoothstep( 1., .74, r );
+    vec3 luz = mix( vA * 1.18 + .06, mix( vB, vC, step( .5, agua ) ), .5 * aro );
+    luz = mix( luz, vec3( 1., .97, .9 ), .75 * smoothstep( .42, .0, r ) );
+    c = vec4( luz * ( 1. + .2 * uGolpe ), ( smoothstep( 1., .25, r ) * .72 + .3 * aro * agua ) * ( .92 + .08 * sin( uHora * 2.3 + vA.x * 9. ) ) );
   } else {
     // La sombra del vidrio es de color: oscura en el borde y clara en el medio, donde el vidrio junta la luz.
     float borde = smoothstep( 1., .62, r );
     float foco = smoothstep( .6, .0, length( vP - vec2( 0., .2 ) ) );
-    vec3 tinta = mix( vA * .34 + vec3( .05, .02, .08 ), vA * 1.3 + .1, foco );
+    vec3 tinta = mix( vA * .3 + vec3( .1, .03, .02 ), vA * 1.3 + .1, foco );
     c = vec4( tinta, borde * mix( .62, .95, foco ) * ( 1. - .5 * uSombra ) );
   }
   if ( c.a * vF.y < .004 ) discard;
@@ -128,16 +129,16 @@ void main() {
 }`;
 
 export interface Vidrios {
-  /** Pone la canica `i` en `p`, de radio `r`, girada. `prende` la pone al sol y `llena`, de 0 a 1, le llena el vidrio de luz: solo la de quien ganó. */
+  /** Pone la bolilla `i` en `p`, de radio `r`, girada. `prende` la pone al sol y `llena`, de 0 a 1, le llena el vidrio de luz: solo la de quien ganó. */
   poner(i: number, p: P3, r: number, giro: Quaternion, prende: number, llena?: number): void;
   sacar(i: number): void;
-  /** Los colores de la canica `i`. */
+  /** Los colores de la bolilla `i`. */
   pintar(i: number, c: Tres): void;
-  /** Una luz en la sal: `que` es 0 la de una canica, 1 un vitral chico, 2 una sombra y 3 un aro de tiza. Se piden en orden, en cada cuadro. */
-  enLaSal(que: 0 | 1 | 2 | 3, x: number, z: number, ancho: number, largo: number, giro: number, seVe: number, colores?: Tres): void;
-  /** Una canica suelta, de radio `r`, para que la lleve otro: es un objeto más de la escena. */
+  /** Una luz en la tierra, a la altura `y`: `que` es 0 la de una bolilla que se mueve, 1 la de una que descansa, 2 una sombra y 3 un chorro de luz. Se piden en orden, en cada cuadro. */
+  enLaTierra(que: 0 | 1 | 2 | 3, x: number, y: number, z: number, ancho: number, largo: number, giro: number, seVe: number, colores?: Tres, corre?: number): void;
+  /** Una bolilla suelta, de radio `r`, para que la lleve otro: es un objeto más de la escena. */
   suelta(c: Tres, r: number): Object3D;
-  /** Al aparato no le alcanza: las mismas canicas, con menos caras. */
+  /** Al aparato no le alcanza: las mismas bolillas, con menos caras. */
   aliviar(): void;
   /** Sube lo del cuadro. */
   fin(): void;
@@ -145,12 +146,12 @@ export interface Vidrios {
   soltar(): void;
 }
 
-export function armarVidrios(B: Basura, mundo: Group, salar: Salar, cuantas: number, luces: number, fina: boolean): Vidrios {
+export function armarVidrios(B: Basura, mundo: Group, lucen: Luces, cuantas: number, luces: number, fina: boolean): Vidrios {
   const c = new Color(), m = new Matrix4(), pos = new Vector3(), escala = new Vector3(), quieto = new Quaternion();
-  const uniforms = { ...salar.comunes, uHaciaElSolV: { value: salar.haciaElSol } };
+  const uniforms = { ...lucen.comunes, uHaciaElSolV: { value: lucen.haciaElSol } };
   const atributo = (n: number, de: number): InstancedBufferAttribute => new InstancedBufferAttribute(new Float32Array(n * de), de).setUsage(DynamicDrawUsage);
 
-  /* -------- las canicas */
+  /* -------- las bolillas */
   const chica = new SphereGeometry(1, 18, 12), geo = !fina ? chica : cuantas > 80 ? new SphereGeometry(1, 24, 16) : new SphereGeometry(1, 32, 22);
   const cuerpo = atributo(cuantas, 3), llama = atributo(cuantas, 3), otra = atributo(cuantas, 3), prendidas = atributo(cuantas, 2);
   for (const [k, a] of Object.entries({ cuerpo, llama, otra, luces: prendidas })) for (const g of [geo, chica]) g.setAttribute(k, a);
@@ -161,16 +162,16 @@ export function armarVidrios(B: Basura, mundo: Group, salar: Salar, cuantas: num
   const nada = new Matrix4().makeScale(0, 0, 0);
   for (let i = 0; i < cuantas; i++) canicas.setMatrixAt(i, nada);
 
-  /* -------- lo que dejan en la sal */
+  /* -------- lo que dejan en la tierra */
   const plano = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2), forma = atributo(luces, 4), de = [atributo(luces, 3), atributo(luces, 3), atributo(luces, 3)] as const;
   plano.setAttribute("forma", forma);
   ["cuerpo", "llama", "otra"].forEach((k, i) => plano.setAttribute(k, de[i] as InstancedBufferAttribute));
-  const deLuz = new ShaderMaterial({ uniforms: salar.comunes, vertexShader: LUZ_VERTICE, fragmentShader: LUZ_FRAGMENTO, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), enSal = new InstancedMesh(plano, deLuz, luces);
-  enSal.frustumCulled = false;
-  enSal.renderOrder = 1;
-  enSal.instanceMatrix.setUsage(DynamicDrawUsage);
+  const deLuz = new ShaderMaterial({ uniforms: lucen.comunes, vertexShader: LUZ_VERTICE, fragmentShader: LUZ_FRAGMENTO, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), enTierra = new InstancedMesh(plano, deLuz, luces);
+  enTierra.frustumCulled = false;
+  enTierra.renderOrder = 1;
+  enTierra.instanceMatrix.setUsage(DynamicDrawUsage);
 
-  mundo.add(canicas, enSal);
+  mundo.add(canicas, enTierra);
 
   let puestas = 0;
   const colorear = (a: { setXYZ(i: number, x: number, y: number, z: number): unknown }, i: number, x: number): void => {
@@ -191,11 +192,11 @@ export function armarVidrios(B: Basura, mundo: Group, salar: Salar, cuantas: num
     sacar(i) {
       canicas.setMatrixAt(i, nada);
     },
-    enLaSal(que, x, z, ancho, largo, giro, seVe, tres) {
+    enLaTierra(que, x, y, z, ancho, largo, giro, seVe, tres, corre = 0) {
       if (puestas >= luces || seVe <= 0.004) return;
       quieto.setFromAxisAngle(pos.set(0, 1, 0), giro);
-      enSal.setMatrixAt(puestas, m.compose(pos.set(x, 0.002 + 0.0001 * (puestas % 12), z), quieto, escala.set(ancho, 1, largo)));
-      forma.setXYZW(puestas, que, seVe, 0, 0);
+      enTierra.setMatrixAt(puestas, m.compose(pos.set(x, y + 0.003 + 0.0001 * (puestas % 12), z), quieto, escala.set(ancho, 1, largo)));
+      forma.setXYZW(puestas, que, seVe, corre, 0);
       if (tres) de.forEach((a, k) => colorear(a, puestas, tres[k] as number));
       puestas++;
     },
@@ -218,13 +219,13 @@ export function armarVidrios(B: Basura, mundo: Group, salar: Salar, cuantas: num
       canicas.geometry = chica;
     },
     fin() {
-      enSal.count = puestas;
+      enTierra.count = puestas;
       puestas = 0;
-      for (const a of [canicas.instanceMatrix, prendidas, enSal.instanceMatrix, forma, ...de]) a.needsUpdate = true;
+      for (const a of [canicas.instanceMatrix, prendidas, enTierra.instanceMatrix, forma, ...de]) a.needsUpdate = true;
     },
     soltar() {
-      for (const x of [canicas, enSal]) x.removeFromParent();
-      for (const x of [canicas, enSal, geo, chica, plano, vidrio, deLuz]) x.dispose();
+      for (const x of [canicas, enTierra]) x.removeFromParent();
+      for (const x of [canicas, enTierra, geo, chica, plano, vidrio, deLuz]) x.dispose();
     },
   };
 }

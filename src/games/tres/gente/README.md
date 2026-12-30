@@ -167,7 +167,7 @@ posar(sala, "monta", t, i);
 | Ruleta | En la feria, cada uno con su foquito. Siguen la luz con la mirada (`mira`) | El apagón, y la ola que prende la ciudad |
 | Guajojó | Cada uno cuida su vela (`sostiene`). Le da sueño (`bosteza`, `cabecea`) y se duerme en su hoja (`duerme`) | El ave que abre las alas, y el día que amanece |
 | Toborochi | Cada uno sentado en su flor (`sentado`). A quien suelta el viento lo baja colgado de ella (`cuelga`) | El árbol que se llena de luz por dentro, la gente que baja en su flor y los sombreros que vuelan |
-| Bolillas | Cada uno levanta la canica que le vuelve a la mano (`alienta`) | El color que queda pintado en el piso, y el sol que se va |
+| Bolillas | Quien tira apoya una rodilla y saca el dedo (`senala` con `arregla`), y quien se fue alienta sentado en el pasto | Las luces de color en la tierra, y el sol que baja |
 
 **Lo de la última columna es de ese juego y de ningún otro.** Nadie llora: `lamenta` va con `animo: "fiesta"`, o no va.
 
