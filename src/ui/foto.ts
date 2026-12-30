@@ -14,7 +14,8 @@ import { qrLienzo } from "./qr";
  * Las fotos para compartir un resultado. Qué dicen y cómo se ven lo arma `src/foto/resultado.ts`. Acá se abre el logo, se arma
  * el QR y se elige qué foto sale de cada botón:
  *
- * - `fotoParaMandar`: la cuadrada que viaja con el mensaje. Es la única que lleva el QR con el enlace, porque el mensaje ya lo trae.
+ * - `fotoParaMandar`: la cuadrada que viaja con el mensaje de un orden de turnos. Es la única que lleva el QR con el enlace, porque el
+ *   mensaje ya lo trae. La de un sorteo no viaja: dice quién ganó.
  * - `fotoParaBajar`: la misma, sin QR. Termina en una red o en una cartelera, donde la ve cualquiera, y el enlace abre la lista.
  * - `fotoParaHistoria`: la vertical, sin QR por lo mismo.
  *
@@ -150,7 +151,7 @@ export function fotoParaBajar(d: DatosDeFoto): Promise<Blob | null> {
 
 /**
  * Las dos fotos en un lienzo, con un logo que todavía se está editando: la muestra de la ventana Tu logo (`logo-escenas.ts`). La
- * cuadrada lleva el QR de `enlace`, como la que se manda.
+ * cuadrada lleva el QR de `enlace`, si se le pasa uno.
  */
 export async function fotosDeMuestra(d: DatosDeFoto, logo: HTMLCanvasElement, enlace: string): Promise<{ cuadrada: HTMLCanvasElement; vertical: HTMLCanvasElement }> {
   const { empresa: _empresa, logo: _logo, idioma: _idioma, ...resto } = d;

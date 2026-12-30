@@ -19,6 +19,8 @@ describe("mandar mi foto", () => {
     await mandarMiFoto(s, "Ana Quispe", "Bici", "testnet", () => true);
     expect(abre).toHaveBeenCalledTimes(1);
     expect(abre.mock.calls[0]?.[0]).toMatchObject({ enlace: "", ganadores: ["Ana Quispe"], premio: "Bici" });
+    // Pide que viaje la foto: es lo que dice el botón que se tocó.
+    expect(abre.mock.calls[0]?.[2]).toEqual({ corto: false, miFoto: true });
   });
 
   it("si mientras bajaba empezó otro sorteo, no se abre encima", async () => {

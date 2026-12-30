@@ -132,7 +132,7 @@ describe("los suplentes de un sorteo del SDK o del asistente en Mis sorteos", ()
     ponerLaCaraDeMisSorteos(null);
   });
 
-  it("al compartirlo desde Mis sorteos, quienes ganaron van de un lado y los suplentes aparte", async () => {
+  it("al compartirlo desde Mis sorteos, la foto lleva a quienes ganaron, y nada nombra a los suplentes", async () => {
     // Los toques se conectan una sola vez por página: esta empieza de cero.
     vi.resetModules();
     const hist = await import("./history");
@@ -142,7 +142,7 @@ describe("los suplentes de un sorteo del SDK o del asistente en Mis sorteos", ()
     expect(h.sorteo).toHaveBeenCalledTimes(1);
     const [, ganadores, , , op] = h.sorteo.mock.calls[0] as [string, string[], string, unknown, Record<string, unknown>];
     expect(ganadores).toEqual(["Beto", "Eva"]);
-    expect(op).toMatchObject({ suplentes: ["Gabi", "Hugo"] });
+    expect(JSON.stringify(op)).not.toMatch(/Gabi|Hugo/);
   });
 
   it("la planilla tiene su columna de suplentes, al final: las demás quedan en el lugar de siempre", async () => {

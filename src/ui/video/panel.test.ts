@@ -20,7 +20,7 @@ import { TEXTOS } from "./textos";
 
 type Opciones = Parameters<NonNullable<Parameters<typeof crearFabrica>[0]>>[1];
 const QR = "https://example.org/c/Abcd1234";
-const LISTO: ParaCompartir = { mensaje: `Ganó Ana Paz\n${QR}`, enlace: QR, qr: QR, archivo: "tinkazo-sorteo-4", nombres: 5, fotos: async () => ({ mandar: null, bajar: null, historia: null }) };
+const LISTO: ParaCompartir = { mensaje: `Mirá cómo salió el sorteo\n${QR}`, soloEnlace: true, enlace: QR, qr: QR, archivo: "tinkazo-sorteo-4", nombres: 5, fotos: async () => ({ mandar: null, bajar: null, historia: null }) };
 const GENTE = ["Ana Paz", "Beto Ríos", "Carla Soto", "Diego Luna", "Eva Nina"];
 const uno = { evento: "", participantes: GENTE, ganan: [0], premio: "Termo", ronda: { round: 7, signature: "", randomness: "ab".repeat(32) }, oficial: true, jugado: { [JUNTOS]: "race" as const } };
 const MP4 = new Blob(["un video"], { type: "video/mp4" });
@@ -159,12 +159,12 @@ describe("si el enlace corto no salió", () => {
     expect(armados).toHaveLength(1);
   });
 
-  it("si no hay ninguno para el QR también lo dice, y la foto se manda con un toque", async () => {
+  it("si no hay ninguno para el QR también lo dice, y el enlace se manda con un toque", async () => {
     await abrir({}, { alAbrir: "video" }, { qr: "" });
     await calma();
     expect($<HTMLElement>(".vd-panel").hidden).toBe(false);
     expect($(".vd-dice").textContent).toBe(TEXTOS.es.sinEnlace);
-    boton("Mandar la foto").click();
+    boton("Mandar el enlace").click();
     await vi.waitFor(() => expect(abiertas).toHaveLength(1));
   });
 
@@ -278,7 +278,7 @@ describe("mientras se arma", () => {
     expect($(".vd-panel").dataset.como).toBe("armando");
   });
 
-  it("si no sale, lo dice, la foto se manda con un toque y se puede probar otra vez", async () => {
+  it("si no sale, lo dice, el enlace se manda con un toque y se puede probar otra vez", async () => {
     await abrir({}, { alAbrir: "video" });
     await calma();
     armados[0]?.mal();
@@ -289,7 +289,7 @@ describe("mientras se arma", () => {
     expect(armados).toHaveLength(2);
     armados[1]?.mal();
     await calma();
-    boton("Mandar la foto").click();
+    boton("Mandar el enlace").click();
     expect($<HTMLElement>(".vd-panel").hidden).toBe(true);
     await vi.waitFor(() => expect(abiertas).toHaveLength(1));
     expect(canales).toEqual(["whatsapp"]);
@@ -346,6 +346,63 @@ describe("volver a la pantalla con un video a medias", () => {
     cerrar();
     expect(armados[0]?.o.senal.aborted).toBe(false);
     expect(document.querySelectorAll(".vd-burbuja")).toHaveLength(1);
+  });
+});
+
+describe("con el video ya hecho", () => {
+  /** Lo que se ve: el video o la foto. */
+  const enVideo = (): boolean => $(".cmp-dlg").classList.contains("pco-en-video");
+  const hacerlo = async (): Promise<void> => {
+    await abrir({}, { alAbrir: "video" });
+    await calma();
+    armados[0]?.ok(MP4);
+    await calma();
+    $<HTMLDialogElement>("dialog").close();
+  };
+
+  it("Compartir se abre en el video, que es lo que acompaña al mensaje, y no lo arma de nuevo", async () => {
+    await hacerlo();
+    await abrir();
+    await calma();
+    expect([enVideo(), $(".vd-panel").dataset.como, armados.length]).toEqual([true, "listo", 1]);
+    expect(document.activeElement).toBe(boton("Mandar"));
+    boton("Mandar").click();
+    expect(bajadas).toEqual(["tinkazo-sorteo-4-video-horizontal.mp4"]);
+    await vi.waitFor(() => expect(abiertas).toHaveLength(1));
+    expect(decodeURIComponent(abiertas[0] ?? "")).toContain("Mirá cómo salió el sorteo");
+    // La foto sigue a un toque.
+    boton("Foto").click();
+    expect(enVideo()).toBe(false);
+  });
+
+  it("mientras el enlace no llega, Mandar está apagado. Cuando llega se prende, con el foco en él", async () => {
+    await hacerlo();
+    let llega = (): void => undefined;
+    await abrir({}, { preparar: () => new Promise((ok) => (llega = () => ok(LISTO))) });
+    expect([enVideo(), boton("Mandar").disabled]).toEqual([true, true]);
+    llega();
+    await calma();
+    expect(boton("Mandar").disabled).toBe(false);
+    expect(document.activeElement).toBe(boton("Mandar"));
+    boton("Mandar").click();
+    await vi.waitFor(() => expect(abiertas).toHaveLength(1));
+  });
+
+  it("el de otro sorteo no cuenta: se abre en la foto", async () => {
+    await hacerlo();
+    await abrir({ ganan: [3] });
+    expect(enVideo()).toBe(false);
+  });
+
+  it("con la foto ya a la vista no se cambia la pantalla debajo del dedo", async () => {
+    await hacerlo();
+    let llega = (): void => undefined;
+    const video = new Promise<NonNullable<Awaited<NonNullable<Paquete["video"]>>>>((ok) => (llega = () => ok((p) => montarElVideo(p, videosDe(uno), fabrica))));
+    await abrir({}, { video });
+    llega();
+    await calma();
+    expect(document.querySelector(".vd-que")).not.toBeNull();
+    expect(enVideo()).toBe(false);
   });
 });
 

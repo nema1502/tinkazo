@@ -112,7 +112,7 @@ describe.each(["verificar.html", "evento.html"] as const)("Ver el video en %s", 
     // Ningún texto de la pantalla es el nombre de su clave.
     const dlg = document.querySelector("dialog.cmp-dlg") as HTMLElement, dichos: string[] = [];
     for (const e of [dlg, ...dlg.querySelectorAll("*")]) dichos.push(e.getAttribute("aria-label") ?? "", e.children.length ? "" : (e.textContent ?? "").trim());
-    expect(dichos).toContain(T.es["cmpMandar"]);
+    expect(dichos).toContain(T.es["cmpMandarEnlace"]);
     expect(dichos.filter((x) => /^[a-z]+[A-Z]\w*$/.test(x))).toEqual([]);
   });
 });

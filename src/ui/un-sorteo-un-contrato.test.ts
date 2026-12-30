@@ -221,6 +221,9 @@ const veces = <T>(n: number, x: T): T[] => Array.from({ length: n }, () => x);
 const SHOW = { show: "1:race.2:race.1:race.0" };
 const enlaces = <T extends typeof COMPROBANTE>(p: T) => [[p], [p], [{ ...p, ...SHOW }]];
 
+/** El día del sello de prueba (el segundo 1), que cambia con la zona de la máquina. */
+const SU_DIA = new Intl.DateTimeFormat("es", { day: "numeric", month: "long" }).format(new Date(1000));
+
 /** Un sorteo sellado que se graba mientras la sala mira. */
 const CON_SELLO = {
   fetchRound: [[RONDA]],
@@ -241,7 +244,7 @@ const CON_SELLO = {
   acreditarEnSegundoPlano: [["GAAA", "primer_sorteo"]],
   // Una por cada vez que se arma lo que se comparte: al pintar cada premio, al compartir y al contarlo.
   refDe: veces(7, [REF]),
-  clipboard: [[`Sorteo de prueba: ganaron Ana Vargas, Miguel Arce y Carlos Choque\n${ENLACE}`]],
+  clipboard: [[`Mirá cómo salió el sorteo de prueba del ${SU_DIA}\n${ENLACE}`]],
   abrirSorteo: [[{ ...COMPARTE, numero: "7", red: "testnet", ref: { ref: 1 } }, "es", { corto: true }]],
   mostrarResultado: [[ENLACE]],
 };
@@ -257,7 +260,7 @@ const SIN_SELLO = {
     ["share", { channel: "copy" }, null],
     ["share", { channel: "qr_big" }, null],
   ],
-  clipboard: [[`Ganaron Ana Vargas, Miguel Arce y Carlos Choque, sin sello\n${ENLACE}`]],
+  clipboard: [[`Mirá cómo salió el sorteo sin sello del ${SU_DIA}\n${ENLACE}`]],
   abrirSorteo: [[{ ...COMPARTE, sinSello: true }, "es", { corto: true }]],
   mostrarResultado: [[ENLACE]],
 };

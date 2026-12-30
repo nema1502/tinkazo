@@ -5481,7 +5481,7 @@ export function shareProof(enVideo?: unknown): void {
   decirDeCompartir("");
   // Copiar el mensaje y mandarlo por correo, que en la página están en Más y en el mundo no se ven (#854).
   const alMostrar = document.body.dataset.mundo
-    ? (dlg: HTMLElement): void => void import("./compartir-mas").then((x) => x.sumarCopiarYCorreo(dlg, mensajeParaCopiar, () => contarCompartido("copy"))).catch(() => undefined)
+    ? (dlg: HTMLElement): void => void import("./compartir-mas").then((x) => x.sumarCopiarYCorreo(dlg, mensajeParaCopiar, contarCompartido)).catch(() => undefined)
     : undefined;
   void import("./compartir")
     .then((m) => {
