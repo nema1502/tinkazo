@@ -632,15 +632,31 @@ export async function paqueteDeEvento(
   // esa noche. Se cuentan al partir, para que ninguna parte pase el tamaño de un enlace. Sin la bandera, ninguna nombra
   // nada y los enlaces son los de siempre.
   const tituloDeParte = (i: number, de: number): string => (de > 1 ? `${titulo}: ${rellenar(cad(lang, "evParte"), { i: i + 1, n: de })}` : titulo);
-  const { grupos, otras, sinOtras } = noche
+  const sinPresentacion = (grupo: SorteoDelEvento[]) =>
+    grupo.map(({ show: _, ...s }: SorteoDelEvento & { show?: unknown }) => s);
+  let { grupos, otras, sinOtras } = noche
     ? await partirConLasOtras(titulo, sorteos, tituloDeParte)
     : { grupos: await partirEvento(titulo, sorteos), otras: [], sinOtras: false };
+  // Las referencias a las otras partes sí intervienen en lo que se comprueba.
+  // Si el margen no alcanza, darles prioridad sobre la presentación.
+  if (sinOtras && sorteos.some(s => "show" in s)) {
+    const original = await partirConLasOtras(titulo, sinPresentacion(sorteos), tituloDeParte);
+    if (!original.sinOtras) ({ grupos, otras, sinOtras } = original);
+  }
   const n = grupos.length;
   const parte = (i: number): string => rellenar(cad(lang, "evParte"), { i, n });
   const partes = await Promise.all(
     grupos.map(async (g, i) => {
       const tt = tituloDeParte(i, n);
-      return { titulo: tt, enlace: await eventoUrl(tt, g, base, otras[i]), sorteos: g };
+      let enlace = await eventoUrl(tt, g, base, otras[i]);
+      // Un sorteo indivisible, el título o el margen entre partes pueden agotar el espacio.
+      // Antes que dejar fuera un dato del evento, quitar la presentación opcional.
+      if (enlace.length > EVENTO_PRESUPUESTO_CARACTERES && g.some(s => "show" in s)) {
+        const sinShow = sinPresentacion(g);
+        enlace = await eventoUrl(tt, sinShow, base, otras[i]);
+        return { titulo: tt, enlace, sorteos: sinShow };
+      }
+      return { titulo: tt, enlace, sorteos: g };
     }),
   );
   const enlaces = n > 1 ? partes.map((p, i) => `${parte(i + 1)}: ${p.enlace}`).join("\n") : (partes[0]?.enlace ?? "");

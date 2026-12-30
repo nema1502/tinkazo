@@ -6,7 +6,8 @@ import "./pagina";
 import "./version-nueva";
 import "./al-imprimir";
 import { $, esc } from "./dom";
-import { pintarLeyenda } from "./ui/leyenda";
+import { ofrecerRepeticion } from "./ui/ofrecer-repeticion";
+import { separarShow } from "./ui/repeticion-enlace";
 import { filaVisible, htmlDeLosGanadores, lugarDeLaLista } from "./ui/ganadores-de-la-verificacion";
 import { formaDeLista, hayLineasDePersona } from "./campana/forma-de-lista";
 import { esLineaDePersona } from "./campana/forma-persona";
@@ -330,15 +331,27 @@ async function main(): Promise<void> {
     });
   }
   let proof: Proof | null = null;
+  let show: unknown;
+  const repetir = (p: Proof, r: Revision): void => {
+    const fila = $("btn-compartir").parentElement;
+    if (fila && show) ofrecerRepeticion(fila, r, show, premioDe(r, p.prize, []));
+  };
   // Esa noche aparece vacía antes de que llegue lo que dice: así el lector de pantalla la anuncia cuando cambia.
   if (conNoche) $("v-noche").hidden = false;
   // Los textos, el tema, la cabecera y el idioma ya los puso `pagina.ts`. Las
   // comprobaciones no viven en `data-i`: se repintan al cambiar de idioma.
-  const pintarLaLeyenda = (): void => pintarLeyenda($("leyenda-box"), new URLSearchParams(location.search).get("juego"), getLang(), { titulo: t("leyendaTitulo"), fuente: t("leyendaFuente") });
+  const pintarLaLeyenda = (): void => {
+    const id = new URLSearchParams(location.search).get("juego");
+    if (id) void import("./ui/leyenda").then(m => m.pintarLeyenda($("leyenda-box"), id, getLang(), { titulo: t("leyendaTitulo"), fuente: t("leyendaFuente") })).catch(() => undefined);
+  };
   onLangChange(() => {
     pintarLaLeyenda();
     repintarDetalles();
-    if (actual) contar(actual.proof, actual.r);
+    if (actual) {
+      contar(actual.proof, actual.r);
+      document.querySelector("[data-repeticion]")?.remove();
+      repetir(actual.proof, actual.r);
+    }
     pintarSellos();
     pintarNoche();
   });
@@ -358,7 +371,7 @@ async function main(): Promise<void> {
   enlaceVerificado = withMode(location.origin + location.pathname + location.hash, modoDelEnlace);
 
   try {
-    proof = await decodeProof(location.hash, conNoche);
+    ({ proof, show } = separarShow(await decodeProof(location.hash, conNoche)));
   } catch {
     if (await traeUnEvento(location.hash)) return abrirElEvento();
     // Una dirección escrita a mano no trae ningún enlace: no se le dice que se cortó. Uno que llegó cortado no es una trampa: falta una parte.
@@ -400,6 +413,7 @@ async function main(): Promise<void> {
   actual = { proof, r: revision };
   pintarComprobaciones(proof, revision);
   contar(proof, revision);
+  repetir(proof, revision);
   if (ref && preguntaConResultado(revision)) montarConfianza($("confianza"), ref);
   // Después del resultado y de las comprobaciones, la leyenda del juego (si el enlace trae `?juego=`).
   pintarLaLeyenda();
