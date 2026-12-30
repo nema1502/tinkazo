@@ -1,6 +1,7 @@
 /** Lo que el video del sorteo necesita saber. Nada de esto sale del aparato. */
 
 import type { Lang } from "../idioma";
+import type { Logo } from "../logo";
 import type { Dibujo } from "../premios-vivos/dibujos";
 import type { Beacon, Game } from "../state";
 
@@ -37,6 +38,8 @@ export interface SorteoDelVideo {
   readonly idioma: Lang;
   /** Un sorteo de Prueba lo dice. */
   readonly oficial: boolean;
+  /** El logo de quien pone los premios: va en una pancarta atrás de quien ganó. */
+  readonly logo?: Logo;
 }
 
 export { CUADROS_POR_SEGUNDO, MEDIDAS_DEL_VIDEO, type Forma, type Medida } from "../video-camino";

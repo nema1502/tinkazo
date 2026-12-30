@@ -3,6 +3,7 @@ import "./ganaron.css";
 import "../../premios-vivos/premios-vivos.css";
 import "./show.css";
 import { conTodosSusEstilos } from "../../carga-con-salida";
+import { cargaOpcional } from "../../carga-opcional";
 import "./que-sigue.css";
 import { conMundo, ponerCaraDelShow, type AlCoronar, type PuntoDelGolpe } from "../../games/cara";
 import { fiestaAbierta, mundoAnotado, type Encuadre, type FiestaAbierta, type QuienFesteja } from "../../games/tres/fiesta/puente";
@@ -25,6 +26,7 @@ import { boton, dibujar, nodo, nombrar, quieto } from "../mundo/piezas";
 import { prepararRetratos } from "../mundo/retratos";
 import { entreCuantos, seguirLaGrabacion } from "../en-grande-comun";
 import { enfocarElPrimeroQueSeVe, LAS_DEL_MUNDO } from "../foco-a-la-vista";
+import { logoActual } from "../../logo-guardado";
 import { logoDelSorteo, piezaEnGrande } from "../logo-sorteo";
 import { premioDeLugarEn } from "../lugares-de-meta";
 import { lugarDelProximoShow, ordenDeMuestra } from "../orden-de-premios";
@@ -1090,8 +1092,12 @@ export function montarElShow(): void | Promise<void> {
   });
 
   ponerPantallaDelShow({
+    // Es un adorno: sin ella queda el logo de la esquina, y que no baje no despierta ningún aviso en el momento del sorteo.
+    marca: (logo, oscuro) => void cargaOpcional(import("./pancarta").then((m) => m.pancartaDe(logo, oscuro))),
     gente(nombres) {
       void adelantarLoDeVarios();
+      // Con un logo puesto, todo lo de la marca baja acá, con la página quieta: si recién bajara con el juego andando, sin internet el momento quedaría sin ella.
+      if (logoDelSorteo() ?? logoActual()) void cargaOpcional(import("./pancarta").then((m) => m.bajarLoDemas()));
       const estan = dibujarLaGente(nombres);
       return () => estan() && !vieneLoDeVarios();
     },

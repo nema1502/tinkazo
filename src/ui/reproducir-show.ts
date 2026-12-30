@@ -1,5 +1,7 @@
 import "../iconos.css";
 import "./reproducir-show.css";
+import { cargaOpcional } from "../carga-opcional";
+import type { Logo } from "../logo";
 import type { Revision } from "../protocol/verificacion";
 import { app, CUENTA_SECONDS, conCuenta, forceMotion, hayCadenaEnElShow, setCardSeconds, setLugarDelShow, setNumerosDelShow, setShowGate, setShowJunto, setYaContaron, skipMotion, type Beacon, type Frozen } from "../state";
 import { getLang } from "../idioma";
@@ -35,6 +37,8 @@ export interface SorteoAVer {
   readonly premio: string;
   /** Quienes quedaron de suplentes, por su puesto en la lista: el final los nombra aparte. */
   readonly suplentes?: readonly number[];
+  /** La marca de quien puso los premios, si el comprobante la trae: va donde fue en su sorteo. */
+  readonly logo?: Logo | null;
   /** Arranca con el número recién salido: no es una repetición, y no lo dice. */
   readonly enVivo?: boolean;
 }
@@ -136,6 +140,9 @@ const yaSeDijo = (): boolean => document.getElementById("race-canvas")?.dataset.
 let saliendo: Promise<unknown> = Promise.resolve();
 /** Atrás cierra la repetición en vez de irse de la página. Uno solo: el paso que sobra se gasta después de cerrar. */
 let atras: AtrasCierra | null = null, cerrarLaDeAhora: (() => void) | null = null;
+
+/** Lo de la marca que trae el comprobante. Baja solo con una, y si no baja el show es el de siempre. */
+const conSuMarca = (hacer: (m: typeof import("./show/pancarta")) => void): void => void cargaOpcional(import("./show/pancarta").then(hacer));
 
 /** Un juego, igual que en la herramienta (`playGame` en `draw.ts`): la tarjeta, el 3D y la escena de quien ganó. Se cumple cuando se cerró. */
 async function jugar({ r, premio, suplentes = [], enVivo }: SorteoAVer, { juego, puestos }: Escena, vistos: readonly number[], beacon: Beacon, salida: Salida): Promise<void> {
@@ -255,7 +262,8 @@ export async function reproducir(sorteos: readonly SorteoAVer[], sonido: AudioCo
     salida.cerrada = true;
     avisar();
   };
-  const enVivo = sorteos.every((s) => s.enVivo), arriba = loDeArriba(cerrar, enVivo), freno = frenarElToqueDeMas();
+  const enVivo = sorteos.every((s) => s.enVivo), conLogo = sorteos.some((s) => s.logo), arriba = loDeArriba(cerrar, enVivo), freno = frenarElToqueDeMas(), elLogo = sorteos[0]?.logo;
+  if (elLogo) conSuMarca((m) => m.enLaEsquina(arriba.querySelector(".st-brand"), elLogo));
   // Antes que la tarjeta y la escena, que con esas teclas saltan o cierran solo lo suyo.
   const conTeclas = (e: KeyboardEvent): void => {
     // Con el foco en la equis, Enter y espacio la aprietan a ella: el clic lo hace el navegador.
@@ -335,6 +343,8 @@ export async function reproducir(sorteos: readonly SorteoAVer[], sonido: AudioCo
       vieneUnShow(r.nombres);
       for (const escena of plan) {
         salida.ultimo = s === sorteos[sorteos.length - 1] && escena === plan[plan.length - 1];
+        // Lista antes del golpe, como en la herramienta (`logo-sorteo.ts`).
+        if (conLogo) conSuMarca((m) => void m.pancartaDe(s.logo ?? null));
         await jugar(s, escena, vistos, beacon, salida);
         if (salida.cerrada) break;
         vistos.push(...escena.puestos);
@@ -348,6 +358,7 @@ export async function reproducir(sorteos: readonly SorteoAVer[], sonido: AudioCo
     if (tapada) await pasar(destapar);
     else hoja.sacar();
     setTimeout(freno.soltar, TOQUE_DE_MAS_MS);
+    if (conLogo) conSuMarca((m) => void m.pancartaDe(null));
     delete body.dataset.showMomento;
     if (conElMundo === undefined) delete body.dataset.mundo;
   }

@@ -5,6 +5,7 @@
 
 import { conTodosSusEstilos } from "../../carga-con-salida";
 import { conMundo } from "../../games/cara";
+import type { Logo } from "../../logo";
 import { enPlenoSorteo } from "./en-pleno-sorteo";
 
 /** Un show que empieza: qué se juega y entre quiénes. Los nombres, como los lee la sala. */
@@ -68,6 +69,8 @@ export interface PantallaDelShow {
   noEstaba(quienes: { nombres: readonly string[]; premio: string } | null): void;
   /** El resultado de un Amigo secreto: la lista de personas con su enlace, sin decir a quién le toca quién. */
   amigo(volverA: HTMLButtonElement): boolean;
+  /** La marca de quien pone los premios, en grande atrás de quienes ganan (`pancarta.ts`), o ninguna. `oscuro`, el que hizo para lo oscuro. */
+  marca?(logo: Logo | null, oscuro: Logo | null): void;
   /** Si para ver a todos juntos falta algo por bajar, lo baja (`varios.ts`). Termina también si no llegó. */
   loQueFalta?(): Promise<void>;
 }

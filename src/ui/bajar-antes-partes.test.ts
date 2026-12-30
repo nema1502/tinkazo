@@ -79,9 +79,12 @@ it("las partes que traen su hoja de estilos la esperan: sin ella no se dan por b
   expect(conHoja.filter((m) => !esperan.includes(m))).toEqual([]);
 });
 
+/** Lo que baja con la pancarta, que pide lo demás de la marca desde su propio archivo. */
+const CON_LA_PANCARTA = (): string[] => modulos("ui/show/pancarta", APARTE);
+
 it("la foto de quien ganó tiene sus personajes y su placa antes de que haga falta", () => {
   // Se piden recién al compartir y su falta se calla: en una pestaña de antes de publicar, la foto salía pelada.
-  expect(modulos("ui/bajar-antes", APARTE)).toEqual(expect.arrayContaining(modulos("ui/foto", APARTE)));
+  expect([...modulos("ui/bajar-antes", APARTE), ...CON_LA_PANCARTA()]).toEqual(expect.arrayContaining(modulos("ui/foto", APARTE)));
 });
 
 it("lo que se pide con el resultado, hasta compartirlo, también bajó antes", () => {
@@ -98,4 +101,11 @@ it("lo que se pide con el resultado, hasta compartirlo, también bajó antes", (
 it("los motivos de lo que queda afuera siguen siendo de algo que se pide aparte", () => {
   const pedidos = new Set(DEL_SORTEO.flatMap((de) => modulos(de, APARTE)));
   expect(Object.keys(NO_HACE_FALTA).filter((m) => !pedidos.has(m))).toEqual([]);
+});
+
+it("con un logo puesto, la marca de quien pone los premios baja entera apenas se sabe la lista: la de la pantalla, la de la foto y su tela en 3D", () => {
+  expect(modulos("ui/show/show", APARTE)).toContain("ui/show/pancarta");
+  expect(leer("ui/show/show")).toMatch(/gente\(nombres\) \{[\s\S]{0,400}if \(logoDelSorteo\(\) \?\? logoActual\(\)\) void cargaOpcional\(import\("\.\/pancarta"\)\.then\(\(m\) => m\.bajarLoDemas\(\)\)\);/);
+  expect(leer("ui/show/pancarta")).toMatch(/bajarLoDemas = .*Promise\.all\(\[import\("[^"]*fiesta\/pancarta"\), import\("[^"]*foto\/pancarta"\)\]\)/);
+  for (const m of ["games/tres/fiesta/pancarta", "foto/pancarta"]) expect(CON_LA_PANCARTA()).toContain(m);
 });

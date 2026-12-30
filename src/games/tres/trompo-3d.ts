@@ -758,10 +758,16 @@ const fabrica: Fabrica3D<EntradaTrompo> = (motor, o) => {
   const vista: Vista3D<EntradaTrompo> & ConFiesta = {
     conSuGente: true,
     gradasConVarios: true,
-    fiesta({ ganadores, retrato }) {
+    fiesta({ ganadores, retrato, pancarta }) {
       fiesta = 0;
       // Con la pantalla parada la gente de las gradas queda justo atrás de las cintas: les cruzaban la cara.
-      sinCintas = ganadores.length > (retrato ? 1 : 8);
+      // Y con la pancarta de una marca atrás de quien ganó, pasaban por delante de su logo.
+      let conTela = !!pancarta, cuantos = ganadores.length;
+      const lasCintas = (parada: boolean): void => void (sinCintas = conTela || cuantos > (parada ? 1 : 8)), estaParada = (): boolean => {
+        const { w, h } = motor.tamano();
+        return h > w * 1.05;
+      };
+      lasCintas(retrato);
       const { x, z, r } = centroDelMundo, alto = ALTO_EN_LA_FIESTA * r;
       piolas?.talla(ALTO_EN_LA_FIESTA / 0.4);
       return {
@@ -773,8 +779,13 @@ const fabrica: Fabrica3D<EntradaTrompo> = (motor, o) => {
         esperaLaTarima: ganadores.length > 1 ? ESPERA_LA_TARIMA : 0,
         // Al juntar a los de todos los premios, o al girar el celular, el podio se arma otra vez: se vuelve a decidir si van las cintas.
         alArmarPodio(podios) {
-          const { w, h } = motor.tamano();
-          sinCintas = podios.length > (h > w * 1.05 ? 1 : 8);
+          cuantos = podios.length;
+          lasCintas(estaParada());
+        },
+        // Si la marca no entra, no hay nada que tapar.
+        conPancarta(si) {
+          conTela = si;
+          lasCintas(estaParada());
         },
         obsequio: (k) => (deOro[k] ? { cosa: deOro[k], donde: "habil", yaLoTiene: true } : null),
         gente: {

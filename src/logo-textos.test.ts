@@ -45,6 +45,9 @@ describe("textos del logo", () => {
       expect(String(T.es[k]), k).not.toMatch(/para todos|de tu comunidad/);
       expect(String(T.en[k]), k).not.toMatch(/for everyone|community/);
     }
+    // Todos los lugares donde sale, y qué no se puede borrar.
+    expect(T.es.tmLogoB).toMatch(/en la foto, en el video y, cifrado, en el enlace corto.*Una foto o un video ya compartidos/);
+    expect(T.en.tmLogoB).toMatch(/in the image, in the video and, encrypted, in the short link.*an image or a video that has already/);
     expect(T.es.tmLogoB).toMatch(/Va en los sorteos de empresa/);
     expect(T.en.tmLogoB).toMatch(/goes on company draws/);
     // Lo que se guarda con la marca, dónde queda, cómo se saca, y dónde está el logo de quien ya tenía uno.

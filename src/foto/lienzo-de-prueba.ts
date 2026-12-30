@@ -57,22 +57,30 @@ export class LienzoDePrueba {
       },
       fillRect: (x: number, y: number, w: number, h: number) => {
         // Lo que no tapa del todo (los rayos y el resplandor) no se pinta: acá se miran los colores lisos.
-        if (typeof c.fillStyle !== "string" || girado) return;
+        if (typeof c.fillStyle !== "string" || !c.fillStyle.startsWith("#") || girado) return;
         const color = [1, 3, 5].map((i) => parseInt(c.fillStyle.slice(i, i + 2), 16));
         for (let j = Math.round(y); j < Math.round(y + h); j++) for (let i = Math.round(x); i < Math.round(x + w); i++) lienzo.poner(i, j, color);
       },
       fillText: (t: string) => void lienzo.textos.push(t),
-      drawImage: (o: LienzoDePrueba, x: number, y: number, w = o.width, h = o.height) => {
+      drawImage: (o: LienzoDePrueba, ...n: number[]) => {
+        // Con nueve datos se copia un pedazo. Uno angosto cae en píxeles enteros.
+        const [sx, sy, sw, sh] = n.length > 4 ? (n.slice(0, 4) as [number, number, number, number]) : [0, 0, o.width, o.height], [dx = 0, dy = 0, dw = o.width, dh = o.height] = n.length > 4 ? n.slice(4) : n;
+        const [x, y, w, h] = n.length > 4 ? [Math.round(dx), Math.round(dy), Math.round(dw), Math.round(dh)] : [dx, dy, dw, dh];
         for (let j = 0; j < h; j++)
           for (let i = 0; i < w; i++) {
-            const k = (Math.floor((j * o.height) / h) * o.width + Math.floor((i * o.width) / w)) * 4;
+            const k = (Math.floor(sy + (j * sh) / h) * o.width + Math.min(o.width - 1, Math.floor(sx + (i * sw) / w))) * 4;
             // Lo transparente deja ver lo que hay debajo, como en un lienzo de verdad.
             if ((o.datos[k + 3] ?? 0) > 127) lienzo.poner(x + i, y + j, [...o.datos.subarray(k, k + 3)]);
           }
       },
-      getImageData: () => ({ data: lienzo.datos }),
+      getImageData: (x = 0, y = 0, w = lienzo._w, h = lienzo._h) => {
+        if (!x && !y && w === lienzo._w && h === lienzo._h) return { data: lienzo.datos };
+        const data = new Uint8ClampedArray(w * h * 4);
+        for (let j = 0; j < h; j++) data.set(lienzo.datos.subarray(((y + j) * lienzo._w + x) * 4, ((y + j) * lienzo._w + x + w) * 4), j * w * 4);
+        return { data };
+      },
       globalAlpha: 1,
-      createRadialGradient: () => ({ addColorStop: () => undefined }),
+      createRadialGradient: () => ({ addColorStop: () => undefined }), createLinearGradient: () => ({ addColorStop: () => undefined }), roundRect: () => undefined,
       rotate: () => void (girado = true),
       save: () => undefined, restore: () => void (girado = false), translate: () => undefined, scale: () => undefined, beginPath: () => undefined, rect: () => undefined, clip: () => undefined,
       moveTo: () => undefined, lineTo: () => undefined, bezierCurveTo: () => undefined, quadraticCurveTo: () => undefined, arc: () => undefined, closePath: () => undefined, fill: () => undefined, stroke: () => undefined,

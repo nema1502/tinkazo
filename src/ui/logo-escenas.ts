@@ -110,7 +110,7 @@ const DEL_HUECO = 1.74;
 function foto(): [number, number, string] {
   const caja = (forma: Forma): string => {
     const { w, h, k, lugar } = FOTOS_DE_LA_ESCENA[forma];
-    // El hueco va donde la foto dibuja el logo.
+    // El hueco va donde la foto dibuja un logo de su forma. Uno apaisado pasa a la pancarta, atrás de quien gana, y se ve apenas la foto se pinta con él.
     const l = forma === "cuadrada" ? logoEnLaCuadrada(DEL_HUECO) : logoEnLaVertical(DEL_HUECO, PIE_DE_LA_VERTICAL);
     return (
       `<div class="foto-caja" style="width:${w * k}px;height:${h * k}px"><canvas class="foto-c" data-forma="${forma}"></canvas>` +

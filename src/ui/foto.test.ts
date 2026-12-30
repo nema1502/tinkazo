@@ -103,7 +103,9 @@ describe("el logo de la comunidad se ve sobre el fondo oscuro de la foto", () =>
   async function enCadaFoto(l: LienzoDePrueba, prop: number): Promise<Array<{ esquina: number[]; centro: number[] }>> {
     const uno = casosDeResultado("es", { ...EXTRAS, logo: guardado(l) })["logo"];
     if (!uno) throw new Error("sin caso");
-    const fotos = [[await fotoParaBajar(uno.foto), logoEnLaCuadrada(prop)], [await fotoParaHistoria(uno.foto), logoEnLaVertical(prop, PIE_DE_LA_VERTICAL)]] as const;
+    // Donde nadie ganó, como en un orden de turnos, no hay pancarta y el logo va abajo.
+    const foto = { ...uno.foto, enCrema: true };
+    const fotos = [[await fotoParaBajar(foto), logoEnLaCuadrada(prop)], [await fotoParaHistoria(foto), logoEnLaVertical(prop, PIE_DE_LA_VERTICAL)]] as const;
     return Promise.all(fotos.map(async ([png, en]) => {
       if (!png) throw new Error("no salió la foto");
       const p = await pixelesDe(png);
@@ -123,11 +125,72 @@ describe("el logo de la comunidad se ve sobre el fondo oscuro de la foto", () =>
     for (const f of await enCadaFoto(cruz("#000000", "#ffd24d"), 2)) expect(f).toEqual({ esquina: [255, 210, 77], centro: [0, 0, 0] });
   });
 
+  it("con quien ganó va en su pancarta, en grande y arriba, y abajo no se repite. Uno cuadrado, que ahí quedaría más chico, sigue abajo", async () => {
+    const VERDE = [10, 122, 60], cuantos = (p: Pixeles, desde: number, hasta: number): number => {
+      let n = 0;
+      for (let y = desde; y < hasta; y += 2) for (let x = 0; x < p.w; x += 2) if (punto(p, x, y).every((v, i) => Math.abs(v - (VERDE[i] ?? 0)) < 3)) n++;
+      return n;
+    };
+    for (const [logo, enLaTela] of [[cruz("#0a7a3c", "", 180), true], [cruz("#0a7a3c", "", 60), false]] as const) {
+      const uno = casosDeResultado("es", { ...EXTRAS, logo: guardado(logo) })["logo"];
+      if (!uno) throw new Error("sin caso");
+      for (const [png, corte] of [[await fotoParaBajar(uno.foto), 540], [await fotoParaHistoria(uno.foto), 960]].slice(0, enLaTela ? 2 : 1) as [Blob | null, number][]) {
+        if (!png) throw new Error("no salió la foto");
+        const p = await pixelesDe(png), [va, noVa] = enLaTela ? [cuantos(p, 0, corte), cuantos(p, corte, p.h)] : [cuantos(p, corte, p.h), cuantos(p, 0, corte)];
+        expect(va, `${enLaTela ? "ancho" : "cuadrado"}, corte en ${corte}, del otro lado ${noVa}`).toBeGreaterThan(400);
+        expect(noVa).toBe(0);
+      }
+    }
+  });
+
+  it("si lo que viste al logo no termina de bajar, la foto sale igual, con el logo en su lugar", async () => {
+    vi.resetModules();
+    const pedidas: string[] = [], deVerdad = setTimeout;
+    for (const cual of ["../foto/pancarta", "../foto/logo-de-comunidad"]) vi.doMock(cual, () => (pedidas.push(cual), new Promise(() => undefined)));
+    // El mismo plazo, sin esperarlo de verdad.
+    vi.stubGlobal("setTimeout", (f: () => void, ms: number, ...a: unknown[]) => deVerdad(f, ms === 4_000 ? 60 : ms, ...(a as [])));
+    try {
+      const logo = guardado(cruz("#ffffff")), uno = casosDeResultado("es", { ...EXTRAS, logo })["logo"];
+      const png = await (await import("./foto")).fotoParaBajar(uno!.foto);
+      if (!png) throw new Error("no salió la foto");
+      const p = await pixelesDe(png), en = logoEnLaCuadrada(2);
+      expect(punto(p, en.x + (en.w >> 1), en.y + (en.h >> 1))).toEqual(BLANCO);
+      expect(pedidas.sort()).toEqual(["../foto/logo-de-comunidad", "../foto/pancarta"]);
+    } finally {
+      for (const cual of ["../foto/pancarta", "../foto/logo-de-comunidad"]) vi.doUnmock(cual);
+      vi.resetModules();
+    }
+  }, 20_000);
+
+  it("si la pancarta falla al armarse, al medir la foto o al pintarse, la foto sale igual, con el logo en su lugar", async () => {
+    vi.resetModules();
+    const avisa = vi.spyOn(console, "warn").mockImplementation(() => undefined), falla = (): never => {
+      throw new Error("rota");
+    }, tela = { ancho: 2.9, logo: 0.5, tinta: 60, pintar: () => undefined };
+    try {
+      for (const rota of [falla, () => ({ ...tela, pintar: falla }), () => Object.defineProperty({ ...tela }, "ancho", { get: falla })]) {
+        vi.doMock("../foto/pancarta", () => ({ telaDeLaFoto: rota }));
+        const { fotoParaBajar: baja, fotoParaHistoria: historia, fotoParaMandar: manda } = await import("./foto");
+        const uno = casosDeResultado("es", { ...EXTRAS, logo: guardado(cruz("#ffffff")) })["logo"]!, cuadrada = logoEnLaCuadrada(2), vertical = logoEnLaVertical(2, PIE_DE_LA_VERTICAL);
+        for (const [png, en] of [[await manda(uno.foto, ""), cuadrada], [await baja(uno.foto), cuadrada], [await historia(uno.foto), vertical]] as const) {
+          if (!png) throw new Error("no salió la foto");
+          expect(punto(await pixelesDe(png), en.x + (en.w >> 1), en.y + (en.h >> 1))).toEqual(BLANCO);
+        }
+        vi.doUnmock("../foto/pancarta");
+        vi.resetModules();
+      }
+    } finally {
+      vi.doUnmock("../foto/pancarta");
+      vi.resetModules();
+      avisa.mockRestore();
+    }
+  }, 30_000);
+
   it("la muestra de la ventana Tu logo es la misma foto, y sin logo deja el lugar vacío", async () => {
     const uno = casosDeResultado("es", EXTRAS)["uno"];
     if (!uno) throw new Error("sin caso");
     const muestra = async (l: LienzoDePrueba): Promise<Pixeles> => {
-      const { cuadrada } = await fotosDeMuestra(uno.foto, l as unknown as HTMLCanvasElement, "");
+      const { cuadrada } = await fotosDeMuestra({ ...uno.foto, enCrema: true }, l as unknown as HTMLCanvasElement, "");
       const c = cuadrada as unknown as LienzoDePrueba;
       return { w: c.width, h: c.height, datos: c.datos };
     };

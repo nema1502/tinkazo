@@ -27,6 +27,8 @@ vi.mock("./juego", () => ({ abrirElJuego: async () => (van.alAbrir?.(), van.relo
   juego: { decisivo: 14, corona: 19 }, adelantar: async () => undefined, soltar() {},
   cuadro: (hora: number, toma: Toma | null) => { van.horas.push(hora); van.tomas.push(toma); van.reloj += van.tarda; return { lienzo: {}, figuras: [] }; },
 }) }));
+const suMarca = vi.hoisted(() => ({ abre: vi.fn(), planta: vi.fn() }));
+vi.mock("./pancarta", () => ({ marcaDelVideo: suMarca.abre }));
 vi.mock("./plato", async (original) => ({ ...(await original<typeof import("./plato")>()), abrirPlato: (medida: Medida, ropa?: Vestuario) => {
   van.ropa.push(ropa);
   const p: Plato = {
@@ -97,6 +99,19 @@ it("en el video de la carrera de noche la gente va abrigada, como corrió, y en 
   await armarVideo({ ...sorteo(), juego: "salar" }, { juego: "nunca" });
   await armarVideo(sorteo(), { juego: "nunca" });
   expect(van.ropa).toEqual([abrigado, undefined]);
+});
+
+it("el logo del sorteo llega hasta la escena de quien ganó, y si no se puede abrir el video sale igual", async () => {
+  const logo = { t: "image/png" as const, b: "AAAA" };
+  suMarca.planta.mockReturnValue(null);
+  suMarca.abre.mockResolvedValue({ tela: { width: 1024, height: 353 }, plantar: suMarca.planta });
+  await armarVideo(sorteo(), { juego: "nunca" });
+  expect(suMarca.abre).not.toHaveBeenCalled();
+  await armarVideo({ ...sorteo(), logo }, { juego: "nunca" });
+  expect(suMarca.abre).toHaveBeenCalledExactlyOnceWith(logo);
+  expect(suMarca.planta).toHaveBeenCalledOnce();
+  suMarca.abre.mockRejectedValue(new Error("rota"));
+  expect((await armarVideo({ ...sorteo(), logo }, { juego: "nunca" })).archivo).toBeInstanceOf(Blob);
 });
 
 describe("al grabar en vivo", () => {
