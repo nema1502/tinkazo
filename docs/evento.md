@@ -103,6 +103,12 @@ No junta cuentas: lo que otra cuenta selló esa noche no entra, y para eso sigue
 - La página del evento no guarda nada y no envía ningún nombre. Sí lee la red: el registro de cada sorteo en el contrato, la transacción de su sello en el historial cuando el contrato ya no lo guarda, los sorteos del contrato y, si hace falta, las transacciones de las cuentas que pagan y sellan (La noche). Esas lecturas piden números de sorteo, hashes de transacción y direcciones públicas, nunca una lista.
 - Revisar un evento es gratis y no hace falta cuenta.
 
+## Un sorteo para redes sin la lista
+
+Abrí el comprobante de un sorteo en Comprobar y elegí **Copiar enlace para redes sin la lista**. Aparece si se pudo comprobar con el sello y el resultado que todavía guarda el contrato. No se ofrece en Amigo secreto porque el orden revela el reparto. No es el botón de compartir el evento: ese sí incluye las listas.
+
+El enlace lleva solo la red, el contrato y el número. Al abrirlo, Tinkazo consulta el registro público y contrasta los puestos con la huella sellada y la ronda firmada. Los puestos empiezan en 1. No comprueba los nombres, no busca otros sellos y no da el verde de un comprobante completo. Si el registro dejó de estar disponible, pedí el comprobante completo.
+
 ## Límites
 
 - El enlace crece con los nombres, porque cada sorteo lleva su lista entera. Medido con listas de 200 personas con nombres distintos, 4 sorteos pesan unos 8 KB y 30 sorteos unos 50 KB. Algunos chats cortan los enlaces muy largos al pegarlos: por eso se comparte con el enlace corto, y sin él, en partes; si igual pasa, cada sorteo sigue teniendo su propio comprobante, que se abre desde Mis sorteos con «Ver comprobante».

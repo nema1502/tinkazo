@@ -276,12 +276,12 @@ export function cercanosParaAvisar<R extends { count: number }>(cercanos: readon
 }
 
 /**
- * El fragmento cambió con la página abierta. Si el nuevo es un comprobante (empieza con `#z` o `#r`, como los arma
+ * El fragmento cambió con la página abierta. Si el nuevo es público o un comprobante (empieza con `#z` o `#r`, como los arma
  * `encodeFragment`), lo que se ve ya no es lo que dice el enlace: se vuelve a verificar desde cero. Cualquier otro
  * fragmento no trae un sorteo, y recargar con él mostraba en rojo Algo no cuadra.
  */
 export function alCambiarElFragmento(hash: string, recargar: () => void): void {
-  if (/^#[zr]./.test(hash)) recargar();
+  if (/^#[zr]./.test(hash) || hash.startsWith("#publico/")) recargar();
 }
 
 /**
@@ -322,6 +322,13 @@ function ofrecerLaSala(): void {
 }
 
 async function main(): Promise<void> {
+  const fragmento = location.hash;
+  if (fragmento.startsWith("#publico/")) {
+    window.addEventListener("hashchange", () => recargarSolo());
+    return conSalida(import("./redes"), (m) => m.abrirRedes(fragmento), () => {
+      document.querySelector("main")!.textContent = getLang() === "en" ? "Could not load the draw." : "No se pudo cargar el sorteo.";
+    });
+  }
   let proof: Proof | null = null;
   // Esa noche aparece vacía antes de que llegue lo que dice: así el lector de pantalla la anuncia cuando cambia.
   if (conNoche) $("v-noche").hidden = false;
@@ -702,6 +709,11 @@ function contar(proof: Proof, r: Revision): void {
       ...(atestiguado && proof.id && proof.net && !delHistorial ? { numero: proof.id, red: proof.net } : {}),
       ...(delHistorial && proof.net ? { red: proof.net } : {}),
     });
+    const ancla = r.ancla;
+    if (r.veredicto === "verde" && r.fuente === "estado" && ancla.tipo === "oficial" && r.registro?.resultado && sello &&
+        !isSecretSanta(sello.count, sello.numWinners, sello.meta) && !isSecretSanta(r.nombres.length, r.ganadores.length, premio)) {
+      void conSalida(import("./redes"), (m) => m.ofrecerRedes($("btn-compartir"), ancla), () => undefined);
+    }
     pintarPagos(r, premio);
     // Los otros sellos se traen al final y sin bloquear. Si muestran la misma
     // lista sellada más de una vez, el verde baja a amarillo (`pintarSellos`).
