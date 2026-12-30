@@ -18,6 +18,7 @@ import type { Fetch } from "../servidores";
 import type { Respuesta } from "../servicio";
 import { type EnvIdentidad, leerIdentidad } from "./config-identidad";
 import { clienteDeDidit } from "./didit";
+import { entradasDeLaCuenta, mismaPersona } from "./persona";
 import { Identidad, type PedidoDeAbrir } from "./servicio-identidad";
 import { TEXTO_SIN_SESION } from "./textos";
 import { leerVale } from "./vale-ipv4";
@@ -53,7 +54,8 @@ export interface DelObjeto {
 /** Nunca más seguido que esto, como el resto de la alarma. */
 const ALARMA_MS = 20_000;
 const r = (estado: number, cuerpo: Record<string, unknown>): Respuesta => ({ estado, cuerpo });
-type Quien = { ok: true; persona: string } | { ok: false; respuesta: Respuesta };
+/** `cuenta`: la suya de Stellar, si la dice el proveedor. La de la sesión propia ya está en sus cuentas. */
+type Quien = { ok: true; persona: string; cuenta?: string | null } | { ok: false; respuesta: Respuesta };
 const sinSesion = (razon?: string): Quien => ({ ok: false, respuesta: r(401, { motivo: "sesion", ...(razon ? { razon } : {}) }) });
 
 const texto = new TextEncoder();
@@ -115,10 +117,21 @@ export class ParteDeIdentidad {
     if (trabada !== null) return { ok: false, respuesta: r(429, { motivo: "intentos", reintentarEn: trabada }) };
     const s = await proveedor.verificar(p.token);
     // Un usuario del proveedor nunca se llama como un alta a mano ni como una persona de la llave.
-    if (s.ok && !s.usuario.startsWith("cuenta:") && !s.usuario.startsWith("v1:")) return { ok: true, persona: s.usuario };
+    if (s.ok && !s.usuario.startsWith("cuenta:") && !s.usuario.startsWith("v1:")) return { ok: true, persona: s.usuario, cuenta: s.cuenta };
     if (s.ok || s.motivo === "pollar") return { ok: false, respuesta: r(502, { motivo: "ingreso" }) };
     if (!conocida) this.rechazados.fallo(grupo);
     return s.motivo === "otra-app" ? { ok: false, respuesta: r(403, { motivo: "otra-app" }) } : sinSesion();
+  }
+
+  /**
+   * Si a esta persona le toca. Mientras se prueba con unas pocas (`IDENTIDAD_SOLO`), a las demás se les contesta como si no existiera. Quien ya
+   * tiene algo guardado sigue pudiendo verlo, ocultarlo y borrarlo aunque quede afuera de la lista. Lo único que no puede es abrir otra.
+   */
+  private leToca(persona: string, ruta: RutaIdentidad): boolean {
+    const { solo } = leerIdentidad(this.o.env);
+    if (solo === null || (ruta !== "abrir" && this.servicio.tieneAlgo(persona))) return true;
+    const suyas = mismaPersona(this.o.sql, persona);
+    return solo.some((x) => suyas.includes(x) || entradasDeLaCuenta(this.o.sql, x).some((e) => suyas.includes(e)));
   }
 
   /** Desde dónde está la persona: la conexión del pedido y, si trae un vale bueno, también su IPv4. */
@@ -152,6 +165,8 @@ export class ParteDeIdentidad {
       const q = await this.quien(p);
       // Quien llega de Didit sin sesión puede no ser la persona de la cuenta: se le dice cómo terminar y cómo anularla.
       if (!q.ok) return p.ruta === "volvio" && q.respuesta.estado === 401 ? r(401, { ...q.respuesta.cuerpo, texto: TEXTO_SIN_SESION }) : q.respuesta;
+      if (!this.leToca(q.persona, p.ruta)) return r(404, { motivo: "no-existe" });
+      if (q.cuenta) this.servicio.atar(q.persona, q.cuenta);
       const datos = p.datos && typeof p.datos === "object" ? (p.datos as Record<string, unknown>) : {};
       switch (p.ruta) {
         case "estado":

@@ -65,6 +65,8 @@ export function faltaEnElFlujo(detalle) {
     // Su documentación no dice si es este el que compara con el nombre escrito: si está y es flojo, falta. Si no está, se mira a mano.
     const nombre = c.id_verification_name_match_score_threshold;
     if (Number.isFinite(nombre) && nombre < NOMBRE_MINIMO) falta.push(`el nombre se da por igual con menos de ${NOMBRE_MINIMO}`);
+    // Con cualquiera de las dos, Didit pide el permiso para las fotos antes del documento y el servicio no confirma a nadie. Un flujo nuevo las trae.
+    if (c.is_document_selfie_portrait_match_enabled === true || c.document_selfie_face_search_enabled === true) falta.push("el paso del documento saca la selfie con la cámara de adelante: el permiso sale antes del documento y no se confirma a nadie");
   }
   const caras = delPaso(d, ["FACE_MATCH"]);
   if (caras.length === 0) falta.push("no se encontró el paso de la cara");

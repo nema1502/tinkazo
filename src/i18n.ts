@@ -27,6 +27,7 @@ import { TEXTOS_AL_SORTEO } from "./alta-textos-al-sorteo";
 import { TEXTOS_COMPRA } from "./compra-textos";
 import { cuadroEsDeEquipos } from "./equipos/etiquetas";
 import { LOS_NOMBRES_DESDE } from "./video-desde";
+import { losNombresDeLaLista } from "./confirmado/en-el-build";
 
 /** Hasta tres nombres juntos. Con más, los tres primeros y cuántos más (issue 624): quien lee sabe a quiénes se refiere. */
 function hastaTres(lang: "es" | "en", nombres: string[]): string {
@@ -7887,6 +7888,10 @@ if (faqEvento) {
   T.es.faq3a = `${String(T.es.faq3a)} ${faqEvento.es}`;
   T.en.faq3a = `${String(T.en.faq3a)} ${faqEvento.en}`;
 }
+
+// Con verificar la cuenta prendido (`VITE_IDENTIDAD=1`), donde se promete que los nombres no se publican dice los de tu lista: el de quien organiza se
+// ve si esa persona lo elige (`confirmado/en-el-build.ts`). Apagado, el armado borra esto.
+if (import.meta.env.VITE_IDENTIDAD === "1") losNombresDeLaLista(T);
 
 // El diccionario entero, para la herramienta: `setLang` pinta con este, y los
 // juegos leen `T[getLang()]` y `t()` como siempre. Una página que lo baja después (el video, volver a sellar) ya tiene los suyos, y algunos

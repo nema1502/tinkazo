@@ -1,5 +1,6 @@
 import { getLang, type Textos } from "../idioma";
 import { deEncima } from "./portada";
+import { deLaLista } from "../confirmado/en-el-build";
 
 /**
  * El portugués de Brasil (#673).
@@ -198,6 +199,9 @@ export const FRASES_DEL_COSTO: Readonly<Record<string, string>> = {
     "Se a sua empresa sorteia prêmios em dólares digitais, paga 2% dos prêmios, com um mínimo de 1,50 dólares digitais, e US$ {n} por prêmio enviado pelo Tinkazo a quem ganha.",
   "Retirar cuesta US$ {n}.": "Sacar custa US$ {n}.",
 };
+
+// Con verificar la cuenta prendido, los nombres que nunca se publican son los de la lista (`confirmado/en-el-build.ts`).
+if (import.meta.env.VITE_IDENTIDAD === "1") Object.assign(PT, { faq5a: deLaLista(PT.faq5a ?? "") });
 
 /** Cada frase por su traducción, o `null` si falta la de alguna. Un punto adentro de un número no corta la frase. */
 export function porFrases(es: string, frases: Readonly<Record<string, string>>): string | null {

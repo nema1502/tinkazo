@@ -286,4 +286,6 @@ export function montarLaCara(raiz: HTMLElement): void {
   };
   mirar();
   ojo.observe(raiz, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["hidden"] });
+  // Quién organiza, si verificó su cuenta y eligió mostrarse (#849). Apagado, el armado borra esto.
+  if (import.meta.env.VITE_IDENTIDAD === "1") void cargaOpcional(import("../../confirmado/a-la-vista/anotarse").then((m) => m.ponerAlAnotarse(raiz)));
 }

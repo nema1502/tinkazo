@@ -8,7 +8,9 @@ import { AIRE_DEL_LUGAR } from "../personajes/tonos";
 import { cuentaDePrueba } from "../campana/cuentas-de-prueba";
 import { conElEnlaceAlBlog, conLasGuias, leerElBlog, PAGINAS_CON_GUIAS } from "../blog/en-el-build";
 import { CLAVE_DE_LA_CUENTA, conLaCuentaDelPremio } from "../cuenta-en-terminos";
+import { conLaCuentaVerificada } from "../confirmado/en-el-build";
 import { TEXTOS_COSTOS } from "../costos-textos";
+import { TEXTOS_DE_LOS_TERMINOS } from "../confirmado/textos-terminos";
 import { T } from "../i18n";
 import { conVersion, laHojaPrimero, paginaDeSiempre, paginaNueva, PAGINAS, sinComentarios } from "./en-el-build";
 import { archivoDeQuienLevanta, GRUPO } from "./muestras";
@@ -28,7 +30,7 @@ const APAGADO: Entorno = { VITE_SITIO_NUEVO: "1" };
 const PRENDIDO: Entorno = {
   ...APAGADO, VITE_COMISION_PB: "250", VITE_COMISION_MINIMO: "2", VITE_COMISION_CUENTA: cuentaDePrueba(2), VITE_RETIRO_COSTO: "0.50", VITE_RETIRO_CUENTA: cuentaDePrueba(1),
 };
-const es: Record<string, unknown> = { ...T.es, ...TEXTOS_COSTOS.es, ...TEXTOS_SITIO.es }, en: Record<string, unknown> = { ...T.en, ...TEXTOS_COSTOS.en, ...TEXTOS_SITIO.en };
+const es: Record<string, unknown> = { ...T.es, ...TEXTOS_COSTOS.es, ...TEXTOS_DE_LOS_TERMINOS.es, ...TEXTOS_SITIO.es }, en: Record<string, unknown> = { ...T.en, ...TEXTOS_COSTOS.en, ...TEXTOS_DE_LOS_TERMINOS.en, ...TEXTOS_SITIO.en };
 const deHoy = (archivo: string): string => readFileSync(resolve(archivo === "404.html" ? "public/404.html" : archivo), "utf8");
 const nueva = (archivo: string, env: Entorno = APAGADO): string => {
   const html = paginaNueva(archivo, deHoy(archivo), env, es);
@@ -347,8 +349,8 @@ describe("lo que no se pierde", () => {
   });
 
   it("los términos no cambian ni una palabra, con el cobro prendido y sin él", () => {
-    for (const env of [APAGADO, PRENDIDO, { ...PRENDIDO, VITE_CUENTA_DEL_PREMIO: "1" }]) {
-      const hoy = leer(conLaCuentaDelPremio(env, deHoy("terminos.html"))).querySelector("main") as Element, ahora = leer(nueva("terminos.html", env)).querySelector("main") as Element;
+    for (const env of [APAGADO, PRENDIDO, { ...PRENDIDO, VITE_CUENTA_DEL_PREMIO: "1" }, { ...PRENDIDO, VITE_IDENTIDAD: "1", VITE_IDENTIDAD_DESDE: "2026-12-28" }]) {
+      const hoy = leer(conLaCuentaVerificada(env, conLaCuentaDelPremio(env, deHoy("terminos.html")))).querySelector("main") as Element, ahora = leer(nueva("terminos.html", env)).querySelector("main") as Element;
       const de = (raiz: Element, k: string): string => (raiz.querySelector(`[data-i="${k}"], [data-i-html="${k}"]`)?.textContent ?? "").replace(/\s+/g, " ").trim();
       const claves = [...hoy.querySelectorAll("[data-i], [data-i-html]")].map((x) => x.getAttribute("data-i") ?? x.getAttribute("data-i-html") ?? "");
       expect(claves.length).toBeGreaterThan(30);

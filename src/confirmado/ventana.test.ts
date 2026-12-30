@@ -301,7 +301,7 @@ describe("lo que contesta abrir", () => {
     expect(p.entrar).toHaveBeenCalledTimes(1);
     await abrirCon([404, { motivo: "no-existe" }]);
     await vi.waitFor(() => expect(m.hayVentana()).toBe(false));
-    expect(se.estaApagado()).toBe(true);
+    expect(se.estaApagado(PERSONA)).toBe(true);
   });
 });
 
@@ -478,13 +478,13 @@ describe("cómo se ve el nombre, y borrarlo", () => {
     const s = servicioDeMentira({ "POST /mostrar": [[200, { ...LISTA, mostrar: "nada" }]] });
     await lista();
     m.abrirVentana(ana(), "mostrar");
-    await vi.waitFor(() => expect(uno(".cf-conf b")?.textContent).toBe("Cuenta verificada: Ana Rojas Poma"));
+    await vi.waitFor(() => expect(uno(".quien-org b")?.textContent).toBe("Cuenta verificada: Ana Rojas Poma"));
     // Dice quién lo ve, y sin nombre a la vista no hace falta.
-    expect(uno(".cf-muestra")?.textContent).toContain("Lo ve cualquiera que abra tus sorteos.");
+    expect(uno(".cf-muestra")?.textContent).toContain("Lo ve cualquiera que abra tus sorteos o se anote en uno.");
     uno('input[value="corto"]')?.click();
-    expect(uno(".cf-conf b")?.textContent).toBe("Cuenta verificada: Ana R.");
+    expect(uno(".quien-org b")?.textContent).toBe("Cuenta verificada: Ana R.");
     uno('input[value="nada"]')?.click();
-    expect(uno(".cf-conf, .cf-loven")).toBeNull();
+    expect(uno(".quien-org, .cf-loven")).toBeNull();
     expect(s.pedidos).toEqual([]);
     tecla()?.click();
     await vi.waitFor(() => expect(m.hayVentana()).toBe(false));

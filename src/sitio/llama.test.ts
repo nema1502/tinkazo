@@ -4,11 +4,12 @@ import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { T } from "../i18n";
 import { TEXTOS_COSTOS } from "../costos-textos";
+import { TEXTOS_DE_LOS_TERMINOS } from "../confirmado/textos-terminos";
 import { paginaNueva, PAGINAS } from "./en-el-build";
 import { TEXTOS_SITIO } from "./textos";
 
 /** Dónde está la llama que acompaña en las páginas: una por página como mucho, y nunca en lugar del logo. */
-const es: Record<string, unknown> = { ...T.es, ...TEXTOS_COSTOS.es, ...TEXTOS_SITIO.es };
+const es: Record<string, unknown> = { ...T.es, ...TEXTOS_COSTOS.es, ...TEXTOS_DE_LOS_TERMINOS.es, ...TEXTOS_SITIO.es };
 const pagina = (archivo: string): Document => {
   const html = paginaNueva(archivo, readFileSync(resolve(archivo === "404.html" ? "public/404.html" : archivo), "utf8"), { VITE_SITIO_NUEVO: "1" }, es);
   if (html === null) throw new Error(`${archivo} no tiene su cara nueva`);

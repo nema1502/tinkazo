@@ -18,15 +18,16 @@ import { estado, llego, type Quien } from "./servicio";
 export const AVISO = "tinkazo:confirmado";
 
 let ultimo: { persona: string; visto: Visto } | null = null;
-/** El servicio dijo que no tiene estas rutas: no se pregunta más hasta recargar. */
-let apagado = false;
+/** A quiénes el servicio les dijo que no tiene estas rutas, porque está apagado o porque todavía no les toca: por ellas no se pregunta más hasta recargar. */
+const apagados = new Set<string>();
 /** Al abrir dijo que ya no se puede: hasta que conteste otra cosa no se invita en grande. */
 const frenados = new Set<string>();
 
 const avisar = (): void => void document.dispatchEvent(new Event(AVISO));
 
 export const loUltimo = (persona: string): Visto | null => (ultimo?.persona === persona ? ultimo.visto : null);
-export const estaApagado = (): boolean => apagado;
+/** Sin nadie adentro, si se lo dijo a alguien. */
+export const estaApagado = (persona: string | null): boolean => (persona === null ? apagados.size > 0 : apagados.has(persona));
 export const estaFrenado = (persona: string): boolean => frenados.has(persona);
 /** Otra persona adentro, o nadie: lo de antes no vale. */
 export function olvidar(persona: string | null = null): void {
@@ -37,7 +38,7 @@ export function olvidar(persona: string | null = null): void {
 
 /** Anota lo que contestó el servicio. Devuelve la misma respuesta. */
 export function anotar(q: Quien, r: Respuesta): Respuesta {
-  if (r.tipo === "apagado") apagado = true;
+  if (r.tipo === "apagado") apagados.add(q.persona);
   else if (r.tipo === "freno") frenados.add(q.persona);
   else if (r.tipo === "visto") {
     ultimo = { persona: q.persona, visto: r.visto };
@@ -64,7 +65,7 @@ async function comoVa(q: Quien): Promise<Respuesta> {
 let preguntando: { persona: string; r: Promise<Respuesta> } | null = null;
 /** Pregunta cómo va. Dos a la vez son un solo pedido. */
 export function preguntar(q: Quien): Promise<Respuesta> {
-  if (apagado) return Promise.resolve({ tipo: "apagado" });
+  if (apagados.has(q.persona)) return Promise.resolve({ tipo: "apagado" });
   if (preguntando?.persona === q.persona) return preguntando.r;
   const r = comoVa(q).then((x) => anotar(q, x)).finally(() => (preguntando = null));
   preguntando = { persona: q.persona, r };

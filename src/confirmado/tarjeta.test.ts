@@ -199,6 +199,17 @@ describe("cuando no va", () => {
     expect(s.pedidos).toHaveLength(1);
   });
 
+  it("a una persona que no le toca no le apaga nada a la que entra después, sin recargar", async () => {
+    const s = servicioDeMentira({ "GET /": [[404, { motivo: "no-existe" }], [200, NADA]] });
+    await tuCuenta();
+    await vi.waitFor(() => expect(caja()?.hidden).toBe(true));
+    const se = await import("./seguir"), { ana } = await import("./ayuda-de-pruebas"), otra = { ...ana(), persona: "otra-persona" };
+    expect([se.estaApagado(PERSONA), se.estaApagado(otra.persona)]).toEqual([true, false]);
+    expect((await se.preguntar(otra)).tipo).toBe("visto");
+    expect((await se.preguntar(ana())).tipo).toBe("apagado");
+    expect(s.pedidos).toHaveLength(2);
+  });
+
   it("si tarda más de tres segundos se cierra, y lo que llega después no corre nada de lugar", async () => {
     let contestar = (_: Response): void => undefined;
     servicioDeMentira({});

@@ -46,7 +46,7 @@ export function mismaPersona(sql: Sql, quien: string): string[] {
 /**
  * Las entradas de la persona dueña de `cuenta`, o ninguna si no se sabe, si está bloqueada o si dos personas distintas la nombran (no se
  * elige a ciegas). La de la llave (C…) sale de sus cuentas, sin las que cambiaron por fuera o no llegaron a nacer. La de siempre (G…), del
- * libro, que solo ata una cuenta con la sesión de su dueño.
+ * libro, que solo ata una cuenta con la sesión de su dueño, o de lo que dijo el proveedor cuando esa persona entró (`identidad_cuentas`).
  */
 export function duenoDeLaCuenta(sql: Sql, cuenta: string): string[] {
   const suyas = entradasDeLaCuenta(sql, cuenta);
@@ -59,6 +59,7 @@ export function entradasDeLaCuenta(sql: Sql, cuenta: string): string[] {
   for (const f of filas(sql, "SELECT persona AS quien FROM cuentas_llave WHERE cuenta = ? AND estado IN ('activa', 'perdida')", cuenta)) quienes.add(String(f.quien));
   for (const f of filas(sql, "SELECT usuario AS quien FROM altas WHERE cuenta = ?", cuenta)) quienes.add(String(f.quien));
   for (const f of filas(sql, "SELECT DISTINCT usuario AS quien FROM derechos WHERE cuenta = ? LIMIT 20", cuenta)) quienes.add(String(f.quien));
+  for (const f of filas(sql, "SELECT persona AS quien FROM identidad_cuentas WHERE cuenta = ?", cuenta)) quienes.add(String(f.quien));
   // El alta a mano (`cuenta:G…`) no es una persona: solo dice algo si está unida a una.
   const deLaPersona = [...quienes].map((q) => mismaPersona(sql, q)).filter((g) => g.length > 1 || !(g[0] ?? "").startsWith("cuenta:"));
   const [primera, ...resto] = deLaPersona;

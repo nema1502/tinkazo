@@ -2,6 +2,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { TEXTOS_COSTOS } from "./costos-textos";
+import { TEXTOS_DE_LOS_TERMINOS } from "./confirmado/textos-terminos";
 import { T } from "./i18n";
 
 /**
@@ -19,7 +20,7 @@ describe("textos de las páginas", () => {
 
   it("cada clave del markup es una cadena en español y en inglés", () => {
     // Las claves de la página de costos viven aparte del diccionario grande (src/costos-textos.ts): el armado las suma.
-    const D = { es: { ...T.es, ...TEXTOS_COSTOS.es }, en: { ...T.en, ...TEXTOS_COSTOS.en } };
+    const D = { es: { ...T.es, ...TEXTOS_COSTOS.es, ...TEXTOS_DE_LOS_TERMINOS.es }, en: { ...T.en, ...TEXTOS_COSTOS.en, ...TEXTOS_DE_LOS_TERMINOS.en } };
     const faltan = paginas.flatMap((p) =>
       [...readFileSync(p, "utf8").matchAll(/\bdata-(?:i|i-html|i-ph|i-title|i-aria|label-i)="([^"]+)"/g)]
         .map((m) => m[1] as string)

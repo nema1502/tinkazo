@@ -97,7 +97,7 @@ export function montar(caja: HTMLElement, q: Quien): void {
   function pintar(): void {
     const v = loUltimo(q.persona);
     // En pleno sorteo no se ofrece nada. El lugar que se cerró no se vuelve a abrir en la cara de quien mira.
-    if (estaApagado() || cerrado || enPlenoMomento()) {
+    if (estaApagado(q.persona) || cerrado || enPlenoMomento()) {
       if (caja.contains(document.activeElement)) caja.closest<HTMLElement>(".modal-card")?.focus({ preventScroll: true });
       caja.hidden = true;
       return;

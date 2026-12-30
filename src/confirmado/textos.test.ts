@@ -1,12 +1,15 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from "vitest";
 import { setLang } from "../i18n";
+import { L } from "./a-la-vista/textos";
 import { fecha, mesYAno, segun, T } from "./textos";
 import { H } from "./textos-hecha";
 import { V } from "./textos-ventana";
 
 afterEach(() => setLang("es"));
-const TODOS = { ...T, ...V, ...H };
+// Lo que se ve en las páginas va aparte: con las mismas claves para otra cosa, uno taparía al otro.
+const DE_LAS_PAGINAS = Object.fromEntries(Object.entries(L).map(([k, v]) => [`pagina-${k}`, v]));
+const TODOS = { ...T, ...V, ...H, ...DE_LAS_PAGINAS };
 const todos = (lang: "es" | "en"): string[] => {
   setLang(lang);
   return Object.values(TODOS).flatMap((x) => [0, 1, 2].map((n) => segun(x, n)));
