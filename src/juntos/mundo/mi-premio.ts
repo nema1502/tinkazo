@@ -5,9 +5,9 @@ import { quienEsQuien } from "../../quien-es-quien";
 import { loQueSeLleva } from "../../ui/lugares-de-meta";
 import { boton, nodo } from "../../ui/mundo/piezas";
 import { ts } from "../../ui/show/textos";
-import { marcaDeQuitado } from "../pizarra";
+import { marcaDeQuitado, type Pizarra } from "../pizarra";
 import { olvidarQueSalio, recordado } from "../soy";
-import { dudaDe, queHacer } from "../tocayos";
+import { dudaDe, queHacer, sinNumero } from "../tocayos";
 import { pintarAQuienGano, premioDe, type LoQueSalio } from "./gano";
 
 /**
@@ -19,6 +19,8 @@ import { pintarAQuienGano, premioDe, type LoQueSalio } from "./gano";
  *
  * Que el premio sea suyo no se da por hecho si en esa lista hay varias personas con ese nombre, ni si el nombre salió en una lista anterior
  * antes de que lo eligiera y también está en la de ahora: ahí se le pide que lo pregunte (`queHacer`).
+ *
+ * Si un premio es de quien mira lo dice una sola función, `suyos`, y la usan la ventana, la marca, la fiesta con sus botones y el pie.
  */
 export interface Gano {
   readonly nombre: string;
@@ -34,13 +36,24 @@ export interface Gano {
 export interface MiPremio {
   /**
    * Un resultado que ya se ve acá, o uno anterior que se averiguó después. El mismo, por su ronda, reemplaza al de antes: con un premio más, o sin quien no estaba. `era`: el nombre
-   * elegido cuando salió, si no es el de ahora.
+   * elegido cuando salió, si no es el de ahora. Devuelve cómo quedó anotado.
    */
-  anotar: (s: LoQueSalio, red: string | undefined, ronda: number, era?: string | null) => void;
+  anotar: (s: LoQueSalio, red: string | undefined, era?: string | null) => LoQueSalio;
   /** Acaba de elegir su nombre: lo que ya salió de la lista en la que se encontró es suyo, aunque después la lista cambie. */
   seEligio: () => void;
-  /** Los premios que ya no son de quien los ganó, porque no estaba (`Pizarra.f`). No cuentan más, se hayan visto acá o hayan quedado anotados. */
-  quitar: (quitados: readonly string[]) => void;
+  /**
+   * A quiénes la sala marcó como que no están (`Pizarra.r` y `v`), y los premios que ya se sortean de nuevo (`f`). No son suyos, se hayan visto
+   * acá o hayan quedado anotados. Vale lo último que dijo la sala, también cuando la noche terminó.
+   */
+  marcas: (p: Pizarra) => void;
+  /** La única regla: los lugares que ya se vieron de ese resultado y son de quien mira. */
+  suyos: (s: LoQueSalio) => number[];
+  /** Los que salieron con su nombre, aunque lo hayan marcado como que no está o su premio ya sea de otra persona. */
+  conSuNombre: (s: LoQueSalio) => number[];
+  /** Salió alguien de su mismo nombre con otro número, y puede ser esta persona, que no sabe cuál es el suyo: cuántas se llaman así, o cero. */
+  tocayos: (s: LoQueSalio) => number;
+  /** El último de esos resultados, o el de esa ronda. */
+  elDelTocayo: (ronda?: number) => LoQueSalio | null;
   /** Lo último que ganó quien eligió su nombre en este celular. Con varios lugares en ese sorteo, todos sus premios. */
   mio: () => Gano | null;
   /** Por qué hay que preguntar si lo que ganó en ese resultado es suyo, o cero: lo mismo en la ventana, en el pie y al lado de los botones. */
@@ -49,7 +62,10 @@ export interface MiPremio {
   quienes: () => ReadonlyMap<string, Clave | null>;
   /** Pone o saca la marca. */
   marcar: (si: boolean) => void;
-  abrir: () => void;
+  /** Lo suyo, en grande. Con el resultado de alguien de su mismo nombre, quién ganó y a quién preguntarle, sin decirle que es suyo. */
+  abrir: (deTocayo?: LoQueSalio) => void;
+  /** La cierra. */
+  cerrar: () => void;
 }
 
 /** Un nombre tocado por error se corrige acá mismo. Null si ya no hay dónde buscarse. `antes`: lo que se cierra primero. */
@@ -68,9 +84,10 @@ export function noSoyYo(corregir: (() => void) | null, antes?: () => void): HTML
 /** `lista`: la que tiene la sala ahora, aunque se esté mirando el resultado de una anterior. */
 export function crearMiPremio(capa: HTMLElement, noche: string, o: { elegido: () => string | null; lista: () => readonly string[]; corregir: () => (() => void) | null; mandar: (g: Gano, aviso: HTMLElement) => void; figura: (nombre: string) => HTMLElement }): MiPremio {
   /** `era`: el nombre elegido cuando salió, o el que se encontró después en esa misma lista. */
-  const vistos: { s: LoQueSalio; red: string | undefined; ronda: number; era: string | null }[] = [];
-  let antes = recordado(noche), quitados: readonly string[] = [];
-  const esSuyo = (ronda: number | undefined, nombre: string): boolean => !quitados.length || ronda === undefined || !quitados.includes(marcaDeQuitado(ronda, nombre));
+  const vistos: { s: LoQueSalio; red: string | undefined; era: string | null }[] = [];
+  let antes = recordado(noche), quitados: readonly string[] = [], noEstan: readonly string[] = [];
+  const quitado = (ronda: number | undefined, nombre: string): boolean => quitados.length > 0 && ronda !== undefined && quitados.includes(marcaDeQuitado(ronda, nombre));
+  const esSuyo = (ronda: number | undefined, nombre: string): boolean => !noEstan.includes(nombre) && !quitado(ronda, nombre);
   let todos: Map<string, Clave | null> | null = null;
   const quienGano = (s: LoQueSalio, k: number): string => nombreDePersona(s.nombres[s.ganadores[k] ?? -1] ?? "");
   const marca = boton("vv-gane");
@@ -86,30 +103,52 @@ export function crearMiPremio(capa: HTMLElement, noche: string, o: { elegido: ()
   };
 
   const duda = (s: LoQueSalio): number => {
-    const yo = o.elegido() ?? "", v = vistos.find((x) => x.s === s);
+    const yo = o.elegido() ?? "", v = vistos.find((x) => x.s.ronda === s.ronda);
     return dudaDe(s.nombres, yo) || (v && deOtraLista(s, yo, v.era) ? 1 : 0);
   };
+  const conEseNombre = (s: LoQueSalio, nombre: string): number[] => (s.turnos ? [] : s.vistos.filter((k) => quienGano(s, k) === nombre));
+  const conSuNombre = (s: LoQueSalio): number[] => {
+    const yo = o.elegido();
+    return yo === null ? [] : conEseNombre(s, nombreDePersona(yo));
+  };
+  const suyos = (s: LoQueSalio): number[] => (esSuyo(s.ronda, nombreDePersona(o.elegido() ?? "")) ? conSuNombre(s) : []);
+  /** Quien ganó ahí y se llama igual que quien mira, si quien mira no ganó. */
+  const elTocayo = (s: LoQueSalio): string | null => {
+    const yo = o.elegido();
+    if (yo === null || s.turnos || conSuNombre(s).length) return null;
+    const suyo = sinNumero(nombreDePersona(yo));
+    return s.vistos.map((k) => quienGano(s, k)).filter((n) => sinNumero(n) === suyo).at(-1) ?? null;
+  };
+  const tocayos = (s: LoQueSalio): number => (elTocayo(s) === null ? 0 : dudaDe(s.nombres, o.elegido() ?? ""));
   const mio = (): Gano | null => {
     const yo = o.elegido();
     if (yo === null) return null;
     const nombre = nombreDePersona(yo);
-    for (const { s, red, ronda } of [...vistos].reverse()) {
-      const ks = s.turnos ? [] : s.vistos.filter((x) => quienGano(s, x) === nombre), k = ks.at(-1);
-      if (k !== undefined && esSuyo(ronda, nombre)) return { nombre, premio: loQueSeLleva(s.premio, ks), de: { s, k, red }, ronda, get duda() { return duda(s); } };
+    for (const { s, red } of [...vistos].reverse()) {
+      const ks = suyos(s), k = ks.at(-1);
+      if (k !== undefined) return { nombre, premio: loQueSeLleva(s.premio, ks), de: { s, k, red }, ronda: s.ronda, get duda() { return duda(s); } };
     }
-    return antes?.salio && antes.nombre === yo ? { nombre, premio: antes.premio ?? "", de: null, duda: antes.duda ?? 0, ronda: antes.ronda } : null;
+    return antes?.salio && antes.nombre === yo && esSuyo(antes.ronda, nombre) ? { nombre, premio: antes.premio ?? "", de: null, duda: antes.duda ?? 0, ronda: antes.ronda } : null;
   };
 
-  function abrir(): void {
-    const g = mio();
-    if (!g || capa.querySelector(".vv-premio")) return;
+  const delTocayo = (s: LoQueSalio): Gano | null => {
+    const nombre = elTocayo(s), ks = nombre === null ? [] : conEseNombre(s, nombre), k = ks.at(-1), cuantos = tocayos(s);
+    return nombre === null || k === undefined || !cuantos ? null : { nombre, premio: loQueSeLleva(s.premio, ks), de: { s, k, red: undefined }, duda: cuantos, ronda: s.ronda };
+  };
+  const ventana = (): HTMLDialogElement | null => capa.querySelector<HTMLDialogElement>(".vv-premio");
+  /** Si lo que dice la ventana abierta sigue siendo así. */
+  let vale = (): boolean => true;
+  function abrir(deTocayo?: LoQueSalio): void {
+    const busca = (): Gano | null => (deTocayo ? delTocayo(deTocayo) : mio()), g = busca(), titulo = ts(deTocayo ? "gano" : "ganasteYa");
+    if (!g || ventana()) return;
+    vale = () => busca() !== null;
     const d = nodo("dialog", "vv-premio"), h = nodo("h1", "espectador-ganadores"), cerrar = boton("vv-boton vv-cerrar", "cerrar"), abajo = nodo("div", "vv-acciones"), aviso = nodo("p", "espectador-aviso");
-    h.append(`${ts("ganasteYa")} `, nodo("span", "", g.nombre), g.premio ? `, ${g.premio}` : "");
-    d.setAttribute("aria-label", ts("ganasteYa"));
+    h.append(`${titulo} `, nodo("span", "", g.nombre), g.premio ? `, ${g.premio}` : "");
+    d.setAttribute("aria-label", titulo);
     cerrar.setAttribute("aria-label", t("comoCerrar"));
     cerrar.addEventListener("click", () => d.close());
     abajo.append(nodo("p", "vv-suyo", queHacer(g.duda, "vvTuyo")));
-    if (g.de) {
+    if (g.de && !deTocayo) {
       const foto = boton("vv-tecla", "compartir");
       foto.dataset.miFoto = "";
       foto.textContent = t("vvMandarMia");
@@ -126,28 +165,40 @@ export function crearMiPremio(capa: HTMLElement, noche: string, o: { elegido: ()
     d.showModal();
     // Lo escrito queda a la vista hasta que la escena está pintada, y si no baja, siempre.
     // La escena dice el premio de un lugar: con varios, los dice todos.
-    if (g.de) void pintarAQuienGano(d, premioDe(g.de.s, g.de.k) === g.premio ? g.de.s : { ...g.de.s, premio: g.premio, total: 1 }, g.de.k, null, () => d.isConnected).then(() => h.classList.add("sr-only"), () => undefined);
+    if (g.de) void pintarAQuienGano(d, premioDe(g.de.s, g.de.k) === g.premio ? g.de.s : { ...g.de.s, premio: g.premio, total: 1 }, g.de.k, null, () => d.isConnected, () => !deTocayo).then(() => h.classList.add("sr-only"), () => undefined);
   }
-  marca.addEventListener("click", abrir);
+  marca.addEventListener("click", () => abrir());
 
   return {
-    anotar(s, red, ronda, era = o.elegido()) {
-      const mismo = vistos.findIndex((x) => x.ronda === ronda), [ya] = mismo < 0 ? [] : vistos.splice(mismo, 1);
-      vistos.push({ s, red, ronda, era: era ?? ya?.era ?? null });
+    anotar(s, red, era = o.elegido()) {
+      const mismo = vistos.findIndex((x) => x.s.ronda === s.ronda), [ya] = mismo < 0 ? [] : vistos.splice(mismo, 1);
+      // Lo que se vio acá trae la lista entera, y con ella el personaje de cada quien. De lo que cuenta después la sala, que nombra solo a quienes
+      // ganaron, se toma qué lugares siguen valiendo.
+      const queda = ya && ya.s.personas === undefined && s.personas !== undefined ? { ...ya.s, vistos: s.vistos } : s;
+      vistos.push({ s: queda, red, era: era ?? ya?.era ?? null });
       // En el orden en que salieron, aunque de uno se haya sabido después: lo último que ganó es lo que se le muestra.
-      vistos.sort((a, b) => a.ronda - b.ronda);
+      vistos.sort((a, b) => a.s.ronda - b.s.ronda);
       todos = null;
+      return queda;
     },
     seEligio() {
       const yo = o.elegido();
       if (yo !== null) for (const v of vistos) if (!deOtraLista(v.s, yo, v.era)) v.era = yo;
     },
-    quitar(van) {
-      quitados = van;
+    marcas(p) {
+      quitados = p.f ?? [];
+      // Mientras corre el juego del premio que sigue la sala no repite a quién marcó: vale lo último que dijo.
+      const dice = [...(p.r ?? []), ...(p.v ?? [])];
+      noEstan = p.x === "j" ? [...noEstan, ...dice] : dice;
       const r = recordado(noche);
-      if (r?.salio && !esSuyo(r.ronda, r.nombre ?? "")) olvidarQueSalio(noche);
-      if (antes?.salio && !esSuyo(antes.ronda, antes.nombre ?? "")) antes = null;
+      if (r?.salio && quitado(r.ronda, nombreDePersona(r.nombre ?? ""))) olvidarQueSalio(noche);
+      if (antes?.salio && quitado(antes.ronda, nombreDePersona(antes.nombre ?? ""))) antes = null;
+      if (!vale()) ventana()?.close();
     },
+    suyos,
+    conSuNombre,
+    tocayos,
+    elDelTocayo: (ronda) => vistos.map(({ s }) => s).filter((s) => (ronda === undefined || s.ronda === ronda) && tocayos(s) > 0).at(-1) ?? null,
     mio,
     duda,
     quienes: () =>
@@ -157,5 +208,6 @@ export function crearMiPremio(capa: HTMLElement, noche: string, o: { elegido: ()
       }))),
     marcar: (si) => void (marca.hidden = !si),
     abrir,
+    cerrar: () => ventana()?.close(),
   };
 }

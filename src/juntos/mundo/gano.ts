@@ -7,7 +7,9 @@ import { app } from "../../state";
 import { lugaresVistos, lugarRecienVisto } from "../../ui/orden-de-premios";
 import { premioDeLugarEn } from "../../ui/lugares-de-meta";
 import { nodo, quieto } from "../../ui/mundo/piezas";
+import type { Disposicion, Medir } from "../../ui/show/disposicion";
 import type { Ganador } from "../../ui/show/ganaron";
+import { ts } from "../../ui/show/textos";
 import type { Salio } from "../pizarra";
 import { bailar } from "./baile";
 
@@ -19,6 +21,8 @@ import { bailar } from "./baile";
  * otra manera que cuántos premios quedan.
  */
 export interface LoQueSalio {
+  /** La ronda de ese sorteo: dice cuál es. */
+  readonly ronda: number;
   readonly nombres: readonly string[];
   /** Quiénes ganaron este sorteo, por su lugar en `nombres`. Es de este y no del que sigue, que puede empezar con esto a la vista. */
   readonly ganadores: readonly number[];
@@ -37,6 +41,7 @@ export function loQueSalio(): LoQueSalio | null {
   if (!frozen || !drawn) return null;
   const total = drawn.winners.length, turnos = isTurnOrder(frozen.names.length, total, frozen.prize), de = turnos ? undefined : drawn.revelados;
   return {
+    ronda: frozen.round,
     nombres: paraMostrar(frozen.names),
     ganadores: drawn.winners,
     vistos: lugaresVistos(total, de, frozen.prize),
@@ -48,7 +53,7 @@ export function loQueSalio(): LoQueSalio | null {
 export function loDeAntes(d: Salio): LoQueSalio {
   const ganadores = Array.from({ length: d.w }, () => -1);
   d.g.forEach(([k], i) => (ganadores[k] = i));
-  return { nombres: [...d.g.map(([, n]) => n), ...(d.n ?? [])], ganadores, vistos: d.g.map(([k]) => k).sort((a, b) => a - b), recien: null, total: d.w, turnos: false, premio: d.z ?? "", personas: d.q };
+  return { ronda: d.r, nombres: [...d.g.map(([, n]) => n), ...(d.n ?? [])], ganadores, vistos: d.g.map(([k]) => k).sort((a, b) => a - b), recien: null, total: d.w, turnos: false, premio: d.z ?? "", personas: d.q };
 }
 
 export const premioDe = (s: LoQueSalio, k: number): string => (s.turnos ? "" : (premioDeLugarEn(s.premio, k + 1) ?? s.premio));
@@ -99,12 +104,26 @@ export function loDeArriba(caja: HTMLElement): number {
   return fila ? Number.parseFloat(getComputedStyle(fila).top) || 0 : 0;
 }
 
+/** El aviso de Sin internet, si se ve arriba de la escena. La ventana de ¡Ganaste! lo tapa entero. */
+const avisoDeRed = (caja: HTMLElement): DOMRect | null => {
+  const r = caja.matches("dialog") ? undefined : caja.closest("#vivo")?.querySelector(".jv-red:not([hidden])")?.getBoundingClientRect();
+  return r?.height ? r : null;
+};
+/** Si ese aviso queda encima de lo que se le dice en grande o de quien ganó. */
+export function pisaLaEscena({ titular, tarima, figura }: Pick<Disposicion, "titular" | "tarima" | "figura">, aviso: Pick<DOMRect, "left" | "right" | "top" | "bottom">, medir: Medir): boolean {
+  const ancho = titular ? medir(ts("ganasteYa"), titular.px) : 0, medio = tarima.x + tarima.w / 2;
+  const cajas = [...(titular ? [{ x: titular.x - ancho / 2, r: titular.x + ancho / 2, y: titular.y - titular.px * 0.76 }] : []), { x: medio - 38 * figura, r: medio + 38 * figura, y: tarima.y }];
+  return cajas.some((c) => c.x < aviso.right && c.r > aviso.left && c.y < aviso.bottom);
+}
+/** Lo que mide el renglón de arriba: la escena empieza esto más abajo que su `muesca` (`ui/show/disposicion.ts`). */
+const RENGLON_DE_ARRIBA = 50;
+
 /**
  * La persona del lugar `k` con su premio en alto, en un lienzo a pantalla completa. `desde` es cuándo fue el golpe (reloj
  * monótono): si el show la acaba de mostrar, sigue bailando sin un salto. Sin él, la escena entra entera. Lo que baja puede tardar: si
- * para entonces `sigue` dice que no, porque ya se ve otra cosa, no se pinta encima.
+ * para entonces `sigue` dice que no, porque ya se ve otra cosa, no se pinta encima. `suya`: si es de quien mira, y se le dice en grande.
  */
-export async function pintarAQuienGano(caja: HTMLElement, s: LoQueSalio, k: number, desde: number | null, sigue: () => boolean): Promise<void> {
+export async function pintarAQuienGano(caja: HTMLElement, s: LoQueSalio, k: number, desde: number | null, sigue: () => boolean, suya: () => boolean = () => true): Promise<void> {
   const [{ datosDeGano, DORADO, medirTexto, munecosDelFinal, traerLosDelFinal }, { armarEscena, pintarGano }] = await bajarLaEscena();
   const linea = s.ganadores[k];
   if (!sigue() || linea === undefined) return;
@@ -114,11 +133,16 @@ export async function pintarAQuienGano(caja: HTMLElement, s: LoQueSalio, k: numb
   lienzo.setAttribute("aria-hidden", "true");
   caja.prepend(lienzo);
   // Se vuelve a leer al medir: quien se busca con el resultado a la vista, y ganó, también se entera en grande.
-  const datos = (): ReturnType<typeof datosDeGano> => datosDeGano({ nombres: s.nombres, ganadores: [linea], premio: s.premio, lugar: k + 1, vistos: s.vistos.filter((v) => v !== k), total: s.total, turnos: false, stand: false }, linea);
+  const datos = (): ReturnType<typeof datosDeGano> => {
+    const d = datosDeGano({ nombres: s.nombres, ganadores: [linea], premio: s.premio, lugar: k + 1, vistos: s.vistos.filter((v) => v !== k), total: s.total, turnos: false, stand: false }, linea);
+    if (suya()) return d;
+    const { titular: _, ...resto } = d;
+    return { ...resto, rotulo: ts("gano") };
+  };
   // Los mismos muñecos con que terminó el show: nadie cambia de cara al pasar de uno a la otra. Los que falten llegan después.
   const ellos = munecosDelFinal(datos().clave);
   const nace = desde ?? performance.now(), quieta = quieto(), fin = new AbortController();
-  let e: ReturnType<typeof armarEscena> | null = null, dpr = 1, abajo = 0;
+  let e: ReturnType<typeof armarEscena> | null = null, dpr = 1, abajo = 0, hastaElAviso = 0;
   const pintar = (t: number): void => {
     if (!e) return;
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -135,17 +159,22 @@ export async function pintarAQuienGano(caja: HTMLElement, s: LoQueSalio, k: numb
     lienzo.width = Math.round(innerWidth * dpr);
     lienzo.height = Math.round(innerHeight * dpr);
     abajo = loDeAbajo(caja, innerHeight);
-    e = armarEscena({ ...datos(), abajo, muesca: loDeArriba(caja), munecos: ellos }, innerWidth, innerHeight, medirTexto);
+    const armar = (muesca: number): ReturnType<typeof armarEscena> => armarEscena({ ...datos(), abajo, muesca, munecos: ellos }, innerWidth, innerHeight, medirTexto), arriba = loDeArriba(caja), aviso = avisoDeRed(caja);
+    e = armar(arriba);
+    hastaElAviso = aviso?.bottom ?? 0;
+    // Sin internet, lo que quedaría debajo del aviso baja. Si ¡Ganaste! va en el renglón del parlante, baja ese renglón entero.
+    if (aviso) for (const muesca of [aviso.bottom + 4 - RENGLON_DE_ARRIBA, aviso.bottom + 12]) if (pisaLaEscena(e.donde, aviso, medirTexto)) e = armar(Math.max(arriba, muesca));
     pintar(ahora());
   };
   medir();
   void traerLosDelFinal(ellos, datos(), { lado: () => DORADO * (e?.donde.figura ?? 1) * dpr, sigue: esta, hora: () => ahora(), pintar: () => despertar(), medir });
   addEventListener("resize", medir, { signal: fin.signal });
   // Los botones cambian de alto si la persona se busca y ganó, o si algo no salió y se lo dicen ahí. Debajo puede estar Buscarme.
-  const deAbajo = [caja.querySelector(".vv-acciones"), caja.parentElement?.querySelector(".jv-soy-lugar"), caja.closest("#vivo")?.querySelector(".vv-pie")].filter((x) => !!x);
-  if (deAbajo.length && typeof ResizeObserver === "function") {
-    const mira = new ResizeObserver(() => Math.abs(loDeAbajo(caja, innerHeight) - abajo) > 1 && medir());
-    for (const x of deAbajo) mira.observe(x);
+  // Y arriba puede aparecer el aviso de Sin internet, o irse.
+  const alLado = [caja.querySelector(".vv-acciones"), caja.parentElement?.querySelector(".jv-soy-lugar"), caja.closest("#vivo")?.querySelector(".vv-pie"), caja.closest("#vivo")?.querySelector(".jv-red")].filter((x) => !!x);
+  if (alLado.length && typeof ResizeObserver === "function") {
+    const mira = new ResizeObserver(() => (Math.abs(loDeAbajo(caja, innerHeight) - abajo) > 1 || (avisoDeRed(caja)?.bottom ?? 0) !== hastaElAviso) && medir());
+    for (const x of alLado) mira.observe(x);
     fin.signal.addEventListener("abort", () => mira.disconnect());
   }
   if (quieta) return;

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
  * El celular con la cara del mundo, de punta a punta con el show, el número, el reloj y la cadena de mentira. Cuándo pasa cada cosa
  * lo prueba `../celular.test.ts`: acá, que cada momento tenga su cara y que ninguna adelante quién ganó.
  */
-const h = vi.hoisted(() => ({ firma: "01".repeat(48), shows: [] as { fin: (conShow: boolean) => void }[], vibro: vi.fn(), webgl: true, escena: vi.fn(), foto: vi.fn(), compartir: vi.fn(), otraVez: vi.fn(), baja: true, lenta: null as Promise<void> | null, sigue: null as (() => boolean) | null, showTarda: null as Promise<void> | null, pedidos: 0, escenaLista: 0, tarda: 0, cuadritos: 0, escenaSigue: null as (() => boolean) | null }));
+const h = vi.hoisted(() => ({ firma: "01".repeat(48), shows: [] as { fin: (conShow: boolean) => void }[], vibro: vi.fn(), webgl: true, escena: vi.fn(), foto: vi.fn(), compartir: vi.fn(), otraVez: vi.fn(), baja: true, lenta: null as Promise<void> | null, sigue: null as (() => boolean) | null, showTarda: null as Promise<void> | null, pedidos: 0, escenaLista: 0, tarda: 0, cuadritos: 0, escenaSigue: null as (() => boolean) | null, suya: null as (() => boolean) | null }));
 vi.mock("../../protocol/firma", () => ({ verifyRoundAsync: async (_r: number, f: string) => f === h.firma }));
 vi.mock("../../games/webgl", () => ({ hasWebGL: () => h.webgl }));
 vi.mock("../../vibrar", () => ({ vibrar: (x: unknown) => h.vibro(x) }));
@@ -24,8 +24,9 @@ vi.mock("./gano", async (orig) => {
     if (!h.baja) throw new TypeError("no bajó");
     return f(...a);
   };
-  return { ...m, bajarLaEscena: conRed(async () => { h.escenaLista++; }), tablaDeTodos: conRed(m.tablaDeTodos), pintarAQuienGano: conRed(async (_c: unknown, s: { nombres: readonly string[] }, k: number, _desde: unknown, sigue: () => boolean) => {
+  return { ...m, bajarLaEscena: conRed(async () => { h.escenaLista++; }), tablaDeTodos: conRed(m.tablaDeTodos), pintarAQuienGano: conRed(async (_c: unknown, s: { nombres: readonly string[] }, k: number, _desde: unknown, sigue: () => boolean, suya: () => boolean) => {
     h.escenaSigue = sigue;
+    h.suya = suya;
     await h.lenta;
     h.escena(k, s.nombres.length);
   }), mandarMiFoto: async (...a: unknown[]) => {
@@ -134,7 +135,7 @@ beforeEach(() => {
   red = esta = seEntiende = h.baja = true;
   lista = NOMBRES;
   h.pedidos = h.escenaLista = h.tarda = h.cuadritos = 0;
-  h.lenta = h.sigue = h.showTarda = h.escenaSigue = null;
+  h.lenta = h.sigue = h.showTarda = h.escenaSigue = h.suya = null;
   escribe(base());
 });
 afterEach(() => {
@@ -672,29 +673,78 @@ describe("quien llega tarde también dice quién es (#593)", () => {
     expect(h.foto.mock.calls[0]?.[0]).toBe(segundo);
   });
 
-  it("si la abrió otra vez y sale otro premio sin su juego, no tapa a quien acaba de ganar", async () => {
+  const TRES = { w: 3, z: "1.er premio: Bici, 2.º premio: Termo, 3.er premio: Taza" };
+  /** Tres premios de a uno, con los dos primeros ya mostrados acá. Quien mira ganó el segundo: detrás de su fiesta hay a quién ver. */
+  const ganaElSegundo = async (): Promise<string> => {
+    const orden = select(randomnessOf(h.firma), listHash(NOMBRES), NOMBRES.length, 3).map((i) => NOMBRES[i] as string), [uno, dos] = [1, 2].map((m) => orden[lugarRecienVisto(3, m, TRES.z) ?? 0] as string);
     despues();
-    abrir(primero);
+    abrir(dos as string);
     await pasar(1_000);
-    await mostrar(1, primero);
+    for (const [m, quien] of [[1, uno], [2, dos]] as const) {
+      escribe(sellada({ ...TRES, x: "j", m: m - 1, j: { n: m, t: Date.now() + 6_500, p: 1 } }));
+      await pasar(4_000);
+      golpe(quien as string);
+      h.shows.at(-1)?.fin(true);
+      escribe(sellada({ ...TRES, x: "m", m }));
+      await pasar(4_000);
+    }
+    return dos as string;
+  };
+
+  it("si la abrió otra vez y sale otro premio sin su juego, no tapa a quien acaba de ganar", async () => {
+    const yo = await ganaElSegundo();
     $(".vv-cerrar").click();
     $(".vv-gane").click();
-    expect(fiesta()).toContain(primero);
-    escribe(sellada({ x: "m", m: 2 }));
+    expect(fiesta()).toContain(yo);
+    escribe(sellada({ ...TRES, x: "m", m: 3 }));
     await pasar(8_000);
     expect([fiesta(), cara(), marca()]).toEqual(["", "todos", true]);
   });
 
   it("quien ganó la cierra cuando quiere, pasa a ver a todos y le queda la marca", async () => {
-    despues();
-    abrir(primero);
-    await pasar(1_000);
-    await mostrar(1, primero);
-    expect(marca()).toBe(false);
+    await ganaElSegundo();
+    expect([cara(), marca(), $(".vv-cerrar").hasAttribute("data-angosto")]).toEqual(["gano", false, false]);
     $(".vv-cerrar").click();
     expect([cara(), marca()]).toEqual(["todos", true]);
     await pasar(8_000);
     expect(cara()).toBe("todos");
+  });
+
+  it("su fiesta no suma una cruz si detrás no hay nadie más para ver, o si Ver a todos ya está abajo", async () => {
+    despues();
+    abrir(primero);
+    await pasar(1_000);
+    await mostrar(1, primero);
+    expect([cara(), document.querySelector(".vv-cerrar")]).toEqual(["gano", null]);
+    cerrarJuntos();
+    otraPagina();
+    Object.assign(app, { frozen: null, drawn: null });
+    escribe(sellada());
+    abrir(segundo);
+    await pasar(1_000);
+    await mostrar(1, primero);
+    await mostrar(2, segundo);
+    expect([cara(), $("h1.espectador-ganadores").textContent?.startsWith("¡Ganaste!"), !!document.querySelector(".vv-ver-todos"), document.querySelector(".vv-cerrar")]).toEqual(["gano", true, true, null]);
+  });
+
+  it("con un premio solo tampoco, y quien se eligió recién la tiene solo donde No soy yo no entra", async () => {
+    for (const soy of [unico, null]) {
+      Object.assign(app, { frozen: null, drawn: null });
+      vi.setSystemTime(NACE + 90_000);
+      escribe({ ...sellada({ x: "m", m: 1 }), o: undefined as never, w: 1, z: "Bici" });
+      abrir(soy);
+      await pasar(3_000);
+      if (soy === null) {
+        $("[data-buscar]").click();
+        buscar(unico);
+        $(".jv-soy-op").click();
+      }
+      expect([cara(), $("h1.espectador-ganadores").textContent]).toEqual(["gano", `¡Ganaste! ${unico}, Bici`]);
+      expect(document.querySelector(".vv-cerrar:not([data-angosto])")).toBeNull();
+      expect([!!document.querySelector(".vv-cerrar"), !!document.querySelector(".vv-acciones [data-no-soy]")]).toEqual([soy === null, soy === null]);
+      cerrarJuntos();
+      otraPagina();
+    }
   });
 
   it("si recarga con otro sorteo en camino, la marca sigue, con su nombre y su premio", async () => {
@@ -706,6 +756,9 @@ describe("quien llega tarde también dice quién es (#593)", () => {
     $(".vv-gane").click();
     expect(fiesta()).toBe("¡Ganaste! Zoe Vega, Termo");
   });
+
+  /** La página, como recién abierta. */
+  const otraPagina = (): void => document.body.replaceChildren(...[...new DOMParser().parseFromString(PAGINA, "text/html").body.children].filter((x) => x.tagName !== "SCRIPT").map((x) => document.importNode(x, true)));
 
   /** Una lista donde sale una de las dos que se llaman igual, con un premio solo. */
   const conTocayas = (): { gana: string; todos: string[]; sello: (extra: Partial<Pizarra>) => Pizarra } => {
@@ -1064,6 +1117,127 @@ describe("quien llega tarde también dice quién es (#593)", () => {
     await pasa(otro([...sinUnico].reverse(), { x: "m", m: 1, v: [unico], f: QUITADO, t }));
     await pasa({ ...armando(NOMBRES), f: QUITADO, t: { ...YA_SALIO.t, i: "8", r: R + 200, g: [[0, sinUnico[0] as string]] } }, 12_000);
     expect(JSON.parse(localStorage.getItem("tinkazo.juntos.soy") ?? "{}")).not.toHaveProperty("salio");
+  });
+
+  /** Nada de lo que se ve dice que el premio es de quien mira, ni que no le tocó. */
+  const nadaSuyo = (): void => {
+    expect($("#vivo").textContent).not.toMatch(/¡Ganaste! |Es tuyo|Ya ganaste|no te tocó/);
+    expect([marca(), fiesta(), document.querySelector("[data-mi-foto]")]).toEqual([false, "", null]);
+    expect(h.suya?.()).toBe(false);
+  };
+  const conUnPremio = async (): Promise<void> => {
+    vi.setSystemTime(NACE + 90_000);
+    escribe({ ...sellada({ x: "m", m: 1 }), o: undefined as never, w: 1, z: "Bici" });
+    abrir(unico);
+    await pasar(3_000);
+    expect([$("h1.espectador-ganadores").textContent, $(".vv-suyo").textContent, h.suya?.()]).toEqual([`¡Ganaste! ${unico}, Bici`, "Es tuyo. Acercate a quien organiza.", true]);
+  };
+
+  it.each([["marcada como que no está", (): Partial<Pizarra> => ({ r: [unico] })], ["con su premio ya sorteado de nuevo", (): Partial<Pizarra> => ({ f: QUITADO })]])("%s, si la noche termina no le vuelve a decir que es suyo (#744)", async (_, marcas) => {
+    await conUnPremio();
+    escribe({ ...sellada({ x: "m", m: 1, ...marcas() }), o: undefined as never, w: 1, z: "Bici" });
+    await pasar(8_000);
+    nadaSuyo();
+    esta = false;
+    await pasar(40_000);
+    expect($(".jv-sigue").textContent).toBe("El sorteo en vivo terminó.");
+    nadaSuyo();
+  });
+
+  it("con su premio ya sorteado de nuevo y ese resultado todavía a la vista, la tarjeta y sus botones son los de cualquiera (#744)", async () => {
+    await conUnPremio();
+    escribe({ ...armando(NOMBRES), f: QUITADO });
+    await pasar(8_000);
+    expect([cara(), $("h1.espectador-ganadores").textContent]).toEqual(["gano", `Ganó ${unico}, Bici`]);
+    nadaSuyo();
+    expect($("[data-compartir]").classList.contains("vv-tecla")).toBe(true);
+    expect($(".vv-acciones .jv-sigue").textContent).toContain("Tu premio se sorteó de nuevo porque no estabas.");
+  });
+
+  it("si la marcaron y apareció, vuelve su fiesta entera, sin nada de quien se eligió tarde (#744)", async () => {
+    // Los cuadritos tardan, como en un teléfono de verdad.
+    h.tarda = 300;
+    await conUnPremio();
+    for (const r of [[unico], []]) {
+      escribe({ ...sellada({ x: "m", m: 1, ...(r.length ? { r } : {}) }), o: undefined as never, w: 1, z: "Bici" });
+      await pasar(8_000);
+      if (r.length) nadaSuyo();
+    }
+    expect([$("h1.espectador-ganadores").textContent, !!document.querySelector("[data-mi-foto]"), h.suya?.()]).toEqual([`¡Ganaste! ${unico}, Bici`, true, true]);
+    for (const x of ["[data-no-soy]", ".vv-cerrar"]) expect(document.querySelector(`.vv-escena ${x}`), x).toBeNull();
+  });
+
+  it("con premios por salir, a quien marcaron el juego que sigue no le dice que ya ganó (#744)", async () => {
+    despues();
+    abrir(primero);
+    await pasar(1_000);
+    await mostrar(1, primero);
+    escribe(sellada({ x: "m", m: 1, r: [primero] }));
+    await pasar(6_000);
+    escribe(sellada({ x: "j", m: 1, j: { n: 2, t: Date.now() + 6_500, p: 1 } }));
+    await pasar(4_000);
+    document.dispatchEvent(new CustomEvent("tinkazo:show", { detail: { momento: "corre" } }));
+    expect($(".vv-pie .vv-dice").textContent).toBe("Te marcaron como que no estás. Si estás, acercate ya a quien organiza.");
+  });
+
+  it("lo que se vio acá conserva la lista entera cuando la sala pasa al que sigue: nadie cambia de personaje", async () => {
+    await conUnPremio();
+    vi.setSystemTime(roundTime(R + 200) * 1000 - 50_000);
+    escribe({ ...otro(sinUnico, { u: 1 }), ...YA_SALIO });
+    await pasar(8_000);
+    h.escena.mockClear();
+    $(".vv-gane").click();
+    await pasar(500);
+    expect(h.escena.mock.calls).toEqual([[0, NOMBRES.length]]);
+    // Y si esa lista decía otra cosa de quién ganó cada lugar, tampoco vuelve lo que la sala sacó.
+    $(".vv-premio .vv-cerrar").click();
+    escribe({ ...pizarra, t: { ...YA_SALIO.t, g: [] } });
+    await pasar(8_000);
+    expect(marca()).toBe(false);
+  });
+
+  /** Ganó Ana Quispe en un sorteo que este celular no vio, y quien mira eligió el otro número de ese nombre. */
+  const GANO_LA_OTRA: { t: NonNullable<Pizarra["t"]> } = { t: { ...YA_SALIO.t, g: [[0, "Ana Quispe"]], n: ["Ana Quispe (2)"] } }, TOCAYAS = [...NOMBRES, "Ana Quispe (2)"];
+  const pregunta = (): void => {
+    expect([fiesta(), $(".vv-premio .vv-suyo").textContent, marca()]).toEqual(["Ganó Ana Quispe, Bici", CUAL, false]);
+    expect([document.querySelector("[data-mi-foto]"), h.suya?.() ?? false]).toEqual([null, false]);
+    expect(JSON.parse(localStorage.getItem("tinkazo.juntos.soy") ?? "{}")).not.toHaveProperty("salio");
+  };
+
+  it("quien eligió el otro número de un nombre repetido, y no vio ese sorteo, sabe a quién preguntarle, una sola vez y sin que se le diga que ganó", async () => {
+    despues();
+    escribe({ ...armando(TOCAYAS), ...GANO_LA_OTRA });
+    abrir("Ana Quispe (2)");
+    await pasar(3_000);
+    pregunta();
+    await pasar(8_000);
+    pregunta();
+    $(".vv-premio .vv-cerrar").click();
+    await pasar(12_000);
+    expect(fiesta()).toBe("");
+  });
+
+  it("si la sala ya selló el que sigue, se lo dice recién entre un sorteo y otro", async () => {
+    vi.setSystemTime(roundTime(R + 200) * 1000 - 50_000);
+    escribe({ ...otro(TOCAYAS, { u: 1 }), ...GANO_LA_OTRA });
+    abrir("Ana Quispe (2)");
+    await pasar(8_000);
+    expect([cara(), fiesta(), marca()]).toEqual(["viaje", "", false]);
+    escribe({ ...armando(TOCAYAS), ...GANO_LA_OTRA });
+    await pasar(8_000);
+    pregunta();
+  });
+
+  it("y si elige ese nombre después, lo sabe en el mismo toque", async () => {
+    despues();
+    escribe({ ...armando(TOCAYAS), ...GANO_LA_OTRA });
+    abrir(null);
+    await pasar(3_000);
+    expect(fiesta()).toBe("");
+    $("[data-buscar]").click();
+    buscar("ana quispe");
+    [...document.querySelectorAll<HTMLElement>(".jv-soy-op")].find((b) => b.querySelector("b")?.textContent === "Ana Quispe (2)")?.click();
+    pregunta();
   });
 
   it("en la fiesta de otra persona, a quien ganó antes no se le pone Mandar mi foto de botón principal", async () => {

@@ -207,8 +207,33 @@ const enPantalla = (hoja: string, ancho: number, alto: number): string =>
 /** Lo que vale una propiedad para ese elemento: gana la regla que más pesa y, si pesan igual, la última. */
 const loQueVale = (hoja: string, el: Element, que: string): string => {
   const cuantos = (x: string, de: RegExp): number => x.match(de)?.length ?? 0;
+  /** Dónde cierra el paréntesis que se abre en `i`. */
+  const cierra = (x: string, i: number): number => {
+    let hondo = 0;
+    for (let j = i; j < x.length; j++) if (x[j] === "(") hondo++;
+    else if (x[j] === ")" && --hondo === 0) return j;
+    return x.length;
+  };
+  /** Cada selector de una lista, sin cortar los que llevan otra lista adentro. */
+  const deAUno = (sels: string): string[] => {
+    const van = [""];
+    for (let i = 0; i < sels.length; i++) {
+      if (sels[i] === ",") van.push("");
+      else {
+        const hasta = sels[i] === "(" ? cierra(sels, i) : i;
+        van[van.length - 1] += sels.slice(i, hasta + 1);
+        i = hasta;
+      }
+    }
+    return van.map((x) => x.trim());
+  };
+  /** Lo que va en `:where` no pesa. */
+  const sinDonde = (x: string): string => {
+    const i = x.indexOf(":where(");
+    return i < 0 ? x : sinDonde(x.slice(0, i) + x.slice(cierra(x, i) + 1));
+  };
   const pesa = (sel: string): number => {
-    const x = sel.replace(/:(?:is|not|has)\(([^,()]*)[^()]*\)/g, "$1");
+    const x = sinDonde(sel).replace(/:(?:is|not|has)\(([^,()]*)[^()]*\)/g, "$1");
     return 100 * cuantos(x, /#/g) + 10 * cuantos(x, /[.[]|:(?!:)/g) + cuantos(x, /(?:^|[\s>+~])[a-z]/g);
   };
   const esDe = (sel: string): boolean => {
@@ -222,7 +247,7 @@ const loQueVale = (hoja: string, el: Element, que: string): string => {
   for (const [, sels = "", cuerpo = ""] of hoja.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
     const v = [...cuerpo.matchAll(new RegExp(`(?:^|[;\\s])${que}: ([^;]*)`, "g"))].at(-1)?.[1];
     if (v === undefined) continue;
-    for (const sel of sels.split(/,(?![^(]*\))/).map((x) => x.trim()).filter(esDe)) if (pesa(sel) >= mejor) [mejor, dice] = [pesa(sel), v.trim()];
+    for (const sel of deAUno(sels).filter(esDe)) if (pesa(sel) >= mejor) [mejor, dice] = [pesa(sel), v.trim()];
   }
   return dice;
 };
@@ -236,6 +261,11 @@ describe("la fiesta de quien ganó", () => {
   it.each(PARADOS)("en %i por %i la cruz no va en el renglón de ¡Ganaste! si el celular es angosto", (ancho, alto) => {
     const $ = pone("gano", '<button class="vv-cerrar"></button>'), arriba = loQueVale(enPantalla(css + readFileSync("src/juntos/mundo/noche.css", "utf8"), ancho, alto), $(".vv-cerrar"), "top");
     expect(arriba.includes("56px")).toBe(ancho < 380);
+  });
+
+  it.each([[195, 422, true], [206, 392, true], [320, 568, false], [390, 844, false], [844, 390, false], [1366, 768, false]] as const)("en %i por %i, a quien se eligió recién la cruz le va solo donde No soy yo no se ve", (ancho, alto, va) => {
+    const $ = pone("gano", '<div class="vv-acciones"><button class="vv-boton" data-no-soy></button></div><button class="vv-boton vv-cerrar" data-angosto></button>'), hoja = enPantalla(css + readFileSync("src/juntos/mundo/noche.css", "utf8"), ancho, alto);
+    expect([loQueVale(hoja, $(".vv-cerrar"), "display") !== "none", loQueVale(hoja, $("[data-no-soy]"), "display") !== "none"]).toEqual([va, !va]);
   });
 });
 
@@ -262,7 +292,7 @@ describe("¡Ganaste! y No soy yo, a la vez", () => {
   });
 
   it.each([[195, 422], [206, 392], [280, 560]])("en %i por %i, si se corta internet el aviso va debajo de No soy yo, y no tapado por él", (ancho, alto) => {
-    document.body.innerHTML = '<main id="vivo" class="con-micro" data-cara="viaje"><div class="espera-top"><button class="vv-gane"></button><p class="jv-red"></p></div><div class="jv-cuerpo"><div class="jv-soy-lugar" data-va><div class="jv-soy" data-estado="hola"></div></div></div></main>';
+    document.body.innerHTML = '<main id="vivo" class="con-micro" data-cara="viaje" data-gane><div class="espera-top"><button class="vv-gane"></button><p class="jv-red"></p></div><div class="jv-cuerpo"><div class="jv-soy-lugar" data-va><div class="jv-soy" data-estado="hola"></div></div></div></main>';
     const hoja = enPantalla(hojas, ancho, alto), baja = (sel: string): string => loQueVale(hoja, document.querySelector(sel) as Element, "top");
     // Los dos cuentan desde el mismo margen de arriba. El botón mide 48.
     expect([baja(".jv-soy-lugar").includes("56px"), loQueVale(hoja, document.querySelector(".jv-red") as Element, "position"), baja(".jv-red")]).toEqual([true, "absolute", "112px"]);
@@ -419,6 +449,63 @@ describe("lo que se lee mientras la persona se está buscando", () => {
     const muestran = suyas.filter((r) => r.como !== "none");
     expect(muestran.some((r) => r.sel.includes(".vv-largo"))).toBe(true);
     for (const r of muestran) expect(pesa(saca?.sel ?? ""), r.sel).toBeGreaterThan(pesa(r.sel));
+  });
+});
+
+describe("el aviso de Sin internet", () => {
+  const hojas = css + readFileSync("src/juntos/mundo/noche.css", "utf8"), FIN = "<button data-otra-vez></button>";
+  /** Cada cara, con lo que tiene arriba a la derecha además del parlante. `baja`: en un celular parado no entran los dos. */
+  const CARAS: readonly (readonly [string, string, string, string, boolean])[] = [
+    ["quien", "", "pregunta", "", false], ["quien", "data-gane", "hola", "", true],
+    ["hola", "", "hola", "", true], ["mira", "", "mira", "", true],
+    ["viaje", "", "mira", "", true], ["viaje", "", "hola", "", false], ["viaje", "data-gane", "hola", "", true], ["viaje", "data-busca", "pregunta", "", false],
+    ["linea", "", "hola", "", false], ["linea", "data-gane", "hola", "", true],
+    ["gano", "", "hola", "", false], ["gano", "", "mira", "", true], ["gano", "data-corrige", "hola", "", true], ["gano", "data-gane", "hola", "", true],
+    // Con un premio solo, Buscarme va debajo de los botones: arriba no hay nada que esquivar.
+    ["gano", "", "mira", FIN, false], ["gano", "", "mira", `${FIN}<button class="vv-ver-todos"></button>`, true],
+    ["todos", "", "mira", "", false], ["todos", "data-corrige", "hola", "", true], ["todos", "data-gane", "hola", "", true],
+  ];
+  const mide = (hoja: string, [cara, mas, estado, botones]: (typeof CARAS)[number], clase = ""): { fijo: boolean; arriba: number; empieza: number } => {
+    document.body.innerHTML = `<main id="vivo" class="${clase}" data-cara="${cara}" ${mas}><div class="espera-top"><p class="jv-red"></p></div><div class="jv-cuerpo"><div class="vv-escena">${botones}</div><div class="jv-soy-lugar" data-va><div class="jv-soy" data-estado="${estado}"></div></div></div></main>`;
+    // Lo que se suma al borde de arriba, que es el mismo para todo.
+    const de = (sel: string, que: string): number => {
+      const vale = loQueVale(hoja, document.querySelector(sel) as Element, que);
+      return Number((/\+ ([\d.]+)px\)/.exec(vale) ?? /^([\d.]+)px$/.exec(vale))?.[1] ?? 0);
+    };
+    return { fijo: loQueVale(hoja, document.querySelector(".jv-red") as Element, "position") === "absolute", arriba: de(".jv-red", "top"), empieza: de(".jv-cuerpo", "top") + (de(".jv-cuerpo", "padding-top") || de(".jv-cuerpo", "padding")) };
+  };
+
+  it.each([[320, 568], [360, 640], [390, 844], [412, 915]])("en %i por %i baja a su renglón solo si arriba hay otra cosa, y lo que se lee empieza después", (ancho, alto) => {
+    const hoja = enPantalla(hojas, ancho, alto);
+    for (const c of CARAS) {
+      const { fijo, arriba, empieza } = mide(hoja, c), dice = c.join(" ");
+      expect([fijo, arriba], dice).toEqual(c[4] ? [true, arriba] : [false, 0]);
+      // En dos renglones mide 52. En la espera el micro mide lo que hay, y el cuerpo no ocupa.
+      if (c[0] !== "viaje") expect(empieza, dice).toBeGreaterThanOrEqual(c[4] ? arriba + 52 : 52);
+      if (!c[4] && c[0] !== "viaje") expect(empieza, dice).toBeLessThan(80);
+    }
+  });
+
+  it.each([[844, 390], [568, 320], [820, 1180], [1366, 768]])("en %i por %i entra en la fila de arriba: nada baja", (ancho, alto) => {
+    const hoja = enPantalla(hojas, ancho, alto);
+    for (const c of CARAS) expect(mide(hoja, c).fijo, c.join(" ")).toBe(false);
+  });
+
+  it("durante el juego queda arriba, aunque haya algo ganado: ahí no hay nada más", () => {
+    const hoja = enPantalla(hojas, 390, 844);
+    expect(mide(hoja, ["linea", "data-gane", "hola", "", true], "detras").fijo).toBe(false);
+  });
+
+  it.each([[320, 568, 52], [390, 844, 33], [844, 390, 33], [195, 422, 91]])("en %i por %i no tapa el renglón que dice que se espera a la sala", (ancho, alto, mide) => {
+    const hoja = enPantalla(readFileSync("src/juntos/juntos.css", "utf8") + readFileSync("src/juntos/mundo/noche.css", "utf8"), ancho, alto), arriba = (red: boolean): string => {
+      document.body.className = "pagina-viva";
+      document.body.innerHTML = `<main id="vivo"><p class="jv-red"${red ? "" : " hidden"}></p></main><div class="cortina espectador-telon renglon"></div>`;
+      return loQueVale(hoja, document.querySelector(".cortina") as Element, "padding-top");
+    };
+    // El aviso y el renglón cuentan desde el mismo borde.
+    expect(arriba(false)).toBe("max(12px, env(safe-area-inset-top, 0px))");
+    expect(Number(/\+ ([\d.]+)px\)$/.exec(arriba(true))?.[1])).toBeGreaterThan(mide);
+    document.body.className = "";
   });
 });
 
