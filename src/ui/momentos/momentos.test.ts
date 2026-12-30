@@ -626,7 +626,7 @@ describe("la hoja, ¿Quiénes participan?", () => {
     const formas = [...menu.querySelectorAll<HTMLElement>(".momento-menu-ops > button")].filter((b) => !b.hidden);
     expect(formas.map((b) => b.querySelector("b")?.textContent)).toEqual(["Pegar", "Un archivo", "Luma", "Con QR", "Participaciones"]);
     // Lo que explica cada una se lee en su línea chica: en el celular no hay ayuda al pasar el mouse.
-    expect(formas.map((b) => b.querySelector("small")?.textContent)).toEqual(["De WhatsApp", "Un nombre por renglón", "Los inscritos", "", "Cuántas veces está cada uno"]);
+    expect(formas.map((b) => b.querySelector("small")?.textContent)).toEqual(["De WhatsApp", "Excel, CSV o texto", "Los inscritos", "", "Cuántas veces está cada uno"]);
     const palabras = palabrasALaVista(menu);
     expect(palabras.length, palabras.join(" ")).toBeLessThanOrEqual(25);
     expect($("luma-q").querySelector(".momento-op-dato")?.textContent).toBe("2 pasos");
@@ -1162,5 +1162,36 @@ describe("parte 7: nada de lo que había se pierde", () => {
       }
       expect(T[l].momMostrarAria as string).toMatch(new RegExp(`^${T[l].momMostrar as string}\\b`));
     }
+  });
+});
+
+describe("la pregunta por la coma, desde la mesa del celular (#593)", () => {
+  it("Seguir no deja pasar a la mesa con algo por responder: la pregunta queda a la vista, y al responder se sigue", async () => {
+    modulo = await montar();
+    const ta = $("ta") as HTMLTextAreaElement;
+    ta.value = "Ana, Beto, Carla\nDani\nEva";
+    ta.dispatchEvent(new Event("input", { bubbles: true }));
+    modulo.refrescarMomentos();
+    $("momento-lista-seguir").click();
+    expect(aLaVista()).toEqual(["lista"]);
+    ta.value = "Ana\nBeto\nCarla\nDani\nEva";
+    ta.dispatchEvent(new Event("input", { bubbles: true }));
+    $("momento-lista-seguir").click();
+    expect(aLaVista()).toEqual(["mesa"]);
+  });
+  it("al tocar Sortear se vuelve a la hoja con la pregunta en el foco, y en la pantalla del mundo no", async () => {
+    modulo = await montar();
+    const { PREGUNTAR_POR_LAS_COMAS } = await import("../pregunta-comas");
+    $("lista-cuidado").hidden = false;
+    modulo.irAlMomento("mesa");
+    expect(aLaVista()).toEqual(["mesa"]);
+    document.body.dataset.mundo = "1";
+    $("ta").dispatchEvent(new Event(PREGUNTAR_POR_LAS_COMAS));
+    delete document.body.dataset.mundo;
+    modulo.refrescarMomentos();
+    expect(aLaVista()).toEqual(["mesa"]);
+    $("ta").dispatchEvent(new Event(PREGUNTAR_POR_LAS_COMAS));
+    expect(aLaVista()).toEqual(["lista"]);
+    expect(document.activeElement?.id).toBe("lista-cuidado");
   });
 });

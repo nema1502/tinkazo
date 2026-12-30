@@ -8,7 +8,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  * escondidos, y darles el foco no hace nada. El foco tiene que caer en un control a la vista.
  */
 vi.mock("../contar", () => ({ contar: () => undefined }));
-vi.mock("./siguiente", () => ({ pasoActual: () => 3 }));
 
 const html = readFileSync("index.html", "utf8");
 
@@ -28,7 +27,7 @@ beforeEach(() => {
 describe("el foco al cerrar Cómo se usa", () => {
   it("abierto desde el menú con Opciones escondida, al cerrar cae en un control a la vista y habilitado", async () => {
     const m = await import("./tutorial");
-    m.initTutorial();
+    m.initTutorial(() => 3);
     (document.getElementById("mas-opciones") as HTMLElement).style.display = "none";
     m.abrirTutorial("menu");
     (document.getElementById("como-cerrar") as HTMLButtonElement).focus();
@@ -41,7 +40,7 @@ describe("el foco al cerrar Cómo se usa", () => {
 
   it("abierto desde el botón con Opciones a la vista, el foco vuelve a ese botón o al rótulo de Opciones", async () => {
     const m = await import("./tutorial");
-    m.initTutorial();
+    m.initTutorial(() => 3);
     (document.getElementById("mas-opciones") as HTMLDetailsElement).open = true;
     (document.getElementById("btn-como") as HTMLButtonElement).click();
     (document.getElementById("como-cerrar") as HTMLButtonElement).focus();

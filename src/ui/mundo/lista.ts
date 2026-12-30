@@ -3,8 +3,7 @@ import { modesVisible } from "../../modos/bandera";
 import { contar, nombreDePersona } from "../../participaciones";
 import type { Clave } from "../../personajes/clave";
 import { canonicalList } from "../../protocol/canonical";
-import { listaBloqueada, loadFile, parseNames, setList } from "../participants";
-import { parseTable } from "../csv";
+import { listaBloqueada, parseNames, setList } from "../participants";
 import { clavesDeLaGente, clavesSinGuardar } from "./claves";
 
 /**
@@ -91,15 +90,11 @@ export function sacarPersona(nombre: string): string | null {
   return antes;
 }
 
-/** Pega un texto por el mismo camino que un pegado en el cuadro: la limpieza, la tabla y los avisos son los de siempre. */
+/** Pega un texto por el mismo camino que un pegado en el cuadro: la limpieza, la ventana y los avisos son los de siempre. */
 export function pegarTexto(texto: string): void {
   const ta = cuadro();
   if (!ta || !texto.trim() || !sePuedeCambiar()) return;
-  if (ta.value.trim()) {
-    // Con gente ya cargada, una planilla también se ofrece en la ventana de importar, y se suma.
-    if ((parseTable(texto)?.columns.length ?? 0) > 1) return loadFile(texto, "");
-    if (!ta.value.endsWith("\n")) ta.value += "\n";
-  }
+  if (ta.value.trim() && !ta.value.endsWith("\n")) ta.value += "\n";
   ta.setSelectionRange(ta.value.length, ta.value.length);
   const datos = new DataTransfer();
   datos.setData("text/plain", texto);

@@ -1,5 +1,6 @@
 import { Container, Graphics, GraphicsContext, Text } from "pixi.js";
 import { T, getLang, t } from "../../i18n";
+import { bolasAdentro, textoDeTombola } from "../tombola-textos";
 import { auditaCon, paceFactor, setGameLength, type Beacon } from "../../state";
 import { beep, beepFor, fanfare, note } from "../../sound";
 import { musicHold } from "../../music";
@@ -507,7 +508,7 @@ export async function tombolaPixi(names: string[], winners: readonly number[], b
     numChip = (() => {
       const kk = k * 1.4;
       const c = new Container();
-      const tx = S.text(`${t("cTomNum")} ${num}`, { fontSize: 12 * kk, fontWeight: "900", fill: INK });
+      const tx = S.text(`${textoDeTombola("cTomNum")} ${num}`, { fontSize: 12 * kk, fontWeight: "900", fill: INK });
       tx.position.set(9 * kk, 3.5 * kk);
       const w = tx.width + 18 * kk;
       c.addChild(new Graphics().roundRect(3 * kk, 3 * kk, w, 22 * kk, 5 * kk).fill(INK).roundRect(0, 0, w, 22 * kk, 5 * kk).fill(YELLOW).stroke({ width: 2 * kk, color: INK }), tx);
@@ -546,7 +547,7 @@ export async function tombolaPixi(names: string[], winners: readonly number[], b
     sparkles = new Graphics();
     S.scene.addChild(sparkles);
     // El contador de bolas, arriba a la derecha.
-    const lab = S.text(t("cTomBalls"), { fontSize: 14 * k, fontWeight: "800", fill: CREAM });
+    const lab = S.text(textoDeTombola("cTomBalls"), { fontSize: 14 * k, fontWeight: "800", fill: CREAM });
     lab.anchor.set(1, 0);
     lab.position.set(W - 22 * k, S.top() + 40 * k);
     lab.alpha = 0.8;
@@ -659,12 +660,12 @@ export async function tombolaPixi(names: string[], winners: readonly number[], b
   };
 
   function events(): void {
-    once("drop", tAll >= 0.05, () => sayNow(t("cTomDrop"), 0.1));
-    once("count", tAll >= 1.0, () => sayNow(T[lang].cTomCount(n), 0.15));
-    once("s1", tAll >= T_FILL + 0.1, () => sayNow(t("cTomSpin1"), 0.35));
-    once("s2", tAll >= T_S1 + 0.1, () => sayNow(t("cTomSpin2"), 0.5));
-    once("s3", tAll >= T_S2 + 0.1, () => sayNow(t("cTomSpin3"), 0.7));
-    once("stop", tAll >= T_S3 - 0.2, () => sayNow(t("cTomStop"), 0.75));
+    once("drop", tAll >= 0.05, () => sayNow(textoDeTombola("cTomDrop"), 0.1));
+    once("count", tAll >= 1.0, () => sayNow(bolasAdentro(n), 0.15));
+    once("s1", tAll >= T_FILL + 0.1, () => sayNow(textoDeTombola("cTomSpin1"), 0.35));
+    once("s2", tAll >= T_S1 + 0.1, () => sayNow(textoDeTombola("cTomSpin2"), 0.5));
+    once("s3", tAll >= T_S2 + 0.1, () => sayNow(textoDeTombola("cTomSpin3"), 0.7));
+    once("stop", tAll >= T_S3 - 0.2, () => sayNow(textoDeTombola("cTomStop"), 0.75));
     // Mientras frena el bombo, la banda se calla del todo y vuelve en el uno
     // con la compuerta: antes seguía sonando debajo del "Se frena…", y el
     // único silencio era el medio segundo de la compuerta.
@@ -696,10 +697,10 @@ export async function tombolaPixi(names: string[], winners: readonly number[], b
       });
     }
     once("ball", tAll >= tOut + 0.5, () => sayNow(T[lang].cTomBall(num), 0.9));
-    once("almost", tAll >= tLip, () => sayNow(t("cTomAlmost"), 0.95));
+    once("almost", tAll >= tLip, () => sayNow(textoDeTombola("cTomAlmost"), 0.95));
     once("land", tAll >= tLand, () => {
       // Responde al "¿Cae o no cae?", que seguía en pantalla con la bola ya en el vaso.
-      sayNow(t("cTomIn"), 0.97);
+      sayNow(textoDeTombola("cTomIn"), 0.97);
       if (!silent) {
         // Más baja que el revelado, para que el cartel sea el golpe más fuerte:
         // con el seno a 0,1 la caída sonaba igual de fuerte que el ganador.
@@ -711,7 +712,7 @@ export async function tombolaPixi(names: string[], winners: readonly number[], b
     });
     S.breath(tAll, tCrown);
     if (tAll >= tCrown) crowned();
-    if (tAll > tOut + 1 && tAll < tLip && tAll - lastSaid > 2.2) sayNow(t("cTomRoll"), 0.55);
+    if (tAll > tOut + 1 && tAll < tLip && tAll - lastSaid > 2.2) sayNow(textoDeTombola("cTomRoll"), 0.55);
   }
 
   function sounds(): void {
@@ -1014,7 +1015,7 @@ export async function tombolaPixi(names: string[], winners: readonly number[], b
       const np = legendPages.length;
       const pi = np > 1 ? Math.min(np - 1, Math.floor(((tAll - L0) / (L1 - L0)) * np)) : 0;
       legendPages.forEach((pg, i) => (pg.visible = i === pi));
-      legendTitle.text = np > 1 ? `${t("cTomWho")} ${legendRange[pi] ?? ""} (${pi + 1}/${np})` : t("cTomWho");
+      legendTitle.text = np > 1 ? `${textoDeTombola("cTomWho")} ${legendRange[pi] ?? ""} (${pi + 1}/${np})` : textoDeTombola("cTomWho");
     }
     if (tAll >= tCrown) crown.at(tAll - tCrown);
   }

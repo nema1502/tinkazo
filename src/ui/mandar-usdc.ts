@@ -1,5 +1,5 @@
 import { esc } from "../dom";
-import { getLang, t } from "../i18n";
+import { getLang } from "../i18n";
 import { firmoOtra } from "../stellar/billeteras/comparar";
 import { apartarEnElToque, soltarLoApartado } from "../stellar/billeteras/en-el-toque";
 import { type NetworkName, network } from "../stellar/config";
@@ -27,6 +27,7 @@ import { entornoDelBuild } from "../stellar/venta-piloto";
 import type { SubmittingWallet } from "../stellar/wallet-pollar";
 import { AVISO_DE_QUIEN_GANO } from "./aviso-de-quien-gano";
 import { abrirDialogo, botonPrincipal, lineaDeEstado } from "./dialogo";
+import { textoDelEnvio as t } from "./mandar-usdc-textos";
 import { con } from "./monedas-vista";
 import { avisarError } from "../errores/aviso";
 import type { CuentaDejada, PremioParaMandar } from "./campana-premios";

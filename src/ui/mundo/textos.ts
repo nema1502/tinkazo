@@ -63,7 +63,7 @@ export const TEXTOS = {
     yaSalieron: "Lo que ya salió",
     pagos: "Premios pagados",
     todosSalen: "Se manda cuando salgan todos",
-    porConfirmar: "Falta confirmar un nombre",
+    porConfirmar: "Queda gente sin entrar",
   },
   en: {
     traer: "Bring your people",
@@ -122,7 +122,7 @@ export const TEXTOS = {
     yaSalieron: "Already drawn",
     pagos: "Paid prizes",
     todosSalen: "You can send it once they are all out",
-    porConfirmar: "One name to confirm",
+    porConfirmar: "Some people are not in",
   },
 } as const;
 

@@ -1,4 +1,5 @@
 import { T, getLang, t } from "../i18n";
+import { bolasAdentro, textoDeTombola } from "./tombola-textos";
 import { beep, beepFor, fanfare, note } from "../sound";
 import { paceFactor, setGameLength, type Beacon } from "../state";
 import { INK, WINNER_HOLD, chrome, clamp, ease, mount, drawWinnerPlate, flashScreen, winnerNames, winnersLabel } from "./overlay";
@@ -391,12 +392,12 @@ export function tombola(
   const num = String(winnerIdx + 1);
 
   function events(): void {
-    once("drop", tAll >= 0.05, () => sayNow(t("cTomDrop"), 0.1));
-    once("count", tAll >= 1.0, () => sayNow(T[lang].cTomCount(n), 0.15));
-    once("s1", tAll >= T_FILL + 0.1, () => sayNow(t("cTomSpin1"), 0.35));
-    once("s2", tAll >= T_S1 + 0.1, () => sayNow(t("cTomSpin2"), 0.5));
-    once("s3", tAll >= T_S2 + 0.1, () => sayNow(t("cTomSpin3"), 0.7));
-    once("stop", tAll >= T_S3 - 0.2, () => sayNow(t("cTomStop"), 0.75));
+    once("drop", tAll >= 0.05, () => sayNow(textoDeTombola("cTomDrop"), 0.1));
+    once("count", tAll >= 1.0, () => sayNow(bolasAdentro(n), 0.15));
+    once("s1", tAll >= T_FILL + 0.1, () => sayNow(textoDeTombola("cTomSpin1"), 0.35));
+    once("s2", tAll >= T_S1 + 0.1, () => sayNow(textoDeTombola("cTomSpin2"), 0.5));
+    once("s3", tAll >= T_S2 + 0.1, () => sayNow(textoDeTombola("cTomSpin3"), 0.7));
+    once("stop", tAll >= T_S3 - 0.2, () => sayNow(textoDeTombola("cTomStop"), 0.75));
     once("door", tAll >= T_STOP, () => {
       sayNow(t("cTomDoor"), 0.85);
       if (!silent) {
@@ -419,7 +420,7 @@ export function tombola(
       });
     }
     once("ball", tAll >= tOut + 0.5, () => sayNow(T[lang].cTomBall(num), 0.9));
-    once("almost", tAll >= tLip, () => sayNow(t("cTomAlmost"), 0.95));
+    once("almost", tAll >= tLip, () => sayNow(textoDeTombola("cTomAlmost"), 0.95));
     once("land", tAll >= tLand, () => {
       flashK = Math.max(flashK, 0.5);
       shake = 1;
@@ -432,7 +433,7 @@ export function tombola(
     if (tAll >= tCrown) crowned();
     // Mientras rueda, el cartel no se queda quieto más de dos segundos; la voz
     // lo dice solo si venía callada.
-    if (tAll > tOut + 1 && tAll < tLip && tAll - lastSaid > 2.2) sayNow(t("cTomRoll"), 0.55);
+    if (tAll > tOut + 1 && tAll < tLip && tAll - lastSaid > 2.2) sayNow(textoDeTombola("cTomRoll"), 0.55);
   }
 
   function sounds(): void {
@@ -835,7 +836,7 @@ export function tombola(
     drawBall(winBall, x, y, r, true);
     // El número, grande, al lado mientras rueda.
     if (tAll > tOut + 0.3 && tAll < tCrown) {
-      chip(`${t("cTomNum")} ${num}`, x + r + 10 * k, y - r - 6 * k, 1, 1.4);
+      chip(`${textoDeTombola("cTomNum")} ${num}`, x + r + 10 * k, y - r - 6 * k, 1, 1.4);
     }
     if (tAll >= tLand && tAll < tCrown) {
       chip(cortos[winnerIdx] ?? "", cup.x - 60 * k, cup.y - 60 * k, clamp((tAll - tLand) / 0.2, 0, 1), 1.5, false, names[winnerIdx]);
@@ -850,7 +851,7 @@ export function tombola(
     c.textBaseline = "top";
     c.font = `800 ${14 * k}px system-ui, sans-serif`;
     c.fillStyle = "rgba(246,239,226,0.8)";
-    c.fillText(t("cTomBalls"), W() - 22 * k, top);
+    c.fillText(textoDeTombola("cTomBalls"), W() - 22 * k, top);
     c.font = `900 ${48 * k}px system-ui, sans-serif`;
     c.fillStyle = "#ffc629";
     c.strokeStyle = INK;

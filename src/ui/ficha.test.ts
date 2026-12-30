@@ -388,7 +388,7 @@ describe("Cómo se usa", () => {
     vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => undefined }));
     Element.prototype.scrollIntoView ??= () => undefined;
     const tutorial = await import("./tutorial");
-    tutorial.initTutorial();
+    tutorial.initTutorial((await import("./siguiente")).pasoActual);
     $<HTMLDetailsElement>("mas-opciones").open = conLaFilaAbierta;
     tutorial.abrirTutorial("menu");
     expect(document.activeElement?.id).toBe("como-titulo");

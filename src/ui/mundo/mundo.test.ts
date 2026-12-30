@@ -2614,7 +2614,7 @@ describe("lo que el mundo esconde tiene su puerta", () => {
     let preguntas = 0;
     ta.addEventListener("tinkazo:comas", () => preguntas++);
     await escribir(CON_COMAS);
-    expect(deLaEscena()?.textContent).toBe("Falta confirmar un nombre");
+    expect(deLaEscena()?.textContent).toBe("Queda gente sin entrar");
     // Mirar si falta no abre nada ni mueve el foco: solo el toque.
     expect(preguntas).toBe(0);
     expect($("mundo-gente").hasAttribute("open")).toBe(false);
@@ -2639,7 +2639,7 @@ describe("lo que el mundo esconde tiene su puerta", () => {
     await armar(TRES);
     await import("./como");
     const tutorial = await import("../tutorial");
-    tutorial.initTutorial();
+    tutorial.initTutorial((await import("../siguiente")).pasoActual);
     // Con su dirección: la abren el final del ejemplo, Mis sorteos vacío y las otras páginas.
     for (const desde of ["end", "menu"] as const) {
       tutorial.abrirTutorial(desde);
@@ -2674,7 +2674,7 @@ describe("lo que el mundo esconde tiene su puerta", () => {
     Element.prototype.scrollIntoView = () => undefined;
     await armar(TRES);
     const tutorial = await import("../tutorial");
-    tutorial.initTutorial();
+    tutorial.initTutorial((await import("../siguiente")).pasoActual);
     (await import("../participants")).cerrarLista(true);
     tutorial.abrirTutorial("menu");
     await turno();
@@ -2691,7 +2691,7 @@ describe("lo que el mundo esconde tiene su puerta", () => {
       return vi.importActual("./como");
     });
     await armar(TRES);
-    (await import("../tutorial")).initTutorial();
+    (await import("../tutorial")).initTutorial((await import("../siguiente")).pasoActual);
     $("mundo-abrir-detalles").click();
     $("mundo-ver-como").click();
     await turno();

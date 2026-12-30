@@ -1,4 +1,4 @@
-import { CUENTA } from "../comas";
+import { CUENTA, dicenOtraCosa } from "../comas";
 import { igualesQuitados } from "./csv";
 
 /**
@@ -63,6 +63,15 @@ export function conVariasComas(texto: string): string[] {
     .map(nombreDe)
     .filter((n) => n.length >= 2 && !CUENTA.test(n));
 }
+
+/** Lo que cierra un nombre, y los datos de alguien: «Jr.», «5to B», «70012345», un correo. Un usuario («@carla») es una persona. */
+const NO_ES_OTRO = /^(?:(?:jr|sr|ii|iii|iv)\.?$|\d|[^\s@]+@[^\s@]+$)/i;
+/**
+ * ¿Detrás de la primera coma de este renglón hay más personas? «Ana, Beto, El Chino» sí, aunque alguno no se lea como un nombre. Si
+ * algo dice que son los datos de una sola («Ana Paz, Equipo Rojo, Capitana»), no.
+ */
+export const traeVarias = (renglon: string): boolean =>
+  conVariasComas(renglon).length > 0 && !renglon.split(",").slice(1).map((p) => p.trim()).some((p) => p !== "" && (NO_ES_OTRO.test(p) || dicenOtraCosa(p)));
 
 /**
  * Los renglones donde lo que va después de la única coma es texto (un estado, un grupo, una ciudad): entra solo lo de antes. Los datos con números, correos y enlaces ya se sabe que no son el nombre.

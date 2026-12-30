@@ -33,7 +33,7 @@ const ESTADO = new Set(
 /** Ciudades y países que suelen venir en esa columna. Los que además son un nombre de pila no están. */
 const LUGAR = new Set([
   "santa cruz", "santa cruz de la sierra", "cochabamba", "oruro", "potosi", "sucre", "tarija", "cobija", "beni", "pando", "chuquisaca",
-  "montero", "quillacollo", "sacaba", "warnes", "bolivia", "peru", "chile", "argentina", "brasil", "paraguay", "uruguay", "lima", "santiago de chile", "buenos aires",
+  "la paz", "el alto", "montero", "quillacollo", "sacaba", "warnes", "bolivia", "peru", "chile", "argentina", "brasil", "paraguay", "uruguay", "lima", "santiago de chile", "buenos aires",
 ]);
 /** La primera palabra de un grupo, un lugar de estudio o de trabajo, un cargo o un rótulo. */
 const GRUPO = new Set(
@@ -52,6 +52,12 @@ const clave = (s: string): string => stripInvisibles(s).normalize("NFD").replace
 
 /** Más larga que esto, una palabra es un código o una cuenta. */
 const PALABRA_MAX = 25;
+
+/** ¿Es un estado, un lugar, un grupo o un cargo, y no una persona? Con `solo`, únicamente un estado: «Presente», «Confirmado». */
+export function dicenOtraCosa(crudo: string, solo = false): boolean {
+  const k = clave(crudo).replace(/\.$/, "");
+  return ESTADO.has(k) || (!solo && (LUGAR.has(k) || GRUPO.has(k.split(" ")[0] ?? "")));
+}
 
 /** Lo que acompaña a un apellido, ¿puede ser un nombre? Hasta cuatro palabras de letras que no digan otra cosa. */
 export function pareceNombre(crudo: string): boolean {

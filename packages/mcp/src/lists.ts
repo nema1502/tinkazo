@@ -1,9 +1,10 @@
 import { constants } from "node:fs";
 import { open, realpath, stat } from "node:fs/promises";
 import { basename, extname, isAbsolute, relative, resolve, sep } from "node:path";
-import { cleanName, decodeText, dropListHeader, nameKey, parseTable, presets, quitarNumeracion, statusColumn, type Table } from "../../../src/ui/csv";
+import { cleanName, decodeText, dropListHeader, nameKey, parseTable, quitarNumeracion, type Table } from "../../../src/ui/csv";
+import { comoEntra, leerLista } from "../../../src/ui/lista-pegada";
+import { presets, statusColumn } from "../../../src/ui/quienes-entran";
 import { textoDeExcel } from "../../../src/ui/excel";
-import { stripInvisiblesByLine } from "../../../src/invisibles";
 import { canonicalList } from "../../../src/protocol/canonical";
 import { TinkazoError, onlyKnownOptions } from "../../sdk/src/errors";
 import { personKey } from "../../sdk/src/person";
@@ -247,11 +248,14 @@ export const inTheFile = (where: Where, positions: readonly number[]): string =>
 
 /**
  * Las personas que sella el sitio cuando se le sube una lista suelta (`loadFile`, en src/ui/participants.ts), o nada si la toma por una
- * tabla y pregunta por la columna. Arregla lo que suele venir mal en un archivo: saca la numeración, el encabezado y lo que no se ve.
+ * tabla y pregunta por la columna. Va por las mismas funciones que él: saca la numeración, el encabezado, los dibujos y lo que no se ve. Si
+ * muestra la ventana con algo aparte (un saludo, un enlace), son los que deja marcados.
  */
 export function asTheSiteReads(text: string): string[] | undefined {
-  if ((parseTable(text)?.columns.length ?? 0) > 1) return undefined;
-  return canonicalList(quitarNumeracion(stripInvisiblesByLine(dropListHeader(text).text).text).text);
+  const { texto, tabla } = leerLista(text);
+  if (tabla?.suelta) return canonicalList(tabla.rows.filter((_, i) => !tabla.aparte?.has(i)).map((r) => r[0] ?? "").join("\n"));
+  if (tabla || (parseTable(texto)?.columns.length ?? 0) > 1) return undefined;
+  return canonicalList(comoEntra(texto).van);
 }
 
 /** Una fecha, una hora o un enlace: en dos planillas pueden ser iguales y ser de dos personas. */

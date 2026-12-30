@@ -1156,6 +1156,9 @@ describe("sacar los nombres", () => {
   it.each([
     ["números adelante", "nombre\n1 Ana Quispe\n2 Beto Rojas\n3 Nora Paz\nHugo Vega\n", "Check line 2, 3, 4 of the file."],
     ["uno que parece un encabezado", "nombre,mesa\nAna Quispe,1\nBeto Rojas,2\nNora Paz,3\nAAA Name,4\n", "Check line 5 of the file."],
+    ["un dibujo al lado del nombre", "nombre,mesa\nAna Quispe 🌸,1\nBeto Rojas,2\nNora Paz,3\n", "Check line 2 of the file."],
+    ["un correo al lado del nombre", "nombre,mesa\nAna Quispe <ana@example.org>,1\nBeto Rojas,2\nNora Paz,3\n", "Check line 2 of the file."],
+    ["un saludo entre los nombres", "nombre,mesa\nAna Quispe,1\nBeto Rojas,2\nNora Paz,3\nSaludos,4\n", "Check line 5 of the file."],
     ["punto y coma", 'nombre,mesa\n"Quispe; Ana",1\n"Rojas; Beto",2\n"Paz; Nora",3\n', "Check line 2, 3, 4 of the file."],
   ])("si el sitio leería otra cosa del archivo (%s), no lo deja y dice dónde", async (_, texto, dice) => {
     const a = await m.abrir();

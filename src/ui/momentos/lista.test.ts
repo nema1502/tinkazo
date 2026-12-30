@@ -32,6 +32,8 @@ async function montar(): Promise<typeof import("../participants")> {
   document.body.innerHTML = new DOMParser().parseFromString(pagina, "text/html").body.innerHTML;
   document.body.dataset.ficha = "momentos";
   const p = await import("../participants");
+  // La ventana baja aparte: acá ya está.
+  await import("../importer");
   const g = await import("../ganadores");
   p.bindParticipants();
   g.montarGanadores();
@@ -286,10 +288,10 @@ describe("la lista por momentos, con la lista de verdad", () => {
     expect(ta().value.split("\n")).toHaveLength(5);
   });
 
-  it("la hoja vacía dice Un nombre por renglón, y con la ficha de siempre a la vista (el puesto con QR) vuelven los tres ejemplos", async () => {
+  it("la hoja vacía dice qué hacer ahí, y con la ficha de siempre a la vista (el puesto con QR) vuelven los tres ejemplos", async () => {
     await montar();
     const { setLang, t } = await import("../../i18n");
-    const corto = "Un nombre por renglón";
+    const corto = "Escribí o pegá los nombres";
     expect(ta().placeholder).toBe(corto);
     document.body.dataset.stand = "1";
     try {

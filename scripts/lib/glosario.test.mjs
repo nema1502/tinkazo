@@ -128,6 +128,20 @@ describe("el revisor entero, sobre una carpeta de prueba", () => {
     expect(r.stdout).toContain("genial");
   });
 
+  it("mira también los textos que bajan con su ventana o con su juego, y no su parte en inglés", () => {
+    escribir("src/i18n.ts", 'export const T = {\n  es: {\n  },\n  en: {\n  },\n};\n');
+    for (const archivo of ["src/ui/importer-textos.ts", "src/ui/lista-pegada-textos.ts", "src/ui/plan-textos.ts", "src/ui/canje-textos.ts", "src/ui/mandar-usdc-textos.ts", "src/games/tombola-textos.ts", "src/games/pasanaku-textos.ts"]) {
+      escribir(archivo, 'const TEXTOS = {\n  es: {\n    chau: "Qué chévere",\n  },\n  en: {\n    chau: "Wait ahorita",\n  },\n};\n');
+      const r = correr();
+      expect(r.status, archivo).toBe(1);
+      expect(r.stdout).toContain(`${archivo}:3`);
+      expect(r.stdout).not.toContain("ahorita");
+      rmSync(join(raiz, archivo));
+    }
+    expect(correr().status).toBe(0);
+    escribir("src/i18n.ts", 'export const T = {\n  es: {\n    chau: "Qué chévere",\n  },\n  en: {\n  },\n};\n');
+  });
+
   it("con --json deja una línea de resumen al final, con la falla", () => {
     const r = correr("--json");
     const l = leerResumen(r.stdout);

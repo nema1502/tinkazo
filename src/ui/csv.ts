@@ -40,7 +40,18 @@ export interface Table {
   unida?: number;
   /** Las columnas que junta `unida` cuando el archivo no trae encabezado: la ventana dice cuáles son. */
   partes?: readonly number[];
+  /** No vino de una planilla: es lo que se entendió de un chat o de un texto cualquiera (`lista-pegada.ts`). Una sola columna. */
+  suelta?: "chat" | "texto";
+  /** Las filas que no se dan por buenas y por qué: la ventana las muestra al final, sin marcar. */
+  aparte?: ReadonlyMap<number, Motivo>;
+  /** En cada fila, un equipo y su gente («Equipo rojo: Ana, Beto»): la ventana pregunta entre quiénes se sortea. */
+  equipos?: boolean;
+  /** La tabla de la que salió, si se eligió que cada celda es una persona: para poder volver. */
+  columnas?: Table;
 }
+
+/** Por qué algo que se pegó queda aparte: no parece un nombre, es un teléfono o un correo, solo escribió en el chat, lo decía un mensaje, estaba en una copia anterior de la lista, o en otra lista, es el nombre de un equipo, no va, o es a quien se mandó el correo. */
+export type Motivo = "frase" | "telefono" | "correo" | "autor" | "mensaje" | "anterior" | "otraLista" | "equipo" | "noVa" | "destinatario";
 
 /** Separadores que usan las herramientas más comunes, en orden de probabilidad. */
 const DELIMITERS = [",", ";", "\t"] as const;
@@ -81,7 +92,11 @@ const HEADER_WORDS = new Set([
   "asistente", "asistentes", "attendee", "attendees",
 ]);
 
-const isHeaderCell = (c: string): boolean => HEADERS.has(headerKey(c));
+/** Los que también se escriben al lado de un nombre («Ana, estudiante»): son el encabezado solo si van enteros, encima de dos nombres o más. */
+const ENCIMA = new Set(["nome completo", "alumno", "alumna", "estudiante", "student", "persona"]);
+
+/** ¿Es, entero, el nombre de una columna conocida? */
+export const isHeaderCell = (c: string): boolean => HEADERS.has(headerKey(c));
 
 /**
  * ¿Este texto es una tabla y no una lista de nombres?
@@ -181,6 +196,9 @@ export function unirNombreYApellido(table: Table): Table {
   };
 }
 
+/** «de la Cruz», «del Carmen», «van Dyck»: en una columna de apellidos también son apellidos. «La Paz» y «El Alto», no. */
+const CON_PARTICULA = /^(?:de la|de las|de los|del|de|van der|van|von)\s+(?=\p{L})/iu;
+
 /**
  * Un padrón sin encabezado, con el apellido en una columna y el nombre en la otra: la ventana proponía una sola y se
  * perdía la otra mitad. Si hay exactamente dos columnas que se leen como nombres (`pareceNombre`), se agrega al final una
@@ -190,7 +208,7 @@ export function unirNombreYApellido(table: Table): Table {
 function unirDosDeNombres(table: Table): Table {
   const deNombres = table.columns.flatMap((_, c) => {
     const valores = table.rows.map((r) => stripInvisibles(r[c] ?? "").trim()).filter(Boolean);
-    const nombres = valores.filter(pareceNombre).length;
+    const nombres = valores.filter((v) => pareceNombre(v) || pareceNombre(v.replace(CON_PARTICULA, ""))).length;
     return valores.length && valores.length * 2 >= table.rows.length && nombres >= valores.length * 0.8 ? [c] : [];
   });
   const [a, b] = deNombres;
@@ -217,170 +235,6 @@ export function columnToText(table: Table, index: number): string {
 }
 
 /**
- * Qué filas entran al sorteo.
- *
- * Un export de Luma trae a todos los inscritos, y el sorteo suele ser entre
- * los que fueron. El filtro elige filas por una columna: las que tienen algo
- * escrito (la hora del check-in) o las que tienen un valor exacto ("approved",
- * "Checked In"). Todo pasa en el navegador, como el resto del archivo.
- */
-export interface RowFilter {
-  column: number;
-  /** El valor que tiene que tener la celda, o `null` para "tiene algo escrito". */
-  value: string | null;
-}
-
-/** Cabeceras que dicen si la persona fue: el check-in de Luma, la asistencia de otras. */
-const PRESENT_HINTS = [
-  "checked_in_at", "checked in", "checked_in", "check-in", "check in", "checkin",
-  "attended", "attendance", "attendee status", "asistió", "asistio", "asistencia", "presente",
-];
-/** Valores de una columna de estado que quieren decir que sí fue. */
-const PRESENT_VALUE = /^(yes|s[ií]|true|1|x|checked[ _-]?in|attended|presente|asisti[óo])$/i;
-
-const cell = (row: string[], i: number): string => (row[i] ?? "").trim();
-
-/**
- * Los valores de una columna de categorías, como el estado de la inscripción:
- * pocos y repetidos. Una columna de correos o de fechas tiene un valor por
- * fila, y ofrecer cada uno como filtro llenaba el selector de ruido.
- */
-function categories(vals: string[]): string[] {
-  const filled = vals.filter(Boolean);
-  const distinct = [...new Set(filled)];
-  return distinct.length >= 2 && distinct.length <= 6 && distinct.length < filled.length ? distinct : [];
-}
-
-export function rowPasses(row: string[], f: RowFilter): boolean {
-  const v = cell(row, f.column);
-  return f.value === null ? v !== "" : v === f.value;
-}
-
-/** La misma tabla, con las filas que pasan el filtro. Sin filtro, entera. */
-export function filterRows(table: Table, f: RowFilter | null): Table {
-  return f ? { ...table, rows: table.rows.filter((r) => rowPasses(r, f)) } : table;
-}
-
-/**
- * El filtro que conviene proponer: el de asistencia, si la tabla tiene una
- * columna que lo diga y esa columna de verdad separa a unos de otros. Si todos
- * pasan no hace nada, y si no pasa nadie (el evento todavía no empezó, o nadie
- * usó el check-in) dejaría la lista vacía: en los dos casos, no se propone.
- */
-export function suggestFilter(table: Table): RowFilter | null {
-  if (!table.headerDetected) return null;
-  const col = table.columns.findIndex((c) => PRESENT_HINTS.includes(c.trim().toLowerCase()));
-  if (col < 0) return null;
-  let f: RowFilter = { column: col, value: null };
-  // Una columna de estado ("Attending", "Checked In") tiene pocos valores:
-  // se elige el que dice que fue.
-  const yes = categories(table.rows.map((r) => cell(r, col))).find((d) => PRESENT_VALUE.test(d));
-  if (yes) f = { column: col, value: yes };
-  const pass = filterRows(table, f).rows.length;
-  return pass > 0 && pass < table.rows.length ? f : null;
-}
-
-/**
- * Columnas que nunca sirven de filtro: los nombres, los datos de contacto, los
- * identificadores y el rastreo de campañas. Un export real de Luma trae 35
- * columnas y, sin esto, el selector ofrecía "con algo en first_name".
- */
-const NOT_FILTER = /^(first|last|full|display|guest|attendee)?[ _]?name$|^nombres?( completo)?$|^apellidos?$|e-?mail|correo|phone|tel[eé]fono|_id$|^id$|url|click|utm_|amount|currency|coupon|address|survey|referred_by/i;
-
-/**
- * Los filtros que tiene sentido ofrecer, fuera de la columna de nombres: "tiene
- * algo escrito" en las columnas que a veces están vacías, y cada valor en las
- * que tienen pocos distintos, como el estado de la inscripción.
- */
-export function filterChoices(table: Table, except: number): RowFilter[] {
-  const out: RowFilter[] = [];
-  table.columns.forEach((name, c) => {
-    if (c === except || c === table.unida || (except === table.unida && table.partes?.includes(c)) || (table.headerDetected && NOT_FILTER.test(name.trim()))) return;
-    const vals = table.rows.map((r) => cell(r, c));
-    const empties = vals.filter((v) => v === "").length;
-    if (empties > 0 && empties < vals.length) out.push({ column: c, value: null });
-    for (const v of categories(vals)) out.push({ column: c, value: v });
-  });
-  return out;
-}
-
-/* ------------------------------------------------ la ventana de importar */
-
-/** Una columna por su cabecera, sin importar mayúsculas. -1 si no está. */
-export function findColumn(table: Table, hints: readonly string[]): number {
-  if (!table.headerDetected) return -1;
-  return table.columns.findIndex((c) => hints.includes(c.trim().toLowerCase()));
-}
-
-/** La columna que dice si la persona fue (el check-in de Luma). */
-export const presentColumn = (t: Table): number => findColumn(t, PRESENT_HINTS);
-/** El estado de la inscripción: aprobado, pendiente, invitado, rechazado. */
-export const statusColumn = (t: Table): number =>
-  findColumn(t, ["approval_status", "status", "estado", "registration status", "rsvp"]);
-/** El correo: solo para distinguir dos personas con el mismo nombre. */
-export const emailColumn = (t: Table): number =>
-  findColumn(t, ["email", "e-mail", "email address", "correo", "correo electrónico", "mail"]);
-
-/** De dónde parece venir el archivo, para decirlo en la ventana. */
-export function detectSource(t: Table): "luma" | null {
-  if (presentColumn(t) < 0 || findColumn(t, ["checked_in_at"]) < 0) return null;
-  return findColumn(t, ["guest_id", "api_id", "approval_status", "qr_code_url"]) >= 0 ? "luma" : null;
-}
-
-/** Los valores del estado que quieren decir que la inscripción vale. */
-const APPROVED_VALUE = /^(approved|aprobad[oa]|confirmed|confirmad[oa]|going|attending)$/i;
-
-/** Los atajos de "¿quiénes entran?", con cuántas filas deja cada uno. */
-export interface Preset {
-  id: "came" | "approved" | "all";
-  filter: RowFilter | null;
-  count: number;
-}
-
-export function presets(t: Table): Preset[] {
-  const out: Preset[] = [];
-  const came = suggestFilter(t);
-  if (came) out.push({ id: "came", filter: came, count: filterRows(t, came).rows.length });
-  const st = statusColumn(t);
-  if (st >= 0) {
-    const yes = categories(t.rows.map((r) => cell(r, st))).find((v) => APPROVED_VALUE.test(v));
-    if (yes) {
-      const f: RowFilter = { column: st, value: yes };
-      const n = filterRows(t, f).rows.length;
-      if (n > 0 && n < t.rows.length) out.push({ id: "approved", filter: f, count: n });
-    }
-  }
-  out.push({ id: "all", filter: null, count: t.rows.length });
-  return out;
-}
-
-/** Partículas que van en minúscula en medio de un nombre. */
-const PARTICLES = new Set(["de", "del", "la", "las", "los", "y", "e", "da", "das", "do", "dos", "van", "von", "di"]);
-
-/**
- * Mayúsculas de nombre para lo que llegó todo en minúsculas o todo en
- * mayúsculas ("juan perez", "MARIA QUISPE"), que en la pantalla grande se ve
- * descuidado. Un nombre con mayúsculas mezcladas se deja como está: "McDonald"
- * o "de la Cruz" los escribió así la persona.
- */
-export function fixCase(name: string): string {
-  const letters = name.replace(/[^\p{L}]/gu, "");
-  if (letters.length < 2) return name;
-  const low = name.toLocaleLowerCase("es");
-  if (name !== low && name !== name.toLocaleUpperCase("es")) return name;
-  let first = true;
-  return low
-    .split(/(\s+|-)/)
-    .map((w) => {
-      if (!/\p{L}/u.test(w)) return w;
-      const keep = !first && PARTICLES.has(w);
-      first = false;
-      return keep ? w : w.charAt(0).toLocaleUpperCase("es") + w.slice(1);
-    })
-    .join("");
-}
-
-/**
  * Una celda de nombre, limpia: sin los caracteres que no se ven, sin comas
  * (el protocolo corta ahí) ni espacios de más.
  */
@@ -391,103 +245,6 @@ export function cleanName(raw: string): string {
 /** Para comparar nombres: sin invisibles, sin tildes, sin mayúsculas, sin espacios de más. */
 export function nameKey(name: string): string {
   return withoutInvisibles(name).normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
-}
-
-export interface Built {
-  /** Los nombres que entran, uno por participante, en el orden del archivo. */
-  names: string[];
-  /** Por fila: el nombre con que entra, o "" si no entra. */
-  final: string[];
-  /** Grupos de filas marcadas que tienen el mismo nombre (por `nameKey`). */
-  dupes: number[][];
-  /** Cuántas filas cambiaron por las mayúsculas. */
-  cased: number;
-  /** De cuántas filas marcadas se sacaron caracteres que no se ven. */
-  invisibles: number;
-}
-
-/**
- * La lista que sale de la ventana. Dos filas marcadas con el mismo nombre son,
- * casi siempre, la misma persona inscrita dos veces: por defecto entra una. Si
- * quien organiza dice que son dos personas, se numeran ("Ana Quispe (2)"),
- * porque la lista canónica funde los duplicados exactos (protocolo §1).
- *
- * Se decide por nombre y no para toda la lista: en un mismo archivo puede
- * haber dos "Diego Rojas" que son dos personas y una "Ana Quispe" inscrita dos
- * veces. `numberDupes` dice cuáles se numeran: todos, ninguno, o los nombres
- * de ese conjunto (por `nameKey`).
- */
-export function buildList(
-  t: Table,
-  nameCol: number,
-  picked: readonly boolean[],
-  opts: { fixCase: boolean; numberDupes: boolean | ReadonlySet<string> },
-): Built {
-  const final = t.rows.map(() => "");
-  const groups = new Map<string, number[]>();
-  let cased = 0;
-  let invisibles = 0;
-  t.rows.forEach((r, i) => {
-    if (!picked[i]) return;
-    const raw = cell(r, nameCol);
-    if (stripInvisibles(raw) !== raw) invisibles++;
-    let n = cleanName(raw);
-    if (opts.fixCase) {
-      const f = fixCase(n);
-      if (f !== n) cased++;
-      n = f;
-    }
-    if (n.length < 2) return;
-    final[i] = n;
-    const k = nameKey(n);
-    const g = groups.get(k);
-    if (g) g.push(i);
-    else groups.set(k, [i]);
-  });
-  const dupes: number[][] = [];
-  for (const [k, g] of groups) {
-    if (g.length < 2) continue;
-    dupes.push(g);
-    const split = opts.numberDupes === true || (opts.numberDupes !== false && opts.numberDupes.has(k));
-    const base = final[g[0] as number] as string;
-    g.slice(1).forEach((i, n) => {
-      final[i] = split ? `${base} (${n + 2})` : "";
-    });
-  }
-  return { names: final.filter(Boolean), final, dupes, cased, invisibles };
-}
-
-/** "ana@example.org" → "a•••@example.org": alcanza para distinguir a dos Anas. */
-export function maskEmail(email: string): string {
-  const [user, domain] = email.trim().split("@");
-  if (!user || !domain) return "";
-  return `${user.charAt(0)}•••@${domain}`;
-}
-
-/**
- * Dos personas con el mismo nombre suelen tener el mismo correo enmascarado:
- * "diego.rojas@example.com" y "drojas@example.com" quedan los dos en
- * "d•••@example.com", y en la ventana parecían la misma persona (QA, 16 de
- * octubre de 2026). Para cada fila repetida cuyo correo enmascarado es igual
- * al de la primera de su grupo, dice si el correo completo es el mismo o es
- * otro. Se compara en el navegador y del correo no se muestra nada más.
- *
- * No decide nada: una persona puede inscribirse con dos correos, y una
- * familia puede compartir uno. Lo decide quien organiza.
- */
-export function mailNotes(t: Table, emailCol: number, dupes: readonly number[][]): Map<number, "same" | "other"> {
-  const out = new Map<number, "same" | "other">();
-  if (emailCol < 0) return out;
-  const mail = (i: number): string => cell(t.rows[i] ?? [], emailCol).toLowerCase();
-  for (const g of dupes) {
-    const first = mail(g[0] as number);
-    const mask = maskEmail(first);
-    if (!mask) continue;
-    for (const i of g.slice(1)) {
-      if (maskEmail(mail(i)) === mask) out.set(i, mail(i) === first ? "same" : "other");
-    }
-  }
-  return out;
 }
 
 /* ------------------------------------------------ el archivo, antes de la tabla */
@@ -583,10 +340,13 @@ export function dropListHeader(text: string): { text: string; header: string | n
   const lines = text.split(/\r\n?|\n/);
   const at = lines.findIndex((l) => l.trim() !== "");
   const first = lines[at];
-  if (first === undefined || !isHeaderLine(first)) return { text, header: null };
+  if (first === undefined || !(esEncabezado(first) || (ENCIMA.has(headerKey(first)) && lines.slice(at + 1).filter((l) => pareceNombre(l)).length > 1))) return { text, header: null };
   const header = first.replace(/\uFEFF/g, "").trim().replace(/^"(.*)"$/, "$1").trim();
   return { text: lines.slice(at + 1).join("\n"), header };
 }
+
+/** Las filas que son de alguien: sin la del total ni el título. */
+const deAlguien = (t: Table): string[][] => t.rows.filter((_, i) => !t.aparte?.has(i));
 
 /**
  * ¿Esta tabla es una de nombre y cuántas veces, plausible? Dos columnas, nada que se haya tenido que saltear y en la segunda
@@ -594,8 +354,9 @@ export function dropListHeader(text: string): { text: string; header: string | n
  * entra al cuadro como Nombre, n y la pregunta de debajo del cuadro decide).
  */
 function tablaDeParticipaciones(t: Table): boolean {
-  if (t.columns.length !== 2 || t.skipped.length > 0 || t.rows.length < 2) return false;
-  return t.rows.every((r) => {
+  const filas = deAlguien(t);
+  if (t.columns.length !== 2 || t.skipped.length > 0 || filas.length < 2) return false;
+  return filas.every((r) => {
     const cuantas = (r[1] ?? "").trim();
     const n = Number(cuantas);
     return (r[0] ?? "").trim().length >= 2 && /^\d+$/.test(cuantas) && n >= 1;
@@ -609,16 +370,22 @@ function tablaDeParticipaciones(t: Table): boolean {
  */
 export function textoDeParticipaciones(t: Table): string | null {
   if (!tablaDeParticipaciones(t)) return null;
-  return t.rows.map((r) => `${cleanName(r[0] ?? "")}, ${(r[1] ?? "").trim()}`).join("\n");
+  return deAlguien(t).map((r) => `${cleanName(r[0] ?? "")}, ${(r[1] ?? "").trim()}`).join("\n");
 }
 
 /**
  * El número o la viñeta con que empieza una línea de una lista para anotarse:
  * "1. ", "1.-", "1)", "(1)", "1º", "1 ", "1️⃣", "🔟", "• ", "- ". Un guion o
  * un asterisco cuentan solo con un espacio después: "*Ana*" es negrita de
- * WhatsApp, no una viñeta.
+ * WhatsApp, no una viñeta. Una hora tampoco es un número de lista: "10:30".
  */
-const MARCA = /^\s*(?:[([]?\d{1,3}\s*[.)\]:\-–—º°]{1,2}\s*|\d{1,3}\s+|(?:\d️?⃣)+\s*|\u{1F51F}\s*|[•·▪◦‣⁃●■►▸➤]\s*|[-*–—]\s+)/u;
+const MARCA = /^\s*(?![([]?\d{1,2}:\d{2}(?!\d))(?:[([]?\d{1,3}\s*[.)\]:\-–—º°]{1,2}\s*|\d{1,3}\s+|(?:\d️?⃣)+\s*|\u{1F51F}\s*|[•·▪◦‣⁃●■►▸➤]\s*|[-*–—]\s+)/u;
+
+/** Cómo se reconocía hasta el 25 de diciembre de 2026: «10:30 - Ana» quedaba en «30 - Ana». La usa Rearmar, para los sorteos de entonces. */
+export const MARCA_DE_ANTES = /^\s*(?:[([]?\d{1,3}\s*[.)\]:\-–—º°]{1,2}\s*|\d{1,3}\s+|(?:\d️?⃣)+\s*|\u{1F51F}\s*|[•·▪◦‣⁃●■►▸➤]\s*|[-*–—]\s+)/u;
+
+/** ¿Empieza con un número de lista o una viñeta? */
+export const empiezaNumerada = (renglon: string): boolean => MARCA.test(renglon);
 
 /**
  * Una lista copiada de un grupo de WhatsApp suele venir numerada ("1. Ana
@@ -639,21 +406,21 @@ const MARCA = /^\s*(?:[([]?\d{1,3}\s*[.)\]:\-–—º°]{1,2}\s*|\d{1,3}\s+|(?:\
  * Como `dropListHeader`, pasa antes de que el texto llegue al cuadro: la lista
  * canónica y el sello no cambian (docs/protocolo.md §1).
  */
-export function quitarNumeracion(text: string): { text: string; lineas: number; antes: string; despues: string; sueltas: string[] } {
+export function quitarNumeracion(text: string, marca: RegExp = MARCA): { text: string; lineas: number; antes: string; despues: string; sueltas: string[] } {
   const lines = text.split(/\r\n?|\n/);
   const llenas = lines.filter((l) => l.trim() !== "");
-  const marcadas = llenas.filter((l) => MARCA.test(l));
+  const marcadas = llenas.filter((l) => marca.test(l));
   // Solo números, del 1 al 100 por ejemplo, con un espacio al final: no es la numeración de nadie, son los participantes.
   if (llenas.every((l) => /^\s*\d+\s*$/.test(l))) return { text, lineas: 0, antes: "", despues: "", sueltas: [] };
   if (marcadas.length < 2 || marcadas.length * 2 <= llenas.length) return { text, lineas: 0, antes: "", despues: "", sueltas: [] };
-  const sin = (l: string): string => l.replace(MARCA, "").trim();
+  const sin = (l: string): string => l.replace(marca, "").trim();
   const primera = marcadas.find((l) => sin(l) !== "") ?? "";
   return {
-    text: lines.map((l) => (MARCA.test(l) ? sin(l) : l)).join("\n"),
+    text: lines.map((l) => (marca.test(l) ? sin(l) : l)).join("\n"),
     lineas: marcadas.length,
     antes: primera.trim(),
     despues: sin(primera),
-    sueltas: llenas.filter((l) => !MARCA.test(l)).map((l) => l.trim()),
+    sueltas: llenas.filter((l) => !marca.test(l)).map((l) => l.trim()),
   };
 }
 
@@ -681,7 +448,7 @@ export function igualesQuitados(text: string): number {
  * números, nombra la columna ("Nombre del participante"). Con un número no:
  * "Participante 1" es un nombre de prueba, no un encabezado.
  */
-function isHeaderLine(line: string): boolean {
+export function esEncabezado(line: string): boolean {
   const k = headerKey(line);
   if (!k || /\d/.test(k)) return false;
   if (HEADERS.has(k)) return true;

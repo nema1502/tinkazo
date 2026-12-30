@@ -684,8 +684,8 @@ function whatStops(list: StoredList): string[] {
 }
 
 /**
- * El sitio arregla las listas que se le suben: saca una numeración, un encabezado o parte los renglones en columnas. Un nombre que
- * empieza con un número o que tiene un punto y coma se sellaría distinto, y la cantidad podía dar igual. Se dice antes de dejar nada.
+ * El sitio arregla las listas que se le suben: saca una numeración, un encabezado, los dibujos o el correo de al lado, aparta lo que no es
+ * una persona o parte los renglones en columnas. Un nombre que empieza con un número o que tiene un punto y coma se sellaría distinto, y la cantidad podía dar igual. Se dice antes de dejar nada.
  */
 function sameOnTheSite(given: StoredList, list: PreparedList): void {
   const read = asTheSiteReads(`${list.lines.join("\n")}\n`);
@@ -696,7 +696,7 @@ function sameOnTheSite(given: StoredList, list: PreparedList): void {
   const at = !positions.length ? "" : ` Check ${given.where ? inTheFile(given.where, positions) : `position ${rows(positions)}`}.`;
   throw badOption(
     `The site would read some of these names another way, so what it seals would not be this list. No file was saved.${at}`,
-    "It happens with names that start with a number or a dash, that have a semicolon, or that look like the header of a column. Ask the person to write them another way in their file, and read it again.",
+    "It happens with names that start with a number or a dash, that have a semicolon, an emoji or an email next to them, or that look like the header of a column, a greeting or a link. Ask the person to write them another way in their file, and read it again.",
   );
 }
 

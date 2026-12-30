@@ -3,7 +3,7 @@ import { onLangChange, t } from "../i18n";
 import { params } from "../state";
 import { enPractica } from "../ensayo-modo";
 import { contar } from "../contar";
-import { pasoActual } from "./siguiente";
+import type { pasoActual } from "./siguiente";
 import { enfocarElPrimeroQueSeVe } from "./foco-a-la-vista";
 
 /**
@@ -37,6 +37,8 @@ import { enfocarElPrimeroQueSeVe } from "./foco-a-la-vista";
 /** Las tarjetas van de a una en un celular (760 px o menos). */
 const deAUna = (): boolean => typeof matchMedia === "function" && matchMedia("(max-width: 760px)").matches;
 
+/** En qué paso está la persona. Lo pasa la herramienta al armar la ayuda: si se importa acá, lo que ella baja se parte en más archivos y la portada, que los nombra, pesa más. */
+let elPaso: typeof pasoActual = () => 1;
 let abierto = false;
 /** Lo que tenía el foco al abrirlo (el enlace del menú, el botón): adonde vuelve si todavía se ve. */
 let quienLoAbrio: Element | null = null;
@@ -89,7 +91,7 @@ export function ponerPasosDelTutorial(): void {
 function pasoDelTutorial(): number {
   const momento = document.querySelector<HTMLElement>("#sec-participants .ficha-hoja[data-momento]")?.dataset.momento;
   // La mesa (Tu sorteo) es el paso 2, Armá tu sorteo. Sellar y sortear es el 3, que cuenta la barra de siempre.
-  const paso = momento === "lista" ? 1 : momento === "mesa" && pasoActual() <= 2 ? 2 : momento === "premios" ? 2 : momento === "listo" ? 3 : pasoActual();
+  const paso = momento === "lista" ? 1 : momento === "mesa" && elPaso() <= 2 ? 2 : momento === "premios" ? 2 : momento === "listo" ? 3 : elPaso();
   return Math.min(paso, totalDeTarjetas());
 }
 
@@ -168,7 +170,8 @@ export function cerrarTutorial(): void {
 }
 
 /** Se llama una vez, con la herramienta y los pasos ya armados. */
-export function initTutorial(): void {
+export function initTutorial(paso: typeof pasoActual): void {
+  elPaso = paso;
   boton().addEventListener("click", () => (abierto ? cerrarTutorial() : abrirTutorial("button")));
   for (const id of ["como-x", "como-cerrar"]) $(id).addEventListener("click", cerrarTutorial);
   // "Probar con un ejemplo" entra al ensayo (ensayo.ts, por `data-entrar-ensayo`); el tutorial se cierra.

@@ -1,4 +1,5 @@
 import { T, getLang, t } from "../i18n";
+import { textoDeAguayo } from "./pasanaku-textos";
 import { beep, beepFor, fanfare, note } from "../sound";
 import { paceFactor, setGameLength, type Beacon } from "../state";
 import { INK, WINNER_HOLD, chrome, clamp, drawFlag, ease, mount, drawWinnerPlate, flashScreen, winnerNames, winnersLabel } from "./overlay";
@@ -316,11 +317,11 @@ export function pasanaku(
   /* ----------------------------------------------------------------- guion */
   function script(dt: number): void {
     const cues: [number, () => void][] = [
-      [0.05, () => say(t("cPasSpread"), 0.1)],
-      [T_DROP + 0.1, () => say(t("cPasDrop"), 0.2)],
+      [0.05, () => say(textoDeAguayo("cPasSpread"), 0.1)],
+      [T_DROP + 0.1, () => say(textoDeAguayo("cPasDrop"), 0.2)],
       // La línea que enseña: en dos segundos la sala ve una red de confianza y
       // oye que no hay contrato. Eso es la trustline sin decir "trustline".
-      [T_WEAVE, () => say(t("cPasWeave"), 0.3)],
+      [T_WEAVE, () => say(textoDeAguayo("cPasWeave"), 0.3)],
     ];
     for (let i = saidUpTo + 1; i < cues.length; i++) {
       const cue = cues[i] as [number, () => void];
@@ -344,7 +345,7 @@ export function pasanaku(
         // "¡Sale Rodrigo Peña, ya l" al trece por ciento. Quién cobró importa
         // más que anunciar que se aprieta, y ahora espera turno en vez de pisar.
         const calor = Math.min(0.75, 0.3 + pulls * 0.15);
-        say(t(pulls === 1 ? "cPasCinch" : pulls === 2 ? "cPasCinch2" : "cPasCinch3"), calor);
+        say(textoDeAguayo(pulls === 1 ? "cPasCinch" : pulls === 2 ? "cPasCinch2" : "cPasCinch3"), calor);
         // 109, 98 y 87 Hz: el último está fuera de escala y ninguno sale por el
         // parlante de un proyector. Y 0,7 s reales para un apretón de 1,96 s
         // dejaban al nudo cerrándose en silencio, 2,4 s en épico. Ahora baja un
@@ -401,7 +402,7 @@ export function pasanaku(
       // dos décimas de segundo, justo en el nudo.
       if (knotHits >= 1 && !saidKnot) {
         saidKnot = true;
-        say(t("cPasKnot"), 0.9);
+        say(textoDeAguayo("cPasKnot"), 0.9);
       }
       return;
     }
@@ -638,7 +639,7 @@ export function pasanaku(
     const k = u();
     const put = phase === "spread" ? 0 : Math.min(n, Math.floor(clamp((tAll - T_DROP) / 1.6, 0, 1) * n));
     const enTela = phase === "spread" || phase === "drop" ? put : n - collected;
-    const label = `${t("cPasPot")}  ${enTela} / ${n}`;
+    const label = `${textoDeAguayo("cPasPot")}  ${enTela} / ${n}`;
     c.font = `700 ${14 * k}px ui-monospace, Consolas, monospace`;
     c.textAlign = "center";
     const bw = c.measureText(label).width + 40 * k;
@@ -712,7 +713,7 @@ export function pasanaku(
     c.textAlign = "right";
     c.fillText(`${t("cWheelRound")} ${beacon.round}`, W() - 22 * k, H() - chrome(c).abajo);
     if (phase === "cinch") {
-      c.fillText(`${t("cPasCinchLbl")} ${pulls}/${PULLS}`, W() - 22 * k, H() - chrome(c).abajo - 18 * k);
+      c.fillText(`${textoDeAguayo("cPasCinchLbl")} ${pulls}/${PULLS}`, W() - 22 * k, H() - chrome(c).abajo - 18 * k);
     }
     c.textAlign = "left";
   }
