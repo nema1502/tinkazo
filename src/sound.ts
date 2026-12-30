@@ -55,6 +55,38 @@ const sinEfectos = (): boolean => muted || callados;
 const AMBIENTE_K = 4;
 
 let master: GainNode | null = null;
+let cortes = 0;
+let tribuna: GainNode | null = null;
+
+/** La tribuna conserva su salida sin filtros ni cambio de volumen, pero obedece al mismo botón. */
+export function conectarTribuna(fuente: GainNode): () => void {
+  let salida: GainNode | null = null;
+  const conectar = (): void => {
+    if (muted || (salida && salida === tribuna)) return;
+    if (!tribuna) {
+      tribuna = fuente.context.createGain();
+      tribuna.connect(fuente.context.destination);
+    }
+    if (salida) fuente.disconnect(salida);
+    fuente.connect(tribuna);
+    salida = tribuna;
+  };
+  conectar();
+  return conectar;
+}
+
+/** La salida vieja queda muda para siempre, aunque se vuelva a prender durante la bajada. */
+function cortarEfectos(): void {
+  cortes++;
+  golpeQueFalta = false;
+  for (const salida of [master, tribuna]) {
+    if (!salida) continue;
+    const ahora = salida.context.currentTime;
+    salida.gain.setValueAtTime(salida.gain.value, ahora);
+    salida.gain.linearRampToValueAtTime(0, ahora + 0.1);
+  }
+  master = tribuna = null;
+}
 
 /**
  * La cadena por la que pasa todo: un techo de volumen y un paso bajo.
@@ -462,7 +494,7 @@ export function fanfare(): void {
   // En un aparato justo el juego corre a los saltos con los efectos callados, y el golpe podía caer en uno de esos pasos: no se
   // oía nunca. Quien gana tiene su golpe siempre (#852): espera a que termine el cuadro y suena una vez.
   if (callados) {
-    golpeQueFalta = true;
+    golpeQueFalta = !muted;
     return;
   }
   ultimaFanfarria = performance.now();
@@ -485,10 +517,14 @@ export function fanfare(): void {
     oscilador(note(0), 1.2, "triangle", 0.075);
     [10, 12, 13].forEach((d) => oscilador(note(d), 0.95, "triangle", 0.042));
   }
-  if (!festejoMio)
+  if (!festejoMio && !muted) {
+    const inicio = cortes;
     [13, 15, 17, 18].forEach((d, i) =>
-      setTimeout(() => oscilador(note(d), 0.26, "triangle", 0.05), 90 + i * 110),
+      setTimeout(() => {
+        if (inicio === cortes) oscilador(note(d), 0.26, "triangle", 0.05);
+      }, 90 + i * 110),
     );
+  }
 }
 
 let ultimaFanfarria = -Infinity;
@@ -537,6 +573,7 @@ export function alCambiarElSonido(fn: () => void): () => void {
 }
 /** Prenderlo es un toque: el contexto se arma ahí mismo, que es cuando el navegador lo deja sonar. */
 function cambioElSonido(): void {
+  if (muted) cortarEfectos();
   if (!muted && yaTocaron()) {
     try {
       chain();
