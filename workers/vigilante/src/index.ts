@@ -7,7 +7,7 @@
  *   GET /       la hora de la última vuelta y si salió bien, sin nada privado.
  *   POST /prueba  forzar un aviso de prueba (con la clave de prueba, un derivado de la clave de operar).
  */
-import { conSeguridad } from "../../cabeceras";
+import { conSeguridad, rastroDe } from "../../cabeceras";
 import { servir } from "./publica";
 import { registrador } from "./registro";
 import { pasoErrores } from "./vuelta-errores";
@@ -28,8 +28,8 @@ export default {
   async fetch(req: Request, env: Entorno): Promise<Response> {
     try {
       return conSeguridad(await servir(req, env, dependencias()));
-    } catch {
-      registrar("error-interno", { donde: "fetch", error: "inesperado" });
+    } catch (e) {
+      registrar("error-interno", { donde: "fetch", error: rastroDe(e) });
       return conSeguridad(new Response(JSON.stringify({ motivo: "interno" }), {
         status: 500,
         headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex" },

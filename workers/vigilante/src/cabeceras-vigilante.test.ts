@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { CABECERAS_DE_SEGURIDAD, POLITICA_DE_JSON } from "../../cabeceras";
 import worker from "./index";
 import { mundoFalso } from "./mundo-falso";
@@ -30,9 +30,16 @@ describe("cabeceras del vigilante", () => {
   it("un fallo del entorno da un 500 protegido sin detalles", async () => {
     const env = mundoFalso().env;
     Object.defineProperty(env, "PORTERO_ADMIN_TOKEN", { get() { throw new Error("fallo simulado"); } });
-    const r = await worker.fetch(new Request("http://localhost/prueba", { method: "POST" }), env);
-    expect(r.status).toBe(500);
-    expect(await r.json()).toEqual({ motivo: "interno" });
-    jsonSeguro(r);
+    const registro = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const r = await worker.fetch(new Request("http://localhost/prueba", { method: "POST" }), env);
+      expect(r.status).toBe(500);
+      expect(await r.json()).toEqual({ motivo: "interno" });
+      jsonSeguro(r);
+      expect(registro).toHaveBeenCalledTimes(1);
+      expect(JSON.parse(String(registro.mock.calls[0]?.[0]))).toMatchObject({ evento: "error-interno", donde: "fetch", error: expect.stringContaining("fallo simulado") as string });
+    } finally {
+      registro.mockRestore();
+    }
   });
 });

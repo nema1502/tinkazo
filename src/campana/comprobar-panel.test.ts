@@ -159,6 +159,34 @@ describe("la ventana de Comprobar yo", () => {
     expect(botones()).toEqual(["Probar de nuevo", "Cerrar"]);
   });
 
+  it.each([
+    ["es", "Este navegador es viejo para leerlo. Abrilo en otro aparato.", "Mandar el enlace", "Cerrar"],
+    ["en", "This browser is too old to read it. Open it on another device.", "Send the link", "Close"],
+  ] as const)("en un navegador que no abre el comprobante lo manda a otro aparato, sin llevar a una página que tampoco abre (%s)", async (idioma, dice, mandar, cerrar) => {
+    const abierto = vi.fn((_: string) => ({ opener: {} }) as object | null);
+    vi.stubGlobal("open", abierto);
+    const m = abrir({ idioma });
+    await m.contestar({ ...SIN_LEER, porDatos: true, viejo: true });
+    expect(ventana()?.querySelector(".cyo-b")?.textContent).toBe(dice);
+    expect(botones()).toEqual([mandar, cerrar]);
+    expect(ventana()?.querySelectorAll(".primary")).toHaveLength(1);
+    tocar(mandar);
+    await asentar();
+    // Va el comprobante entero, con su dirección completa: es lo que se abre en el otro aparato.
+    const enlace = new URL("/verificar.html#abc", location.href).href;
+    expect(new URL(String(abierto.mock.calls[0]?.[0])).searchParams.get("text")).toBe(enlace);
+    // Donde no se puede mandar ni copiar queda a la vista, una sola vez y ya elegido.
+    abierto.mockReturnValue(null);
+    for (const _ of [1, 2]) {
+      tocar(mandar);
+      await asentar();
+    }
+    const campos = [...(ventana()?.querySelectorAll("input") ?? [])];
+    expect(campos.map((c) => [c.value, c.readOnly])).toEqual([[enlace, true]]);
+    expect(document.activeElement).toBe(campos[0]);
+    m.cerrar();
+  });
+
   it("mientras se está guardando también deja ver el comprobante entero", async () => {
     const m = abrir();
     await m.contestar({ ...BIEN, estado: "pendiente", renglones: ["si", "si", "no-se-supo"] });

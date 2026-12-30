@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { createContext, runInContext } from "node:vm";
 import { JSDOM } from "jsdom";
 import { parseSync } from "vite";
 
@@ -25,6 +26,17 @@ const method = (obj, name) => {
   if (name === "hasOwn" && receiver === "Object") return "Object.hasOwn";
   if (name === "timeout" && receiver === "AbortSignal") return "AbortSignal.timeout";
 };
+
+// Una lista o un texto a la vista. De cualquier otra cosa, `.at` puede ser un campo con una hora.
+const isList = n => n?.type === "ArrayExpression" || typeof text(n) === "string" || key(n) === "prototype";
+
+// Los nombres que declara un parámetro o una variable, también al desarmar un objeto o una lista.
+function names(n) {
+  if (n?.type === "Identifier") return [n];
+  if (n?.type === "ObjectPattern") return n.properties.flatMap(p => names(p.value ?? p.argument));
+  if (n?.type === "ArrayPattern") return n.elements.flatMap(names);
+  return n ? names(n.left ?? n.argument) : [];
+}
 
 // Huella del subárbol, sin posiciones, formato ni nombres locales que cambian al
 // minificar. Conserva propiedades, operadores, literales y relación entre variables.
@@ -61,59 +73,110 @@ function guarded(node, call, parents) {
   function proves(n) {
     if (same(n)) return true;
     if (n.operator === "&&") return proves(n.left) || proves(n.right);
+    if (n.operator === "in") return literal(n.left) === key(node) && n.right.type === "Identifier" && n.right.name === node.object.name;
     if (["==", "==="].includes(n.operator)) return [n.left, n.right].some((v, i) =>
       v.operator === "typeof" && same(v.argument) && literal(i ? n.left : n.right) === "function");
     return false;
   }
+  // La condición dice que falta: si no se cumple, el método está.
+  function denies(n) {
+    if (n.operator === "!") return proves(n.argument);
+    if (n.operator === "||") return denies(n.left) || denies(n.right);
+    return ["!=", "!=="].includes(n.operator) && proves({ ...n, operator: "===" });
+  }
+  const leaves = n => ["ReturnStatement", "ThrowStatement"].includes((n.type === "BlockStatement" ? n.body.at(-1) : n)?.type);
   if (call?.optional) return true;
   let child = node;
   for (let i = parents.length - 1; i >= 0; child = parents[i--]) {
     const p = parents[i];
     if (p.type.includes("Function")) break;
     if (p.consequent === child && p.test && proves(p.test)) return true;
+    if (p.alternate === child && p.test && denies(p.test)) return true;
     if (p.operator === "&&" && p.right === child && proves(p.left)) return true;
+    if (p.operator === "||" && p.right === child && denies(p.left)) return true;
+    // Una salida temprana en el mismo bloque: lo que sigue corre solo si el método está.
+    if (Array.isArray(p.body) && p.body.slice(0, p.body.indexOf(child)).some(n => n.type === "IfStatement" && denies(n.test) && leaves(n.consequent))) return true;
   }
   return false;
 }
 
-// Solo una instalación síncrona e incondicional antes del primer módulo cuenta.
-// Un import estático evalúa sus dependencias antes del cuerpo, aunque esté al final.
-function installs(n) {
-  if (n?.type === "ExpressionStatement") return installs(n.expression);
-  if (n?.type === "AssignmentExpression" && ["=", "||=", "??="].includes(n.operator) &&
-      n.left.object?.name === "Object" && key(n.left) === "hasOwn") return ["ArrowFunctionExpression", "FunctionExpression"].includes(n.right.type);
-  if (n?.type === "IfStatement" && n.test.operator === "!" && key(n.test.argument) === "hasOwn" &&
-      n.test.argument.object.name === "Object") return installs(n.consequent);
-  if (n?.type === "BlockStatement") return installs(n.body[0]);
-  if (n?.type !== "CallExpression") return false;
-  const fn = n.callee;
-  if (["ArrowFunctionExpression", "FunctionExpression"].includes(fn.type) && !fn.async && !fn.generator) return installs(fn.body);
-  const [target, name, descriptor] = n.arguments;
-  return key(n.callee) === "defineProperty" && n.callee.object.name === "Object" && target?.name === "Object" &&
-    literal(name) === "hasOwn" && descriptor?.properties?.some(p => p.key?.name === "value" &&
-      ["ArrowFunctionExpression", "FunctionExpression"].includes(p.value.type));
+// Si la referencia misma llega a otro lado: a un objeto, a un return, a un argumento. Preguntar si el método está, escribirlo
+// o ponerle un reemplazo detrás de || no la entrega.
+function handedOver(node, parents) {
+  let child = node;
+  for (let i = parents.length - 1; i >= 0; child = parents[i--]) {
+    const p = parents[i];
+    if (p.type === "UnaryExpression" || p.type === "BinaryExpression" || p.type === "ExpressionStatement") return false;
+    if (p.test === child || p.left === child || p.optional && (p.object === child || p.callee === child)) return false;
+    if (p.type === "SequenceExpression" && p.expressions.at(-1) !== child) return false;
+    if (!["LogicalExpression", "ConditionalExpression", "SequenceExpression", "ChainExpression"].includes(p.type)) return true;
+  }
+  return false;
+}
+
+// Qué métodos deja puestos este código en un navegador que no los trae. Se corre de verdad, en un mundo
+// aparte y sin página: así vale cualquier forma de escribirlo. El vigía los pone antes de tocar el
+// documento, y ahí se corta. Uno que los pusiera después de leer la página no contaría.
+export function provides(source) {
+  const world = createContext({});
+  runInContext(`delete Object.hasOwn;
+    for (const C of [Array, String, Object.getPrototypeOf(Uint8Array)]) delete C.prototype.at;
+    globalThis.window = globalThis.self = globalThis;`, world);
+  try { runInContext(source, world, { timeout: 1000 }); } catch { /* le falta la página */ }
+  const has = check => runInContext(check, world);
+  return [
+    ...has('typeof Object.hasOwn === "function"') ? ["Object.hasOwn"] : [],
+    ...has('[Array, String, Uint8Array].every(C => typeof C.prototype.at === "function")') ? [".at"] : [],
+  ];
 }
 
 export function analyze(source, file) {
   const edges = [], uses = [], parents = [];
-  const report = (feature, node, context = node) => uses.push({ feature, offset: node.start, fingerprint: fingerprint(context) });
+  // `inside` es la función donde está el uso: ahí se busca de quién es el código. Afuera de una, no se sabe.
+  const report = (feature, node, context = node) => {
+    const fn = parents.findLast(p => p.type.includes("Function"));
+    const use = { feature, offset: node.start, fingerprint: fingerprint(context), inside: fn ? source.slice(fn.start, fn.end) : "" };
+    uses.push(use);
+    return use;
+  };
   if (file.endsWith(".css")) {
     if (hasList(source)) report(":not(lista)", { start: 0 });
     return { edges, uses };
   }
   const { program, errors } = parseSync("chunk.js", source, { preserveParens: false });
   if (errors.length) throw Error(`${file}: ${errors[0].message}`);
-  const scopes = [];
+  // Cada ámbito guarda sus nombres y cuál lo contiene (`up`). `saved` son los `.at` guardados en una variable y `called`,
+  // las variables que se llaman: se cruzan al final, porque una función puede llamar lo que se declara más abajo.
+  const scopes = [], saved = [], called = [];
+  function owner(name, scope = scopes.at(-1)) {
+    while (scope && !scope.has(name)) scope = scope.up;
+    return scope;
+  }
   function resolve(obj) {
     if (obj?.type !== "Identifier") return obj;
-    return scopes.findLast(s => s.has(obj.name))?.get(obj.name) ?? obj;
+    return owner(obj.name)?.get(obj.name) ?? obj;
+  }
+  // Un `.at` que se guarda es el método si sale de una lista a la vista. Si no, depende de que después se llame.
+  function save(feature, from, target, node, context) {
+    if (feature === ".at" && !isList(from) && target?.type !== "Identifier") return;
+    const use = report(feature, node, context);
+    if (feature === ".at" && !isList(from)) saved.push({ name: target.name, scope: scopes.at(-1), use });
   }
   function visit(n) {
-    const scope = n.type === "Program" || n.type === "BlockStatement" || n.type.includes("Function");
-    if (scope) scopes.push(new Map((n.params ?? []).map(p => [p.name, p])));
-    if (n.type === "VariableDeclarator" && n.id.type === "Identifier") {
-      const value = resolve(n.init);
-      scopes.at(-1).set(n.id.name, ["Object", "AbortSignal"].includes(value?.name) ? value : n.id);
+    if (/^(?:Function|Class)Declaration$/.test(n.type) && n.id) scopes.at(-1).set(n.id.name, n.id);
+    const scope = n.type === "Program" || n.type === "BlockStatement" || n.type.includes("Function") || /^(?:For|Catch)/.test(n.type);
+    if (scope) {
+      const own = [...n.type === "FunctionExpression" ? names(n.id) : [], ...(n.params ?? [n.param]).flatMap(names)];
+      scopes.push(Object.assign(new Map(own.map(p => [p.name, p])), { up: scopes.at(-1), whole: n.type === "Program" || n.type.includes("Function") }));
+    }
+    if (n.type === "VariableDeclarator") {
+      const value = n.id.type === "Identifier" && resolve(n.init);
+      const home = parents.at(-1).kind === "var" ? scopes.findLast(s => s.whole) : scopes.at(-1);
+      for (const id of names(n.id)) home.set(id.name, ["Object", "AbortSignal"].includes(value?.name) ? value : id);
+    }
+    if (n.type === "CallExpression") {
+      const fn = ["call", "apply", "bind"].includes(key(n.callee)) ? n.callee.object : n.callee;
+      if (fn.type === "Identifier") called.push({ name: fn.name, scope: scopes.at(-1) });
     }
     if (n.type === "CallExpression" && (n.callee.name === "importScripts" || key(n.callee) === "importScripts")) {
       for (const arg of n.arguments) {
@@ -150,9 +213,11 @@ export function analyze(source, file) {
       const sequence = parent.type === "SequenceExpression" && parent.expressions.at(-1) === n;
       const call = parent.callee === n ? parent : sequence && parents.at(-2)?.callee === parent ? parents.at(-2) : null;
       // Un campo como e.at puede ser una hora. Solo inferir la referencia si el receptor es conocido.
-      const callback = (feature === "Object.hasOwn" || feature === "AbortSignal.timeout") && parent.arguments?.includes(n);
-      const alias = callback || parent.init === n || parent.right === n && parent.operator === "=" || ["call", "apply", "bind"].includes(key(parent));
-      if (feature && (call || alias) && !guarded(n, call, parents)) {
+      const target = parent.init === n ? parent.id : parent.right === n && parent.operator === "=" ? parent.left : null;
+      const alias = feature === "Object.hasOwn" || feature === "AbortSignal.timeout" ? handedOver(n, parents)
+        : ["call", "apply", "bind"].includes(key(parent));
+      if (feature && target && !guarded(n, call, parents)) save(feature, n.object, target, n, parent);
+      else if (feature && (call || alias) && !guarded(n, call, parents)) {
         const outer = parents.at(-2);
         const includeContext = call ? outer.type !== "ExpressionStatement" : outer?.callee === parent;
         report(feature, n, includeContext ? outer : parent);
@@ -161,7 +226,7 @@ export function analyze(source, file) {
     if (n.type === "VariableDeclarator" && n.id.type === "ObjectPattern") {
       for (const p of n.id.properties) {
         const feature = method(resolve(n.init), p.key?.name ?? literal(p.key));
-        if (feature) report(feature, p);
+        if (feature) save(feature, n.init, names(p.value)[0], p);
       }
     }
     if (n.regex || (n.type === "CallExpression" || n.type === "NewExpression") && n.callee.name === "RegExp") {
@@ -181,7 +246,17 @@ export function analyze(source, file) {
     if (scope) scopes.pop();
   }
   visit(program);
-  return { edges, uses, provision: installs(program.body.find(s => !s.directive)) };
+  const calls = new Map();
+  for (const { name, scope } of called) {
+    const home = owner(name, scope);
+    if (!calls.has(home)) calls.set(home, new Set());
+    calls.get(home).add(name);
+  }
+  const data = new Set(saved.filter(({ name, scope }) => !calls.get(owner(name, scope))?.has(name)).map(s => s.use));
+  // Una orden suelta del cuerpo del módulo, que corre entera por su cuenta (`src/metodos-que-faltan.ts`).
+  const supplied = program.body.filter(s => /^(?:Expression|If|For|ForOf|Block)Statement$/.test(s.type) && /hasOwn/.test(source.slice(s.start, s.end)))
+    .flatMap(s => provides(source.slice(s.start, s.end)));
+  return { edges, uses: uses.filter(use => !data.has(use)), supplied };
 }
 
 export function audit(paths, read, shared = new Map()) {
@@ -190,7 +265,10 @@ export function audit(paths, read, shared = new Map()) {
   if (!pages.length) throw Error("No hay páginas HTML en el armado");
   for (const page of pages) {
     const seen = new Set(), lazy = [], payments = [], preload = [];
-    let installed = false, started = false;
+    // `installed` está desde antes del primer módulo. `later` lo deja un módulo de la entrada: llega tarde para lo que
+    // baja con ella, y a tiempo para todo lo que se pide después.
+    const installed = new Set(), later = new Set();
+    let started = false;
     // Primero la entrada, luego el uso ordinario, por último los pagos. Un
     // trozo compartido siempre se comprueba contra el camino más exigente.
     function get(file) {
@@ -214,7 +292,7 @@ export function audit(paths, read, shared = new Map()) {
       if (!inline) seen.add(id);
       const chunk = inline ?? get(file);
       for (const use of chunk.uses) {
-        if (!inWorker && installed && use.feature === "Object.hasOwn") continue;
+        if (!inWorker && (installed.has(use.feature) || phase !== "entrada" && later.has(use.feature))) continue;
         if (support[use.feature].some((min, i) => min > floor(page, phase)[i])) rows.push({ page, file, phase, ...use });
       }
       for (const edge of chunk.edges) {
@@ -228,6 +306,18 @@ export function audit(paths, read, shared = new Map()) {
         else lazy.push(dep);
       }
     }
+    // Lo que corre al abrir: el módulo de la página y lo que importa. Un trozo que solo se precarga no corre.
+    const ran = new Set();
+    function runs(file, inline) {
+      if (!inline && ran.has(file)) return;
+      if (!inline) ran.add(file);
+      const chunk = inline ?? get(file);
+      for (const feature of chunk.supplied) later.add(feature);
+      for (const edge of chunk.edges) {
+        const dep = !edge.lazy && !edge.worker && local(edge.path, file);
+        if (dep) runs(dep);
+      }
+    }
     const doc = JSDOM.fragment(read(page));
     for (const tag of doc.querySelectorAll("script, style, link[rel=modulepreload], link[rel=stylesheet]")) {
       if (tag.localName === "script" && !["", "module", "text/javascript", "application/javascript"].includes(tag.type)) continue;
@@ -237,12 +327,14 @@ export function audit(paths, read, shared = new Map()) {
         const file = local(ref, page);
         if (!file) continue;
         follow(file, "entrada");
-        if (!started && tag.localName === "script" && get(file).provision) installed = true;
+        if (tag.type === "module") runs(file);
+        if (!started && tag.localName === "script") for (const feature of provides(read(file))) installed.add(feature);
       }
       else if (tag.textContent) {
         const inline = analyze(tag.textContent, tag.localName === "style" ? "inline.css" : page);
         follow(page, "entrada", inline);
-        if (inline.provision && !started) installed = true;
+        if (tag.type === "module") runs(page, inline);
+        if (!started && tag.localName === "script") for (const feature of provides(tag.textContent)) installed.add(feature);
       }
     }
     // La tabla de Vite puede traer estilos u otros archivos sin import propio.
@@ -256,12 +348,10 @@ export function audit(paths, read, shared = new Map()) {
   return rows;
 }
 
+// Un pendiente es una causa conocida, no una cuenta: el mismo código de una librería puede aparecer en otra página
+// o partirse en otro trozo sin que nada empeore. Lo nuestro se arregla y no se anota: la huella no guarda los nombres,
+// así que una línea corta nuestra puede tener la misma. Por eso `marks`, textos que solo trae la función de la librería.
 export function classify(rows, known) {
-  const remaining = new Map(known.map(([page, phase, feature, fingerprint, count]) => [[page, phase, feature, fingerprint].join(), count]));
-  return rows.map(row => {
-    const id = [row.page, row.phase, row.feature, row.fingerprint].join();
-    const count = remaining.get(id) ?? 0;
-    remaining.set(id, count - 1);
-    return { ...row, pending: count > 0 };
-  });
+  return rows.map(row => ({ ...row, pending: known.some(k => k.feature === row.feature && k.fingerprints.includes(row.fingerprint) &&
+    k.marks?.length > 0 && k.marks.every(mark => row.inside.includes(mark)) && row.phase !== "entrada") }));
 }

@@ -21,6 +21,19 @@ export const CABECERAS_DE_SEGURIDAD: Readonly<Record<string, string>> = {
 /** La política de una respuesta JSON: no carga nada y no se deja meter en un marco. */
 export const POLITICA_DE_JSON = "default-src 'none'; frame-ancestors 'none'";
 
+/**
+ * Lo que se anota de una excepción que nadie esperaba: su mensaje y de dónde salió. Al atraparla para contestar un 500 con las
+ * cabeceras, Cloudflare ya no la guarda por su cuenta, así que lo anota cada servicio en su registro, que queda guardado. Por eso
+ * sale tapado de acá: lo que va entre comillas (al leer un JSON roto el mensaje trae un pedazo, que puede ser un nombre), los
+ * correos y todo código largo con cifras (una cuenta, una ficha de sesión, la llave de un celular, el id de Google).
+ */
+export const rastroDe = (e: unknown): string =>
+  (e instanceof Error ? (e.stack ?? String(e)) : String(e))
+    .replace(/"[^]*"/g, '"[texto]"')
+    .replace(/\S+/g, (palabra) => (palabra.includes("@") ? "[correo]" : palabra))
+    .replace(/[\w-]{20,}/g, (codigo) => (/\d/.test(codigo) ? "[dato]" : codigo))
+    .slice(0, 600);
+
 /** El 101 de un WebSocket lleva el socket en la respuesta: copiarla lo perdería, así que pasa tal cual. */
 const CAMBIO_DE_PROTOCOLO = 101;
 

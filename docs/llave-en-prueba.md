@@ -1,8 +1,8 @@
 # Una llave de acceso para Oficial y Prueba
 
-**Decisión de Dirección para #753.** Por ahora se mantienen dos armados separados: uno para Oficial y otro para Prueba. El servicio de Tinkazo paga la cuenta de Prueba con fondos de prueba. La separación se revisará con el [contrato v3](https://github.com/nema1502/tinkazo/issues/763).
+**Decisión de Dirección para #753.** Por ahora se mantienen dos armados separados: uno para Oficial y otro para Prueba. Cuando exista, la cuenta de Prueba la paga el servicio de Tinkazo, con fondos de prueba. La separación se revisará con el [contrato v3](https://github.com/nema1502/tinkazo/issues/763).
 
-El recorrido compartido sigue sin activar. Para practicar en el mismo sitio, la persona podría usar la misma llave de acceso, pero tendría una cuenta distinta en cada red. Cambiar de red no debería crear una cuenta ni autorizar un gasto.
+Un recorrido compartido no está construido ni tiene fecha. Lo que sigue dice cómo sería: para practicar en el mismo sitio, la persona podría usar la misma llave de acceso, pero tendría una cuenta distinta en cada red. Cambiar de red no debería crear una cuenta ni autorizar un gasto.
 
 ## Qué funciona hoy
 
@@ -10,9 +10,11 @@ El recorrido compartido sigue sin activar. Para practicar en el mismo sitio, la 
 
 | `VITE_LLAVE` | Dónde se usa la llave |
 | --- | --- |
-| Sin definir o vacía | En ninguna red |
+| Sin definir, vacía, `0` o `false` | En ninguna red |
 | `1` | Oficial en `tinkazo.app` |
 | `prueba` | Prueba en `localhost` con un portero local |
+
+Cualquier otro valor frena el armado. En el sitio publicado la llave sella solo en Oficial, y en Prueba se entra como siempre.
 
 Elegir Prueba en la página no convierte el armado de Oficial en el local. La llave de acceso del sitio tampoco se comparte automáticamente con `localhost`: el navegador distingue los sitios al ofrecer las llaves. El armado local sirve para ensayar el recorrido, no para demostrar que una misma llave funciona en ambas redes.
 

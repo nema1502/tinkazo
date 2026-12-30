@@ -130,8 +130,8 @@ const FOTO_DEL_GRUPO = "/gente/grupo.webp";
 /** Si la página salió con la cara nueva: el armado se lo deja escrito (`src/campana/cara/en-el-build.ts`). */
 export const tieneLaCaraNueva = (html) => /<html\b[^>]*\sdata-cara="1"/u.test(html);
 
-/** Lo que cuenta como código del celular: sus carpetas y el cliente de la sala de campañas. */
-const ES_DEL_CELULAR = /^(?:src\/campana\/|src\/participar\.ts$|src\/sala\/campana\.ts$)/u;
+/** Lo que cuenta como código del celular: sus carpetas, el cliente de la sala de campañas y la prueba del navegador viejo, que baja con ellas. */
+const ES_DEL_CELULAR = /^(?:src\/campana\/|src\/participar\.ts$|src\/sala\/campana\.ts$|src\/metodos-que-faltan\.ts$)/u;
 
 /**
  * Las figuras de las personas, que no entran en esta página: pesan unos 11 KB y la página está en su tope. Son de todo el sitio,

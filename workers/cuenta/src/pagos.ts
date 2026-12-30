@@ -7,6 +7,7 @@
  *
  * Solo cuenta un pago de USDC del emisor oficial de la red, exitoso. Un "USDC" de otro emisor no vale.
  */
+import { senalConPlazo } from "../../../src/senal-con-plazo";
 import { EMISOR_USDC, PLAN, type Red, UN_USDC, aStroops, memoDePlan } from "./reglas";
 
 export const HORIZON: Record<Red, string> = {
@@ -70,7 +71,7 @@ export async function pagosEntrantes(cuenta: string, ctx: ContextoHorizon, parar
   for (let pagina = 0; pagina < PAGINAS && url; pagina++) {
     let cuerpo: { _embedded?: { records?: unknown[] }; _links?: { next?: { href?: string } } };
     try {
-      const res: Response = await ctx.fetch(url, { signal: AbortSignal.timeout(ESPERA_MS), headers: { Accept: "application/json" } });
+      const res: Response = await ctx.fetch(url, { signal: senalConPlazo(ESPERA_MS), headers: { Accept: "application/json" } });
       if (res.status === 404) return { ok: true, valor: pagos };
       if (!res.ok) return { ok: false };
       cuerpo = (await res.json()) as typeof cuerpo;
@@ -93,7 +94,7 @@ export async function pagosEntrantes(cuenta: string, ctx: ContextoHorizon, parar
 /** Si la cuenta existe en la red (tiene su primer saldo). */
 export async function cuentaExiste(cuenta: string, ctx: ContextoHorizon): Promise<Lectura<boolean>> {
   try {
-    const res = await ctx.fetch(`${base(ctx)}/accounts/${encodeURIComponent(cuenta)}`, { signal: AbortSignal.timeout(ESPERA_MS), headers: { Accept: "application/json" } });
+    const res = await ctx.fetch(`${base(ctx)}/accounts/${encodeURIComponent(cuenta)}`, { signal: senalConPlazo(ESPERA_MS), headers: { Accept: "application/json" } });
     if (res.status === 404) return { ok: true, valor: false };
     if (!res.ok) return { ok: false };
     return { ok: true, valor: true };

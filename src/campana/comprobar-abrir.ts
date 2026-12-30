@@ -3,6 +3,7 @@
  * tocar, así que va corto. Lo usan la campaña y el evento que se sigue en vivo desde el celular.
  */
 
+import "../metodos-que-faltan";
 import type { ParaComprobar } from "./comprobar-panel";
 
 type Panel = Pick<typeof import("./comprobar-panel"), "abrirPanel">;

@@ -613,7 +613,7 @@ Cada firma de una cuenta co-firmada le cuesta 20 créditos a Tinkazo, así que e
 
 ## Cabeceras de seguridad
 
-El `fetch` agrega a cada respuesta las cabeceras de [los demás servicios](../cabeceras.ts): HSTS por dos años con subdominios, `nosniff` y `Referrer-Policy: no-referrer`. Los JSON llevan además una política que impide cargar contenido o mostrarlos en un marco. Se conservan `Cache-Control: no-store` y los permisos de origen de cada ruta. Una excepción que la ruta no haya manejado da un `500` con `{"motivo":"interno"}` y las cabeceras de seguridad, sin abrir permisos de origen.
+El `fetch` agrega a cada respuesta las cabeceras de [los demás servicios](../cabeceras.ts): HSTS por dos años con subdominios, `nosniff` y `Referrer-Policy: no-referrer`. Los JSON llevan además una política que impide cargar contenido o mostrarlos en un marco. Se conservan `Cache-Control: no-store` y los permisos de origen de cada ruta. Una excepción que la ruta no haya manejado da un `500` con `{"motivo":"interno"}` y las cabeceras de seguridad, sin abrir permisos de origen. Queda anotada como `error-interno`, con su mensaje y de dónde salió. Como ya no llega a Cloudflare sin atrapar, no suma en su cuenta de errores: se busca en el registro.
 
 ## Probar
 

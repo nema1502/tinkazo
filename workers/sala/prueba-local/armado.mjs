@@ -18,6 +18,9 @@ const SALA = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 /** Lo único que puede traer el `wrangler.toml` de la sala. Una clave nueva se suma acá, con su forma, en el mismo cambio que la agrega. */
 const PERMITIDO_EN_LA_SALA = Object.freeze({
   "": Object.freeze({ name: "texto", account_id: "texto", main: Object.freeze({ exacto: "src/index.ts" }), compatibility_date: "texto", workers_dev: "falso", routes: "ruta" }),
+  "[observability]": Object.freeze({ enabled: "booleano" }),
+  // Los registros de cada pedido guardarían la dirección de red de quien se anota: acá solo pueden ir apagados.
+  "[observability.logs]": Object.freeze({ enabled: "booleano", invocation_logs: "falso" }),
   "[[durable_objects.bindings]]": Object.freeze({ name: "texto", class_name: "texto" }),
   "[[send_email]]": Object.freeze({ name: "texto" }),
   "[[migrations]]": Object.freeze({ tag: "texto", new_sqlite_classes: "lista" }),
