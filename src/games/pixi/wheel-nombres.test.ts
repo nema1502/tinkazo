@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { planNombres } from "../nombres";
-import { ANGOSTA, CON_LUZ, OJOS, ROZA, SE_ALEJA, SE_QUEDO, SE_RECONOCE, SIN_LUZ, caraDe, colitaDe, enSuBaranda, grandeEnSuBaranda, lugarDeLosNombres, lugarDelCartelito, nombreDeLosDemas, nombresDeLaGrada, nombresEncendidos, renglonesDeLaBaranda, seVeSuNombre, type Caja, type Cabeza } from "./wheel-nombres";
+import { ANGOSTA, CON_LUZ, OJOS, ROZA, SE_ALEJA, SE_QUEDO, SE_RECONOCE, SIN_LUZ, caraDe, colitaDe, enSuBaranda, grandeEnSuBaranda, lugarDeLosNombres, lugarDelCartelito, nombreDeLosDemas, nombresDeLaGrada, nombresEncendidos, renglonesDeLaBaranda, seNombraAlQueSenala, seVeSuNombre, type Caja, type Cabeza } from "./wheel-nombres";
 
 /** La letra de la regla en un celular, y un ancho parecido al de la letra de la casa. */
 const LETRA = 16, medir = (s: string): number => [...s].reduce((a, c) => a + (/[ijlt.,'I ]/u.test(c) ? 0.34 : /[mwMW]/u.test(c) ? 0.9 : 0.6) * LETRA, 0);
@@ -252,5 +252,14 @@ describe("dónde va el cartelito", () => {
     }
     expect(colitaDe(ana, { x0: 420, y0: f.y0 - 44, x1: 580, y1: f.y0 - 4 })).toBeNull();
     expect(SE_ALEJA.persona).toBeLessThan(1);
+  });
+});
+
+describe("cuándo se nombra al que señala la flecha", () => {
+  it("a dos gajos y medio por segundo o menos cada uno dura al menos 0,4 s, y a más no", () => {
+    expect(seNombraAlQueSenala(2.5)).toBe(true);
+    expect(seNombraAlQueSenala(1.5)).toBe(true);
+    expect(seNombraAlQueSenala(2.51)).toBe(false);
+    expect(seNombraAlQueSenala(3)).toBe(false);
   });
 });

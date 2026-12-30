@@ -19,6 +19,12 @@ describe("de quién es una etiqueta de la escena", () => {
     expect(quien("Carlos Ch.")).toBe(3);
   });
 
+  it("un nombre partido entre sílabas en dos renglones, con guion al final, se lee entero", () => {
+    const quien = crearReconocedor(["Rodrigo Peña", "Daniela Cruz"]);
+    expect(quien("Ro-\ndrigo")).toBe(0);
+    expect(quien("Da-\nniela")).toBe(1);
+  });
+
   it("lo que no es de nadie, o de más de uno, no cuenta", () => {
     expect(quien("GANA")).toBe(-1);
     expect(quien("N.º 7")).toBe(-1);
