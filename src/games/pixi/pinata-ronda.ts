@@ -20,6 +20,8 @@ const entre = (a: number, b: number, k: number): number => a + (b - a) * k;
 
 /** Lo que mide un muñeco de los pies a la coronilla, con escala 1, y medio ancho de su cabeza, que es lo más ancho que tiene quieto. */
 export const ALTO = 56;
+/** Cuánto más se queda el nombre de quien ataja su dulce, y su lugar antes de pasar a quien espera. */
+export const LINGER = 1.25;
 export const MEDIO = 15;
 
 /** Hasta dónde barre la piñata colgada, meciéndose y girando: ahí no pisa nadie hasta que se abre. */
@@ -57,6 +59,16 @@ export function repartir(n: number, pega: number, parada: boolean, tope: number)
   const lugares = lugaresDe(parada), demas = Array.from({ length: n }, (_, i) => i).filter((i) => i !== pega), out = new Map<number, Lugar>();
   quienesSeVen(demas.length, Math.min(tope, lugares.length)).forEach((j, k) => out.set(demas[j] as number, lugares[k] as Lugar));
   return out;
+}
+
+/** De quiénes todavía esperan su dulce, el primero después de `desde` en la lista, dando la vuelta. Sin nadie, −1. */
+export function siguienteEspera(esperan: Iterable<number>, n: number, desde: number): number {
+  const hay = new Set(esperan);
+  for (let k = 1; k <= n; k++) {
+    const i = (desde + k) % n;
+    if (hay.has(i)) return i;
+  }
+  return -1;
 }
 
 /* ------------------------------------------------------------------ los dulces */

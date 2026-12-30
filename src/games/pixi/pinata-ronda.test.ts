@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   ALTO, AL_COSTADO, BAILE, BARRIDO, DESPUES_DE_PEGAR, EN_EL_HUECO, MEDIO, MIENTRAS_BAILAN, TOPE_AL_FRENTE, Viaje, aLasManos, acercaHasta, alFrente, alMedio, cadaCuanto, cambioDePalo, dejarElMedio, AL_LADO, DE_PEGAR, enElAire, enElBaile, enElMedio, enElRemolino, estrellaAlEntrar, gestoDeMistura, lugaresDe, luzDeAdentro, luzDelGolpe, papelEnElAire, quienesSeVen,
-  repartir, seTocan, suave, vueloDe, type Lugar, type Punto,
+  repartir, seTocan, siguienteEspera, suave, vueloDe, type Lugar, type Punto,
 } from "./pinata-ronda";
 import { PASE } from "./pinata-plan";
 
@@ -11,6 +11,16 @@ const lejos = (a: Punto, b: Punto): number => Math.hypot(a.x - b.x, a.z - b.z);
 const PANTALLAS = [false, true];
 
 describe("dónde se para cada quien en la piñata", () => {
+  it("cuando alguien ataja su dulce, su lugar pasa al siguiente que todavía espera, dando la vuelta a la lista", () => {
+    expect(siguienteEspera([0, 3, 5], 7, 0)).toBe(3);
+    expect(siguienteEspera([0, 3, 5], 7, 5)).toBe(0);
+    expect(siguienteEspera([0, 3, 5], 7, 6)).toBe(0);
+    expect(siguienteEspera([0, 3, 5], 7, 3)).toBe(5);
+    expect(siguienteEspera([], 7, 0)).toBe(-1);
+    expect(siguienteEspera([2], 7, 2)).toBe(2);
+  });
+
+
   it("hay lugar para sesenta y cuatro en una pantalla ancha y para dieciocho o más en una parada, y nadie se encima", () => {
     expect(lugaresDe(false).length).toBeGreaterThanOrEqual(64);
     expect(lugaresDe(true).length).toBeGreaterThanOrEqual(18);

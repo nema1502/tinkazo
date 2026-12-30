@@ -13,7 +13,7 @@ export interface Placed { id: number; x: number; y: number }
 const MAX_RINGS = 12;
 const FALLBACK_RINGS = 3;
 /** Hard cap on labels processed per call; lower priorities beyond it are dropped. */
-export const MAX_LABEL_ITEMS = 40;
+export const MAX_LABEL_ITEMS = 64;
 
 const fin = (v: number, fallback = 0): number => (Number.isFinite(v) ? v : fallback);
 const size = (v: number): number => Math.max(0, fin(v));

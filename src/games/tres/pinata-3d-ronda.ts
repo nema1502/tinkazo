@@ -5,7 +5,7 @@ import {
 import type { Clave } from "../../personajes/clave";
 import { clavesDeLasLineas } from "../../quien-es-quien";
 import {
-  ALTO, AL_COSTADO, AL_LADO, BAILE, BANCA, DE_PEGAR, DESPUES_DE_PEGAR, MISTURA, PARADA, REMOLINO, TOPE_AL_FRENTE, Viaje, aLasManos, alFrente, alMedio, cambioDePalo, dejarElMedio, clamp, enElAire, enElBaile, enElRemolino, estrellaAlEntrar, gestoDeMistura, papelEnElAire, repartir, suave,
+  ALTO, AL_COSTADO, AL_LADO, BAILE, BANCA, DE_PEGAR, DESPUES_DE_PEGAR, MISTURA, PARADA, REMOLINO, TOPE_AL_FRENTE, Viaje, aLasManos, alFrente, alMedio, cambioDePalo, dejarElMedio, clamp, enElAire, enElBaile, enElRemolino, estrellaAlEntrar, gestoDeMistura, papelEnElAire, repartir, siguienteEspera, suave,
   type Lugar, type Punto,
 } from "../pixi/pinata-ronda";
 import { PASE, conElPalo, type Pase } from "../pixi/pinata-plan";
@@ -206,6 +206,9 @@ export function crearRonda(c: Ctx, patio: Group, sigue = false): Ronda {
   let bancas: Mesh | null = null, claves: Clave[] = [], nombres: readonly string[] | null = null, armada = "", seArmo: Nivel3D = "alta", detalle: Nivel3D = "alta", sentados: number[] = [], conTodas = false, publico: Gente | null = null, entran: Gente | null = null;
   /** Quienes pegan en algún momento, cada quien con su malla, y de los pies a la punta del palo en el golpe, con escala 1: de ahí sale dónde se para. */
   let pegan = new Map<number, { sala: Gente; alcance: Vector3 }>();
+  /** Los lugares de la ronda y quién los ocupa: cuando alguien ataja su dulce, su lugar pasa a quien todavía espera. */
+  let puestos: { lugar: Lugar; quien: number; fijo?: boolean }[] = [], baseArmada = "", ultimoPuesto = -1;
+  const ocupados = new Set<number>();
   const gente = new Map<number, Muneco>(), adonde = new Map<number, Punto & { arriba: number; fila: number }>(), dorados = new Set<number>(), sacados = new Set<number>();
   /** A qué hora se movió por última vez cada quien, quiénes descansan en este cuadro, y dónde quedó el dulce de cada quien. */
   const movidos = new Map<number, number>(), descansan = new Set<number>(), enMano = new Map<number, Matrix4>();
@@ -266,8 +269,58 @@ export function crearRonda(c: Ctx, patio: Group, sigue = false): Ronda {
     // Quienes pegan y quienes entraron tarde, también.
     if (justo()) for (const s of salas()) if (s !== publico) for (let j = 0; j < (s?.cuantos ?? 0); j++) s?.acercar(j, "lejos");
   };
+  /** Vuelve a armar solo la ronda del público, con los mismos lugares y quienes los ocupan ahora. */
+  const rehacerPublico = (): void => {
+    const antes = publico, activos = puestos.filter((p) => p.quien >= 0);
+    for (const [i, m] of [...gente]) if (m.sala === antes) {
+      gente.delete(i);
+      adonde.delete(i);
+    }
+    if (!activos.length) {
+      publico = null;
+      antes?.destruir();
+      return;
+    }
+    const sala = (publico = crearGente((sentados = activos.map((p) => p.quien)).map((i) => claves[i] as Clave), { distancia: detalleDe, cambia: true }));
+    sala.malla.name = "gente";
+    grupo.add(sala.malla);
+    movidos.clear();
+    activos.forEach((p, j) => gente.set(p.quien, { sala, j, lugar: p.lugar, raiz: false }));
+    antes?.destruir();
+  };
+  /** Quien ya atajó su dulce deja su lugar para quien todavía espera, sin cambiar quién gana ni las horas. */
+  const rotar = (e: EntradaPinata): void => {
+    if (e.rotura >= 0) return;
+    const r = e.ronda, t = e.t, n = r.nombres.length;
+    for (const p of puestos) {
+      if (p.quien < 0) continue;
+      const m = gente.get(p.quien);
+      if (!m || m.sala !== publico) p.quien = -1;
+    }
+    const esperan = new Set<number>();
+    for (let i = 0; i < n; i++) if (!ocupados.has(i) && !gente.has(i) && (r.sale[i] ?? -1) < 0 && (r.llega[i] ?? -1) < 0) esperan.add(i);
+    let cambio = false;
+    for (const p of puestos) {
+      if (p.quien < 0 || p.fijo) continue;
+      const i = p.quien, llega = r.llega[i] ?? -1;
+      // Se queda con el dulce en las manos un instante, y enseguida su lugar pasa a quien espera.
+      if (llega < 0 || t < llega + 0.35) continue;
+      const rep = siguienteEspera(esperan, n, ultimoPuesto >= 0 ? ultimoPuesto : i);
+      if (rep < 0) {
+        p.fijo = true;
+        continue;
+      }
+      esperan.delete(rep);
+      ocupados.add(rep);
+      ultimoPuesto = rep;
+      p.quien = rep;
+      cambio = true;
+    }
+    if (cambio) rehacerPublico();
+  };
   const armar = (e: EntradaPinata): void => {
     const r = e.ronda, parada = e.w < e.h, nivel = motor.ajustes.nivel, nueva = `${parada}|${r.pega}|${(r.pases ?? []).map((p) => p.a).join()}`;
+    const reiniciar = nombres !== r.nombres || `${parada}` !== baseArmada;
     if (nombres !== r.nombres) {
       nombres = r.nombres;
       seArmo = (sigue && SE_ARMO.get(nombres)) || nivel;
@@ -280,6 +333,13 @@ export function crearRonda(c: Ctx, patio: Group, sigue = false): Ronda {
       return;
     }
     armada = nueva;
+    baseArmada = `${parada}`;
+    if (reiniciar) {
+      puestos = [...repartir(claves.length, r.pega, parada, SE_VEN[seArmo][parada ? 1 : 0])].map(([i, lugar]) => ({ lugar, quien: i }));
+      ocupados.clear();
+      for (const p of puestos) ocupados.add(p.quien);
+      ultimoPuesto = -1;
+    }
     bancas?.geometry.dispose();
     bancas?.removeFromParent();
     bancas = new Mesh(B.add(moldeDeBancas(tema, parada).geometria()), matBancas);
@@ -300,15 +360,15 @@ export function crearRonda(c: Ctx, patio: Group, sigue = false): Ronda {
     movidos.clear();
     dorados.clear();
     buscaba = false;
-    const lugares = [...repartir(claves.length, r.pega, parada, SE_VEN[seArmo][parada ? 1 : 0])];
-    sentados = lugares.map(([i]) => i);
+    const activos = puestos.filter((p) => p.quien >= 0);
+    sentados = activos.map((p) => p.quien);
     conTodas = nivel !== "minima";
     [previstas, piezas] = [[], []];
-    if (lugares.length) {
+    if (activos.length) {
       const sala = (publico = crearGente(sentados.map((i) => claves[i] as Clave), { distancia: detalleDe, cambia: true }));
       sala.malla.name = "gente";
       grupo.add(sala.malla);
-      lugares.forEach(([i, lugar], j) => gente.set(i, { sala, j, lugar, raiz: false }));
+      activos.forEach((p, j) => gente.set(p.quien, { sala, j, lugar: p.lugar, raiz: false }));
     }
     // Quien va a pegar más adelante ya está hecho, y hasta su turno se lo ve en su lugar, con los demás.
     const conPalo = [r.pega, ...(r.pases ?? []).map((p) => p.a)];
@@ -703,6 +763,7 @@ export function crearRonda(c: Ctx, patio: Group, sigue = false): Ronda {
 
       /* ---- la gente ---- */
       ponerQuienPega(e, pin, R, medioDeLaRonda);
+      rotar(e);
       despejar(e);
       descansan.clear();
       for (const [i, m] of gente) {
