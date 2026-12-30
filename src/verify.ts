@@ -16,6 +16,7 @@ import { getLang, onLangChange, texto as t, textos } from "./idioma";
 import { contarLaListaCerrada } from "./lista-cerrada";
 import { avatar } from "./state";
 import { HUELLAS_DE_EJEMPLO } from "./ejemplo";
+import { empiezaElCodigo, esCodigo, esElCodigo, tieneCodigos } from "./forma-de-codigo";
 import { QUICKNET, fetchRound, roundTime, roundUrl } from "./protocol/quicknet";
 import { prepararFirma, verifyRoundAsync } from "./protocol/firma";
 import { decodeFragment, decodeProof, esSinSello, type Proof } from "./protocol/proof";
@@ -44,11 +45,12 @@ import type { PropsDe, Ref } from "../workers/enlaces/src/conteo";
 import { pagosActivos } from "./stellar/pagos-bandera";
 import { htmlDeLosPremios } from "./ui/premios-del-comprobante";
 import { cuantosGanaron } from "./ui/varios-sin-sello";
-import { botonDelOtro, enlaceDelOtro, hastaDondeSeMiro, queSeSorteo, sorteoQueDiceSer } from "./otro-sorteo";
+import { botonDelOtro, enlaceDelOtro, hastaDondeSeMiro, queSeSorteo } from "./otro-sorteo";
+import { sorteoQueDiceSer } from "./sorteo-que-dice-ser";
 import { avisarError } from "./errores/aviso";
 import type { LaNoche, LineaDeLaNoche, Noche } from "./noche-pagina";
 import type { TandaHermana } from "./protocol/noche";
-import { nocheALaVista } from "./noche-bandera";
+import { esDeUnaParte, nocheALaVista } from "./noche-bandera";
 import type { Logo } from "./logo";
 import { guardarElLugar } from "./ui/video/lugar";
 import { hayVideo } from "./ui/video/puerta";
@@ -77,6 +79,8 @@ import { recargarPagina } from "./se-va";
 
 /** La noche completa a la vista, salvo con `?noche=0` (`noche-bandera.ts`). */
 const conNoche = nocheALaVista();
+// Describe el alcance del texto, nunca decide el resultado ni el color.
+const enParte = conNoche && esDeUnaParte(location.search);
 /** El código y los textos de la noche (`noche-pagina.ts`), ya bajados. `null` con la noche apagada, o mientras no llegan. */
 let laNoche: LaNoche | null = null;
 /**
@@ -827,6 +831,17 @@ const SEALS_SHOWN = 100;
 let sellos: { proof: Proof; found: ChainHistory; propio: Pick<ChainRaffle, "id" | "listHash" | "count">; tope: number } | null = null;
 /** No se pudieron leer: se dice en su línea, sin tocar el veredicto. */
 let sellosSinMirar = false;
+/** La lista tiene códigos, aunque sea uno: que esta gente no estuvo en otro sorteo no se puede saber, y no se dice (docs/lista-con-codigos.md, sección 7). */
+let conCodigos = false;
+/** Lo que se dice de otros sorteos a la vista, afuera de la sección, que en la cara nueva está plegada. */
+function pintarOtros(): void {
+  // Que no se pudo mirar vale también con códigos: la misma lista la puede sellar otra vez quien los guardó.
+  const claves = [...(sellosSinMirar && !sellos ? ["otroSinMirar"] : []), ...(conCodigos ? ["otroConCodigos"] : [])];
+  const donde = document.getElementById("v-otros");
+  if (!donde) return;
+  donde.textContent = claves.map((c) => t(c)).join(" ");
+  donde.hidden = !claves.length;
+}
 /** La misma lista, sellada más de una vez (por la misma cuenta o por otra): el verde baja a amarillo. */
 let sellosRepetidos = false;
 
@@ -1037,7 +1052,7 @@ function pintarNoche(): void {
   const hora = N.horaDeLaNoche(noche, getLang(), t);
   const lineas: LineaDeLaNoche[] = [];
   if (tanda) {
-    lineas.push({ tipo: "neutral", texto: N.textoDeTanda(tanda.i, tanda.n, t) });
+    lineas.push({ tipo: "neutral", texto: N.textoDeTanda(tanda.i, tanda.n, t, enParte) });
     if (tanda.ajenas === 1) lineas.push({ tipo: "neutral", texto: t("nocheTandaAjenaUna") });
     else if (tanda.ajenas > 1) lineas.push({ tipo: "neutral", texto: t("nocheTandaAjenas").replace("{n}", String(tanda.ajenas)) });
     if (tanda.sinVer === 1) lineas.push({ tipo: "neutral", texto: t("nocheTandaSinVerUna") });
@@ -1051,12 +1066,8 @@ function pintarNoche(): void {
 /** Pinta los otros sellos. Se vuelve a llamar al cambiar de idioma: antes el aviso volvía al texto por defecto. */
 function pintarSellos(): void {
   const box = $("sec-seals");
-  if (!sellos) {
-    // Va a la vista, afuera de la sección, que en la cara nueva está plegada.
-    $("v-otros").textContent = sellosSinMirar ? t("otroSinMirar") : "";
-    $("v-otros").hidden = !sellosSinMirar;
-    return;
-  }
+  pintarOtros();
+  if (!sellos) return;
   const { found, propio: self, tope } = sellos;
   const mine = self.id;
   // La lista de ejemplo la sella cualquiera que prueba el sitio con su
@@ -1121,7 +1132,7 @@ function pintarSellos(): void {
   // Con la lectura cortada no se dice que están todos: se dice hasta dónde se miró. La calla solo una repetición con su aviso. Un sello
   // posterior de otra cuenta, que puede poner cualquiera, no la calla: ahí dice entre cuáles se buscó y no que la lista no se repite.
   const despues = !!found.despues?.length;
-  const mirados = found.truncated && !fuera.length && !repeats ? hastaDondeSeMiro(despues ? "otroMiradosAlgunas" : "otroMirados", tope, t, getLang()) : "";
+  const mirados = found.truncated && !fuera.length && !repeats ? hastaDondeSeMiro(despues || conCodigos ? "otroMiradosAlgunas" : "otroMirados", tope, t, getLang()) : "";
   // Los textos de `porQue` dicen que ninguno repite la lista: con uno posterior de otra cuenta a la vista, se dice solo de los suyos.
   const otrosSuyos = found.raffles.some((r) => r.id !== mine);
   const aviso = fuera.length
@@ -1132,7 +1143,7 @@ function pintarSellos(): void {
         ? t("vSealsNearWhy")
         : alike
           ? t("vSealsSameCountWhy")
-          : found.truncated
+          : conCodigos || found.truncated // Con códigos no se afirma que nada se repite: que no se puede saber está a la vista (`pintarOtros`).
             ? ""
             : t(!otrosSuyos ? "vSealsOnly" : despues ? "otroSuyos" : porQue);
   $("v-seals-why").textContent = [aviso, mirados].filter(Boolean).join(" ");
@@ -1409,6 +1420,13 @@ export function renderList(proof: Proof): void {
   for (const parte of [document.querySelector<HTMLElement>('label[for="v-buscar"]'), input, $("v-buscar-out")]) {
     if (parte) parte.style.display = hayLineas ? "none" : "";
   }
+  // Con códigos se busca el código: a quien escribe su nombre, y participó o hasta ganó, no se le puede decir que no aparece.
+  // Si entre los códigos hay nombres, se puede buscar por los dos, y decir que no se puede sería falso.
+  conCodigos = tieneCodigos(names);
+  const soloCodigos = names.every(esCodigo);
+  input.dataset.iPh = soloCodigos ? "codigoPh" : "buscatePh";
+  input.placeholder = t(input.dataset.iPh);
+  pintarOtros();
   if (hayLineas) {
     input.value = "";
     $("v-buscar-out").textContent = "";
@@ -1421,10 +1439,14 @@ export function renderList(proof: Proof): void {
       out.textContent = "";
       return;
     }
-    const puestos = buscar(names, q);
+    // Un código se encuentra entero o por su comienzo. Un nombre corto está escrito por azar adentro del de cualquiera.
+    const porNombre = buscar(names, q);
+    const puestos = conCodigos ? names.flatMap((n, i) => ((esCodigo(n) ? esElCodigo(n, q) : porNombre.includes(i + 1)) ? [i + 1] : [])) : porNombre;
     for (const p of puestos) document.querySelector(`#v-names i[data-p~="${p}"]`)?.classList.add("match");
     if (!puestos.length) {
-      out.textContent = t("buscateNada");
+      // Quien todavía está escribiendo el suyo no lee en cada letra que no está.
+      const escribiendo = conCodigos && names.some((n) => esCodigo(n) && empiezaElCodigo(n, q));
+      out.textContent = escribiendo ? "" : t(soloCodigos ? "codigoNada" : "buscateNada");
       return;
     }
     let texto =
@@ -1485,6 +1507,11 @@ export function renderResult(
   // Un Amigo secreto no: salen todas las personas y el orden es el reparto. Una foto de que ganaron todos no diría la verdad, y el
   // enlace cuenta quién le regala a quién. Lo mismo hacen Mis sorteos y el celular de quien mira.
   compartir.style.display = isSecretSanta(names.length, winners.length, premio) ? "none" : "";
+  if (enParte && proof.noche) {
+    const url = new URL(enlaceVerificado);
+    url.searchParams.set("parte", "1");
+    enlaceVerificado = url.href;
+  }
   const personas = contarPersonas(names, reparto).personas;
   const { net: _delEnlace, ...sinLaRed } = proof;
   mandarLoComprobado = (enVideo) =>

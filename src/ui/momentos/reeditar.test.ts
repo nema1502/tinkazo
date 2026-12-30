@@ -34,6 +34,28 @@ function elegirEnLaVentana(names: string[]): void {
 /** Lo que devuelve la ventana de importar con esos nombres elegidos. */
 const seleccion = (names: string[]): ImportResult => ({ names, picked: names.length, total: 3, mode: "other", hand: 0, source: null, skipped: 0, invisibles: 0 });
 
+it("el título de Luma se propone recién al confirmar y se retira al cambiar de lista", async () => {
+  const p = await montar(false);
+  const propuestas: string[] = [];
+  const alProponer = (e: Event) => propuestas.push((e as CustomEvent<string>).detail);
+  document.addEventListener("tinkazo:propuesta-luma", alProponer);
+  try {
+    const { detectSource, parseTable } = await import("../csv");
+    const archivo = "name,guest_id,checked_in_at,event_name\nAna,1,10:00,Feria Sur\nBeto,2,10:01,Feria Sur";
+    const source = detectSource(parseTable(archivo)!);
+    expect(source).toBe("luma");
+    expect(detectSource(parseTable(archivo.replace("checked_in_at", "hora"))!)).toBeNull();
+    p.loadFile(archivo, "privado.csv");
+    expect(propuestas).toEqual([]);
+    h.elegir?.({ ...seleccion(["Ana", "Beto"]), source });
+    expect(propuestas).toEqual(["Feria Sur"]);
+    p.setList("Otra lista");
+    expect(propuestas).toEqual(["Feria Sur", ""]);
+  } finally {
+    document.removeEventListener("tinkazo:propuesta-luma", alProponer);
+  }
+});
+
 /** La herramienta, con o sin la bandera de los momentos, y una lista escrita a mano. */
 async function montar(bandera: boolean): Promise<typeof import("../participants")> {
   vi.resetModules();

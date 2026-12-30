@@ -1,7 +1,9 @@
 import "./pagina";
 import "./version-nueva";
+import { ofrecerOtroNavegador } from "./enlace-en-otro-navegador";
 import { onLangChange, texto as t, textos } from "./idioma";
 import { decodeAmigo, type AmigoLink } from "./protocol/proof";
+import { recargarSolo } from "./sin-vueltas";
 
 /**
  * La página del enlace de cada persona en un Amigo secreto: `confirmar.html#<su parte>`.
@@ -40,7 +42,10 @@ async function abrir(): Promise<void> {
   } catch {
     // Un enlace cortado, viejo o de otra cosa: se dice y no se inventa nada.
     const error = $("c-error");
-    if (error) error.hidden = false;
+    if (error) {
+      ofrecerOtroNavegador(error);
+      error.hidden = false;
+    }
     return;
   }
   pintar(parte);
@@ -49,4 +54,6 @@ async function abrir(): Promise<void> {
   if (ok) ok.hidden = false;
 }
 
+// También si la primera lectura falla o sigue pendiente cuando llega otro enlace.
+window.addEventListener("hashchange", recargarSolo);
 void abrir();

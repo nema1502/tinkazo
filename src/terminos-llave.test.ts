@@ -409,6 +409,24 @@ describe("los Términos: el recuadro de quien prepara su aparato para sellar", (
   });
 });
 
+describe("el aviso al preparar un aparato en el modelo de amenazas", () => {
+  const toml = leer("workers/patrocinio/wrangler.toml");
+  const avisoActivo = (config: string): boolean => variablesDelPorteroEnElToml(config, ["LLAVE_AVISO_CORREO"]).LLAVE_AVISO_CORREO === "1";
+
+  it.each([
+    ["docs/amenazas.md", "| Sellar con el aparato de otra persona", "El aviso por correo está apagado.", "menos sorteos disponibles"],
+    ["docs/threat-model.en.md", "**Sealing with the organizer's device.", "Email alerts are off.", "fewer draws left"],
+  ])("%s dice si hay aviso y qué puede notar la persona", (ruta, inicio, apagado, señal) => {
+    const fila = leer(ruta).split("\n").find((linea) => linea.startsWith(inicio)) ?? "";
+    const coincide = (config: string): boolean => fila.includes(apagado) === !avisoActivo(config);
+    expect(coincide(toml), `Revisar ${ruta} al cambiar LLAVE_AVISO_CORREO`).toBe(true);
+    expect(fila).toContain(señal);
+    // Prender el interruptor no basta para prometer el envío con la sesión del sitio.
+    const prendido = toml.replace('LLAVE_AVISO_CORREO = "0"', 'LLAVE_AVISO_CORREO = "1"');
+    expect(coincide(prendido), "Revisar el envío con sesión y actualizar el modelo en ambos idiomas").toBe(false);
+  });
+});
+
 describe("lo demás que dice el sitio de quién guarda tu llave", () => {
   it("la nota de los servicios y la tabla de Cómo funciona cuentan el aparato preparado, y remiten al recuadro por su título", () => {
     for (const l of IDIOMAS) expect(TEXTOS_MODO_OFICIAL[l].tmMore1, l).toContain(texto(l, "tmLlaveT"));

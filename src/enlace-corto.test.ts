@@ -218,6 +218,20 @@ describe("enlace corto: solo lleva a un comprobante o a un evento de este sitio"
     expect(esRuta("/verificar.html?modo=otro#rXy")).toBe(false);
   });
 
+  it("guarda si las tandas son de una parte del evento, solo en la verificación, y al abrirlo sigue ahí", async () => {
+    expect(rutaDe("https://tinkazo.app/verificar.html?lang=en&parte=1#rXy")).toBe("/verificar.html?parte=1#rXy");
+    expect(rutaDe("https://tinkazo.app/verificar.html?parte=1&modo=turnos#rXy")).toBe("/verificar.html?modo=turnos&parte=1#rXy");
+    expect(rutaDe("https://tinkazo.app/verificar.html?parte=2#rXy")).toBe("/verificar.html#rXy");
+    expect(rutaDe("https://tinkazo.app/evento.html?parte=1#rXy")).toBe("/evento.html#rXy");
+    expect(esRuta("/verificar.html?parte=2#rXy")).toBe(false);
+    const s = servicioFalso("Pt");
+    const a = await acortar("https://tinkazo.app/verificar.html?parte=1#rParte", { fetch: s.f, origen: ORIGEN });
+    const corto = new URL(a?.corto ?? "");
+    expect(await abrir(corto.pathname.split("/").pop() ?? "", corto.hash.slice(1), { fetch: s.f, origen: ORIGEN })).toMatchObject({ ruta: "/verificar.html?parte=1#rParte" });
+    // El de la misma tanda sin la marca es otro enlace.
+    expect(cortoGuardado("https://tinkazo.app/verificar.html#rParte")).toBeNull();
+  });
+
   it.each([
     "https://api.drand.sh/52db/public/32254977",
     "https://tinkazo.app/verificar.html",

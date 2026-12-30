@@ -13,6 +13,8 @@ import { hasPollarKey, leerMarcaPollar } from "./stellar/pollar-config";
 import { clearSessionKind, loadBilletera, loadSessionKind, saveSessionKind } from "./stellar/session-store";
 import { cuentaDeLaSesion, entrarYRecordar, salirParaCambiar } from "./equipos/sesion";
 import { irAPagina } from "./se-va";
+import { copiarTexto } from "./ui/copiar-texto";
+import { mandarTexto } from "./ui/mandar";
 
 /**
  * La página de registro de un equipo (`equipos.html`): el QR de la pantalla del evento la abre, y el encargado del
@@ -53,14 +55,12 @@ if (raiz) {
         /* sin historial que tocar: el equipo sigue en este navegador */
       }
     },
-    // Mandarse el enlace propio (por ejemplo a un chat propio) con el menú de compartir del teléfono, sin copiar nada.
-    ...(typeof navigator.share === "function"
-      ? {
-          compartir: (e: EquipoDelEnlace) => {
-            void navigator.share({ title: texto("eqpTitulo"), url: direccionCon(e) }).catch(() => undefined);
-          },
-        }
-      : {}),
+    compartir: async (e) => {
+      const enlace = direccionCon(e), como = await mandarTexto(enlace);
+      if (como !== null) return como;
+      // El navegador de una app puede negar la ventana y el portapapeles: se copia con el respaldo y, si tampoco, el enlace queda a la vista.
+      return (await copiarTexto(enlace)) ? "copy" : { aMano: enlace };
+    },
     activo: equiposActivo(),
     red: network.name,
     hayGoogle,

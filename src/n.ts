@@ -6,6 +6,7 @@ import { $ } from "./dom";
 import { onLangChange, texto as t } from "./idioma";
 import { RUTA_JUNTOS, abrir, dejarLogoEntrante } from "./enlace-corto";
 import { requestedMode } from "./modos/bandera";
+import { esDeUnaParte } from "./noche-bandera";
 import { mundoActivo } from "./ui/mundo/bandera";
 import { piezaDeDireccion } from "./nombre/pieza";
 import { abrirNombre } from "./nombre/red";
@@ -79,14 +80,17 @@ function pintar(): void {
 }
 
 /** El idioma y el tema de la dirección siguen en la página a la que se va, y por dónde se llegó, para el contador. */
-function preferencias(modo?: string | null): URLSearchParams {
+function preferencias(delEnlace = ""): URLSearchParams {
   const q = new URLSearchParams(location.search);
   const sigue = new URLSearchParams();
   for (const [clave, valen] of [["lang", ["es", "en", "pt"]], ["theme", ["light", "dark"]]] as const) {
     const v = q.get(clave);
     if (v && (valen as readonly string[]).includes(v)) sigue.set(clave, v);
   }
+  // Lo que dice el enlace guardado de cómo se cuenta: el modo del sorteo, y si es una parte del evento.
+  const modo = requestedMode(delEnlace);
   if (modo) sigue.set("modo", modo);
+  if (esDeUnaParte(delEnlace)) sigue.set("parte", "1");
   sigue.set("o", "short");
   return sigue;
 }
@@ -122,7 +126,7 @@ async function buscar(): Promise<Estado | null> {
   const destino = new URL(r.ruta, location.origin);
   if (destino.pathname === "/") return "no-existe";
   dejarLogoEntrante(destino.pathname + destino.hash, r.logo);
-  const sigue = preferencias(requestedMode(destino.search));
+  const sigue = preferencias(destino.search);
   // La página del evento vuelve a esta dirección para ver si hay más sorteos (`evento-de-ahora.ts`).
   if (destino.pathname === "/evento.html") sigue.set("n", dir);
   irSolo(`${destino.pathname}?${sigue}${destino.hash}`);

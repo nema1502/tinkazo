@@ -2,146 +2,146 @@
   "origen": "04aa2db3b2f709f91f6b63e582e6c65fe84f06cf",
   "juegos": {
     "race": {
-      "eventos": 21042,
-      "notas": 1709,
-      "sha256": "9332965a0a14043cb5460ddfccce744211d5a48256a3531bd97e8eb6e0ce3eb4"
+      "eventos": 23543,
+      "notas": 1909,
+      "sha256": "99630b068d80fb1b3b44c44ea7240725a06c24448f0706508d88326eb0f897cc"
     },
     "chovena": {
-      "eventos": 19976,
+      "eventos": 19977,
       "notas": 1702,
-      "sha256": "43734fee0590992fbf81c145bb2ec2c583a5491c76434022e758486887b97965"
+      "sha256": "7e8c0471129514cbe4770643cd28d7c959736ed749fb49cc1a3cc3e7fd3a5d73"
     },
     "trompo": {
-      "eventos": 20970,
-      "notas": 1703,
-      "sha256": "a30559d081d4e1f0ea63cafef8bf3c1c9c87c797b1ccbf626dfe3f42bec6547b"
+      "eventos": 23471,
+      "notas": 1903,
+      "sha256": "166d09e11afdc68bdfd5b591f58f62b3d3b3c7cbdfbbb855e92dbcee6daa9db9"
     },
     "pinata": {
-      "eventos": 21042,
-      "notas": 1709,
-      "sha256": "e339d9dd760fc436ed3cfd9072d351a42c5422f634510496617faef3e9b48147"
+      "eventos": 23543,
+      "notas": 1909,
+      "sha256": "cc4fd1a9f5a9f45746f0a3b6396d0afd71fe3c8dbcff01dd69eb578d8a898c37"
     },
     "oruro": {
-      "eventos": 20970,
-      "notas": 1703,
-      "sha256": "50ed79d2f70babf1a49a3b6d65d86f3646f88ac9d0d9bea83d641289f73e8a88"
+      "eventos": 23471,
+      "notas": 1903,
+      "sha256": "302074058bac905369901b8229a5dd3fa476c5f82867327195cc078f4d0eb206"
     },
     "wheel": {
-      "eventos": 21186,
-      "notas": 1721,
-      "sha256": "e6cebaae1ca8d32d9898781f0697ac883ce9105e0fed7c7ce4b56c54c0bd538b"
+      "eventos": 23687,
+      "notas": 1921,
+      "sha256": "6a07af80dd544341a0b5167b85546fdafb29f34fb88d8df2c46ee4d0b6a27762"
     },
     "teleferico": {
-      "eventos": 20862,
-      "notas": 1694,
-      "sha256": "e244e4887879bbd26a1bc8e9cb73fef1dee546a891629dfc680005af12b3f1db"
+      "eventos": 23363,
+      "notas": 1894,
+      "sha256": "17b6175ced88aaafa03abe90d0f23bf1e53bc1a7557c20c4cca5c9984b44860d"
     },
     "sapo": {
-      "eventos": 21006,
-      "notas": 1706,
-      "sha256": "76ed6523eb3a03152bea476ae6a2aeea08b528f285ad4ce0370e0666fa98b547"
+      "eventos": 23507,
+      "notas": 1906,
+      "sha256": "e6d05f4be9b3f131ab2cfd3b547a23bc8df6fe21721117e1338c0de32e29c8c5"
     },
     "guajojo": {
-      "eventos": 21042,
-      "notas": 1709,
-      "sha256": "044e7c437223f34ac3664af8e7a58b39faaed5c015bf37ccaacfb81c4419bcaf"
+      "eventos": 23543,
+      "notas": 1909,
+      "sha256": "d763dd239e83157ba84417138acde07d3f90b1375893c830029300eedcd80432"
     },
     "toborochi": {
-      "eventos": 21150,
-      "notas": 1718,
-      "sha256": "27900b0fabab569157914dcb556a7574345a95526b4b91a74567b55607057414"
+      "eventos": 23651,
+      "notas": 1918,
+      "sha256": "3f3d2755ed9e6bb650658191d0fa3fba026b42fe6cd766b5e9ff0f6a07111264"
     }
   },
   "escenarios": {
     "dos-premios/race": {
-      "eventos": 8295,
-      "notas": 669,
-      "sha256": "118a167b7fb88c4c5fc7ab8e46c3cce72c32386964ad85585d2cb303b8c81787"
+      "eventos": 15798,
+      "notas": 1269,
+      "sha256": "28e09c7d76821e3f9749d32aec75efd0f8cb90513b0122bf1616b7e250bf4ab7"
     },
     "dos-premios/chovena": {
-      "eventos": 10590,
+      "eventos": 10593,
       "notas": 900,
-      "sha256": "9f9fc3554b46f7359375f6f18d22f70bac654a963c3f83897675cd8913e5a95e"
+      "sha256": "2627f3ca63d77677ed277610118c4f6c7e10eaf1d21c48ef109b0ae737e39cbf"
     },
     "dos-premios/sapo": {
-      "eventos": 8295,
-      "notas": 669,
-      "sha256": "8d7e8882df642029ace0f0e5a3f6096417d16da5173a202329bea1043f2109d5"
+      "eventos": 15798,
+      "notas": 1269,
+      "sha256": "07028de90d974a30dce6e3330901100af1de93c38c00c5ca26d4e1e3de37f531"
     },
     "arranque-escondido/race": {
-      "eventos": 3762,
-      "notas": 303,
-      "sha256": "1e9ecacaad6287ab152a22d5df70a541d4c544c3ca69b3538a9f91d90ad61e6c"
+      "eventos": 6138,
+      "notas": 493,
+      "sha256": "b6bd67327d6621ca09339597ae94101dba83df685a28821ab6b3d3ba12cfc12b"
     },
     "arranque-escondido/chovena": {
-      "eventos": 5003,
+      "eventos": 5004,
       "notas": 425,
-      "sha256": "d1a5adbe675b414ab799d8617b3748aa5c2720044381c8430fd4d9107969a5d7"
+      "sha256": "29226ca45b89c3133d3f67c1a81230744e91462ed9edd488e71cc7669d5385b2"
     },
     "arranque-escondido/sapo": {
-      "eventos": 3762,
-      "notas": 303,
-      "sha256": "41da0bd2cf61d87d8b1632b219eaebba3b4bfdf475177a29cd0de77d75830c3a"
+      "eventos": 6138,
+      "notas": 493,
+      "sha256": "d69e2fc173140af13fc8a829122838f4a627b34d580e2b511ad77e17b5a8519c"
     },
     "saltar-el-show/race": {
-      "eventos": 5221,
-      "notas": 420,
-      "sha256": "bc332d1afc25cfe21de451ecc8d9272f01b1303d26fe53d6a02c4b5b80e15ad6"
+      "eventos": 7723,
+      "notas": 620,
+      "sha256": "f9a5787609cc4a248b7e5e961621eef16dc80636934d1576110d623d7d491fee"
     },
     "saltar-el-show/chovena": {
-      "eventos": 5445,
+      "eventos": 5447,
       "notas": 462,
-      "sha256": "1e9035dc1376a802eeae0da342f374017a0bb18146963a9f6c74a39b39e5b349"
+      "sha256": "b78562e6e9364a7306b396339affc85eeaea99822019c327141cd893bed6014a"
     },
     "saltar-el-show/sapo": {
-      "eventos": 5221,
-      "notas": 420,
-      "sha256": "a2425f62693b83d5376876faaf24b0a2f416bc6638ea0a21e39ba49dc96da0d9"
+      "eventos": 7723,
+      "notas": 620,
+      "sha256": "85384698a9394786de703f5edad42b5b52ee68e5359c2dc126b79d4ac98e3383"
     },
     "contexto-suspendido/race": {
-      "eventos": 2773,
-      "notas": 223,
-      "sha256": "b419355a06d1df60bd3e87e79abbeab32a2a538413e21e947c82ef7659f89ef9"
+      "eventos": 5274,
+      "notas": 423,
+      "sha256": "86da751161c412759e770377454e4afebf7f4233b83d48d471e4f2315fc23173"
     },
     "contexto-suspendido/chovena": {
-      "eventos": 3397,
+      "eventos": 3398,
       "notas": 288,
-      "sha256": "4640171872a10a8774d23d34e2cd83ad97f45f00b254a0345bc7b8db397fb170"
+      "sha256": "f14293d9e0e1daa1bf625e3e2be0265485261e00874defa8cb42ef90438e6ba3"
     },
     "contexto-suspendido/sapo": {
-      "eventos": 2773,
-      "notas": 223,
-      "sha256": "8e43b2089e74cc862940f38f2e460593c0306b52a39597124270c93f28b628ef"
+      "eventos": 5274,
+      "notas": 423,
+      "sha256": "00e6f28882adf66243aabbcb19becc6fedd49b5151fd56e4f21cfa415b105ce8"
     },
     "volver-interrumpido/race": {
-      "eventos": 4080,
-      "notas": 328,
-      "sha256": "d6c8b4abdfa45fbbc4ea05eff00471840ec93b2b3509ab201bfe326079ce2e72"
+      "eventos": 6456,
+      "notas": 518,
+      "sha256": "55c9e85e7c5db2175a0416f987a09017350ddbb91b55ff7627af26d514c4c149"
     },
     "volver-interrumpido/chovena": {
-      "eventos": 3896,
+      "eventos": 3897,
       "notas": 330,
-      "sha256": "e0ff28ce29a36e33b9f45aae293614702bb437cb3eef14dd036f638dad953219"
+      "sha256": "0fbaec5038731f7af405a99f893e1918089567045e52325075b5b3bff0049f3d"
     },
     "volver-interrumpido/sapo": {
-      "eventos": 4080,
-      "notas": 328,
-      "sha256": "252e460f55f0dcc7075f9b58acbe5b917fc4282126f32df00962fff8295e98a3"
+      "eventos": 6456,
+      "notas": 518,
+      "sha256": "5a68502da52c4be3da0c264f5dc54f7f1512196444d828bc9ff2014b1de1cc51"
     },
     "con-instant/race": {
-      "eventos": 2773,
-      "notas": 223,
-      "sha256": "d2a47c607c5133fe8390582ab666c8ad2ffdabba21f1fc005d5f45ac625e31ce"
+      "eventos": 5274,
+      "notas": 423,
+      "sha256": "5664d74847819dbdab11bc7ae82c7ab6e97ef4bf56deb79335c60b02eb04a355"
     },
     "con-instant/chovena": {
-      "eventos": 3538,
+      "eventos": 3539,
       "notas": 300,
-      "sha256": "46b2b23d02211a92d99b3c789d9cd22e911f15749a08bb0ba7067b9460b97d88"
+      "sha256": "34632a8fd1b2c52dfdf61e2dbd740804bee6e9a2ce3bf8b56efd9d253f6a4017"
     },
     "con-instant/sapo": {
-      "eventos": 2773,
-      "notas": 223,
-      "sha256": "0f8658478f558c47ad0b5d3f482912de674112ed835531ff64bf82212f7d4a95"
+      "eventos": 5274,
+      "notas": 423,
+      "sha256": "fcf7a4319af750dd706faedff6399e695b82469d3a0223798a63e1cf474828e3"
     }
   }
 }

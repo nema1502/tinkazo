@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /** Con datos y un teléfono viejo, primero lo que hace falta: la pizarra y la lista. El show baja después. */
 const h = vi.hoisted(() => ({ show: vi.fn(async () => undefined), espera: vi.fn(async () => undefined), entrePremios: vi.fn(), audio: vi.fn(), saltar: vi.fn(), abrir: vi.fn(), leer: vi.fn(), roto: vi.fn(), musica: vi.fn(), orden: [] as string[] }));
-vi.mock("../../ui/show/enganche", () => ({ precargarElShow: h.show, esperarElShow: h.espera, anotarEntrePremios: h.entrePremios }));
+vi.mock("../../ui/show/enganche", () => ({ precargarElShow: h.show, esperarElShow: h.espera }));
+vi.mock("../../ui/show/en-pleno-sorteo", () => ({ anotarEntrePremios: h.entrePremios }));
 vi.mock("../../ui/draw", () => ({ showALaPar: "el show" }));
 vi.mock("../../games/overlay", () => ({ skipGame: h.saltar }));
 vi.mock("../../sound", async (orig) => ({ ...(await orig<typeof import("../../sound")>()), unlockAudioOnGesture: h.audio }));

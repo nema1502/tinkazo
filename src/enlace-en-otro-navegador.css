@@ -1,0 +1,8 @@
+/* Al ampliar el aviso, ni la ilustración ni el título deben ensanchar la columna. */
+.otro-navegador {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+
+.otro-navegador > * { max-width: 100%; }

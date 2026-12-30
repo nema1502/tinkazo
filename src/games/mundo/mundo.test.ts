@@ -517,6 +517,26 @@ describe("mundoShow", () => {
     expect(listo).toBe(1);
   });
 
+  it.each([["pinata", [3]], ["race", [3]], ["toborochi", [3, 5]]] as const)("en el en vivo, %s espera justo antes de que se vea quién gana, no en su momento decisivo, y un rato antes avisa", async (juego, ganan) => {
+    const [{ mundoShow }, hora, { rondaDelJuego }, { sembrar, semillaDe }] = await Promise.all([import("./index"), import("../en-hora"), import("./de-los-juegos"), import("../pixi/kit/azar")]);
+    const ronda = await rondaDelJuego(juego, NOMBRES, ganan, beacon, sembrar(semillaDe(beacon.randomness)));
+    const dice: [string, number][] = [], anota = (que: string): void => void dice.push([que, ahora - empezo]);
+    let puede = false, listo = 0;
+    const empezo = ahora;
+    hora.pedirHorario({ inicio: ahora, alcanzar: true, yaSePuede: () => puede }, { alAcercarse: () => anota("cerca"), alEsperarEnElBorde: (en) => anota(en ? "espera" : "sigue") });
+    await mundoShow(juego, NOMBRES, ganan, beacon, () => listo++);
+    correr(90);
+    const { paceFactor } = await import("../../state"), borde = (ronda.seVe ?? ronda.duracion) * paceFactor() * 1000;
+    expect(dice.map(([que]) => que)).toEqual(["cerca", "espera"]);
+    expect(Math.abs((dice[1]?.[1] ?? 0) - borde)).toBeLessThan(200);
+    expect((dice[1]?.[1] ?? 0) - (dice[0]?.[1] ?? 0)).toBeGreaterThan(800);
+    expect(nombresALaVista().length).toBeGreaterThan(ganan.length);
+    expect([listo, document.querySelector(".mundo-ganador")]).toEqual([0, null]);
+    puede = true;
+    correr(15);
+    expect(listo).toBe(1);
+  });
+
   it("dura lo mismo a 60 y a 8 cuadros por segundo", async () => {
     const duran: number[] = [];
     for (const porSegundo of [60, 8]) {

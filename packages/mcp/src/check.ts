@@ -1,8 +1,10 @@
+import { tieneCodigos } from "../../../src/forma-de-codigo";
 import { canonicalList, listHash } from "../../../src/protocol/canonical";
 import { verifyRound } from "../../../src/protocol/drand";
 import { bytesToHex, hexToBytes, randomnessOf, roundTime } from "../../../src/protocol/quicknet";
 import { select } from "../../../src/protocol/select";
 import { MIN_LEAD_SECS } from "../../../src/protocol/verificacion";
+import { sorteoQueDiceSer } from "../../../src/sorteo-que-dice-ser";
 import { Chain } from "../../sdk/src/chain";
 import { systemClock, type Clock } from "../../sdk/src/clock";
 import { EARLIER_LOOK_BACK, sealsOf } from "../../sdk/src/earlier";
@@ -47,6 +49,11 @@ const DOES_NOT_PROVE = [
   "that the prize was given",
 ] as const;
 
+/** Con códigos, la misma gente da otra lista cada vez (docs/lista-con-codigos.md, sección 7). */
+const CODED = "that these people were in one draw only: the list has codes, and those are new in every draw. Only the account that sealed shows if there were more";
+/** Solo con el número no se sabe si la lista llevaba códigos. */
+const MAYBE_CODED = "that these people were in one draw only: if the list has codes instead of names, those are new in every draw, and counting the same list says nothing";
+
 /** Lo que dice o adónde lleva lo que rodea a un enlace no lo respalda nada. Solo se sabe de la página que escribe Tinkazo. */
 const AROUND = `what is written around the link, or where it goes: only the link was checked. To see who won, its address has to start with ${SITE}/`;
 const CHANGED = "The page in that file is not the one Tinkazo writes for this draw: it was changed, or another version wrote it.";
@@ -66,6 +73,12 @@ const when = (d: Date): string =>
   `${new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" }).format(d)} at ${d.toISOString().slice(11, 16)} UTC`;
 
 const people = (n: number, of: number): string => `${n} of ${of} ${n === 1 ? "was" : "were"} picked`;
+
+/** Lo que se selló puede decir que hubo otro antes, aunque no se lo encuentre: la lista de aquel pudo ser otra (`withReason`, en guard.ts). */
+const notFirst = (sealed: string): string => {
+  const n = sorteoQueDiceSer(sealed);
+  return n === null ? "" : ` What was sealed says this is draw ${n} for this group: ask about the ones before.`;
+};
 
 export async function check(draw: string, options: CheckOptions): Promise<Checked> {
   const ref = draw.trim();
@@ -97,6 +110,7 @@ async function byReceipt(receipt: string, options: CheckOptions, page?: string):
   let sameListSealed: number | undefined;
   let heavier: ReturnType<typeof heavierIn>;
   let ours = false;
+  let coded = false;
   if (v.network && (v.status === "valid" || v.status === "pending")) {
     const proof = await readReceipt(receipt);
     const lines = canonicalList(proof.names.join("\n"));
@@ -107,22 +121,25 @@ async function byReceipt(receipt: string, options: CheckOptions, page?: string):
       ours = isPage(page, { id: proof.id ?? "", what: v.what, count: v.count, link, winners: names(v.winners), alternates: names(v.alternates) }, proof.names);
     }
     heavier = heavierIn(lines);
+    coded = tieneCodigos(lines);
+    // También con códigos: quien los guardó puede sellar otra vez la misma lista. Ahí uno solo no dice nada, y más de uno sí.
     sameListSealed = await sealsOf(new Chain(v.network, fetchFn, clock), bytesToHex(listHash(lines))).then(
-      (all) => all.length,
+      (all) => (coded && all.length < 2 ? undefined : all.length),
       () => undefined,
     );
   }
-  const doesNotProve = ours ? DOES_NOT_PROVE : [...DOES_NOT_PROVE, AROUND];
+  const doesNotProve = [...DOES_NOT_PROVE, ...(coded ? [CODED] : []), ...(ours ? [] : [AROUND])];
   if (page !== undefined && v.status === "valid" && !ours) {
     const summary = `${CHANGED} Do not go by the names or the button in it. The link inside is from a genuine draw: ask whoever ran it for the original file.`;
     return { holds: false, status: "invalid", summary, ...(v.id ? { id: v.id } : {}), ...(v.network ? { network: v.network } : {}), problems: [CHANGED], doesNotProve };
   }
   const picked = v.winners.length;
   const chances = heavier ? ` ${chancesLine(heavier, "en")}` : "";
+  const before = v.status === "valid" || v.status === "pending" ? notFirst(v.what) : "";
   const summary =
     v.status === "valid" && v.sealedAt
-      ? `Sealed on ${when(v.sealedAt)}, before the number existed. ${people(picked, v.count)}${v.alternates.length ? `, with ${v.alternates.length} alternates` : ""}.${chances}${sameListSealed !== undefined && sameListSealed > 1 ? ` The same list was sealed ${sameListSealed} times: ask which one counts.` : ""}`
-      : `${v.summary}${chances}`;
+      ? `Sealed on ${when(v.sealedAt)}, before the number existed. ${people(picked, v.count)}${v.alternates.length ? `, with ${v.alternates.length} alternates` : ""}.${chances}${sameListSealed !== undefined && sameListSealed > 1 ? ` The same list was sealed ${sameListSealed} times: ask which one counts.` : before}`
+      : `${v.summary}${chances}${before}`;
   return {
     holds: v.status === "valid",
     status: v.status,
@@ -141,14 +158,14 @@ async function byReceipt(receipt: string, options: CheckOptions, page?: string):
 /** Solo con el número, la red dice qué lugares salieron y no de quién son. */
 async function byNumber(id: string, options: CheckOptions): Promise<Checked> {
   const network = options.network ?? "testnet";
-  const answer = (status: CheckStatus, summary: string, more: Partial<Checked> = {}): Checked => ({ holds: false, status, summary, id, network, ...more, doesNotProve: DOES_NOT_PROVE });
+  const answer = (status: CheckStatus, summary: string, more: Partial<Checked> = {}): Checked => ({ holds: false, status, summary, id, network, doesNotProve: DOES_NOT_PROVE, ...more });
   const chain = new Chain(network, options.fetch ?? ((...a) => fetch(...a)), options.clock ?? systemClock);
   try {
     const { sello, resultado } = await chain.record(id);
     if (!sello) return answer("not-found", `The ${network === "testnet" ? "test" : "main"} network does not hold a draw with that number now.`);
     const what = whatOf(readRule(sello.meta, sello.numWinners).what);
     const sealed = `Sealed on ${when(new Date(sello.sealedAt * 1000))} with ${sello.count} entries`;
-    if (!resultado) return answer("pending", `${sealed}. The result has not been recorded yet.`, { what });
+    if (!resultado) return answer("pending", `${sealed}. The result has not been recorded yet.${notFirst(readRule(sello.meta, sello.numWinners).what)}`, { what });
     const seed = randomnessOf(resultado.signature);
     const again = select(seed, hexToBytes(sello.listHash), sello.count, sello.numWinners);
     const fits =
@@ -160,9 +177,10 @@ async function byNumber(id: string, options: CheckOptions): Promise<Checked> {
       resultado.winners.every((w, i) => w === again[i]);
     if (!fits) return answer("invalid", "What the network holds for this draw does not match the math. Do not trust it.");
     const same = await sealsOf(chain, sello.listHash).then((all) => all.length, () => undefined);
-    return answer("needs-receipt", `${sealed}, before the number existed, and the places that came out are the right ones. Who they are is only in the receipt: ask whoever ran the draw for it, save it in the folder and check that file.`, {
+    return answer("needs-receipt", `${sealed}, before the number existed, and the places that came out are the right ones. Who they are is only in the receipt: ask whoever ran the draw for it, save it in the folder and check that file.${notFirst(readRule(sello.meta, sello.numWinners).what)}`, {
       what,
       ...(same !== undefined ? { sameListSealed: same } : {}),
+      doesNotProve: [...DOES_NOT_PROVE, MAYBE_CODED],
     });
   } catch (e) {
     if (isTinkazoError(e) && e.code === "network-down") return answer("unreachable", "The network could not be reached, so nothing can be said about this draw. Try again.");

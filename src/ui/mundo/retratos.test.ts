@@ -242,6 +242,18 @@ describe("cada quien en su lugar", () => {
     expect(banco.puede()).toBe(true);
   });
 
+  it("en el celular de quien mira, entre un premio y otro sí: quien se busca ve su muñeco y no una sombra. Con un juego a la vista, no", async () => {
+    vi.resetModules();
+    const suyo = await import("../show/en-pleno-sorteo");
+    (await import("./retratos")).prepararRetratos();
+    suyo.contarPremiosPorVer(() => true);
+    expect(banco.puede()).toBe(false);
+    suyo.anotarEntrePremios();
+    expect(banco.puede()).toBe(true);
+    document.body.setAttribute("data-show", "");
+    expect(banco.puede()).toBe(false);
+  });
+
   it("lo que alguien espera se dibuja con quien ganó a la vista, y nunca antes", () => {
     prepararRetratos();
     expect(banco.corre()).toBe(false);
