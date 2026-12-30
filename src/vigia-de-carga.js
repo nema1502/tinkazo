@@ -6,11 +6,12 @@
 // prueba dice qué hash poner.
 //
 // - Mientras falte una hoja de estilos, el cuerpo no se ve: la página cruda no aparece ni un cuadro.
-// - Una hoja que falla, o la última que tarda con la red quieta, se pide una vez más sola. Si son varias las que tardan, también, pero
+// - Una hoja que falla, o la última que tarda con la red quieta, se pide una vez más sola, y sin señal insiste tres segundos. Si son varias las que tardan, también, pero
 //   más tarde: con una red lenta y sana terminan juntas. Si entra, la página sale bien y nadie se entera. Si tampoco llega, sale el
 //   aviso con Recargar sobre un fondo limpio. La primera no se corta mientras la red se mueva: solo cuando la segunda ya entró, o con
 //   el aviso y la red quieta del todo.
-// - Un módulo que falla no se vuelve a pedir: el navegador recuerda el fallo hasta recargar. El aviso sale en el acto.
+// - El módulo de la página que falla se pide una vez más, un segundo después, con otra etiqueta. Hay navegadores que recuerdan el fallo hasta
+//   recargar: ahí vuelve a fallar en el acto y sale el aviso.
 // - Lo que no falla ni llega se mide con la red quieta: segundos seguidos sin que termine de bajar ningún archivo y sin
 //   que llegue un trozo de la hoja que se pidió de nuevo. Un archivo grande que baja despacio no se ve hasta que termina:
 //   por eso, con la página a la vista, el aviso espera más y es una tarjeta abajo que no tapa nada. Un teléfono dormido no
@@ -18,15 +19,17 @@
 // - La herramienta baja aparte, cuando la portada la pide (`portada-carga.ts`), y la cuida este mismo guion: la portada le avisa con
 //   `tinkazo:baja` y la promesa de la descarga, y él vuelve a mirar la red aunque ya se hubiera apagado. El aviso es el mismo, abajo
 //   mientras la portada se lee. En una dirección que va directo a ella la pide él, desde el primer momento, con los nombres que el
-//   armado le deja en su etiqueta (`data-herramienta`): así no espera a que corra la entrada.
+//   armado le deja en su etiqueta (`data-herramienta`): así no espera a que corra la entrada. Si algo de ella no baja, primero se cura sola
+//   (`cura-de-la-carga.ts`, issue 999), y el vigía se entera recién si no pudo.
 // - Un toque en Entrar, en Probar con un ejemplo o en Probarlo en mi stand antes de que baje el código queda guardado en el botón
 //   (`data-tocado`, con su ruedita) y se dice a los lectores de pantalla. La página lo cumple al terminar de armarse (`ui/toque-temprano.ts`). Se olvida
 //   si la persona tocó otra cosa o si algo falló. Que tarde no lo olvida.
 // - Cuando al final llega todo, el aviso se va solo y el vigía se apaga. Nunca recarga por su cuenta.
+// - Viaja en el HTML de cada página y tiene un tope de bytes: por eso los nombres se declaran de a varios.
 // - Corre también en un navegador viejo, que es donde más hace falta: nada de sintaxis nueva (una prueba mira el texto armado).
 (() => {
   // Lo que le falta a un navegador viejo, sin reemplazar lo suyo.
-  const poner = (o, n, value) => o[n] || Object.defineProperty(o, n, { value, writable: true });
+  const poner = (o, n, value) => o[n] || Object.defineProperty(o, n, { value, writable: 1 });
   // @noble/hashes lo llama al evaluar el módulo, antes de que corra la entrada.
   poner(Object, "hasOwn", (obj, key) => ({}).hasOwnProperty.call(obj, key));
   // Los juegos lo llaman en cada cuadro (Chrome lo trae desde la versión 92): sin esto el show se cortaba después de tocar Sortear.
@@ -34,25 +37,27 @@
     i |= 0;
     return this[i < 0 ? this.length + i : i];
   });
-  const d = document;
-  const raiz = d.documentElement;
-  // Una página de lectura sin su JavaScript se lee igual: ahí el aviso es una tarjeta abajo y no tapa nada.
-  const lectura = "lectura" in d.currentScript.dataset;
-  const HOJA = "link[rel=stylesheet]";
-  const GUION = "script[type=module][src]";
+  const d = document,
+    raiz = d.documentElement,
+    // Una página de lectura sin su JavaScript se lee igual: ahí el aviso es una tarjeta abajo y no tapa nada.
+    { herramienta, despues, lectura } = d.currentScript.dataset,
+    HOJA = "link[rel=stylesheet]",
+    GUION = "script[type=module][src]",
+    crear = (que) => d.createElement(que),
+    esperar = (ms) => new Promise((listo) => setTimeout(listo, ms));
   // Segundos con la red quieta: a los primeros se vuelve a pedir la hoja que falta, a los segundos sale el aviso. Medido en un
   // celular justo (procesador seis veces más lento): el hueco más largo de una carga sana es de 1,1 s a 750 kb/s, de 3,2 s a
   // 400 kb/s y de 5,7 s a 200 kb/s. Con la página en blanco, el aviso espera el doble del peor. Con la página a la vista
   // puede faltar solo el trozo más grande de JavaScript, que tarda unos 15 s por su cuenta a 100 kb/s: la tarjeta espera más.
-  const REPETIR = 6;
-  const REPETIR_VARIAS = 15;
-  const AVISAR = 12;
-  const AVISAR_LENTO = 25;
+  const REPETIR = 6,
+    REPETIR_VARIAS = 15,
+    AVISAR = 12,
+    AVISAR_LENTO = 25;
 
   // El tema y el idioma, con las mismas reglas que la página (`tema-forzado.ts` e `initialLang` en `idioma.ts`).
-  const pide = new URLSearchParams(location.search);
-  const tema = pide.get("theme");
-  const forzado = tema === "light" || tema === "dark";
+  const pide = new URLSearchParams(location.search),
+    tema = pide.get("theme"),
+    forzado = tema === "light" || tema === "dark";
   if (forzado) raiz.dataset.theme = tema;
   const oscuro = forzado ? tema === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
   let lengua = pide.get("lang");
@@ -74,8 +79,8 @@
     (/^#(sortear|mis-sorteos|ta|como-se-usa(-fin)?|lista|mesa|premios|listo|(espectador|participante|juntos)=.*)$/.test(location.hash) ||
     ["demo", "pose", "instant", "equipos", "stand"].some((k) => pide.has(k)) ||
     /^(turnos|varias|amigo)$/i.test((pide.get("modo") || "").trim()));
-  const [PAPEL, TINTA, PANEL] = oscuro ? ["#171126", "#f6efe2", "#221a33"] : ["#fff6e9", "#191919", "#fff"];
-  const estilo = d.createElement("style");
+  const [PAPEL, TINTA, PANEL] = oscuro ? ["#171126", "#f6efe2", "#221a33"] : ["#fff6e9", "#191919", "#fff"],
+    estilo = crear("style");
   estilo.textContent = `
 [data-carga]{background:${PAPEL}}
 [data-carga=cruda],[data-carga=tapada]{overflow:hidden}
@@ -94,7 +99,6 @@ body:not([data-vista]) .app-only,[data-directo] body:not([data-vista]) .portada-
   // Con una dirección que pide la herramienta, sus archivos salen ya. La regla es la de `laDireccionLaPide` (`portada-carga.ts`). Quien
   // va a usarla, y no a mirar un sorteo, necesita además lo que ella pide recién al arrancar (`data-despues`). Un turno después: las
   // hojas de la página, que están más abajo, van primero.
-  const { herramienta, despues } = d.currentScript.dataset;
   if (
     herramienta &&
     ((location.hash && !/^#(portada|juegos|confiar|para-quien|preguntas)$/.test(location.hash)) ||
@@ -102,7 +106,7 @@ body:not([data-vista]) .app-only,[data-directo] body:not([data-vista]) .portada-
   )
     setTimeout(() =>
       (herramienta + (despues && directo && !/=/.test(location.hash) ? ` ${despues}` : "")).split(" ").forEach((nombre) => {
-        const l = d.createElement("link");
+        const l = crear("link");
         const hoja = /\.css$/.test(nombre);
         l.rel = hoja ? "preload" : "modulepreload";
         if (hoja) l.as = "style";
@@ -113,22 +117,23 @@ body:not([data-vista]) .app-only,[data-directo] body:not([data-vista]) .portada-
     );
 
   // Cómo va cada archivo, por su dirección: 1 llegó, 2 falló, 3 falló también la segunda vez.
-  const va = {};
-  const pedidas = {};
-  let quieta = 0;
-  let varias = false;
-  let aviso = null;
-  let cruda = false;
-  let fin = false;
-  // Lo del HTML ya llegó entero. Y la herramienta que baja aparte: 1 en camino, 2 falló.
-  let armada = false;
-  let aparte = 0;
-  // Los archivos de la página son los de su HTML: los que agrega después la herramienta no cuentan.
-  let hojas = [];
-  let guiones = [];
-  let contados = false;
-  const todos = (q) => [...d.querySelectorAll(q)];
-  const entera = () => d.readyState !== "loading";
+  const va = {},
+    pedidas = {};
+  let quieta = 0,
+    // Sin valor todavía: no.
+    varias,
+    aviso,
+    cruda,
+    fin,
+    // Lo del HTML ya llegó entero. Y la herramienta que baja aparte: 1 en camino, 2 falló.
+    armada,
+    aparte = 0,
+    // Los archivos de la página son los de su HTML: los que agrega después la herramienta no cuentan.
+    hojas = [],
+    guiones = [],
+    contados;
+  const todos = (q) => [...d.querySelectorAll(q)],
+    entera = () => d.readyState !== "loading";
   const contar = () => {
     if (contados) return;
     hojas = todos(HOJA);
@@ -148,9 +153,15 @@ body:not([data-vista]) .app-only,[data-directo] body:not([data-vista]) .portada-
   const repetir = (l) => {
     const u = l.href;
     if (pedidas[u]) return;
-    pedidas[u] = d.createElement("style");
+    pedidas[u] = crear("style");
     l.after(pedidas[u]);
-    fetch(u, { cache: "reload" })
+    // Sin señal se insiste, una vez por segundo. Una respuesta mala no se vuelve a pedir.
+    const pedir = (n) =>
+      fetch(u, { cache: "reload" }).catch((e) => {
+        if (!n) throw e;
+        return esperar(1000).then(() => pedir(n - 1));
+      });
+    pedir(3)
       .then((r) => {
         if (!r.ok || !/css/.test(r.headers.get("content-type"))) throw 0;
         // Cada trozo que llega es red que se mueve, aunque la hoja todavía no termine.
@@ -170,6 +181,19 @@ body:not([data-vista]) .app-only,[data-directo] body:not([data-vista]) .portada-
         pedidas[u].fallo = true;
       })
       .then(paso);
+  };
+  /** La segunda vez del módulo de la página. Una etiqueta que ya corrió no vuelve a pedir: va una nueva. */
+  const otroGuion = (g) => {
+    const u = g.src;
+    pedidas[u] = va[u] = 0;
+    esperar(1000).then(() => {
+      const otro = crear("script");
+      otro.type = "module";
+      otro.crossOrigin = "";
+      otro.src = u;
+      g.replaceWith(otro);
+      guiones = todos(GUION);
+    });
   };
   /** Una hoja colgada no deja pintar nada: se cambia por su etiqueta apagada, que no se pide ni frena. Una que avanza, no. */
   const soltar = () => {
@@ -194,7 +218,7 @@ body:not([data-vista]) .app-only,[data-directo] body:not([data-vista]) .portada-
         .then((r) => r.ok || fetch(u, { cache: "reload" }))
         .catch(() => 0);
     });
-    Promise.race([Promise.all(limpiar), new Promise((listo) => setTimeout(listo, 4000))]).then(() => location.reload());
+    Promise.race([Promise.all(limpiar), esperar(4000)]).then(() => location.reload());
   };
 
   // El toque que llegó antes que el código. Tocar otro botón o irse a otra parte lo olvida. Con la página armada, ya es de ella.
@@ -208,7 +232,7 @@ body:not([data-vista]) .app-only,[data-directo] body:not([data-vista]) .portada-
 
   // Un módulo descargado puede emitir error en la ventana y después load en su etiqueta.
   // No basta un TypeError ni una versión vieja: el método nombrado tiene que faltar de verdad.
-  let incompatible = false;
+  let incompatible;
   // Safari sigue la frase con el detalle: "X is not a function. (In 'X(8000)', 'X' is undefined)".
   const mirarElError = (error) => {
     if (!(error instanceof TypeError)) return;
@@ -226,7 +250,7 @@ body:not([data-vista]) .app-only,[data-directo] body:not([data-vista]) .portada-
   const avisar = (actualizar) => {
     if (aviso && (!actualizar || !aviso.querySelector("button"))) return;
     if (aviso) aviso.remove();
-    aviso = d.createElement("div");
+    aviso = crear("div");
     aviso.id = "aviso-carga";
     aviso.lang = lengua;
     aviso.setAttribute("role", "alert");
@@ -242,10 +266,10 @@ body:not([data-vista]) .app-only,[data-directo] body:not([data-vista]) .portada-
   const paso = () => {
     if (fin) return;
     contar();
-    const vestida = armada || (!!d.body && hojas.every(puesta));
-    const corrio = armada || (entera() && guiones.every((g) => va[g.src] === 1));
-    // La herramienta corrió pero no llegó a elegir qué mostrar: se cortó a mitad de camino.
-    const trunca = corrio && d.querySelector(".app-only") && !d.body.dataset.vista;
+    const vestida = armada || (!!d.body && hojas.every(puesta)),
+      corrio = armada || (entera() && guiones.every((g) => va[g.src] === 1)),
+      // La herramienta corrió pero no llegó a elegir qué mostrar: se cortó a mitad de camino.
+      trunca = corrio && d.querySelector(".app-only") && !d.body.dataset.vista;
     if (vestida && corrio && !trunca) {
       armada = true;
       if (!aparte) return cerrar();
@@ -256,7 +280,7 @@ body:not([data-vista]) .app-only,[data-directo] body:not([data-vista]) .portada-
     if (grave || quieta >= (vestida || varias ? AVISAR_LENTO : AVISAR)) avisar((trunca || aparte === 2) && incompatible);
     // Tapa si no hay nada que mirar, o si la página ya no va a arrancar. Si solo tarda, o si falló lo que baja aparte y la portada se
     // lee, es una tarjeta abajo.
-    const seLee = lectura || !grave || (armada && /^(portada|app)$/.test(d.body.dataset.vista));
+    const seLee = lectura === "" || !grave || (armada && /^(portada|app)$/.test(d.body.dataset.vista));
     const tapa = aviso && !(vestida && seLee);
     if (aviso) {
       soltar();
@@ -282,12 +306,12 @@ body:not([data-vista]) .app-only,[data-directo] body:not([data-vista]) .portada-
     } else if (va[u] !== 1) {
       va[u] = pedidas[u] && pedidas[u].fallo ? 3 : 2;
       if (hojas.includes(t)) repetir(t);
+      else if (!(u in pedidas)) otroGuion(t);
     }
     paso();
   };
   // Sin forma de mirar la red, la cuenta no corre: avisa solo un fallo.
-  let red;
-  let reloj;
+  let red, reloj;
   const vigilar = () => {
     fin = false;
     quieta = 0;
@@ -314,8 +338,8 @@ body:not([data-vista]) .app-only,[data-directo] body:not([data-vista]) .portada-
   };
   vigilar();
   // En el documento y no en la ventana, adonde el `load` de un archivo no llega.
-  d.addEventListener("load", oir, true);
-  d.addEventListener("error", oir, true);
+  d.addEventListener("load", oir, 1);
+  d.addEventListener("error", oir, 1);
   d.addEventListener("readystatechange", paso);
   d.addEventListener("click", (e) => {
     const b = e.target.closest("a,button,summary");
@@ -343,8 +367,8 @@ body:not([data-vista]) .app-only,[data-directo] body:not([data-vista]) .portada-
     clearInterval(reloj);
     removeEventListener("error", errorDeGuion);
     if (red) red.disconnect();
-    d.removeEventListener("load", oir, true);
-    d.removeEventListener("error", oir, true);
+    d.removeEventListener("load", oir, 1);
+    d.removeEventListener("error", oir, 1);
     delete raiz.dataset.carga;
     delete raiz.dataset.directo;
     if (aviso) {
@@ -353,8 +377,7 @@ body:not([data-vista]) .app-only,[data-directo] body:not([data-vista]) .portada-
     }
     // Lo que se midió con el cuerpo escondido se vuelve a medir.
     if (aviso || cruda) dispatchEvent(new Event("resize"));
-    aviso = null;
-    cruda = false;
+    aviso = cruda = 0;
   };
 
   // Desde acá, con todo escuchando, el cuerpo espera a sus hojas.

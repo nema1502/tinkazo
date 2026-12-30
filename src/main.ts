@@ -1,6 +1,7 @@
 import { alAbrir } from "./portada-carga";
 import { TEXTOS_DE_LA_PORTADA } from "./sitio/textos";
 import { cargaOpcional } from "./version-nueva";
+import { traerLoDelEnlace } from "./cura-de-la-carga";
 import { adelantarLaCarga, cargarEstilosDeLaHerramienta, entraDirecto } from "./herramienta-carga";
 import { $ } from "./dom";
 import { getLang, onLangChange, t, T } from "./i18n";
@@ -838,7 +839,7 @@ if (params.get("pose")) setTimeout(() => void poseScene(), 300);
 // página con los datos en el fragmento, y abre la vista de solo-lectura. Se baja aparte:
 // quien entra a sortear no lo descarga. Un enlace roto no cae callado en la herramienta: lo dice.
 if (location.hash.startsWith("#espectador=")) {
-  void import("./ui/espectador").then((m) => {
+  void traerLoDelEnlace(() => import("./ui/espectador")).then((m) => {
     const datos = m.datosDelEnlace(location.hash);
     if (datos) m.abrirEspectador(datos, getLang(), { vestidos: m.vestirALosDelEnlace(datos) });
     else m.avisarEnlaceRoto(getLang());
@@ -850,7 +851,7 @@ if (location.hash.startsWith("#juntos=")) {
   // Con la pantalla del mundo, el celular tiene su página (`vivo.html`).
   const suPagina = conMundo ? aSuPagina(location.hash, location.search) : null;
   if (suPagina) irSolo(suPagina);
-  else void import("./juntos/celular").then((m) => m.abrirJuntos(m.dondeDelFragmento(location.hash), getLang()));
+  else void traerLoDelEnlace(() => import("./juntos/celular")).then((m) => m.abrirJuntos(m.dondeDelFragmento(location.hash), getLang()));
 } else if (hayNocheGuardada() && !location.hash.startsWith("#espectador=") && !location.hash.startsWith("#participante=")) {
   void import("./juntos/sala").then((m) => m.retomarLaNoche()).catch(() => undefined);
 }
