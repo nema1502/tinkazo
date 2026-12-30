@@ -682,7 +682,17 @@ async function ayudaMundo(page, quien) {
   const abierto = await page.waitFor(`document.querySelector('${dialogo}')?.checkVisibility()`, 4000);
   check(`${quien}: se abre el diálogo de ayuda`, abierto.ok);
   if (!abierto.ok) return false;
-  await sleep(700);
+  // Con Chrome por software el diálogo puede seguir entrando después de 700 ms.
+  // Medir el contraste a mitad de la transición mezcla el texto con la mesa.
+  const estable = await page.waitFor(`(() => {
+    const d = document.querySelector('${dialogo}');
+    return d && getComputedStyle(d).opacity === '1' &&
+      !d.getAnimations().some(a => a.playState === 'running' || a.pending);
+  })()`, 5000);
+  if (!estable.ok) {
+    check(`${quien}: el diálogo no terminó de abrirse`, false);
+    return false;
+  }
   const t = await enLaPagina(page, (selector) => {
     const d = document.querySelector(selector);
     return {
