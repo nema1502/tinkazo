@@ -83,6 +83,21 @@ async function reviewsOffline() {
   assert.deepEqual(recommendGames({ entries: 20, winners: 1 }).map((g) => g.id).sort(), listGames().filter((g) => !g.hidden).map((g) => g.id).sort());
 }
 await reviewsOffline();
+/** El ejemplo de los veinte códigos, con los archivos armados que su guía dice que se copian. */
+async function communityWorks() {
+  const from = (...p) => import(pathToFileURL(at("sdk", ...p)).href);
+  const [{ campaign, play }, offline, { Tinkazo }] = await Promise.all([from("examples", "community", "campaign.js"), from("dist", "offline.js"), from("dist", "tinkazo.browser.js")]);
+  const net = redDeMentira();
+  const wires = [{ fetch: net.fetch }, { clock: net.clock }];
+  assert.equal(campaign(offline).id, "race");
+  let saved;
+  const run = () => play(() => Tinkazo.connect(...wires), (receipt) => Tinkazo.verify(receipt, ...wires), saved, (state) => void (saved = state));
+  const first = await run();
+  assert.deepEqual([first.winners.length, first.alternates.length], [2, 1]);
+  assert.deepEqual(await run(), first);
+  assert.equal(net.sorteos.length, 1);
+}
+await communityWorks();
 for (const name of ["sdk", "mcp", "check"]) {
   const pack = JSON.parse(readFileSync(at(name, "package.json"), "utf8"));
   for (const f of pack.files) assert.ok(statSync(at(name, f)), `${name}/${f}`);

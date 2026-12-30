@@ -24,13 +24,18 @@
  *   personas, y en la herramienta, donde quien organiza confirma su cuenta al preparar su aparato;
  * - y lo que la política tiene que frenar: un guion en línea agregado a la página, uno de un origen cualquiera y el de
  *   Google en una página que no lo usa. Esos bloqueos se esperan: si no aparecen, la política no frena. Y otro
- *   sitio que mete la portada, la del celular o la verificación en un marco: tiene que quedar vacío.
+ *   sitio que mete la portada, la del celular o la verificación en un marco: tiene que quedar vacío;
+ * - los permisos de la cabecera `Permissions-Policy`, usados de verdad (`scripts/lib/permisos-en-chrome.mjs`): lo que el sitio
+ *   usa anda y lo demás queda frenado. Con dos testigos: sin la cabecera anda todo, y con todo apagado no anda nada.
+ *
+ * Las otras cabeceras del sitio también van puestas en cada recorrido: un archivo que no carga por venir con el tipo
+ * equivocado (`nosniff`), o algo de la página que un permiso apagado frena, cuenta como un bloqueo más.
  *
  * Anota también a qué orígenes de afuera habló cada recorrido, que es el inventario visto desde el navegador.
  *
  * Uso:
  *   pnpm build
- *   CDP_PORT=<puerto> node scripts/audit-politica.mjs [--dist dist] [--solo paginas,juegos,flujos,frenos,cuenta] [--out carpeta]
+ *   CDP_PORT=<puerto> node scripts/audit-politica.mjs [--dist dist] [--solo paginas,juegos,flujos,frenos,permisos,cuenta] [--out carpeta]
  *
  * Con `--out` deja el detalle en audit-politica.json y una captura del final de cada recorrido (y otra en medio de cada
  * juego), para mirarlas.
@@ -50,6 +55,7 @@ import { fileURLToPath } from "node:url";
 import { launch, sleep } from "./lib/browser.mjs";
 import { HAY_VENTANA_JS, TOCAR_CUENTA_DE_PRUEBA_JS, YA_ENTRO_JS } from "./lib/entrar.mjs";
 import { juegosDe } from "./lib/juegos.mjs";
+import { PERMISOS, probarPermisos } from "./lib/permisos-en-chrome.mjs";
 import { leerVercel } from "./lib/politica-de-guiones.mjs";
 import { servirComoVercel } from "./lib/servidor-vercel.mjs";
 
@@ -60,7 +66,7 @@ const opcion = (nombre, porDefecto) => {
   return i >= 0 && args[i + 1] && !args[i + 1].startsWith("--") ? args[i + 1] : porDefecto;
 };
 const dist = resolve(raiz, opcion("--dist", "dist"));
-const solo = new Set(opcion("--solo", "paginas,juegos,flujos,frenos").split(","));
+const solo = new Set(opcion("--solo", "paginas,juegos,flujos,frenos,permisos").split(","));
 const salida = opcion("--out", "");
 if (salida) mkdirSync(resolve(salida), { recursive: true });
 const comoProduccion = args.includes("--como-produccion");
@@ -108,6 +114,8 @@ const IMAGENES_ROTAS = `[...document.images].filter((i) => (i.currentSrc || i.sr
 const resultados = [];
 /** Lo que pasó al meter páginas en el marco de otro sitio. */
 const marcos = { testigo: null, abiertas: [] };
+/** Los permisos que no hicieron lo que dice la cabecera, y los testigos que no probaron nada. */
+const permisosMal = [];
 
 /** Abre una pestaña con la escucha puesta, la lleva a `url`, corre `pasos` y devuelve lo que juntó. */
 async function recorrer(browser, nombre, url, { celular = false, pasos = null, espera = 2500, esperados = [] } = {}) {
@@ -138,6 +146,10 @@ async function recorrer(browser, nombre, url, { celular = false, pasos = null, e
           ? "eval"
           : (/'((?:https?|wss?|data|blob):[^']*)'/i.exec(texto)?.[1] ?? (/inline/i.test(texto) ? "inline" : texto.slice(0, 80)));
       avisos.push({ fuente: "consola", directiva: /directive:? ["']([^\s"']+)/i.exec(texto)?.[1] ?? "?", bloqueado, archivo: m.params.entry.url, renglon: m.params.entry.lineNumber });
+    } else if (m.method === "Log.entryAdded" && /MIME type|permissions policy violation/i.test(m.params.entry?.text ?? "")) {
+      // `nosniff` no deja correr un guion ni aplicar una hoja con otro tipo, y un permiso apagado frena a quien lo pide.
+      const texto = m.params.entry.text;
+      avisos.push({ fuente: "consola", directiva: /MIME type/i.test(texto) ? "tipo del archivo" : "permiso", bloqueado: texto.slice(0, 160), archivo: m.params.entry.url, renglon: m.params.entry.lineNumber });
     } else if (m.method === "Network.requestWillBeSent") {
       try {
         const u = new URL(m.params.request.url);
@@ -315,6 +327,8 @@ async function principal() {
   // Los juegos dibujan con WebGL: sin la placa, Chrome sin pantalla no tiene WebGL y todo caería al motor anterior.
   process.env.TINKAZO_GPU = process.env.TINKAZO_GPU ?? "1";
   const extra = comoProduccion ? [`--host-resolver-rules=MAP tinkazo.app 127.0.0.1:${servidor.puerto}`, "--ignore-certificate-errors"] : [];
+  // Una cámara y un micrófono de mentira, que contestan que sí: esa máquina puede no tener ninguno.
+  if (solo.has("permisos")) extra.push("--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream");
   const browser = await launch({ width: 1280, height: 800, extra });
   console.log(`Sitio: ${base} (servido desde ${dist}, Chrome ${browser.pid})\n`);
   try {
@@ -563,6 +577,36 @@ async function principal() {
         esperados: [/script-src(-elem)? https:\/\/accounts\.google\.com\/gsi\/client/],
       });
     }
+
+    if (solo.has("permisos")) {
+      const conPermisos = (valor) => {
+        const otra = JSON.parse(JSON.stringify(vercel));
+        for (const regla of otra.headers) regla.headers = regla.headers.flatMap((h) => (h.key.toLowerCase() !== "permissions-policy" ? [h] : valor === null ? [] : [{ ...h, value: valor }]));
+        return otra;
+      };
+      /** Lo que en este Chrome no anda ni sin la cabecera: no se puede saber por acá. */
+      let noEstan = null;
+      const mirar = async (nombre, url, seEspera) => {
+        const mal = [];
+        const pedidos = await probarPermisos(browser, url);
+        if (!noEstan) {
+          noEstan = pedidos.filter((p) => p.porque);
+          for (const p of noEstan) console.log(`     no se pudo mirar ${p.nombre}: en este Chrome no anda ni sin la cabecera (${p.porque})`);
+        }
+        for (const p of pedidos) if (!noEstan.some((n) => n.nombre === p.nombre) && (p.porque === "") !== seEspera(p)) mal.push(p.porque ? `${p.nombre} no anda (${p.porque})` : `${p.nombre} anda y tenía que estar frenado`);
+        console.log(`[${mal.length ? "x" : "ok"}] permisos, ${nombre}${mal.length ? `: ${mal.join(", ")}` : ""}`);
+        permisosMal.push(...mal.map((m) => `${nombre}: ${m}`));
+      };
+      for (const [nombre, valor, anda] of [["el testigo sin la cabecera, donde anda todo", null, true], ["el testigo con todo apagado, donde no anda nada", PERMISOS.map((p) => `${p.nombre}=()`).join(", "), false]]) {
+        const testigo = await servirComoVercel({ dist, vercel: conPermisos(valor) });
+        try {
+          await mirar(nombre, `${testigo.base.replace("127.0.0.1", "localhost")}/juegos.html`, () => anda);
+        } finally {
+          await testigo.cerrar();
+        }
+      }
+      for (const ruta of ["/", "/participar.html?demo=campana", "/crear-campana.html?demo=1", "/verificar.html", "/c/abc123"]) await mirar(ruta, `${base}${ruta}`, (p) => p.usa);
+    }
   } finally {
     await browser.close();
     // Por las dudas, el árbol entero de este Chrome por su número: nunca por su nombre.
@@ -588,8 +632,9 @@ async function principal() {
   console.log("Orígenes de afuera a los que habló el sitio (recorridos que los usaron):");
   for (const [o, n] of [...afuera].sort()) console.log(`  ${o} (${n})`);
   if (marcos.testigo !== null) console.log(`Páginas que otro sitio puede meter en un marco: ${marcos.abiertas.join(" ") || "ninguna"}.`);
-  if (salida) writeFileSync(join(resolve(salida), "audit-politica.json"), `${JSON.stringify({ base, dist, resultados, marcos }, null, 2)}\n`);
-  process.exitCode = conBloqueos.length || sinFreno.length || sinMirar.length || marcos.testigo === false || marcos.abiertas.length ? 1 : 0;
+  if (solo.has("permisos")) console.log(`Permisos que no hicieron lo que dice la cabecera: ${permisosMal.length || "ninguno"}.`);
+  if (salida) writeFileSync(join(resolve(salida), "audit-politica.json"), `${JSON.stringify({ base, dist, resultados, marcos, permisosMal }, null, 2)}\n`);
+  process.exitCode = conBloqueos.length || sinFreno.length || sinMirar.length || marcos.testigo === false || marcos.abiertas.length || permisosMal.length ? 1 : 0;
 }
 
 principal().catch((e) => {

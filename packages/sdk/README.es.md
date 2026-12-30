@@ -148,6 +148,8 @@ No sirve para eventos con varios sorteos (v3).
 
 - [Node](examples/node.mjs), un sorteo entero en un archivo
 - [Una página web](examples/web.html), sin herramientas de armado. Para verla, corré `npx serve .` en `packages/sdk` después de armar, y abrí `examples/web.html`
+- [Veinte códigos en una página](examples/community/README.es.md), con dos puestos y una suplencia, para retomar el mismo sorteo después de un corte aunque solo se hayan guardado los papeles
+- [Un sorteo guardado](examples/resume.ts), para terminarlo después con su comprobante y la misma lista
 - [Un servidor](examples/server.mjs), para poner sorteos adentro de tu servicio. Con nombres o ids, y no con códigos
 - [Una app que ya existe](examples/your-app.ts), con sus usuarios, su billetera y su servidor. También usa `@stellar/stellar-sdk`, que viene con este paquete. Si tu proyecto usa pnpm, sumalo: `pnpm add @stellar/stellar-sdk@17.5.0`
 

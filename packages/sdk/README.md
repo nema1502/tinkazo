@@ -148,6 +148,8 @@ It does not work for events with several draws (v3).
 
 - [Node](examples/node.mjs), a whole draw in one file
 - [A web page](examples/web.html), with no build tools. To see it, run `npx serve .` in `packages/sdk` after building, and open `examples/web.html`
+- [Twenty codes on a page](examples/community/README.md), with two winners and one alternate, to pick up the same draw after a cut even if only the tickets were saved
+- [A saved draw](examples/resume.ts), to finish it later with its receipt and the same list
 - [A server](examples/server.mjs), to put draws inside your own service. With names or ids, not with codes
 - [An app that already exists](examples/your-app.ts), with its users, its wallet and its server. It also uses `@stellar/stellar-sdk`, which comes with this package. If your project uses pnpm, add it: `pnpm add @stellar/stellar-sdk@17.5.0`
 
