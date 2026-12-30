@@ -45,27 +45,29 @@ let tienePago: (k: number) => boolean = () => false;
  * marquen: el reemplazo tiene otro número, y se pagaría dos veces.
  */
 export const mirarLosPagos = (dice: typeof tienePago): void => void (tienePago = dice);
+/** Lo que se sabe ahora, o lo que ya se sabía de este resultado (`Drawn.pagos`): el panel tarda en llegar y en leer la red. */
+const yaCobro = (k: number): boolean => tienePago(k) || app.drawn?.pagos?.[k] !== undefined;
 
 /** Los lugares ya vistos de quienes no están, de menor a mayor: los premios que hay que volver a sortear. */
 export function lugaresPorSortear(): number[] {
   const quienes = new Set((app.drawn?.ausentes ?? []).map(deQuien));
-  return quienes.size ? vistos().filter((k) => quienes.has(deQuien(k)) && !tienePago(k)) : [];
+  return quienes.size ? vistos().filter((k) => quienes.has(deQuien(k)) && !yaCobro(k)) : [];
 }
 export const noEsta = (k: number): boolean => lugaresPorSortear().includes(k);
 
 /** Cuántos premios habría que volver a sortear si tampoco está quien ganó el lugar `k`: los suyos y los de quienes ya se marcaron, también los que faltan salir. */
 function premiosConEse(k: number): number {
   const ganaron = app.drawn?.winners ?? [], quienes = new Set([...(app.drawn?.ausentes ?? []), k].map(deQuien));
-  return ganaron.filter((_, x) => quienes.has(deQuien(x)) && !tienePago(x)).length;
+  return ganaron.filter((_, x) => quienes.has(deQuien(x)) && !yaCobro(x)).length;
 }
 /**
  * Queda con quién volver a sortear también todo lo de esa persona: si no, algún premio se quedaría sin nadie. A quien ya está marcado se lo
  * puede volver a poner siempre.
  */
-export const sePuedeMarcar = (k: number): boolean => noEsta(k) || (!tienePago(k) && premiosConEse(k) <= quedanLibres());
+export const sePuedeMarcar = (k: number): boolean => noEsta(k) || (!yaCobro(k) && premiosConEse(k) <= quedanLibres());
 const quedanLibres = (): number => sinLasPersonasQueSalieron(app.frozen?.names ?? [], app.drawn?.winners ?? [], modesVisible()).length;
 /** Había con quién reemplazar, y para quien ganó el lugar `k` ya no alcanza. */
-const noAlcanza = (k: number): boolean => quedanLibres() > 0 && !tienePago(k) && !sePuedeMarcar(k);
+const noAlcanza = (k: number): boolean => quedanLibres() > 0 && !yaCobro(k) && !sePuedeMarcar(k);
 
 /** Marca a quien ganó el lugar `k`, o lo vuelve a poner si ya apareció. */
 export function marcarQuienNoEsta(k: number, falta = !noEsta(k)): void {
@@ -135,7 +137,7 @@ export const avisoDelReemplazo = (n: number): string => di(n > 1 ? "enLaMesaVari
 export const dichoDe = (k: number): string => (noEsta(k) ? `${t("ausenteBtnCorto")}. ${lineaDeLoQueFalta(k)}` : "");
 
 /** En la ventana de quien ganó el lugar `k`: lo mismo o, si no se la puede marcar, por qué. */
-export const loDe = (k: number): string => dichoDe(k) || (tienePago(k) ? di("yaPagado") : noAlcanza(k) ? di("nadieMas") : "");
+export const loDe = (k: number): string => dichoDe(k) || (yaCobro(k) ? di("yaPagado") : noAlcanza(k) ? di("nadieMas") : "");
 
 /** Cómo está quien ganó el lugar `k`, para la lista de ¿Quién no está?: que no está y, aparte, qué hace el toque. Nada si está. */
 export function comoEsta(k: number): HTMLElement[] {
@@ -167,6 +169,8 @@ export const notaDeVarios = (nombres: readonly string[], premios: number, quedan
 export interface Reemplazo {
   /** Cómo se llaman quienes no estaban. */
   readonly quienes: readonly string[];
+  /** Los lugares de los premios que se sortean de nuevo, si se saben: lo que ya se le pagó a esa persona sigue siendo suyo. */
+  readonly lugares: readonly number[] | undefined;
   /** El sorteo en el que ganaron. */
   readonly sello: Frozen;
   /** Las líneas entre las que se sortea de nuevo lo suyo. */
@@ -174,8 +178,8 @@ export interface Reemplazo {
 }
 let reemplazo: Reemplazo | null = null;
 /** Se deja el sorteo de ahora porque `quienes` no estaban, o empieza otro que no reemplaza a nadie (vacío). */
-export function seVaAReemplazar(quienes: readonly string[], { frozen, drawn }: { frozen: Frozen | null; drawn: Drawn | null } = app): void {
-  reemplazo = quienes.length && frozen && drawn ? { quienes: [...new Set(quienes)], sello: frozen, quedaron: sinLasPersonasQueSalieron(frozen.names, drawn.winners, modesVisible()) } : null;
+export function seVaAReemplazar(quienes: readonly string[], { frozen, drawn, lugares }: { frozen: Frozen | null; drawn: Drawn | null; lugares?: readonly number[] | undefined } = app): void {
+  reemplazo = quienes.length && frozen && drawn ? { quienes: [...new Set(quienes)], lugares, sello: frozen, quedaron: sinLasPersonasQueSalieron(frozen.names, drawn.winners, modesVisible()) } : null;
 }
 /**
  * A quiénes se reemplaza con esta lista, la que se está armando o la sellada. Vale mientras siga siendo la de ese reemplazo, con más de la

@@ -3755,6 +3755,8 @@ export interface LoQueSeDeja {
   readonly drawn: Drawn;
   /** Uno por premio que se sortea de nuevo, en su orden: el primero es el de quien no estaba en el primer premio del sorteo nuevo. */
   readonly faltaron: readonly string[];
+  /** Los lugares de esos premios, desde el 0. Lo que ya se le pagó a quien no estaba no está: sigue siendo suyo. */
+  readonly lugares: readonly number[];
   readonly enlace: string;
 }
 
@@ -4662,13 +4664,13 @@ export function newDraw(modo: "sinGanadores" | "otraLista" | "ausente" | "rechaz
   const lugaresDelAusente = modo === "ausente" ? lugaresPorSortear().map((p) => p + 1) : [];
   if (modo === "ausente" && !lugaresDelAusente.length) return;
   const deCadaUno = lugaresDelAusente.map((p) => elNombre(frozen.names[drawn.winners[p - 1] ?? -1] ?? ""));
-  const ausentes = [...new Set(deCadaUno)], faltaron = deCadaUno.map(etiquetaDe);
+  const ausentes = [...new Set(deCadaUno)], faltaron = deCadaUno.map(etiquetaDe), lugaresDeNuevo = lugaresDelAusente.map((p) => p - 1);
   /** Cuántos premios se sortean de nuevo: nunca más que líneas quedan (`sePuedeMarcar` ya no deja marcar de más). */
   const reemplazos = Math.max(1, Math.min(lugaresDelAusente.length, quedan.length));
-  seVaAReemplazar(faltaron);
-  pantallaDelShow()?.noEstaba(ausentes.length ? { nombres: faltaron, premio: frozen.prize } : null);
+  seVaAReemplazar(faltaron, { frozen, drawn, lugares: lugaresDeNuevo });
+  pantallaDelShow()?.noEstaba(ausentes.length ? { nombres: faltaron, premio: frozen.prize, lugares: lugaresDeNuevo } : null);
   // La pantalla del mundo recuerda qué salió y quién no estaba, por si vuelve (`mundo/noche.ts`). Sin ella nadie escucha.
-  document.dispatchEvent(new CustomEvent<LoQueSeDeja>("tinkazo:se-deja", { detail: { frozen, drawn, faltaron, enlace: sinSelloAhora(frozen) ? "" : cortoLink || proofLink } }));
+  document.dispatchEvent(new CustomEvent<LoQueSeDeja>("tinkazo:se-deja", { detail: { frozen, drawn, faltaron, lugares: lugaresDeNuevo, enlace: sinSelloAhora(frozen) ? "" : cortoLink || proofLink } }));
   const premio = frozen.prize;
   // Cómo se dice quien salió, con la lista sellada y antes de reponer el cuadro: una línea de persona sin nombre dice su lugar
   // en esa lista, y cuando la nota se arma el cuadro ya no la tiene.

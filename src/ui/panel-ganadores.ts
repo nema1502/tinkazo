@@ -391,8 +391,10 @@ export function montarGanadores(raiz: HTMLElement, op: OpcionesDeGanadores): Pan
     } catch {
       lectura = { tipo: "sin-consulta" } as const;
     }
-    f.estado = estadoDelPago(lectura, op.sorteoEn, ahora());
-    f.sinConfirmar = f.estado.tipo !== "pagado" && (await leerSinConfirmar(f));
+    const estado = estadoDelPago(lectura, op.sorteoEn, ahora());
+    // Las dos cosas juntas: mientras se averigua si quedó en duda, la fila no pasa por Pendiente.
+    f.sinConfirmar = estado.tipo !== "pagado" && (await leerSinConfirmar(f));
+    f.estado = estado;
     pintarFila(f);
     pintarCabecera();
     // Quien no está y ya cobró vuelve a la lista: eso se tiene que ver.

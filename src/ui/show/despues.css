@@ -46,6 +46,9 @@ body[data-mundo] :is(.sg-abajo [data-sin-guardar] #btn-proof, #_#_#_):hover { ba
 .sg-qr-letra > * { display: block; font: inherit; }
 .sg-qr-letra small { font-weight: 700; }
 .sg-con-letra .sg-qr .sg-qr-letra { position: absolute; right: calc(100% + .7em); bottom: 0; display: block; width: max-content; max-width: var(--sg-qlibre); text-wrap: balance; font-size: var(--sg-qletra); font-weight: 800; text-align: right; }
+/* Si el QR no llega, el cuadro se va y queda dicho entre cuántos salió, en su mismo lugar. Con la lista de No está o lo de Más abiertos, no. */
+body[data-mundo] .sg.sg-con-letra .sg-qr-viene[hidden] { display: block !important; visibility: hidden; }
+.sg-con-letra:not(:has(.sg-falta-panel, #mas-resultado[open])) .sg-qr-viene[hidden] small { visibility: visible; }
 /* La firma va debajo del logo y con borde oscuro: al lado tocaba el pelo del público, y sobre el cielo claro no se leía. */
 .sg-logo .logo-pieza { flex-direction: column; align-items: flex-start; gap: 4px; }
 .sg-logo .logo-pieza .logo-hecho { color: var(--sg-tinta); font-size: max(14px, 1.9vmin) !important; line-height: 1.2; text-shadow: var(--sg-borde); }

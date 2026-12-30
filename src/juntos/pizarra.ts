@@ -179,8 +179,8 @@ const donde = (x: unknown): x is { i: string; k: string } => {
 /** La huella de una lista: la misma que se sella (protocolo §1). */
 export const huellaDeLaLista = (nombres: readonly string[]): string => bytesToHex(listHash([...nombres]));
 
-/** Que a esa persona se le quitó lo que ganó en el sorteo de esa ronda. */
-export const marcaDeQuitado = (ronda: number, nombre: string): string => huellaDeLaLista([String(ronda), nombreDePersona(nombre)]).slice(0, 16);
+/** Que a esa persona se le quitó lo que ganó en el sorteo de esa ronda. Con `lugar`, solo ese premio: otro ya se le pagó y sigue siendo suyo. */
+export const marcaDeQuitado = (ronda: number, nombre: string, lugar?: number): string => huellaDeLaLista([String(ronda), nombreDePersona(nombre), ...(lugar === undefined ? [] : [String(lugar)])]).slice(0, 16);
 
 /** El sorteo sellado que nombra un contenido: su ronda, su red, su contrato y su número. Null si no es de un contrato oficial. */
 function selloDe(v: unknown): NonNullable<Pizarra["d"]> | null {

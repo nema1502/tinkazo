@@ -11,9 +11,15 @@ vi.mock("../qr", () => ({ pintarQrDelComprobante: vi.fn(async (img: HTMLImageEle
 }) }));
 vi.mock("../../enlace-corto", async (de) => {
   const real = await de<typeof import("../../enlace-corto")>();
-  return { ...real, acortar: vi.fn(async () => null), enlaceParaElQr: vi.fn(real.enlaceParaElQr) };
+  return { ...real, acortar: vi.fn(async () => null), enlaceParaElQr: vi.fn(real.enlaceParaElQr), alAcortar: (oye: (ruta: string, c: Corto) => void) => {
+    const baja = real.alAcortar(oye);
+    h.oyen.add(oye);
+    return () => (baja(), void h.oyen.delete(oye));
+  } };
 });
-const h = vi.hoisted(() => ({ logo: false, soltar: vi.fn() }));
+const h = vi.hoisted(() => ({ logo: false, soltar: vi.fn(), oyen: new Set<(ruta: string, c: Corto) => void>() }));
+/** Otro lugar de la página hizo el enlace corto de `ruta`. */
+const llegaElCorto = (ruta: string, c: Corto): void => h.oyen.forEach((oye) => oye(ruta, c));
 vi.mock("../logo-sorteo", async (de) => ({
   ...(await de<object>()),
   logoDelSorteo: () => (h.logo ? {} : null),
@@ -25,6 +31,7 @@ vi.mock("../../premios-vivos/lienzo", async (de) => {
 });
 vi.mock("../../games/overlay", async (de) => ({ ...(await de<object>()), skipGame: vi.fn() }));
 
+import type { Corto } from "../../enlace-corto";
 import { caraDelShow } from "../../games/cara";
 import { skipGame } from "../../games/overlay";
 import { cargarPremios } from "../../premios-vivos/lienzo";
@@ -803,6 +810,40 @@ describe("el resultado se queda en la escena", () => {
     expect(escena()?.getAttribute("aria-label")).toBe("Ganó Beto Ríos, Termo, Salió entre 5 personas");
   });
 
+  it("sin el QR todavía, o si no llega, entre cuántos salió se lee igual: lo que espera es la invitación a comprobarlo", () => {
+    sortear("Termo", [1]);
+    pantallaDelShow()?.resultado(show(), resultado({ enlace: new Promise(() => undefined) }));
+    const raiz = escena() as HTMLElement, qr = raiz.querySelector(".sg-qr") as HTMLElement, [cuantos, invita] = ["small", "b"].map((x) => qr.querySelector(`.sg-qr-letra ${x}`) as Element) as [Element, Element];
+    raiz.classList.add("sg-con-letra");
+    const mira = cascada(["src/ui/show/show.css", "src/ui/show/quien-falta.css", "src/ui/show/despues.css"], { ancho: 1366, alto: 768 });
+    /** Lo que queda, contando lo que se hereda. */
+    const seVe = (el: Element | null): boolean => {
+      for (let x = el; x && x !== raiz; x = x.parentElement) if (mira(x, "display") === "none") return false;
+      for (let x = el; x && x !== raiz; x = x.parentElement) {
+        const v = mira(x, "visibility");
+        if (v) return v === "visible";
+      }
+      return true;
+    };
+    expect([qr.classList.contains("sg-qr-viene"), seVe(cuantos), seVe(invita), seVe(qr)]).toEqual([true, true, false, true]);
+    // A los treinta segundos el cuadro se va, y lo escrito al lado queda.
+    qr.hidden = true;
+    expect([seVe(cuantos), seVe(invita), seVe(qr)]).toEqual([true, false, false]);
+    // Con la lista de No está abierta, no se mete en el medio.
+    raiz.insertAdjacentHTML("beforeend", '<div class="sg-falta-panel"></div>');
+    expect(seVe(cuantos)).toBe(false);
+    raiz.querySelector(".sg-falta-panel")?.remove();
+    // Con el QR a la vista, los dos.
+    qr.hidden = false;
+    qr.classList.remove("sg-qr-viene");
+    expect([seVe(cuantos), seVe(invita), seVe(qr)]).toEqual([true, true, true]);
+    // Parado no hay lugar para la letra, y escondido no queda nada.
+    raiz.classList.remove("sg-con-letra");
+    qr.classList.add("sg-qr-viene");
+    qr.hidden = true;
+    expect([seVe(cuantos), seVe(qr)]).toEqual([false, false]);
+  });
+
   it("el QR tiene su lugar desde que salen los botones: cuando llega el enlace no aparece nada nuevo (#705)", async () => {
     sortear("Termo", [1]);
     let llega: (enlace: string) => void = () => undefined;
@@ -857,16 +898,16 @@ describe("el resultado se queda en la escena", () => {
     const elDelQr = (): string | undefined => escena()?.querySelector<HTMLElement>(".sg-qr img")?.dataset.enlace;
     const cerrar = (): void => escena()?.querySelector<HTMLButtonElement>("[data-cerrar]")?.click();
     /** El resultado a la vista con su enlace largo, con el reloj en la mano de la prueba. Devuelve lo que pide enlaces cortos. */
-    async function conElLargo(mas: Partial<ResultadoParaVer> = {}): Promise<ReturnType<typeof vi.mocked<typeof import("../../enlace-corto").acortar>>> {
+    async function conElLargo(mas: Partial<ResultadoParaVer> = {}, largo = "https://tinkazo.app/verificar.html#x"): Promise<ReturnType<typeof vi.mocked<typeof import("../../enlace-corto").acortar>>> {
       const pide = vi.mocked((await import("../../enlace-corto")).acortar);
       // Lo que baja aparte ya está, como en una página que estuvo quieta.
       await vi.dynamicImportSettled();
       pide.mockReset().mockResolvedValue(null);
       sortear("Termo", [1]);
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-      pantallaDelShow()?.resultado(show(), resultado({ corto: true, ...mas }));
+      pantallaDelShow()?.resultado(show(), resultado({ corto: true, enlace: Promise.resolve(largo), ...mas }));
       await vi.advanceTimersByTimeAsync(0);
-      expect(elDelQr()).toBe("https://tinkazo.app/verificar.html#x");
+      expect(elDelQr()).toBe(largo);
       return pide;
     }
     afterEach(() => void vi.useRealTimers());
@@ -926,6 +967,40 @@ describe("el resultado se queda en la escena", () => {
       expect(elDelQr()).toBe(nuevo);
     });
 
+    it("al guardarse el sorteo, el que ya se lee de lejos no vuelve al largo: espera al corto del comprobante nuevo", async () => {
+      const pide = await conElLargo(), nuevo = "https://tinkazo.app/verificar.html#guardado", OTRO = "https://tinkazo.app/c/HgFeDcBa#clave";
+      pide.mockResolvedValue(CORTO);
+      await vi.advanceTimersByTimeAsync(DIEZ_S);
+      expect(elDelQr()).toBe(CORTO.corto);
+      pide.mockResolvedValue(null);
+      document.dispatchEvent(new CustomEvent("tinkazo:comprobante", { detail: nuevo }));
+      await vi.advanceTimersByTimeAsync(DIEZ_S);
+      expect([pide.mock.lastCall?.[0], elDelQr()]).toEqual([nuevo, CORTO.corto]);
+      pide.mockResolvedValue({ ...CORTO, corto: OTRO });
+      await vi.advanceTimersByTimeAsync(2 * DIEZ_S);
+      expect(elDelQr()).toBe(OTRO);
+    });
+
+    it("si el corto lo hizo Mandar, el QR lo toma en el momento y no pide otro, también después de rendirse", async () => {
+      const largo = "https://tinkazo.app/verificar.html#deEste";
+      for (const espera of [0, 60 * DIEZ_S]) {
+        const pide = await conElLargo({}, largo);
+        await vi.advanceTimersByTimeAsync(espera);
+        const van = pide.mock.calls.length;
+        llegaElCorto("/verificar.html#deOtroSorteo", { ...CORTO, corto: "https://tinkazo.app/c/HgFeDcBa#clave" });
+        await vi.advanceTimersByTimeAsync(0);
+        expect(elDelQr()).toBe(largo);
+        llegaElCorto("/verificar.html#deEste", CORTO);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(elDelQr()).toBe(CORTO.corto);
+        await vi.advanceTimersByTimeAsync(60 * DIEZ_S);
+        expect(pide).toHaveBeenCalledTimes(van);
+        cerrar();
+        expect(h.oyen.size).toBe(0);
+        vi.useRealTimers();
+      }
+    });
+
     it("donde no se pide el corto no se insiste", async () => {
       const pide = await conElLargo({ corto: false });
       await vi.advanceTimersByTimeAsync(3 * DIEZ_S);
@@ -971,8 +1046,8 @@ describe("el resultado se queda en la escena", () => {
         vi.mocked((await import("../../enlace-corto")).acortar).mockReset().mockResolvedValue(null);
       });
 
-      it("una respuesta lenta se aprovecha: a los 8, a los 30 o a los 90 segundos sale el corto, y se creó uno solo", async () => {
-        for (const segundos of [8, 30, 90]) {
+      it("una respuesta lenta se aprovecha: a los 8, a los 35 o a los 90 segundos sale el corto, y se creó uno solo", async () => {
+        for (const segundos of [8, 35, 90]) {
           const { altas, largo } = await conServicio(segundos, 201);
           await vi.advanceTimersByTimeAsync((segundos - 1) * 1000);
           expect([altas(), elDelQr()], `a los ${segundos}`).toEqual([1, largo]);
@@ -982,6 +1057,23 @@ describe("el resultado se queda en la escena", () => {
           expect(altas(), `a los ${segundos}`).toBe(1);
           cerrar();
           vi.useRealTimers();
+        }
+      });
+
+      it("con un enlace que no entra en un QR, si la primera respuesta tarda más de medio minuto no queda un cuadro sin nada que escanear, y vuelve con el corto", async () => {
+        const { pintarQrDelComprobante } = await import("../qr"), pinta = vi.mocked(pintarQrDelComprobante), siempre = pinta.getMockImplementation();
+        pinta.mockImplementation(async (img, enlace, lado) => enlace.includes("/c/") && ((await siempre?.(img, enlace, lado)) ?? false));
+        try {
+          const { altas } = await conServicio(45, 201), qr = escena()?.querySelector<HTMLElement>(".sg-qr");
+          await vi.advanceTimersByTimeAsync(2 * DIEZ_S);
+          expect([altas(), qr?.hidden]).toEqual([1, false]);
+          await vi.advanceTimersByTimeAsync(2 * DIEZ_S);
+          expect([altas(), qr?.hidden]).toEqual([1, true]);
+          await vi.advanceTimersByTimeAsync(DIEZ_S);
+          await hasta(() => qr?.hidden === false, "el QR con el corto");
+          expect([altas(), elDelQr()?.includes("/c/AbCdEfGh#")]).toEqual([1, true]);
+        } finally {
+          if (siempre) pinta.mockImplementation(siempre);
         }
       });
 
@@ -997,7 +1089,7 @@ describe("el resultado se queda en la escena", () => {
       });
     });
 
-    it("con todos juntos y un enlace que no entra en un QR, su lugar queda guardado: el corto lo llena sin mover la lista, y si no llega queda vacío", async () => {
+    it("con todos juntos y un enlace que no entra en un QR, no queda un cuadro sin nada que escanear: su lugar se guarda vacío y el corto lo llena sin mover la lista", async () => {
       const { pintarQrDelComprobante } = await import("../qr"), pinta = vi.mocked(pintarQrDelComprobante), siempre = pinta.getMockImplementation();
       pinta.mockImplementation(async (img, enlace, lado) => enlace.includes("/c/") && ((await siempre?.(img, enlace, lado)) ?? false));
       try {
@@ -1009,17 +1101,23 @@ describe("el resultado se queda en la escena", () => {
           vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
           pantallaDelShow()?.resultado(show({ ganadores: [1, 3], total: 2 }), resultado({ corto: true, vistos: [0, 1] }));
           await vi.advanceTimersByTimeAsync(0);
+          // Escondido no mide nada: el dibujo sale a la medida de su cuadro cuando vuelve.
+          const cuadro = escena()?.querySelector<HTMLElement>(".sg-qr") as HTMLElement;
+          Object.defineProperty(cuadro, "clientHeight", { get: () => (cuadro.hidden ? 0 : 140) });
           const como = (): unknown[] => {
             const qr = escena()?.querySelector<HTMLElement>(".sg-qr");
             return [qr?.hidden, qr?.classList.contains("sg-qr-viene"), escena()?.classList.contains("sg-con-qr")];
           };
-          expect(como()).toEqual([false, true, true]);
+          expect(como()).toEqual([true, true, true]);
+          // Medir de nuevo, como al girar el celular, no lo trae.
+          window.dispatchEvent(new Event("resize"));
           await vi.advanceTimersByTimeAsync(DIEZ_S);
-          expect(como()).toEqual([false, true, true]);
+          expect(como()).toEqual([true, true, true]);
           if (llega) pide.mockResolvedValue(CORTO);
           await vi.advanceTimersByTimeAsync(60 * DIEZ_S);
           // El título y la lista miden lo mismo con el QR puesto y sin él.
           expect(como()).toEqual([!llega, !llega, true]);
+          if (llega) expect(pinta.mock.lastCall?.[2]).toBe(140);
           cerrar();
           vi.useRealTimers();
         }
@@ -1173,6 +1271,18 @@ describe("varios premios", () => {
     escena()?.querySelector<HTMLButtonElement>("#sg-ver-todos")?.click();
     await vi.waitFor(() => expect(escena()?.querySelector(".sg-tabla")).not.toBeNull());
     expect(todos()).toEqual(["Carla SotoBiciEn lugar de Beto Ríos", "Diego LunaPolera", "Eva NinaTermoEn lugar de Beto Ríos"]);
+  });
+
+  it("si a quien no estaba ya se le pagó un premio, ese sigue siendo suyo y quien reemplaza va en el puesto del otro", async () => {
+    const TRES = "1.er premio: Bici, 2.º premio: Polera, 3.er premio: Termo";
+    // Beto tiene el 1, que ya se pagó, y el 3.
+    sortear(TRES, [1, 3, 1], 3);
+    pantallaDelShow()?.noEstaba({ nombres: ["Beto Ríos"], premio: TRES, lugares: [2] });
+    sortear("Termo", [2]);
+    pantallaDelShow()?.resultado(show({ premio: "Termo", ganadores: [2] }), resultado());
+    escena()?.querySelector<HTMLButtonElement>("#sg-ver-todos")?.click();
+    await vi.waitFor(() => expect(escena()?.querySelector(".sg-tabla")).not.toBeNull());
+    expect([...(escena()?.querySelectorAll("li") ?? [])].map((li) => li.textContent)).toEqual(["Beto RíosBici", "Diego LunaPolera", "Carla SotoTermoEn lugar de Beto Ríos"]);
   });
 
   it("si faltaron dos personas a la vez, quien reemplaza a cada una va en su puesto y dice a quién reemplaza", async () => {

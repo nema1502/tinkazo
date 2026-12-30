@@ -5,13 +5,13 @@ const PAUSAS = [10, 20, 40, 80, 160];
 
 /**
  * El enlace corto no llegó y el QR del resultado salió con el largo, que tiene tantos cuadraditos que ningún celular lo lee. Se lo vuelve
- * a pedir, de a uno por vez, mientras el resultado siga a la vista. Que no salió ya se avisó la primera vez. `seRinde`: no va a llegar.
+ * a pedir, de a uno por vez, mientras el resultado siga a la vista. Que no salió ya se avisó la primera vez.
  */
-export function insistirConElCorto(c: { soltar: Array<() => void> }, largo: string, sigue: () => boolean, llego: (corto: string) => unknown, seRinde: () => void): void {
+export function insistirConElCorto(c: { soltar: Array<() => void> }, largo: string, sigue: () => boolean, llego: (corto: string) => unknown): void {
   let reloj: ReturnType<typeof setTimeout> | undefined, va = 0;
   const esperar = (): void => {
     const pausa = PAUSAS[va];
-    if (pausa === undefined || !valeInsistir(largo)) return seRinde();
+    if (pausa === undefined || !valeInsistir(largo)) return;
     reloj = setTimeout(async () => {
       if (!sigue()) return;
       // Con la pestaña tapada nadie lo lee: no gasta un pedido.

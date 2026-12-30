@@ -272,6 +272,38 @@ describe("un enlace para toda la noche", () => {
       }
     });
 
+    it("lo que ya se le pagó a quien no estaba sigue siendo suyo, y solo el otro premio deja de contarse, marcado y ya reemplazado (#744)", async () => {
+      const { marcarQuienNoEsta, mirarLosPagos, seVaAReemplazar } = await import("../ui/quien-no-esta"), dobles = ["Ana", "Beto", "Beto", "Nora", "Dani"];
+      try {
+        // Beto ganó el 1, que ya se le pagó, y el 3.
+        mirarLosPagos((k) => k === 0);
+        h.nombres = dobles;
+        await pedirElEnlace(s);
+        const f = sellar(dobles, 3, { prize: "1.er premio: Bici, 2.º premio: Polera, 3.er premio: Termo" }), salio = [[0, "Beto"], [1, "Ana"]];
+        await pasar(1_500);
+        salieron([1, 0, 2]);
+        for (const n of [1, 2, 3]) avisarQueMostro(f, n);
+        await pasar(1_500);
+        marcarQuienNoEsta(2);
+        await pasar(1_500);
+        const { frozen, drawn } = app;
+        app.frozen = app.drawn = null;
+        h.nombres = ["Nora", "Dani"];
+        await pasar(20_000);
+        expect((await leida()).t).toMatchObject({ i: "7", g: salio });
+        seVaAReemplazar(["Beto"], { frozen, drawn, lugares: [2] });
+        await pasar(20_000);
+        expect((await leida()).t).toMatchObject({ i: "7", g: salio });
+        // Sin los lugares, como lo guardado antes de anotarlos, va por el nombre.
+        seVaAReemplazar(["Beto"], { frozen, drawn });
+        await pasar(20_000);
+        expect((await leida()).t).toMatchObject({ i: "7", g: [[1, "Ana"]] });
+      } finally {
+        mirarLosPagos(() => false);
+        seVaAReemplazar([]);
+      }
+    });
+
     it("lo que sortea otra cuenta en la misma compu no se cuenta en la noche de la primera", async () => {
       h.cuenta = { address: "GAAA" };
       await pedirElEnlace(s);
@@ -1577,6 +1609,36 @@ describe("quien ganó y no estaba (#744)", () => {
       await pasar(4_000);
       expect(await leida()).toMatchObject({ x: "s", d: { i: "9" }, f: quitado });
     } finally {
+      seVaAReemplazar([]);
+    }
+  });
+
+  it("a quien ya se le pagó otro premio de ese sorteo se le quita solo el que se sortea de nuevo, no todo lo suyo", async () => {
+    const { marcarQuienNoEsta, mirarLosPagos, seVaAReemplazar } = await import("../ui/quien-no-esta"), dobles = ["Ana", "Beto", "Beto", "Nora", "Dani", "Eva"];
+    try {
+      // Beto ganó el 1, que ya se le pagó, y el 3. Ana ganó el 2 y tampoco está.
+      mirarLosPagos((k) => k === 0);
+      h.nombres = dobles;
+      await pedirElEnlace(s);
+      const f = sellar(dobles, 3, { prize: "1.er premio: Bici, 2.º premio: Polera, 3.er premio: Termo" });
+      salieron([1, 0, 2]);
+      for (const n of [1, 2, 3]) avisarQueMostro(f, n);
+      await pasar(1_500);
+      marcarQuienNoEsta(2);
+      marcarQuienNoEsta(1);
+      await pasar(1_500);
+      const { frozen, drawn } = app;
+      seVaAReemplazar(["Ana", "Beto"], { frozen, drawn, lugares: [1, 2] });
+      app.frozen = app.drawn = null;
+      h.nombres = ["Nora", "Dani", "Eva"];
+      await pasar(4_000);
+      sellar(["Nora", "Dani", "Eva"], 2, { raffleId: 8n });
+      await pasar(4_000);
+      const p = await leida();
+      expect([p.x, p.t?.g]).toEqual(["s", [[0, "Beto"]]]);
+      expect(p.f).toEqual([marcaDeQuitado(f.round, "Ana"), marcaDeQuitado(f.round, "Beto", 1), marcaDeQuitado(f.round, "Beto", 2)]);
+    } finally {
+      mirarLosPagos(() => false);
       seVaAReemplazar([]);
     }
   });
