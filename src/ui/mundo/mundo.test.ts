@@ -600,6 +600,12 @@ describe("el aviso del sorteo de antes", () => {
     medir();
     expect(document.body.style.getPropertyValue("--mu-encima")).toBe("104px");
     expect(document.body.style.getPropertyValue("--mu-bajo")).toBe("0px");
+    // En el celular la hoja entera empieza debajo: no tapa las pestañas ni el nombre del evento, y la tecla queda a la vista (#744).
+    ancho = 412;
+    medir();
+    expect(document.body.style.getPropertyValue("--mu-bajo")).toBe("104px");
+    ancho = 1366;
+    medir();
     // Lo crea `draw.ts` después de montado el mundo: se mira apenas aparece.
     const antes = document.createElement("aside");
     antes.id = "grab-anterior";
@@ -2718,7 +2724,7 @@ describe("lo que el mundo esconde tiene su puerta", () => {
     ancho = px;
     history.replaceState(null, "", "/?traer=archivo#sortear");
     const m = await armar([], false);
-    (await import("../luma-ayuda")).initLumaAyuda();
+    await (await import("../luma-carga")).iniciarLuma();
     const abierto = (id: string): boolean => $(id).hasAttribute("open");
     await turno();
     // El mundo todavía se está armando: abierta ahora, la ventana se cerraría al mudarse.
@@ -2738,7 +2744,7 @@ describe("lo que el mundo esconde tiene su puerta", () => {
   it("si quien llega desde la guía de Luma tocó Entrar mientras la herramienta cargaba, nada se abre encima", async () => {
     history.replaceState(null, "", "/?traer=archivo#sortear");
     const m = await armar([], false);
-    (await import("../luma-ayuda")).initLumaAyuda();
+    await (await import("../luma-carga")).iniciarLuma();
     const entrar = document.createElement("div");
     entrar.className = "in-ventana";
     document.body.append(entrar);
@@ -2757,7 +2763,7 @@ describe("lo que el mundo esconde tiene su puerta", () => {
       sessionStorage.setItem("tinkazo.traer", "1");
       const m = await armar([], false);
       Object.assign(document.body.dataset, en);
-      (await import("../luma-ayuda")).initLumaAyuda();
+      await (await import("../luma-carga")).iniciarLuma();
       m.montarMundo(NADA);
       document.body.dataset.mundoListo = "1";
       await calma();
@@ -2811,7 +2817,7 @@ describe("lo que el mundo esconde tiene su puerta", () => {
       ancho = 390;
       history.replaceState(null, "", "/?traer=archivo#sortear");
       const m = await armar([], false);
-      (await import("../luma-ayuda")).initLumaAyuda();
+      await (await import("../luma-carga")).iniciarLuma();
       m.montarMundo(NADA);
       $(boton).click();
     };

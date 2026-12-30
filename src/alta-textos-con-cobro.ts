@@ -4,6 +4,7 @@ import { FECHA_DE_LA_PREGUNTA } from "./confianza-activacion";
 import { FECHA_DEL_AVISO_DE_ERRORES } from "./errores/fecha";
 import { DIA_DEL_EVENTO_COMO_UNO } from "./evento-desde";
 import { DIA_DE_LOS_NOMBRES, DIA_DEL_VIDEO } from "./video-desde";
+import { COLA_DE_LA_VIGENCIA } from "./terminos-comun";
 
 /**
  * Lo que dicen las páginas públicas con la compra de sorteos oficiales abierta (`VITE_ALTA_PAGO=1` con
@@ -198,12 +199,6 @@ const OFICIAL = {
 export const VIGENCIA_SOLO_OFICIAL: { es: string; en: string } = {
   es: `Vigentes desde el ${OFICIAL.es.dia}, ${OFICIAL.es.sumo}`,
   en: `In effect since ${OFICIAL.en.dia}, ${OFICIAL.en.sumo}`,
-};
-
-/** Lo que sigue a la frase del modo Oficial en la fecha de los términos con la compra, que no cambia con las fechas. */
-const COLA_DE_LA_VIGENCIA: { es: string; en: string } = {
-  es: " en ese modo, la llave de las cuentas que entran con Google pasó a protegerla Turnkey. El 16 de diciembre de 2026 también sumamos preparar tu celular o tu compu para sellar, y el 24 corregimos a dónde van tus datos con Google. Si cambian, cambia esta página, con su fecha.",
-  en: " in that mode, the key of accounts that sign in with Google became protected by Turnkey. On December 16, 2026 we also added setting up your phone or computer to seal, and on the 24th we corrected where your data goes with Google. If they change, this page changes, with its date.",
 };
 
 /** Una cosa sumada y su día (AAAA-MM-DD). */

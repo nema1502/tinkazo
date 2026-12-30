@@ -6,9 +6,9 @@
  * - a la cadena se le pregunta también por las cuentas de sellar de la persona (`sellosDeLaPersona`): las de este aparato, las que
  *   dicen sus filas de Mis sorteos y las que dijo el servicio (`misCuentas` en `src/llave/sin-resolver.ts`);
  * - las de sus otros aparatos las sabe solo el servicio, y para decirlas pide confirmar con Google: Mis sorteos lo ofrece en una línea
- *   (`pintarLaOferta`), a quien puede sellar con la llave y no los buscó hace poco;
- * - un sorteo sellado en otro aparato y sin sortear se retoma trayendo su lista (`traerLaLista`): los nombres no se publican nunca,
- *   así que no hay de dónde leerlos, y la huella dice si es la misma.
+ *   (`pintarLaOferta`), a quien puede sellar con la llave y no los buscó hace poco.
+ *
+ * Un sorteo empezado en otro aparato se sigue trayendo su lista (`seguir-en-otro-aparato.ts`).
  *
  * Los textos van acá y no con los demás de la llave: la línea se ve sin bajar el módulo. Los vigila `llave-historia.test.ts`, con las
  * mismas reglas que `src/llave/textos.ts`.
@@ -17,14 +17,9 @@ import { getLang } from "../i18n";
 import { cargarLlave } from "../llave/carga";
 import { anotarMisCuentas, misCuentas } from "../llave/sin-resolver";
 import { loDeAntes } from "../ingreso/las-de-antes";
-import { canonicalList, listHash } from "../protocol/canonical";
-import { bytesToHex } from "../protocol/quicknet";
-import { app } from "../state";
 import { network } from "../stellar/config";
 import { escanearContrato, sealsOfAccount, type ChainRaffle, type ContratoALeer } from "../stellar/seals";
-import { abrirDialogo, botonPrincipal } from "./dialogo";
 import { accionesSinLista, laLlave, laLlaveEsParaQuienEntro } from "./llave-sello";
-import { parseNames } from "./participants";
 
 const ES = {
   linea: "¿Falta un sorteo que sellaste con otro aparato?",
@@ -33,13 +28,6 @@ const ES = {
   listo: "Listo. Acá están todos tus sorteos.",
   nada: "No encontramos otros sorteos tuyos.",
   noSePudo: "No pudimos buscarlos. Probá de nuevo en un momento.",
-  traerTitulo: "Traé la lista para sortear",
-  traerLinea: "Pegá la misma lista que sellaste. Los nombres no se publican, por eso no están acá.",
-  traerCuadro: "La lista que sellaste",
-  traerBoton: "Seguir con esta lista",
-  traerCuantos: "Esa lista tiene {n} participantes y la sellada tiene {m}.",
-  traerOtra: "Esa no es la lista que sellaste. Tiene que tener los mismos nombres y en el mismo orden.",
-  traerOcupada: "Terminá el sorteo que tenés en pantalla y volvé a probar.",
 } as const;
 const EN: Record<keyof typeof ES, string> = {
   linea: "Missing a draw you sealed on another device?",
@@ -48,13 +36,6 @@ const EN: Record<keyof typeof ES, string> = {
   listo: "Done. All your draws are here.",
   nada: "We didn't find any other draws of yours.",
   noSePudo: "We couldn't look for them. Try again in a moment.",
-  traerTitulo: "Bring the list to draw",
-  traerLinea: "Paste the same list you sealed. Names are never published, that's why they aren't here.",
-  traerCuadro: "The list you sealed",
-  traerBoton: "Continue with this list",
-  traerCuantos: "That list has {n} participants and the sealed one has {m}.",
-  traerOtra: "That's not the list you sealed. It needs the same names in the same order.",
-  traerOcupada: "Finish the draw on your screen and try again.",
 };
 export const TEXTOS_DE_LA_HISTORIA = { es: ES, en: EN } as const;
 const tx = (k: keyof typeof ES): string => TEXTOS_DE_LA_HISTORIA[getLang() === "en" ? "en" : "es"][k];
@@ -196,56 +177,4 @@ async function buscar(o: OfertaDeBuscar): Promise<void> {
   // La línea vuelve como estaba: si la persona cierra la pantalla sin confirmar, la oferta sigue ahí.
   decir(null);
   lp.buscarMisCuentas(accionesSinLista(document.querySelector<HTMLElement>(`#${ID} button`)), () => void alSaber());
-}
-
-/* ------------------------------------------------ traer la lista de un sorteo sellado en otro aparato */
-
-/** Lo que hace falta de la fila: la huella y cuántos son. */
-export interface FilaSinLista {
-  listHash: string;
-  count: number;
-  prize: string;
-}
-
-const esLaLista = (fila: FilaSinLista, names: string[]): boolean => names.length === fila.count && bytesToHex(listHash(names)) === fila.listHash;
-
-/**
- * Consigue la lista de un sorteo sellado en otro aparato y sigue con ella: la que ya está en la página, si es la misma, o la que la
- * persona pega. Solo sigue si la huella coincide. Con otro sorteo en pantalla no se pisa: lo dice.
- */
-export function traerLaLista(fila: FilaSinLista, seguir: (names: string[]) => void): void {
-  const enPantalla = (): boolean => app.frozen !== null || !!app.drawn;
-  if (!enPantalla()) {
-    const deLaPagina = parseNames();
-    if (esLaLista(fila, deLaPagina)) return seguir(deLaPagina);
-  }
-  const dlg = abrirDialogo({ titulo: tx("traerTitulo") });
-  const linea = document.createElement("p");
-  linea.textContent = tx("traerLinea");
-  const cuadro = document.createElement("textarea");
-  cuadro.className = "rearmar-ta";
-  cuadro.rows = 7;
-  cuadro.spellcheck = false;
-  cuadro.setAttribute("aria-label", tx("traerCuadro"));
-  const salida = document.createElement("p");
-  salida.className = "note";
-  salida.setAttribute("role", "alert");
-  dlg.cuerpo.append(linea, cuadro, salida);
-  const boton = botonPrincipal(tx("traerBoton"));
-  boton.addEventListener("click", () => {
-    if (enPantalla()) {
-      salida.textContent = tx("traerOcupada");
-      return;
-    }
-    const names = canonicalList(cuadro.value);
-    if (!esLaLista(fila, names)) {
-      salida.textContent = names.length === fila.count ? tx("traerOtra") : tx("traerCuantos").replace("{n}", String(names.length)).replace("{m}", String(fila.count));
-      return;
-    }
-    dlg.cerrar();
-    seguir(names);
-  });
-  dlg.pie.append(boton);
-  if (enPantalla()) salida.textContent = tx("traerOcupada");
-  cuadro.focus();
 }

@@ -38,10 +38,11 @@ import { conLaBandera, laMesaManda } from "./momentos/en-la-mesa";
 import { anotarRecorte, ganabanAntes } from "./momentos/recorte";
 import { juegoParaGuardar, reponerJuego } from "./juego-del-borrador";
 import { anunciarQueSalieron, ganaronYEstan, pintarYaGanaron, sinQuienesGanaron } from "./ya-ganaron";
-import { apartarLaDeCambiar, listaNuevaALaVista, mostrarListaNueva, quedaAlguienDeCambiar, quedoDeOtroSorteo, reemplazaLaLista, sigueComoLoDejoCambiar, sinSoltarElCambio, soltarElCambio } from "./lista-nueva";
+import { apartarLaDeCambiar, esLoQueDejoUnSorteo, listaNuevaALaVista, mostrarListaNueva, quedaAlguienDeCambiar, quedoDeOtroSorteo, reemplazaLaLista, sigueComoLoDejoCambiar, sinSoltarElCambio, soltarElCambio } from "./lista-nueva";
 import { callarElCambio, soltarLaNota } from "./tras-cambiar";
 import { hayNocheGuardada } from "../juntos/carga";
 import { darPorVista, mirarLaLinea, seVioLaLinea } from "./ya-ganaron-vista";
+import { enEsteAparato, loDeEsteAparato } from "./lo-de-este-aparato";
 
 /** Lista canónica a partir del textarea (protocolo §1). */
 export function parseNames(): string[] {
@@ -567,6 +568,10 @@ export function bindParticipants(): void {
     if (cuenta && participaciones) pintarCuenta(cuenta, cuentaDeLista(personas, participaciones));
   });
   addEventListener("pagehide", guardarBorrador);
+  // Y con la cuenta adentro, por un día en este aparato, para quien cierra la pestaña (#744). Llega con la página ya abierta.
+  let cuenta: string | null = null;
+  document.addEventListener("tinkazo:sesion", (e) => (cuenta = (e as CustomEvent<string | null>).detail));
+  void loDeEsteAparato().then((m) => ta.isConnected && m?.empezarAGuardar(ta, cuenta));
   // Pegar una tabla entera es lo mismo que subirla: abre la ventana de
   // importar. Y una columna copiada de una planilla con su encabezado entra
   // sin el encabezado. Solo cuando lo pegado es toda la lista: con algo ya
@@ -1521,11 +1526,31 @@ function sinLosQueSacaron(cuadro: string, seleccion: string): string {
     .join("\n");
 }
 
+/** Repetir con la misma gente (`repetir-con-la-misma-gente.ts`): esa lista en lugar de la que hay. Devuelve si había otra, que queda a un toque. */
+export function ponerLaMismaGente(names: readonly string[]): boolean {
+  origenArchivo = "paste";
+  setListGuardando(names.join("\n"));
+  return pisada !== null;
+}
+
+/** Antes de retomar un sorteo empezado (`seguir-el-sorteo.ts`): lo que se estaba armando queda guardado como está, y se devuelve. La gente que dejó otro sorteo no cuenta. */
+export function loQueSeArmaba(): string {
+  if (listaCerrada() || sinGrabar()) return "";
+  guardarBorrador();
+  const escrito = $<HTMLTextAreaElement>("ta").value;
+  return esLoQueDejoUnSorteo(escrito) ? "" : escrito;
+}
+
+/** Lo que trae el botón de recuperar pasa a ser esa lista (`volver-a-la-armada.ts`). */
+export const dejarEnElBoton = (lista: string): void => void (pisada = lista);
+
 /** Vuelve a la lista que pisó un archivo. Devuelve si había una: si no, el botón es el de la lista del sorteo anterior (`draw.ts`). */
 export function recuperarLaPisada(): boolean {
   if (pisada === null || listaCerrada()) return false;
+  const despues = enEsteAparato()?.alVolver(pisada);
   setList(pisada);
   enfocarLaTecla();
+  despues?.();
   return true;
 }
 
@@ -1612,6 +1637,7 @@ onLangChange(() => {
 function quitarAvisos(alEscribir = false): void {
   callarAviso();
   pisada = null;
+  enEsteAparato()?.soltarLaVuelta();
   deshacer = null;
   // Issue 624: lo que dejó Cambiar lista (`newDraw`), la nota de quiénes salieron con Devolver a la lista y Empezar con
   // otra lista, sigue mientras se escribe o se pega en el cuadro: sumar o sacar nombres no cambia quiénes salieron, y
@@ -1670,7 +1696,7 @@ export function setList(text: string, clearSummary = true, comoAMano = false): v
  * es el texto, el premio y la cantidad de ganadores; la selección del
  * importador no. La demo no guarda ni repone nada.
  */
-const BORRADOR = "tinkazo.borrador";
+export const BORRADOR = "tinkazo.borrador";
 /** La lista que quien atiende elige llevar del stand a la página nueva. Se borra al leerla. */
 export const CLAVE_LISTA_STAND = "tinkazo.stand-lista";
 let guardarLuego = 0;
@@ -1730,8 +1756,13 @@ function escribirBorrador(aunVacio: boolean, quedan?: readonly string[]): void {
     // Los ganadores que la mesa recortó porque la lista se achicó también se anotan, aparte de los que se sellan: vuelven con la gente.
     const antes = conLaBandera() && !modoTurnosActivo() ? ganabanAntes(ganadoresPedidos()) : null;
     const deLaMesa = conLaBandera() ? { ...(modoAmigoActivo() ? { amigo: true } : {}), ...(juego ? { juego } : {}), ...(antes === null ? {} : { ganaban: antes }) } : {};
-    if (!aunVacio && !texto.trim() && !premio.trim()) sessionStorage.removeItem(BORRADOR);
-    else sessionStorage.setItem(BORRADOR, JSON.stringify({ texto, premio, ...lugares, nw: quedan ? Math.min(ganadoresPedidos(), Math.max(1, quedan.length - 1)) : ganadoresPedidos(), ...modo, ...deLaMesa }));
+    const vacio = !aunVacio && !texto.trim() && !premio.trim();
+    const borrador = vacio ? null : JSON.stringify({ texto, premio, ...lugares, nw: quedan ? Math.min(ganadoresPedidos(), Math.max(1, quedan.length - 1)) : ganadoresPedidos(), ...modo, ...deLaMesa });
+    if (borrador === null) sessionStorage.removeItem(BORRADOR);
+    else sessionStorage.setItem(BORRADOR, borrador);
+    // La gente que dejó un sorteo, o que queda al irse con un resultado a la vista, es de la pestaña: nadie estaba armando esa lista.
+    if (quedan || esLoQueDejoUnSorteo(texto)) enEsteAparato()?.laDejoUnSorteo(texto);
+    else if (!aunVacio) enEsteAparato()?.guardarUnDia(texto.trim() ? borrador : null);
   } catch {
     /* sin almacenamiento, no se recupera: nada más */
   }
@@ -1752,6 +1783,7 @@ function guardarPronto(): void {
 export function olvidarBorrador(): void {
   window.clearTimeout(guardarLuego);
   if (sinGrabar()) return;
+  enEsteAparato()?.olvidarLaDeUnDia();
   try {
     sessionStorage.removeItem(BORRADOR);
   } catch {
@@ -1811,6 +1843,8 @@ export function reponerBorrador(): void {
     const puestos = ganadoresPedidos();
     if (!enTurnos && Number.isInteger(ganaban) && ganaban > puestos && ganaban <= MAX_WINNERS) anotarRecorte({ pedidos: ganaban, puestos });
   }
+  // La cantidad y los premios se pusieron por código, que no avisa: lo que se oye en la tecla dice los que se van a sellar.
+  pintarResumen();
   // La lista llevada del stand no se avisa como recuperada: la eligió quien atiende.
   if (!llevada && canonicalList(texto).length) avisar(() => t("borradorRepuesto"));
 }
