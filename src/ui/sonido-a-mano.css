@@ -11,18 +11,6 @@ body[data-mundo] #st-sound#st-sound:focus-visible { outline: 3px solid #f6efe2; 
 /* Apagado se nota sin leer: el parlante tachado y el borde. */
 body[data-mundo] #st-sound#st-sound[aria-pressed="false"] { box-shadow: inset 0 0 0 2px #ffb3dd; color: #ffd9ee; }
 
-/* Una nota al lado del parlante, sin ocupar el botón ni superponerse a la herramienta. */
-body[data-mundo-vivo] header .sound-reminder {
-  width: 76px; color: var(--mu-tinta); font: 700 13px/1.1 system-ui, sans-serif; text-align: right; white-space: normal;
-}
-@media (max-width: 480px) { body[data-mundo-vivo][data-mundo][data-vista][data-tab] header:has(.sound-reminder) .wm-text { display: none; } }
-
-@media (max-width: 359px) {
-  body[data-mundo-vivo] header .bar:has(.sound-reminder) { padding-inline: 7px; gap: 3px; }
-  body[data-mundo-vivo] header .header-lado:has(.sound-reminder) { gap: 3px; }
-  body[data-mundo-vivo] header .sound-reminder { width: 65px; letter-spacing: -0.25px; }
-}
-
 /* En la barra de la herramienta, como los que tiene al lado: solo el parlante. */
 body[data-mundo] header #st-sound#st-sound { min-width: 44px; min-height: 44px; padding: 0; border-radius: 12px; background: var(--mu-panel, #fffaf0); color: var(--mu-tinta, #191919); box-shadow: 0 3px 0 var(--mu-sombra, rgb(0 0 0 / .18)); }
 body[data-mundo] header #st-sound#st-sound:focus-visible { outline-color: var(--mu-tinta, #191919); }

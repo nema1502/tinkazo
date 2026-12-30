@@ -112,9 +112,34 @@ describe.each(["siempre", "nueva"] as const)("el evento con la cara %s", (cara) 
     await terminado();
     if (cara === "nueva") await vi.waitFor(() => expect($("s-escena").dataset.estado).toBe("partial"));
     expect([clase(), $("verdict-title").textContent, $("verdict-detail").textContent]).toEqual([
-      "verdict partial", "Este navegador no puede abrir este comprobante", es("viejoD"),
+      "verdict partial", "Este navegador no lo puede abrir", es("viejoD"),
     ]);
     expect($("verdict-detail").textContent).toContain("abrí el enlace en otro aparato");
+    // Queda el aviso y copiar el enlace: ni marcas, ni buscador, ni Ver el detalle, ni pegar el mismo enlace otra vez.
+    if (cara === "nueva") {
+      expect(document.body.classList.contains("s-sin-sorteo")).toBe(true);
+      expect($("s-pegar-otro").hidden).toBe(true);
+      expect($("s-tecnico").closest("[hidden]")).not.toBeNull();
+    }
+    for (const id of ["v-buscar", "sec-checks"]) expect($(id).closest("[hidden]"), id).not.toBeNull();
+    expect($("btn-compartir").style.display).toBe("none");
+    const copiar = (): HTMLButtonElement => document.querySelector("#ev3-otra-vez button") as HTMLButtonElement;
+    expect([...document.querySelectorAll("#verdict #ev3-otra-vez button")].map((b) => b.textContent)).toEqual([es("copiar")]);
+    const copiado = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: copiado } });
+    try {
+      copiar().click();
+      await vi.waitFor(() => expect(copiar().textContent).toBe(es("yaCopiado")));
+      expect(copiado).toHaveBeenCalledWith(location.href);
+      // Si el navegador no deja copiar, el enlace queda a la vista y elegido, una sola vez.
+      copiado.mockRejectedValue(new Error("no"));
+      copiar().click();
+      copiar().click();
+      await vi.waitFor(() => expect([...document.querySelectorAll<HTMLInputElement>("#ev3-otra-vez input")].map((x) => x.value)).toEqual([location.href]));
+      expect(document.querySelector<HTMLInputElement>("#ev3-otra-vez input")?.selectionEnd).toBe(location.href.length);
+    } finally {
+      Reflect.deleteProperty(navigator, "clipboard");
+    }
   });
 
   it("en verde: cuántos sorteos hubo y quién se llevó cada premio, sin nada de un sorteo suelto", async () => {
@@ -131,6 +156,9 @@ describe.each(["siempre", "nueva"] as const)("el evento con la cara %s", (cara) 
     const vacios = [...document.querySelectorAll<HTMLElement>("details")].filter((d) => !d.closest("[hidden]") && [...d.children].slice(1).every((x) => (x as HTMLElement).hidden));
     expect(vacios.map((d) => d.id)).toEqual([]);
     expect([...document.querySelectorAll("#checks .check")].map((x) => x.className)).toEqual(Array.from({ length: 7 }, () => "check ok"));
+    // Cómo salió cada una se oye una sola vez.
+    if (cara === "nueva") await vi.waitFor(() => expect($("s-escena").dataset.estado).toBe("ok"));
+    expect([...document.querySelectorAll("#checks .check")].map((x) => x.querySelectorAll(".sr-only").length)).toEqual(Array.from({ length: 7 }, () => 1));
     // Mandar es un botón que se ve, y está una sola vez.
     expect($("btn-compartir").style.display).toBe("");
     expect($("btn-compartir").closest("[hidden]")).toBeNull();

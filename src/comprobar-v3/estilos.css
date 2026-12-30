@@ -67,8 +67,10 @@ body:not(.sitio) #ev3 { margin-top: 20px; }
 .ev3-plegado li { padding: 8px 0; border-top: 2px solid var(--line); line-height: 1.4; }
 .ev3-buscar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; }
 .ev3-buscar label { flex: 1 0 100%; font-weight: 800; }
-.ev3-buscar input { flex: 1 1 150px; min-width: 0; min-height: 50px; padding: 0 14px; border: 2px solid var(--ink); border-radius: 0; background: var(--field); color: var(--ink); font: inherit; font-size: 20px; font-weight: 800; }
-.ev3-buscar input:focus-visible { outline: 3px solid var(--purple); outline-offset: 2px; }
+.ev3-acciones input { box-sizing: border-box; width: 100%; }
+.ev3-buscar input, .ev3-acciones input { min-width: 0; min-height: 50px; padding: 0 14px; border: 2px solid var(--ink); border-radius: 0; background: var(--field); color: var(--ink); font: inherit; font-size: 20px; font-weight: 800; }
+.ev3-buscar input { flex: 1 1 150px; }
+.ev3-buscar input:focus-visible, .ev3-acciones input:focus-visible { outline: 3px solid var(--purple); outline-offset: 2px; }
 /* Vacía no se esconde: el lector de pantalla anuncia lo que cambia en una región que ya estaba. */
 .ev3-hallada:empty { margin: 0; }
 .ev3-hallada { font-weight: 700; line-height: 1.4; }
@@ -79,7 +81,7 @@ body:not(.sitio) #ev3 { margin-top: 20px; }
 .sitio .ev3-sorteo[data-estado="bad"] { box-shadow: 0 7px 0 var(--s-canto), inset 0 0 0 4px #ff6a4d; }
 .sitio .ev3-renglon, .sitio .ev3-falta li { border-left-width: 8px; border-radius: 12px; }
 .sitio .ev3-pasos ol > li::before { border-radius: 10px; }
-.sitio .ev3-buscar input { border-color: var(--line); border-radius: 14px; }
+.sitio .ev3-buscar input, .sitio .ev3-acciones input { border-color: var(--line); border-radius: 14px; }
 .sitio .ev3-t { font-size: clamp(28px, 7vw, 38px); letter-spacing: -.035em; }
 .sitio .ev3-panel h2 { font-size: 24px; letter-spacing: -.03em; }
 .sitio #ev3 { margin-bottom: 0; }

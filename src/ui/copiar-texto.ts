@@ -27,3 +27,19 @@ export async function copiarTexto(texto: string, donde: HTMLElement = document.b
     }
   }
 }
+
+/**
+ * Si no se pudo mandar ni copiar, el enlace queda a la vista, debajo de `despuesDe`, ya elegido para copiarlo a mano. `dice` es su nombre
+ * para el lector de pantalla.
+ */
+export function dejarElegido(enlace: string, dice: string, despuesDe: Element): HTMLInputElement {
+  const campo = document.createElement("input");
+  campo.type = "text";
+  campo.readOnly = true;
+  campo.value = enlace;
+  campo.setAttribute("aria-label", dice);
+  despuesDe.after(campo);
+  campo.focus();
+  campo.select();
+  return campo;
+}

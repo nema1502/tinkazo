@@ -89,6 +89,20 @@ describe("la cinta del evento", () => {
     expect(nombre()).toBe("Feria Sur");
   });
 
+  it("el nombre propuesto desde Luma sigue al entrar a la cuenta, y se va si después entra otra persona", async () => {
+    await montar();
+    const { proponerEvento } = await import("./luma");
+    const nombre = () => $("#evento-cinta b")?.textContent, dia = nombre();
+    const entra = (quien: string): void => {
+      cuenta = quien;
+      document.dispatchEvent(new Event("tinkazo:cuenta"));
+    };
+    proponerEvento({ columns: ["name", "event_name"], rows: [["Ana", "Feria Sur"]] });
+    entra("GANA");
+    expect(nombre()).toBe("Feria Sur");
+    entra("GBETO");
+    expect(nombre()).toBe(dia);
+  });
 
   it("con los nombres apagados, o en el modo stand, no hay cinta", async () => {
     vi.stubEnv("VITE_NOMBRES", "");

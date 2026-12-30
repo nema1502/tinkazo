@@ -27,12 +27,11 @@ describe("el botón del sonido", () => {
     for (const m of miran.splice(0)) m.disconnect();
     vi.unstubAllGlobals();
   });
-  let touch: EventTarget & { matches: boolean };
   beforeEach(async () => {
-    touch = Object.assign(new EventTarget(), { matches: false });
-    vi.stubGlobal("matchMedia", (query: string) => query === "(pointer: coarse) and (max-width: 699px)" ? touch : undefined);
     vi.resetModules();
     vi.stubGlobal("MutationObserver", Anotado);
+    // Un celular táctil: es donde la barra tiene menos lugar.
+    vi.stubGlobal("matchMedia", (media: string) => Object.assign(new EventTarget(), { matches: media.includes("coarse"), media }));
     localStorage.clear();
     document.documentElement.lang = "es";
     document.body.dataset.vista = "app";
@@ -67,6 +66,13 @@ describe("el botón del sonido", () => {
     await quieto();
     expect(donde()).toBe("header-lado");
     expect(document.querySelectorAll("#st-sound")).toHaveLength(1);
+  });
+
+  it("en un celular táctil la barra lleva el botón y nada más: ningún cartel, y el nombre Tinkazo se queda", async () => {
+    await quieto();
+    const barra = document.querySelector(".header-lado");
+    expect([...(barra?.children ?? [])].map((x) => x.id)).toEqual(["st-sound", "mundo-abrir-detalles"]);
+    expect(barra?.textContent).toBe("Sí");
   });
 
   it("en el celular de quien mira va en la barra de su espera", async () => {
@@ -123,39 +129,6 @@ describe("el botón del sonido", () => {
     sumar(`<div class="game-card"></div>`);
     await quieto();
     expect(document.activeElement).toBe(b());
-  });
-
-  it("el aviso táctil queda junto al parlante de quien organiza y tocarlo no apaga la música", async () => {
-    const notice = () => document.querySelector<HTMLElement>(".sound-reminder");
-    expect(notice()).toBeNull();
-    touch.matches = true;
-    touch.dispatchEvent(new Event("change"));
-    expect(notice()?.textContent).toContain("Subí el volumen");
-    expect(notice()?.nextElementSibling).toBe(b());
-    notice()?.click();
-    expect([b().textContent, b().getAttribute("aria-pressed")]).toEqual(["Sí", "true"]);
-    b().click();
-    expect(notice()).toBeNull();
-    expect(b().textContent).toBe("No");
-    b().click();
-    (await import("../i18n")).setLang("en");
-    expect(notice()?.textContent).toContain("Turn up the volume");
-    expect(b().textContent).toBe("On");
-    document.body.dataset.stand = "1";
-    await quieto();
-    expect(notice()).toBeNull();
-    delete document.body.dataset.stand;
-    await quieto();
-    expect(notice()).not.toBeNull();
-    const espera = sumar('<div class="espera espectador"><div class="espera-top"></div></div>');
-    await quieto();
-    expect(notice()).toBeNull();
-    espera.remove();
-    await quieto();
-    expect(notice()?.nextElementSibling).toBe(b());
-    touch.matches = false;
-    touch.dispatchEvent(new Event("change"));
-    expect(notice()).toBeNull();
   });
 
   it("tocarlo no adelanta la tarjeta ni el final del juego", async () => {

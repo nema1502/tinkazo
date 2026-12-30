@@ -12,7 +12,7 @@ it("rechaza un commit ajeno a origin/main antes de extraerlo y conserva la refer
     const script = "scripts/music-referencia.mjs";
     copyFileSync(join(import.meta.dirname, "music-referencia.mjs"), join(cwd, script));
     git("init", "-q");
-    const commit = () => git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "test", "--allow-empty", "--no-gpg-sign");
+    const commit = () => git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "test", "--allow-empty", "--no-gpg-sign");
     commit();
     git("update-ref", "refs/remotes/origin/main", "HEAD");
     commit();

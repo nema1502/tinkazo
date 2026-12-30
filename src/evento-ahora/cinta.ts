@@ -307,7 +307,8 @@ export function montarCinta(lugar: HTMLElement, hoja: HTMLElement, ventanas: Ven
   /** La cuenta vuelve un rato después de abrir la página: ahí recién se sabe de quién es el evento, y lo que quedó sin llegar a su página llega. */
   function alDia(): void {
     if (cuenta !== laCuenta()) {
-      deLuma = "";
+      // Entrar no cambia de quién es la lista que se cargó: el nombre propuesto sigue. Con otra cuenta, o al salir, se va.
+      if (cuenta) deLuma = "";
       cuenta = laCuenta();
       alAbrir();
     }

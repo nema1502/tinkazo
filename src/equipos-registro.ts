@@ -13,6 +13,7 @@ import { hasPollarKey, leerMarcaPollar } from "./stellar/pollar-config";
 import { clearSessionKind, loadBilletera, loadSessionKind, saveSessionKind } from "./stellar/session-store";
 import { cuentaDeLaSesion, entrarYRecordar, salirParaCambiar } from "./equipos/sesion";
 import { irAPagina } from "./se-va";
+import { copiarTexto } from "./ui/copiar-texto";
 import { mandarTexto } from "./ui/mandar";
 
 /**
@@ -54,7 +55,12 @@ if (raiz) {
         /* sin historial que tocar: el equipo sigue en este navegador */
       }
     },
-    compartir: (e) => mandarTexto(direccionCon(e)),
+    compartir: async (e) => {
+      const enlace = direccionCon(e), como = await mandarTexto(enlace);
+      if (como !== null) return como;
+      // El navegador de una app puede negar la ventana y el portapapeles: se copia con el respaldo y, si tampoco, el enlace queda a la vista.
+      return (await copiarTexto(enlace)) ? "copy" : { aMano: enlace };
+    },
     activo: equiposActivo(),
     red: network.name,
     hayGoogle,

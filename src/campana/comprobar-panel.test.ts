@@ -60,7 +60,7 @@ describe("la ventana de Comprobar yo", () => {
     const m = abrir();
     await m.contestar(BIEN);
     // Son tres cosas y no el comprobante entero, que además mira la transacción del sello.
-    expect(titulo()).toBe("Sello, lista y resultado coinciden");
+    expect(titulo()).toBe("Las tres cosas coinciden");
     expect(renglones()).toEqual([
       "si: La lista se selló antes de que saliera el número El número salió 45 segundos después.",
       "si: Tu cuenta está en la lista Estás en el renglón 14 de 120.",
@@ -90,8 +90,8 @@ describe("la ventana de Comprobar yo", () => {
   });
 
   it.each([
-    ["es", "Sello, lista y resultado coinciden"],
-    ["en", "Seal, list and result match"],
+    ["es", "Las tres cosas coinciden"],
+    ["en", "All three match"],
   ] as const)("resume lo comprobado sin afirmar quién es la persona anónima (%s)", async (idioma, resumen) => {
     const m = abrir({ idioma, quien: "anonima", consulta: () => ({ ...DATOS, persona: null }) });
     await m.contestar({ ...BIEN, lugar: null, segundos: null });
@@ -133,7 +133,7 @@ describe("la ventana de Comprobar yo", () => {
     expect(titulo()).toBe("Comprobando");
     expect(document.activeElement).toBe(ventana());
     await m.contestar(BIEN);
-    expect(titulo()).toBe("Sello, lista y resultado coinciden");
+    expect(titulo()).toBe("Las tres cosas coinciden");
     expect(consulta).toHaveBeenCalledTimes(2);
   });
 
@@ -215,7 +215,7 @@ describe("la ventana de Comprobar yo", () => {
   it("a quien ya salió en un sorteo anterior se lo dice, sin mandarlo a reclamar", async () => {
     const m = abrir({ quien: "ya-salio", buscarme: () => () => undefined });
     await m.contestar({ ...BIEN, lugar: null });
-    expect(titulo()).toBe("Sello, lista y resultado coinciden");
+    expect(titulo()).toBe("Las tres cosas coinciden");
     expect(renglones()[1]).toBe("si: La lista es la que se selló Ya saliste en un sorteo anterior. En este no participás.");
     expect(botones()).toEqual(["Listo", "Ver todos los detalles"]);
   });
@@ -293,7 +293,7 @@ describe("la ventana de Comprobar yo", () => {
     expect(m.comprobar.mock.calls[0]?.[0].signal?.aborted).toBe(true);
     await m.contestar(BIEN);
     expect(ventana()).toBeNull();
-    expect(document.body.textContent).not.toContain("Sello, lista y resultado coinciden");
+    expect(document.body.textContent).not.toContain("Las tres cosas coinciden");
   });
 
   it("se cierra con Escape y tocando afuera, y si la pantalla se repintó el foco va al botón nuevo", () => {

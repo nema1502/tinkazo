@@ -30,6 +30,12 @@ it("cada premio se mantiene junto y no sale la barra", () => {
   expect(estilo(".s-barra").display).toBe("none");
 });
 
+it("en papel cada plegado conserva su título, y no los dos que envuelven bloques con el suyo", () => {
+  imprimir("comprobar", '<section class="ev3"><details class="ev3-plegado"><summary>Lo que no se puede probar</summary><ul><li>Uno</li></ul></details></section><details class="tecnico" id="verdict-tech"><summary>Detalles</summary></details><details id="s-tecnico"><summary>Ver el detalle</summary><details id="s-avanzado"><summary>Avanzado</summary></details></details><button>Mandar</button><div class="ev3-panel"><form class="ev3-buscar"></form></div>');
+  for (const titulo of [".ev3 summary", "#verdict-tech > summary"]) expect(estilo(titulo).display, titulo).toBe("block");
+  for (const control of ["#s-tecnico > summary", "#s-avanzado > summary", "button", ".ev3-panel:has(> .ev3-buscar)"]) expect(estilo(control).display, control).toBe("none");
+});
+
 it("en papel se ve el contenido de los plegados sin abrirlos en pantalla", () => {
   imprimir("comprobar", '<details id="s-tecnico"><details id="s-avanzado"></details></details>');
   expect(document.head.textContent).toMatch(/details::details-content\s*\{[^}]*content-visibility: visible/);

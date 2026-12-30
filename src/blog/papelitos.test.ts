@@ -123,6 +123,21 @@ describe("al bajar los papelitos con nombres", () => {
       expect(tecla.hasAttribute("aria-disabled")).toBe(false);
     });
 
+    it(idioma + ": después de un fallo, compartir bien el PDF no deja escrito el error", async () => {
+      const { tecla, estado, foto, tocar } = preparar(idioma);
+      const cuenta = estado.textContent;
+      foto.mockImplementationOnce((listo) => listo(null));
+      tocar();
+      await vi.waitFor(() => expect(estado.textContent).toBe(DICHOS[idioma].fallo));
+      vi.stubGlobal("matchMedia", () => ({ matches: true }));
+      const compartir = vi.fn(async () => undefined);
+      vi.stubGlobal("navigator", { canShare: () => true, share: compartir });
+      tocar();
+      await vi.waitFor(() => expect(compartir).toHaveBeenCalledTimes(1));
+      await vi.waitFor(() => expect(tecla.hasAttribute("aria-disabled")).toBe(false));
+      expect(estado.textContent).toBe(cuenta);
+    });
+
     it(idioma + ": si el lienzo falla avisa y se puede volver a probar", async () => {
       const { tecla, estado, foto, tocar, bajar } = preparar(idioma);
       foto.mockImplementationOnce((listo) => listo(null));
