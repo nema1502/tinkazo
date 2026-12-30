@@ -9,5 +9,5 @@ export declare const PAGINAS_DE_LECTURA: readonly string[];
 /** El texto exacto del guion en línea. */
 export declare function textoDelVigia(): string;
 
-/** La página armada con el vigía antes de su primer archivo. `pagina` es su ruta o su nombre. */
-export declare function conVigia(html: string, pagina: string): string;
+/** La página armada con el vigía antes de su primer archivo. `pagina` es su ruta o su nombre, `herramienta`, los archivos que baja aparte, y `despues`, los que ella pide al arrancar. */
+export declare function conVigia(html: string, pagina: string, herramienta?: readonly string[], despues?: readonly string[]): string;

@@ -60,6 +60,14 @@ describe("el sitio armado como lo lee un buscador", () => {
     expect(problemasDeLoArmado(dist)).toContain(problema);
   });
 
+  it("solo la portada lleva la lista de lo que la herramienta baja aparte", () => {
+    const guion = '<script data-herramienta="main-1.js" data-despues="mundo-1.js"></script>';
+    escribir("index.html", pagina("index.html", { cabeza: guion }));
+    expect(problemasDeLoArmado(dist)).toEqual([]);
+    escribir("precios.html", pagina("precios.html", { cabeza: guion }));
+    expect(problemasDeLoArmado(dist)).toEqual(["precios.html: lleva la lista de lo que baja la herramienta (data-herramienta), y la bajaría entera"]);
+  });
+
   it("lo que no se lee no suma palabras: el menú, lo escondido, un guion, un molde ni la herramienta", () => {
     const relleno = palabras(400);
     const texto = `<p>${palabras(100)}</p><nav>${relleno}</nav><p hidden>${relleno}</p><script>${relleno}</script><template><p>${relleno}</p></template><section class="block app-only">${relleno}</section>`;

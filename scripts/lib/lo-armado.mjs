@@ -124,6 +124,7 @@ export function problemasDeLaPagina(pagina, html, publicas, direccion = direccio
   if (faltan.length) salida.push(`ni su menú ni su pie llevan a ${faltan.join(", ")}`);
   const marcadores = marcadoresDe(documento.documentElement);
   if (marcadores.length) salida.push(`tiene textos a medio llenar: ${marcadores.join(" ")}`);
+  if (pagina !== "index.html" && documento.querySelector("script[data-herramienta], script[data-despues]")) salida.push("lleva la lista de lo que baja la herramienta (data-herramienta), y la bajaría entera");
   return salida.map((p) => `${pagina}: ${p}`);
 }
 

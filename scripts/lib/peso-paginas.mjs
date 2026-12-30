@@ -4,24 +4,25 @@
  * estricta (`peso-participar.mjs`).
  *
  * El tope de cada una es lo que pesaba el día en que se anotó más un 3 %. No es una meta: es para que una página no engorde sin
- * que nadie se entere. Lo que se baja después con `import()`, las imágenes y los videos no cuentan.
+ * que nadie se entere. Lo que se baja después con `import()`, las imágenes y los videos no cuentan, salvo la herramienta: la portada la
+ * baja aparte y es casi todo el peso, así que tiene su propia medida (`pesoDeLaHerramienta`).
  *
  * Si un cambio pasa su tope, primero se mira si lo que suma puede bajar después. Si de verdad tiene que ir de entrada, se anota
  * acá la medida nueva, con la razón en el commit. Si una página adelgaza, conviene bajar su número.
  */
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { paginasPublicas } from "./paginas-publicas.mjs";
-import { comprimido, hojasDelHtml, trozosDelHtml } from "./peso-participar.mjs";
+import { comprimido, hojasDelHtml, loQueBajaCon, trozosDelHtml, trozosQueTraen } from "./peso-participar.mjs";
 
 /** Cuánto puede crecer cada página sobre lo anotado. */
 export const MARGEN = 0.03;
 
-/** Lo que pesaba cada página, en bytes comprimidos, el 22 de diciembre de 2026. La portada, el 23: lleva la herramienta, que elige entre el emblema y la persona. Los términos, el 23: dicen qué se guarda de un enlace con nombre. */
+/** Lo que pesaba cada página, en bytes comprimidos, el 22 de diciembre de 2026. La portada, el 29: la herramienta baja al pedirla, con su propia medida más abajo, los textos viajan por idioma y el guion que cuida la carga lleva la lista de lo que baja aparte. Los términos, el 23: dicen qué se guarda de un enlace con nombre. */
 export const MEDIDAS = {
   "como-funciona.html": 70780,
   "historia.html": 66787,
-  "index.html": 685625,
+  "index.html": 98747,
   "juegos.html": 67536,
   "marca.html": 120562,
   "precios.html": 66698,
@@ -37,26 +38,35 @@ export const MEDIDAS = {
 
 /**
  * Lo mismo con la cara nueva entera (`VITE_SITIO_NUEVO`, `VITE_MUNDO` y `VITE_ANOTARSE_NUEVO` en 1), que es otro HTML con otras hojas. La
- * portada pesa más que la de siempre porque comparte página con la herramienta y lleva las dos hojas y los textos de las dos. Las de
+ * portada, medida el 29, lleva las hojas de la cara nueva pero ya no arranca la herramienta de entrada. Las de
  * lectura pesan hasta un 40 % menos: por eso tienen su propia medida, que si no podrían engordar 25 KB sin que nadie se entere. Medidas
- * el 23 de diciembre de 2026. Juegos, el 24: al final lleva el botón de tres guías del blog, en los dos idiomas.
+ * el 23 de diciembre de 2026. Precios, términos y sorteo verificable, el 29: el código común quedó en más archivos, que la portada baja sin la herramienta, y el
+ * guion que cuida la carga suma lo que baja aparte. Juegos, el 24: al final lleva el botón de tres guías del blog, en los dos idiomas.
  */
 export const MEDIDAS_CARA_NUEVA = {
   "como-funciona.html": 45626,
   "historia.html": 41237,
-  "index.html": 698596,
+  "index.html": 112165,
   "juegos.html": 44010,
   "marca.html": 97955,
-  "precios.html": 40834,
+  "precios.html": 42538,
   "ruleta-de-nombres.html": 46346,
   "seguridad.html": 44500,
   "sorteo-en-clase.html": 45267,
   "sorteo-para-eventos.html": 46374,
   "sorteo-para-meetup.html": 54565,
-  "sorteo-verificable.html": 46793,
-  "terminos.html": 69841,
+  "sorteo-verificable.html": 48191,
+  "terminos.html": 72516,
   "vivo.html": 29594,
 };
+
+/** El módulo de la herramienta, que la portada baja con `import()` (`src/entrada-portada.ts`). */
+export const MODULO_DE_LA_HERRAMIENTA = "src/main.ts";
+
+/** Lo que suma la herramienta a lo que la portada ya pidió, con sus hojas principales, el 29 de diciembre de 2026. Lo paga quien entra directo, quien tiene su cuenta guardada y quien toca Entrar. */
+export const MEDIDA_DE_LA_HERRAMIENTA = 615648;
+/** Lo mismo con la cara nueva entera. */
+export const MEDIDA_DE_LA_HERRAMIENTA_CARA_NUEVA = 619778;
 
 /** No sale en un buscador, pero la abre cada persona que sigue un sorteo, con los datos de su celular. */
 export const DEL_CELULAR = ["vivo.html"];
@@ -80,6 +90,43 @@ export function pesoDe(dist, pagina) {
   const css = sumar(hojasDelHtml(texto));
   return { html: comprimido(html), js, css, total: comprimido(html) + js + css };
 }
+
+/**
+ * Lo que baja al pedir la herramienta: su trozo, todo lo que trae con él y sus hojas, sin lo que la portada ya pidió. Las principales
+ * (`src/herramienta-estilos.ts`) las pide ella al arrancar, con otro `import()`, y se suman por su nombre. Falla si no encuentra el trozo,
+ * la lista o esa hoja: sin eso, volvería a crecer sin que nadie se entere.
+ */
+export function pesoDeLaHerramienta(dist) {
+  const html = readFileSync(join(dist, "index.html"), "utf8");
+  const leer = (ruta) => readFileSync(join(dist, ruta.replace(/^\//u, "")));
+  const { js } = trozosDelHtml(html);
+  const trozos = trozosQueTraen(dist, MODULO_DE_LA_HERRAMIENTA);
+  if (trozos.length !== 1) throw new Error(`${MODULO_DE_LA_HERRAMIENTA} tiene que estar en un solo trozo y está en ${trozos.length}: sin él no se puede medir la herramienta.`);
+  if (js.includes(trozos[0])) throw new Error(`index.html baja ${trozos[0]} al abrir: la herramienta tiene que bajar aparte, con import().`);
+  const lista = js.map((ruta) => loQueBajaCon(leer(ruta).toString("utf8"), trozos[0])).find((l) => l !== null);
+  if (!lista) throw new Error(`No se pudo leer qué baja con ${trozos[0]}: el armado cambió la forma de escribirlo.`);
+  const principales = readdirSync(join(dist, "assets")).filter((f) => /^herramienta-estilos-[\w-]+\.css$/.test(f));
+  if (principales.length !== 1) throw new Error(`Las hojas de la herramienta (src/herramienta-estilos.ts) tienen que salir en un archivo, y salieron en ${principales.length}.`);
+  const ya = new Set([...js, ...hojasDelHtml(html)]);
+  const peso = { js: 0, css: 0, total: 0 };
+  for (const ruta of new Set([trozos[0], ...lista, `/assets/${principales[0]}`])) {
+    if (ya.has(ruta)) continue;
+    const bytes = comprimido(leer(ruta));
+    peso[ruta.endsWith(".css") ? "css" : "js"] += bytes;
+    peso.total += bytes;
+  }
+  return peso;
+}
+
+/** Si la herramienta pasa su tope, en una frase. */
+export function problemasDeLaHerramienta({ total }, medida = MEDIDA_DE_LA_HERRAMIENTA) {
+  const tope = Math.floor(medida * (1 + MARGEN));
+  return total <= tope ? [] : [`La herramienta (${MODULO_DE_LA_HERRAMIENTA}) pesa ${enKb(total)} y su tope es ${enKb(tope)} (${total} bytes contra ${tope}). Mirá si lo que suma puede bajar después, con import().`];
+}
+
+/** Y su renglón del informe. */
+export const informeDeLaHerramienta = (p, medida = MEDIDA_DE_LA_HERRAMIENTA) =>
+  `${"la herramienta, aparte".padEnd(28)} ${enKb(p.total).padStart(9)} de ${enKb(Math.floor(medida * (1 + MARGEN))).padStart(9)}   código ${enKb(p.js)}, estilos ${enKb(p.css)}   (${p.total})`;
 
 /** El peso de cada página pública de `dist/`, y el de la que abre quien sigue un sorteo. */
 export function medirPaginas(dist) {
