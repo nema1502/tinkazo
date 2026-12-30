@@ -97,7 +97,7 @@ describe("el markup de la ficha", () => {
   it("en la ficha no hay ningún enlace suelto: solo el botón de la campaña, que sale si el premio es plata", () => {
     // La única excepción es la palabra términos, en la línea que sale solo a quien no los aceptó al entrar (terminos-al-sellar.ts).
     const terminos = [...ficha().querySelectorAll("#tecla-terminos a")];
-    expect(terminos.map((a) => [a.getAttribute("href"), a.textContent])).toEqual([["/terminos.html", "términos"]]);
+    expect(terminos.map((a) => [a.getAttribute("href"), a.textContent])).toEqual([["/terminos.html", "términos (en otra pestaña)"]]);
     // Y la guía de Luma, un botón que se abre aparte y sale con sus pasos: la lista que se está armando no se pierde.
     const guia = $("luma-guia") as HTMLAnchorElement;
     expect([guia.getAttribute("href"), guia.target, guia.className, !!guia.closest("#luma-ayuda[hidden]")]).toEqual(["/blog/luma", "_blank", "ghost", true]);
