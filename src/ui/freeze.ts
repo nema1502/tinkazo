@@ -2414,9 +2414,12 @@ async function avisarDelPremio(e: unknown, numWinners: number): Promise<void> {
   }
   const salir = (motivo: string) => (): void => {
     void cerrarSesion({ paraCambiar: true })
-      .catch(() => undefined)
-      // Otra cuenta de correo o una billetera propia: la ventana de entrar, con su motivo.
-      .then(() => openPicker({ motivo: t("loginParaSellar"), detalle: t(motivo), volverA: $("btn-freeze"), ...(motivo === "premioMotivoBilletera" ? { paso: "billetera" as const } : {}) }));
+      // Si otra pestaña está sorteando o pagando, la sesión sigue adentro y el aviso ya dice qué hacer. Otro fallo entra igual a la ventana.
+      .then(() => true, (e: unknown) => !(e instanceof Error && e.message === "salir-pendiente"))
+      .then((seguir) => {
+        // Otra cuenta de correo o una billetera propia: la ventana de entrar, con su motivo.
+        if (seguir) return openPicker({ motivo: t("loginParaSellar"), detalle: t(motivo), volverA: $("btn-freeze"), ...(motivo === "premioMotivoBilletera" ? { paso: "billetera" as const } : {}) });
+      });
   };
   // Donde no anda ninguna billetera (el celular, por ahora, y el navegador de una app) no se la ofrece: cerraba la sesión para nada.
   const conBilletera = !enNavegadorDeApp(navigator.userAgent) && await import("../stellar/billeteras/catalogo").then((m) => m.seOfrecen(m.aparatoDeAca(), network.name).length > 0).catch(() => false);

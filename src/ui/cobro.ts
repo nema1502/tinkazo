@@ -505,8 +505,12 @@ export async function cobrarElPremio(sala: string, cuenta: string, clave: string
   };
   /** Con la dirección como estaba, la página recargada vuelve a pedir que entre, y la que entra también se pregunta. */
   const entrarConOtra = async (): Promise<void> => {
-    await cerrarSesion({ paraCambiar: true }).catch(() => undefined);
-    recargarPagina();
+    let ocupada = false;
+    await cerrarSesion({ paraCambiar: true }).catch((e: unknown) => {
+      // Otra pestaña está usando la cuenta: no se cerró y el aviso ya dice qué hacer.
+      ocupada = e instanceof Error && e.message === "salir-pendiente";
+    });
+    if (!ocupada) recargarPagina();
   };
   const noLlega = async (porque: "no-llega" | "sin-nombre" = "no-llega"): Promise<void> => {
     const eligio = await ventana([tx(porque)], ["avisar", "ver", "otra"], undefined, avisarle);

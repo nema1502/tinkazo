@@ -87,7 +87,12 @@ export async function cambiarDeCuentaReal(abrir: () => Promise<void>): Promise<v
   const w = activeWallet();
   if (w !== null && submitsItself(w)) {
     const { cerrarSesion } = await import("./wallet-ui");
-    await cerrarSesion({ paraCambiar: true }).catch(() => undefined);
+    let ocupada = false;
+    await cerrarSesion({ paraCambiar: true }).catch((e: unknown) => {
+      // Otra pestaña está usando la cuenta: no se cerró y el aviso ya dice qué hacer.
+      ocupada = e instanceof Error && e.message === "salir-pendiente";
+    });
+    if (ocupada) return;
   }
   await abrir();
 }

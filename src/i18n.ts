@@ -3776,6 +3776,7 @@ export const T: Record<Lang, Dict> = {
     cuentaCerradaEnOtra: "Esta cuenta ya se cerró en otra pestaña. Para usarla, terminá lo que quedó en esta y entrá de nuevo.",
     salirEsperaOtraPestana: "Cerraste tu sesión. En otra pestaña hay un sorteo o un pago sin terminar, o un sorteo sin guardar. Tu cuenta se cierra del todo cuando termine. Si nadie lo va a terminar, guardá el sorteo si falta y cerrá esa pestaña.",
     entrarEsperaUnSalir: "En otra pestaña hay un sorteo o un pago sin terminar con la cuenta de antes, o un sorteo sin guardar. Guardalo ahí y probá de nuevo, o esperá a que termine. Si nadie lo sigue, probá en unos 15 minutos.",
+    cambiarEsperaOtraPestana: "En otra pestaña hay un sorteo o un pago sin terminar con tu cuenta, o un sorteo sin guardar. Probá de nuevo cuando termine.",
     // Textos del 26 de octubre de 2026
     masResultado: "Más",
     masResultadoSinLista: "Más",
@@ -7330,6 +7331,7 @@ export const T: Record<Lang, Dict> = {
     cuentaCerradaEnOtra: "This account was already closed in another tab. To use it, finish what is left in this one and sign in again.",
     salirEsperaOtraPestana: "You signed out. Another tab has an unfinished draw or payment, or a draw not saved yet. Your account fully closes when it ends. If nobody is going to finish it, save the draw if needed and close that tab.",
     entrarEsperaUnSalir: "Another tab has an unfinished draw or payment with the previous account, or a draw not saved yet. Save it there and try again, or wait for it to end. If nobody goes on with it, try in about 15 minutes.",
+    cambiarEsperaOtraPestana: "Another tab has an unfinished draw or payment with your account, or a draw not saved yet. Try again when it ends.",
     // Textos del 26 de octubre de 2026
     masResultado: "More",
     masResultadoSinLista: "More",
