@@ -8,8 +8,3 @@ const enPalabras = (idioma: string): string =>
   new Intl.DateTimeFormat(idioma, { dateStyle: "long", timeZone: "UTC" }).format(new Date(DIA_DE_LAS_VISITAS));
 /** Ese día como lo dicen los términos. */
 export const LAS_VISITAS_DESDE = { es: enPalabras("es"), en: enPalabras("en-US") };
-/** Lo que suma la fecha de los términos (`tmMore4`): vale igual antes y después de ese día. */
-export const VIGENCIA_DE_LAS_VISITAS = {
-  es: `Desde el ${LAS_VISITAS_DESDE.es} valen también para nuestro conteo de visitas.`,
-  en: `From ${LAS_VISITAS_DESDE.en}, they also cover our visit count.`,
-};
