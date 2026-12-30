@@ -17,7 +17,8 @@ export class OneKey extends BilleteraPropia {
   protected async pedirCuenta(): Promise<unknown> {
     return extension()?.getPublicKey();
   }
-  protected async pedirFirma(xdr: string, networkPassphrase: string, address: string): Promise<unknown> {
+  protected async pedirFirma(xdr: string, networkPassphrase: string, address: string, justoAntesDeAbrir?: () => void): Promise<unknown> {
+    justoAntesDeAbrir?.();
     const r = await extension()?.signTransaction(xdr, { networkPassphrase, address });
     return typeof r === "string" ? r : r?.signedTxXdr;
   }
