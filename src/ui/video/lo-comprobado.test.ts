@@ -67,6 +67,8 @@ async function abrir(pagina: "verificar.html" | "evento.html"): Promise<HTMLButt
   const { ganadores: _g, ...suelto } = comprobante();
   const hash = pagina === "evento.html" ? await (await import("../../protocol/evento")).encodeEvento("Fiesta", [comprobante()], []) : `#r${Buffer.from(JSON.stringify(suelto), "utf8").toString("base64url")}`;
   history.replaceState(null, "", `/${pagina}${hash.startsWith("#") ? hash : `#${hash}`}`);
+  // El video dice quién ganó: en un evento sale cuando ya se vieron todos los shows.
+  localStorage.setItem("tinkazo.shows-vistos", JSON.stringify([`30000005:${HUELLA}:1`]));
   await (pagina === "evento.html" ? import("../../evento") : import("../../verify"));
   return vi.waitFor(() => {
     const b = document.querySelector<HTMLButtonElement>("[data-ver-video]");
@@ -96,6 +98,14 @@ afterEach(async () => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   history.replaceState(null, "", "/");
+});
+
+it("con todos los sorteos del evento ya vistos, el veredicto vuelve a tener Ver el show, que los pasa seguidos, y el video va después de la lista", async () => {
+  const video = await abrir("evento.html");
+  const arriba = document.querySelectorAll("#ev-veredicto [data-repeticion]");
+  expect([...arriba].map((b) => b.textContent)).toEqual(["Ver el show"]);
+  expect(document.querySelectorAll("[data-repeticion]")).toHaveLength(1);
+  expect(video.closest("#v-demas")).not.toBeNull();
 });
 
 describe.each(["verificar.html", "evento.html"] as const)("Ver el video en %s", (pagina) => {

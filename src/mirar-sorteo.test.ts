@@ -52,6 +52,7 @@ beforeEach(() => {
   }) as typeof setTimeout;
   vi.resetModules();
   document.body.removeAttribute("data-sellos");
+  localStorage.removeItem("tinkazo.shows-vistos");
   show.reproducir.mockReset().mockResolvedValue(true);
   show.adelantar.mockReset();
   contador.contarVeredicto.mockReset();
@@ -102,6 +103,7 @@ const JUEGO = "&juego=wheel";
 const conMenosMovimiento = () => vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("reduced-motion"), addEventListener() {}, addListener() {} }));
 const apurar = () => void (apuro = 10);
 const callado = () => document.body.classList.contains("s-callado");
+const LO_VIO = `${round}:${V.list_hash}:3`, vistos = () => JSON.parse(localStorage.getItem("tinkazo.shows-vistos") ?? "[]") as string[];
 const detalle = (main: Element) => main.querySelector("#verdict-detail")?.textContent;
 
 describe("un sorteo ya terminado", () => {
@@ -113,6 +115,13 @@ describe("un sorteo ya terminado", () => {
     expect(show.reproducir).not.toHaveBeenCalled();
     expect(document.body.classList.contains("s-callado")).toBe(false);
     expect(main.querySelector("#v-ver-quien, .v-suplentes")).toBeNull();
+    // Ya sabe quién ganó: la página de su evento no se lo vuelve a esconder.
+    expect(vistos()).toEqual([LO_VIO]);
+  });
+
+  it("con ?instant=1, que es de los controles automáticos, no queda anotado que alguien lo vio", async () => {
+    await enVerde(await abrir({ signature }, "&instant=1"));
+    expect(vistos()).toEqual([]);
   });
 
   it("el juego en la dirección no le cambia nada a uno que ya trae su número", async () => {
@@ -386,7 +395,10 @@ describe("con el número recién salido", () => {
     expect(document.body.classList.contains("s-callado")).toBe(true);
     const boton = main.querySelector<HTMLButtonElement>("#verdict #v-ver-quien")!;
     expect(boton.textContent).toBe("Ver quién ganó");
+    // Tapado no cuenta como visto: recién cuando lo pide.
+    expect(vistos()).toEqual([]);
     boton.click();
+    expect(vistos()).toEqual([LO_VIO]);
     expect(document.body.classList.contains("s-callado")).toBe(false);
     expect(main.querySelector("#v-ver-quien")).toBeNull();
     expect(document.activeElement?.id).toBe("v-winners");

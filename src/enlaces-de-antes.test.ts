@@ -83,6 +83,8 @@ async function abrirEnlace(enlace: string): Promise<void> {
   const f = u.pathname.slice(1);
   const entrada = { "verificar.html": () => import("./verify"), "evento.html": () => import("./evento"), "participar.html": () => import("./participar") }[f];
   if (!entrada) throw new Error(`${f} no es una página que se abra con un enlace`);
+  // En el evento, quién ganó se descubre en el show de cada sorteo (`evento-siempre-el-show.test.ts`). Acá se mira que todo siga estando.
+  if (f === "evento.html") u.searchParams.set("instant", "1");
   history.replaceState(null, "", u.pathname + u.search + u.hash);
   const leida = new DOMParser().parseFromString(readFileSync(join(process.cwd(), f), "utf8"), "text/html");
   for (const s of Array.from(leida.getElementsByTagName("script"))) s.remove();
