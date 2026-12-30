@@ -3,7 +3,8 @@ import { cortarSinPartirEmoji, sinSustitutosSueltos, stripInvisibles, stripInvis
 import { buscar, repetidos, vecesExacto } from "./buscar";
 import { canonicalList, listHash } from "./protocol/canonical";
 import { bytesToHex } from "./protocol/quicknet";
-import { buildList, decodeText, nameKey, parseTable, presets, rowPasses } from "./ui/csv";
+import { decodeText, nameKey, parseTable } from "./ui/csv";
+import { buildList, presets, rowPasses } from "./ui/quienes-entran";
 
 /**
  * Los caracteres van por su número y no escritos: en el código fuente

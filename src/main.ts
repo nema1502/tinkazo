@@ -55,7 +55,6 @@ import { abrirAlParticipante, correrLaPagina } from "./ui/participante-arranque"
 import { fijarElTema } from "./tema-forzado";
 import { precargarLlave } from "./llave/carga";
 import { precargarEsperaViva } from "./ui/espera-viva/index";
-import { abrirTutorial, initTutorial } from "./ui/tutorial";
 import { cerrarSalidaDelStand, enEnsayo, enPractica, enStand } from "./ensayo-modo";
 import { musicOn, toggleMusic } from "./music";
 import { rotateWords } from "./ui/rotar";
@@ -366,7 +365,26 @@ const iniciarBarra = (): void => initSiguiente({ segundos: secondsToRound });
 if (desdePortada && document.querySelector("[data-tocado][data-cta-entrar]")) setTimeout(iniciarBarra);
 else iniciarBarra();
 // "¿Cómo se usa?", que mira en qué paso se está, y lo que se abre y se cierra en la ficha.
-initTutorial();
+let ayuda: Promise<typeof import("./ui/tutorial")> | null = null;
+let ayudaLista = false;
+/** La parte de la ayuda, armada una sola vez. Si falló, el toque que sigue la vuelve a pedir. */
+const bajarLaAyuda = (): NonNullable<typeof ayuda> =>
+  (ayuda ??= conSalida(import("./ui/tutorial"), (m) => {
+    m.initTutorial();
+    ayudaLista = true;
+    return m;
+  }, (motivo) => {
+    ayuda = null;
+    throw motivo;
+  }));
+const abrirLaAyuda = (desde: "button" | "menu" | "end"): void => void conSalida(bajarLaAyuda(), (m) => m.abrirTutorial(desde), () => avisarQueNoCargo());
+void cargaOpcional(bajarLaAyuda());
+// Mientras no llegó, el botón la espera. Después lo atiende ella sola, que también lo cierra.
+document.getElementById("btn-como")?.addEventListener("click", () => ayudaLista || abrirLaAyuda("button"));
+// La ventana de importar una lista baja sola en un rato libre, antes de que alguien pegue la suya.
+const adelantarLaVentana = (): void => void cargaOpcional(import("./ui/importer"));
+if (typeof requestIdleCallback === "function") requestIdleCallback(adelantarLaVentana, { timeout: 3000 });
+else setTimeout(adelantarLaVentana, 1500);
 // La vitrina de juegos (#626), solo con `?vitrina=1`: moverse en ella elige el juego.
 /** Lo que verifica la cuenta (#849), una vez que bajó. Se la nombra solo detrás de su llave: apagada, el armado borra todo esto. */
 let laCuenta: typeof import("./confirmado/arranque") | null = null;
@@ -483,8 +501,8 @@ function initVistas(): void {
       // dirección vuelve a "#sortear": recargar no lo vuelve a abrir solo.
       history.replaceState(null, "", `${location.pathname}${location.search}#sortear`);
       setVista("app", "nuevo");
-      // El tutorial ya viaja en el módulo diferido de la herramienta. Se abre después de initTutorial.
-      queueMicrotask(() => abrirTutorial(h === "#como-se-usa-fin" ? "end" : "menu"));
+      // Con la herramienta diferida esta dirección se lee antes de que la ayuda esté armada, más abajo: se pide después.
+      queueMicrotask(() => abrirLaAyuda(h === "#como-se-usa-fin" ? "end" : "menu"));
     } else return false;
     return true;
   };

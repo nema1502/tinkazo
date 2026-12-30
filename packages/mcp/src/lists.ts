@@ -1,7 +1,8 @@
 import { constants } from "node:fs";
 import { open, realpath, stat } from "node:fs/promises";
 import { basename, extname, isAbsolute, relative, resolve, sep } from "node:path";
-import { cleanName, decodeText, dropListHeader, nameKey, parseTable, presets, quitarNumeracion, statusColumn, type Table } from "../../../src/ui/csv";
+import { cleanName, decodeText, dropListHeader, nameKey, parseTable, quitarNumeracion, type Table } from "../../../src/ui/csv";
+import { presets, statusColumn } from "../../../src/ui/quienes-entran";
 import { textoDeExcel } from "../../../src/ui/excel";
 import { stripInvisiblesByLine } from "../../../src/invisibles";
 import { canonicalList } from "../../../src/protocol/canonical";

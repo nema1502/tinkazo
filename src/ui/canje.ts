@@ -3,6 +3,7 @@ import { esc } from "../dom";
 import { getLang, t } from "../i18n";
 import { idDeCanje, leerCuenta, pedirCanje } from "../stellar/cuenta-api";
 import { urlDeCuenta } from "../stellar/cuenta-config";
+import { textoDelCanje as tc } from "./canje-textos";
 import { botonPrincipal, abrirDialogo, lineaDeEstado } from "./dialogo";
 import { escanear, puedeEscanear } from "./escaner";
 import { con } from "./monedas-vista";
@@ -45,15 +46,15 @@ export function abrirCanje(): void {
   const camara = puedeEscanear();
 
   d.cuerpo.innerHTML =
-    `<p class="saldo-lead">${esc(t("canjeLead"))}</p>` +
-    `<section class="acct-sec"><label class="kicker" for="canje-token">${esc(t("canjeToken"))}</label>` +
+    `<p class="saldo-lead">${esc(tc("canjeLead"))}</p>` +
+    `<section class="acct-sec"><label class="kicker" for="canje-token">${esc(tc("canjeToken"))}</label>` +
     `<input id="canje-token" class="saldo-bs" type="password" autocomplete="off" spellcheck="false" value="${esc(leerToken())}">` +
-    `<p class="note">${esc(t("canjeTokenAyuda"))}</p></section>` +
-    `<section class="acct-sec"><label class="kicker" for="canje-cuenta">${esc(t("canjeCuenta"))}</label>` +
-    `<input id="canje-cuenta" class="saldo-bs" type="text" autocomplete="off" spellcheck="false" placeholder="${esc(t("canjeCuentaPh"))}">` +
-    (camara ? `<div class="acct-more"><button type="button" class="mini" data-canje="escanear">${esc(t("canjeEscanear"))}</button></div><video class="canje-video" data-canje="video" muted hidden></video>` : "") +
+    `<p class="note">${esc(tc("canjeTokenAyuda"))}</p></section>` +
+    `<section class="acct-sec"><label class="kicker" for="canje-cuenta">${esc(tc("canjeCuenta"))}</label>` +
+    `<input id="canje-cuenta" class="saldo-bs" type="text" autocomplete="off" spellcheck="false" placeholder="${esc(tc("canjeCuentaPh"))}">` +
+    (camara ? `<div class="acct-more"><button type="button" class="mini" data-canje="escanear">${esc(tc("canjeEscanear"))}</button></div><video class="canje-video" data-canje="video" muted hidden></video>` : "") +
     `<p class="canje-saldo" data-canje="saldo" role="status" aria-live="polite"></p></section>` +
-    `<section class="acct-sec" data-canje="items" hidden><h3 class="kicker">${esc(t("canjeElegir"))}</h3><div class="canje-items" role="radiogroup"></div></section>`;
+    `<section class="acct-sec" data-canje="items" hidden><h3 class="kicker">${esc(tc("canjeElegir"))}</h3><div class="canje-items" role="radiogroup"></div></section>`;
 
   const token = d.cuerpo.querySelector<HTMLInputElement>("#canje-token") as HTMLInputElement;
   const campo = d.cuerpo.querySelector<HTMLInputElement>("#canje-cuenta") as HTMLInputElement;
@@ -63,7 +64,7 @@ export function abrirCanje(): void {
   const video = d.cuerpo.querySelector<HTMLVideoElement>('[data-canje="video"]');
 
   const estado = lineaDeEstado();
-  const boton = botonPrincipal(t("canjeBotonVacio"));
+  const boton = botonPrincipal(tc("canjeBotonVacio"));
   boton.disabled = true;
   d.pie.append(estado, boton);
 
@@ -79,7 +80,7 @@ export function abrirCanje(): void {
 
   const actualizarBoton = (): void => {
     const item = vista?.catalogo.find((c) => c.codigo === elegido);
-    boton.textContent = hecho ? t("canjeNuevo") : item ? con(t("canjeBoton"), { nombre: nombreDe(item) }) : t("canjeBotonVacio");
+    boton.textContent = hecho ? tc("canjeNuevo") : item ? con(tc("canjeBoton"), { nombre: nombreDe(item) }) : tc("canjeBotonVacio");
     boton.disabled = hecho ? false : !(item && vista && vista.saldo >= item.costo && token.value.trim().length > 0);
   };
 
@@ -122,14 +123,14 @@ export function abrirCanje(): void {
     if (!nueva) {
       cuenta = null;
       vista = null;
-      saldoEl.textContent = valor.trim() ? t("canjeSinCuenta") : "";
+      saldoEl.textContent = valor.trim() ? tc("canjeSinCuenta") : "";
       pintarItems();
       actualizarBoton();
       return;
     }
     if (nueva !== cuenta) intento = null;
     cuenta = nueva;
-    saldoEl.textContent = t("canjeMirando");
+    saldoEl.textContent = tc("canjeMirando");
     void leerCuenta(base, nueva).then((v) => {
       if (mio !== pedido) return;
       vista = v;
@@ -139,7 +140,7 @@ export function abrirCanje(): void {
         actualizarBoton();
         return;
       }
-      saldoEl.textContent = con(t("canjeSaldo"), { n: v.saldo });
+      saldoEl.textContent = con(tc("canjeSaldo"), { n: v.saldo });
       // Lo primero que le alcanza, para que el caso común sea un solo toque.
       if (!v.catalogo.some((c) => c.codigo === elegido && v.saldo >= c.costo)) elegido = v.catalogo.find((c) => v.saldo >= c.costo)?.codigo ?? null;
       pintarItems();
@@ -195,8 +196,8 @@ export function abrirCanje(): void {
         intento = null;
         hecho = true;
         estado.classList.add("ok");
-        estado.textContent = r.repetido ? t("canjeRepetido") : con(t("canjeHecho"), { nombre: nombreDe(item), n: r.saldo });
-        saldoEl.textContent = con(t("canjeSaldo"), { n: r.saldo });
+        estado.textContent = r.repetido ? tc("canjeRepetido") : con(tc("canjeHecho"), { nombre: nombreDe(item), n: r.saldo });
+        saldoEl.textContent = con(tc("canjeSaldo"), { n: r.saldo });
         if (vista) vista = { ...vista, saldo: r.saldo };
         actualizarBoton();
         return;
@@ -204,11 +205,11 @@ export function abrirCanje(): void {
       if (r.estado === "saldo") {
         // Alguien más canjeó antes: se actualiza el saldo y se dice cuánto falta. El intento se renueva.
         intento = null;
-        estado.textContent = con(t("canjeFalta"), { n: r.falta });
+        estado.textContent = con(tc("canjeFalta"), { n: r.falta });
         if (vista) vista = { ...vista, saldo: r.saldo };
-        saldoEl.textContent = con(t("canjeSaldo"), { n: r.saldo });
+        saldoEl.textContent = con(tc("canjeSaldo"), { n: r.saldo });
         pintarItems();
-      } else estado.textContent = t(r.estado === "token" ? "canjeTokenMal" : r.estado === "apagado" ? "canjeApagado" : "canjeError");
+      } else estado.textContent = r.estado === "token" ? tc("canjeTokenMal") : r.estado === "apagado" ? tc("canjeApagado") : t("canjeError");
       actualizarBoton();
     });
   });

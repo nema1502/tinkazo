@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ImportResult } from "./importer";
+import type { ImportResult } from "./importer-estado";
 
 /**
  * Pegar otra lista después de Cambiar lista (issue 624), con el cuadro de verdad (`participants.ts`) y el resultado de
@@ -19,9 +19,9 @@ const h = vi.hoisted(() => ({
 }));
 
 // La ventana de importar, de mentira: guarda qué hacer al elegir. Lo demás del importador es el de verdad.
-vi.mock("./importer", async (orig) => ({
-  ...(await orig<typeof import("./importer")>()),
-  openImporter: (_s: unknown, alElegir: (r: ImportResult) => void) => {
+vi.mock("./importer-estado", async (orig) => ({
+  ...(await orig<typeof import("./importer-estado")>()),
+  abrirVentana: (_s: unknown, alElegir: (r: ImportResult) => void) => {
     h.elegir = alElegir;
   },
 }));
@@ -155,6 +155,27 @@ async function cambiada(): Promise<typeof import("./draw")> {
   expect($("again-note").textContent).toBe(NOTA);
   // Quedan tres: Cambiar lista bajó Cuántos ganan a dos.
   expect(nw()).toBe("2");
+  return draw;
+}
+
+/** Dos personas y dos premios: salen las dos, y el cuadro queda vacío con la nota y Devolver a la lista. */
+async function vacia(): Promise<typeof import("./draw")> {
+  const p = await import("./participants");
+  const g = await import("./ganadores");
+  const turnos = await import("./turnos");
+  h.p = p;
+  p.bindParticipants();
+  g.montarGanadores();
+  turnos.montarTurnos();
+  g.ponerGanadores(2);
+  const { app } = await import("../state");
+  h.app = app;
+  app.drawn = { winners: [0, 1], beacon: { round: 1, randomness: "00", signature: "00" } };
+  app.frozen = { names: ["Ana Rojas", "Beto Paz"], listHash: "00".repeat(32), ts: 1, at: "", prize: "Una pizza", round: 1, raffleId: 1n } as never;
+  const draw = await import("./draw");
+  draw.newDraw("otraLista");
+  expect(ta().value).toBe("");
+  expect(seVe("btn-devolver")).toBe(true);
   return draw;
 }
 
@@ -414,26 +435,6 @@ describe("sacar de la lista a quien ganó antes, después de Cambiar lista", () 
 });
 
 describe("si ganaron todos y Cambiar lista dejó el cuadro vacío", () => {
-  /** Dos personas y dos premios: salen las dos, y el cuadro queda vacío con la nota y Devolver a la lista. */
-  async function vacia(): Promise<typeof import("./draw")> {
-    const p = await import("./participants");
-    const g = await import("./ganadores");
-    const turnos = await import("./turnos");
-    h.p = p;
-    p.bindParticipants();
-    g.montarGanadores();
-    turnos.montarTurnos();
-    g.ponerGanadores(2);
-    const { app } = await import("../state");
-    h.app = app;
-    app.drawn = { winners: [0, 1], beacon: { round: 1, randomness: "00", signature: "00" } };
-    app.frozen = { names: ["Ana Rojas", "Beto Paz"], listHash: "00".repeat(32), ts: 1, at: "", prize: "Una pizza", round: 1, raffleId: 1n } as never;
-    const draw = await import("./draw");
-    draw.newDraw("otraLista");
-    expect(ta().value).toBe("");
-    expect(seVe("btn-devolver")).toBe(true);
-    return draw;
-  }
   const NOTA_VACIA = "Ana Rojas y Beto Paz ya ganaron y salieron de la lista.";
 
   it("pegar una lista es solo pegarla: no hay nada que reemplazar, y la nota y Devolver a la lista siguen", async () => {
@@ -595,6 +596,43 @@ describe("volver a editar la selección de un archivo que sumó un nombre (#644)
     expect(ta().value.split("\n").filter(Boolean)).toEqual(["Ana Rojas", "Nora Gil", "Mesa 4", "Rosa Quispe"]);
     expect(seVe("again-note")).toBe(true);
     expect($("again-note").textContent).toBe(NOTA);
+  });
+});
+
+describe("con «Apellido, Nombre», editar la selección saca a quien se destilda (#593)", () => {
+  const seleccion = (names: string[]): ImportResult => ({ names, picked: names.length, total: 3, mode: "other", hand: 0, source: null, skipped: 0, invisibles: 0 });
+  const ARCHIVO = "nombre,correo\nRosa Quispe,rosa@example.org\nLuis Mamani,luis@example.org";
+  const quedan = (): string[] => ta().value.split("\n").filter(Boolean);
+  afterEach(async () => (await import("./momentos/sumar-lista")).ponerCargaQueSuma(() => false));
+
+  it.each([["la lista nueva reemplazó a la de quienes quedaban", false], ["el cuadro había quedado vacío", true]])("cuando %s", async (_cuando, vacio) => {
+    await (vacio ? vacia() : cambiada());
+    (await import("./momentos/sumar-lista")).ponerCargaQueSuma(() => true);
+    const p = await import("./participants");
+    p.loadFile(ARCHIVO, "invitados.csv");
+    h.elegir?.(seleccion(["Mamani, Juan", "Mamani, Rosa", "Flores, Ana"]));
+    expect(quedan()).toEqual(["Mamani, Juan", "Mamani, Rosa", "Flores, Ana"]);
+    $("csv-edit").click();
+    h.elegir?.(seleccion(["Mamani, Juan"]));
+    expect(quedan()).toEqual(["Mamani, Juan"]);
+    // Y volver a marcarla la trae otra vez, una sola.
+    $("csv-edit").click();
+    h.elegir?.(seleccion(["Mamani, Juan", "Flores, Ana"]));
+    expect(quedan()).toEqual(["Mamani, Juan", "Flores, Ana"]);
+  });
+
+  it("quien ganó y se sacó de la lista no vuelve al confirmar otra vez", async () => {
+    await cambiada();
+    const p = await import("./participants"), yg = await import("./ya-ganaron");
+    yg.anotarQuienesGanaron([["Mamani", "Mamani"]], "antes");
+    p.loadFile(ARCHIVO, "invitados.csv");
+    h.elegir?.(seleccion(["Mamani, Juan"]));
+    expect(quedan()).toEqual(["Ana Rojas", "Nora Gil", "Mesa 4", "Mamani, Juan"]);
+    $("ya-ganaron-sacar").click();
+    expect(quedan()).toEqual(["Ana Rojas", "Nora Gil", "Mesa 4"]);
+    $("csv-edit").click();
+    h.elegir?.(seleccion(["Mamani, Juan", "Quispe, Ana"]));
+    expect(quedan()).toEqual(["Ana Rojas", "Nora Gil", "Mesa 4", "Quispe, Ana"]);
   });
 });
 
