@@ -615,7 +615,7 @@
   .winner-fila:has(.ausente-q) { grid-column: 1 / -1; flex-wrap: wrap; }
   .winner-fila:has(.ausente-q) .ausente { flex: 1 1 100%; }
   @media (max-width: 460px) { .winner-fila { padding: 6px 8px; } .winner-fila .winner-name { font-size: 20px; } }
-  /* El orden de turnos (src/ui/resultado-ganadores.ts): «Turno 12» ocupa más que «#12»; y «Copiar el orden» debajo de la lista. */
+  /* El orden de turnos (src/ui/resultado-ganadores.ts): «Turno 12» ocupa más que «#12»; y «Mandar el orden» debajo de la lista. */
   .winner-turnos .winner-num { min-width: 7ch; }
   .turnos-copiar { margin-top: 14px; }
   /* El de arriba de una lista larga: separa de la lista que sigue, no del título. */
@@ -640,6 +640,8 @@
     .winner-turnos .turno-resto .winner-name { flex: 1 1 auto; min-width: auto; max-width: 100%; overflow-wrap: break-word; }
     .winner-turnos .turno-resto .turno-avisar { margin-left: auto; }
   }
+  /* El aviso que no se pudo mandar ni copiar queda escrito en su renglón, debajo del nombre. */
+  .winner-turnos .winner-fila:has(.turnos-texto) { grid-column: 1 / -1; flex-wrap: wrap; }
   .turnos-texto { display: block; box-sizing: border-box; width: 100%; min-height: 6em; margin-top: 10px; font: inherit; }
   /* Amigo secreto (src/ui/draw.ts, pintarAmigo y reveal). El resultado lleva la marca #winner-box.es-amigo: se ve la lista
      de personas en el orden pegado, cada una con Copiar enlace, y el aviso chico del comprobante. Lo demás del resultado
@@ -1827,7 +1829,12 @@
 
   /* Tarjetas: por qué confiar y para quién. */
   .cards3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 18px; margin-top: 18px; }
-  .cards3 article { background: var(--card); border: var(--bw) solid var(--ink); box-shadow: var(--sh); padding: 20px; }
+  .cards3 article, .cards3 a.ir-a-turnos { background: var(--card); border: var(--bw) solid var(--ink); box-shadow: var(--sh); padding: 20px; }
+  /* La que se toca se levanta al pasar y se hunde al apretar, como los botones. */
+  .cards3 a.ir-a-turnos { color: inherit; text-decoration: none; transition: transform 0.08s, box-shadow 0.08s; }
+  .cards3 a.ir-a-turnos:is(:hover, :focus-visible) { transform: translate(-2px, -2px); box-shadow: 8px 8px 0 var(--ink); }
+  .cards3 a.ir-a-turnos:focus-visible { outline: 3px solid var(--magenta); outline-offset: 3px; }
+  .cards3 a.ir-a-turnos:active { transform: translate(3px, 3px); box-shadow: 1px 1px 0 var(--ink); }
   .conf-video { margin: 22px auto 0; max-width: 640px; }
   .conf-video video { display: block; width: 100%; height: auto; background: var(--ink); border: var(--bw) solid var(--ink); box-shadow: var(--sh); }
   .conf-video figcaption { text-align: center; font-size: 14px; color: var(--ink2); padding-top: 8px; }
@@ -2449,7 +2456,9 @@
   .sala-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px; }
   /* La letra la ajusta sala.ts para que entren todos; las columnas crecen con ella. */
   .sala-nombres { margin: 0; padding: 0 0 0 2.2em; column-width: 10.5em; column-gap: 2.6em; overflow-y: auto; font-size: 20px; font-weight: 700; line-height: 1.45; }
+  .sala-nombres[data-tramos] { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5em), 1fr)); align-content: start; columns: auto; }
   .sala-nombres li { break-inside: avoid; overflow-wrap: anywhere; }
+  .sala-nombres[data-tramos] > li[data-cortada] { opacity: 0; }
   .sala-nombres li.rep, .lista-nombres li.rep { color: var(--magenta-ink); }
   .sala-nombres li em, .lista-nombres li em { font-style: normal; font-size: max(14px, 0.72em); text-transform: uppercase; letter-spacing: 0.08em; border: 2px solid currentColor; padding: 0 4px; margin-left: 4px; }
   .sala-qr { display: flex; flex-direction: column; align-items: center; gap: 8px; align-self: start; background: var(--card); border: var(--bw) solid var(--ink); box-shadow: var(--sh); padding: 14px; }
@@ -3162,6 +3171,11 @@
   .st-top > * { pointer-events: auto; }
   .st-actions { gap: 12px; transition: opacity 0.35s ease; }
   .st-actions button { min-height: 48px; font-size: clamp(16px, 2.7vh, 44px); padding: 8px 18px; }
+  @media (pointer: fine) {
+    /* Solo donde alguien lo hace volver al mover el mouse (estadio-controles.ts): quien mira desde su compu no los tiene. */
+    .stadium.st-controles:not(.st-vivo), .stadium.st-controles:not(.st-vivo) *,
+    .sin-puntero, .sin-puntero * { cursor: none !important; }
+  }
   .stadium:not(.st-vivo) .st-actions { opacity: 0; pointer-events: none; }
   .stadium:not(.st-vivo) .st-actions:focus-within { opacity: 1; pointer-events: auto; }
   .commentary {

@@ -1,6 +1,7 @@
 import "./qr-grande.css";
 import { type Lang, getLang } from "../idioma";
 import { mandarTexto } from "./mandar";
+import { ocultarPunteroQuieto } from "./puntero";
 import { pintarQr, pintarQrDelComprobante } from "./qr";
 import { loQueDice } from "./qr-dicho";
 import { type LoQueDiceElCodigo, type ParaQueEs, comoSeDice, darleElTeclado, loMarcado, SE_TOCO_SELLAR } from "./qr-tocar";
@@ -173,9 +174,10 @@ export function abrirEnGrande({ desde: tocado, para, dibujo: suyo, enlace: prime
       dibujo = loMarcado(igual)?.dibujo ?? igual;
     }, POR_SI_VUELVE_MS);
   });
-  const soltar = new AbortController(), en = { signal: soltar.signal };
+  const soltar = new AbortController(), en = { signal: soltar.signal }, soltarPuntero = ocultarPunteroQuieto(d);
   d.addEventListener("close", () => {
     soltar.abort();
+    soltarPuntero();
     mira.disconnect();
     clearTimeout(porSiVuelve);
     darleElTeclado(null);
@@ -200,6 +202,8 @@ export function abrirEnGrande({ desde: tocado, para, dibujo: suyo, enlace: prime
   addEventListener("resize", pintar, en);
   mira.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["src", "hidden", "style", "open"] });
   darleElTeclado((e) => {
+    // Recargar no es de esta ventana: con un sorteo en camino lo frena quien cuida el momento (`teclas-de-presentacion.ts`).
+    if (e.key === "F5") return;
     e.stopImmediatePropagation();
     if (e.key !== "Escape") return;
     e.preventDefault();

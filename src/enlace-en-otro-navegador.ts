@@ -1,7 +1,7 @@
 import "./enlace-en-otro-navegador.css";
 import { texto as t } from "./idioma";
 import { sabeDescomprimir } from "./sabe-descomprimir";
-import { copiarTexto } from "./ui/mandar";
+import { copiarTexto, dejarElegido } from "./ui/copiar-texto";
 
 /** Si falta el formato, reenviar el mismo enlace a este navegador no ayuda. */
 export function ofrecerOtroNavegador(error: HTMLElement): void {
@@ -31,12 +31,8 @@ export function ofrecerOtroNavegador(error: HTMLElement): void {
       boton.textContent = t("salaCopiado");
       return;
     }
-    // Sin permiso para copiar, dejar seleccionado el enlace para copiarlo a mano.
-    const campo = document.createElement("input");
-    campo.readOnly = true;
-    campo.value = url;
-    campo.setAttribute("aria-label", t("evCopiar"));
-    boton.replaceWith(campo);
-    campo.select();
+    // No dejó: el botón sigue, para probar otra vez, y el enlace queda abajo, ya elegido, para copiarlo a mano.
+    error.querySelector("input")?.remove();
+    dejarElegido(url, t("evCopiar"), boton);
   });
 }

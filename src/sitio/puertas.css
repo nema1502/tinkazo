@@ -63,6 +63,12 @@
 .s-contenido .s-carta h3 { font-size: clamp(21px, 6.4vw, 25px); }
 .s-carta p { margin-top: 8px; }
 
+/* La que se toca es una tecla: tiene el canto de las teclas, se levanta al pasar y se hunde al apretar. */
+.s-cartas > a.ir-a-turnos { color: inherit; text-decoration: none; box-shadow: 0 7px 0 var(--s-canto-tecla); transition: transform 80ms linear, box-shadow 80ms linear; }
+.s-cartas > a.ir-a-turnos:is(:hover, :focus-visible) { transform: translateY(-3px); box-shadow: 0 10px 0 var(--s-canto-tecla); }
+.s-cartas > a.ir-a-turnos:focus-visible { outline: 3px solid var(--ink); outline-offset: 14px; }
+.s-cartas > a.ir-a-turnos:active { transform: translateY(7px); box-shadow: none; }
+
 .s-contenido .linea h3 { color: var(--ink); }
 .s-contenido h2 + :is(.linea, .notas, .row) { margin-top: 24px; }
 
