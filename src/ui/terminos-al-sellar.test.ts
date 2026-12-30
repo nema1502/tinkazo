@@ -48,6 +48,9 @@ describe("los términos, para quien no pasó por la ventana de entrar", () => {
     expect(linea().closest(".tecla")).not.toBeNull();
     expect(linea().hidden).toBe(true);
     expect(linea().dataset.iHtml).toBe("sellarTerminos");
+    expect(linea().innerHTML).toBe(T.es.sellarTerminos);
+    expect(linea().querySelector("a")?.target).toBe("_blank");
+    expect(linea().querySelector("a")?.rel).toBe("noopener");
     expect(linea().querySelector("a")?.getAttribute("href")).toBe("/terminos.html");
   });
 
@@ -170,8 +173,8 @@ describe("los términos, para quien no pasó por la ventana de entrar", () => {
   });
 
   it("el texto está en los dos idiomas, con el enlace solo en la palabra términos", () => {
-    expect(T.es.sellarTerminos).toBe('Al sellar aceptás los <a href="/terminos.html">términos</a>.');
-    expect(T.en.sellarTerminos).toBe('By sealing you accept the <a href="/terminos.html">terms</a>.');
+    expect(T.es.sellarTerminos).toBe('Al sellar aceptás los <a href="/terminos.html" target="_blank" rel="noopener">términos<span class="sr-only"> (en otra pestaña)</span></a>.');
+    expect(T.en.sellarTerminos).toBe('By sealing you accept the <a href="/terminos.html" target="_blank" rel="noopener">terms<span class="sr-only"> (in a new tab)</span></a>.');
   });
 
   it("anotarlos al entrar esconde la línea en el acto, aunque la sesión se haya pintado antes", async () => {
