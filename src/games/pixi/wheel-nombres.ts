@@ -182,6 +182,10 @@ export const seVeSuNombre = (desdeLaTraba: number): number => (desdeLaTraba <= 0
 
 /** Cuánto más grande va el nombre de quien tiene la luz, y el de quien se quedó con ella, si entra (`nombresEncendidos`). */
 export const CON_LUZ = 1.35, SE_QUEDO = 1.7;
+/** Hasta cuántos gajos por segundo real la flecha pasa lo bastante despacio para nombrar a quien señala: cada gajo dura al menos 0,4 s, lo mismo que `NOMBRA_BAJO_DE` en `wheel-beats.ts`. */
+export const SE_NOMBRA_BAJO_DE = 2.5;
+/** Si a `w` gajos por segundo real la flecha ya señala a alguien el tiempo suficiente para leer su nombre. */
+export const seNombraAlQueSenala = (w: number): boolean => w <= SE_NOMBRA_BAJO_DE;
 /** Cuánto se ven los nombres de los demás mientras la luz está en alguien. */
 export const SIN_LUZ = 0.62;
 /**

@@ -16,7 +16,7 @@ import { lugarDe } from "./kit/respuestas";
 import { exponerNino } from "./nino";
 import { W0 } from "./wheel-motion";
 import { flechasDeLaRuleta, horasDeLaRuleta } from "./ruleta-giros";
-import { azarDelLugar, finalDeLaRuleta, flechasA, flechasDeLosPremios, planGiro, ruedaDe, unidadDe, SEGS, type PlanDeGiro } from "./wheel-lugares";
+import { azarDelLugar, finalDeLaRuleta, flechasA, flechasEnteras, flechasDeLosPremios, planGiro, ruedaDe, unidadDe, SEGS, type PlanDeGiro } from "./wheel-lugares";
 import { semillaDe } from "./kit/azar";
 import { wheelFinalView, wheelInBox, wheelSelectedBody } from "./wheel-zoom-final";
 import { BANDA_DEL_GAJO, GOLPE_3D, LLEGA_S, PARTE_DE_QUIEN_GANO, MEDALLA_EN, cajaDeLaRueda, cartelQueViene, gajoDeLaFlecha, gajoEnLaCorona, golpeDeLaCorona, radioDeMedalla, ritmoDeLaCorona, ritmoSinSaltos, techoDelRebote, tomaDeLaCorona, zoomALaCara } from "./wheel-corona";
@@ -32,7 +32,7 @@ import { enchufar3D, entradaBase } from "../tres/enchufe";
 import { decisivo as momentoDecisivo } from "./decisivo";
 import { HOLGURA_3D } from "./ganador-altura";
 import { CartelitosDeLaRuleta } from "./wheel-cartelitos";
-import { ANGOSTA, enSuBaranda, lugarDeLosNombres, nombreDeLosDemas, nombresDeLaGrada, nombresEncendidos, renglonesDeLaBaranda, CON_LUZ, SE_QUEDO, type Cabeza, type Caja as CajaDelCartel } from "./wheel-nombres";
+import { ANGOSTA, enSuBaranda, lugarDeLosNombres, nombreDeLosDemas, nombresDeLaGrada, nombresEncendidos, renglonesDeLaBaranda, seNombraAlQueSenala, CON_LUZ, SE_QUEDO, type Cabeza, type Caja as CajaDelCartel } from "./wheel-nombres";
 import { SE_APAGA, T_TINC } from "./wheel-historia";
 import { ACERCA, ENTRA_EN, MIRA_ARRIBA, UNA_DESDE } from "./wheel-luz";
 import { ruedaParada } from "../tres/wheel-3d-plano"; // cuentas puras: no trae three.js
@@ -1592,7 +1592,8 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
     const w = V.plan.mov.speed(tAll) / (f || paceFactor());
     const conLuz = tAll >= V.ti.creep && w < UNA_DESDE && tAll < tCorona, trabada = tAll >= V.ti.lock;
     // Trabada la rueda, quienes ganan. Antes, quien tiene cada flecha encima: con muchas, los nombres se pisarían y va la luz sola.
-    const conFlecha = flechasA(reparto, segs, tAll, V.ti.creep).slice(0, 3).map((x) => personOf(Math.floor(-rot / A + x)));
+    // Las flechas que todavía se están acomodando no señalan a nadie: solo cuentan las que ya quedaron enteras sobre un gajo.
+    const conFlecha = flechasEnteras(flechasA(reparto, segs, tAll, V.ti.creep)).slice(0, 3).map((x) => personOf(Math.floor(-rot / A + x)));
     // En un Siguiente premio, a quien ya ganó no se lo nombra, como el relator.
     const enJuego = (k: number): number[] => (grupos ? (grupos[k] ?? []) : [k]).filter((i) => !anterioresSet.has(i));
     const quienes = trabada ? premios.filter((x) => x.gajo >= 0).map((x) => x.persona) : conFlecha.flatMap((k) => enJuego(k).slice(0, varios ? 1 : 2));
@@ -1604,7 +1605,8 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
     // En un celular parado, desde que la cámara quedó derecha, cada una con su nombre en su baranda, y el de quien tiene la luz, sobre su color. Con la gente muy junta no
     // entran: ahí, como en una pantalla ancha, el cartelito. Con grupos y varios premios los nombra la placa.
     if (G.alto && !grupos && tAll >= T_WIND && !nombresAbajo.length && !sinNombresAbajo) armarNombresAbajo(gente);
-    const enBaranda = nombresAbajo.length > 0, encendidas = conLuz ? new Set(quienes.filter((i) => gente.has(i))) : new Set<number>();
+    // En la baranda el nombre de quien señala la flecha se enciende apenas la flecha pasa lenta, aunque la luz todavía no esté en una sola persona: si no, durante el arrastre queda uno más entre todos, sin distinguirse.
+    const enBaranda = nombresAbajo.length > 0, encendidas = (conLuz || (enBaranda && seNombraAlQueSenala(w))) && tAll < tCorona ? new Set(quienes.filter((i) => gente.has(i))) : new Set<number>();
     const centro = cam.toScreen(0, 0, S.sw(), S.sh()), R = cam.toScreen(G.R, 0, S.sw(), S.sh()).x - centro.x;
     const caja = (x: number, y: number, r: number): CajaDelCartel => ({ x0: x - r, x1: x + r, y0: y - r, y1: y + r });
     etiquetas.poner(
