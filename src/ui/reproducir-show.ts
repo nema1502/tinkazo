@@ -30,7 +30,7 @@ type Escena = ReturnType<typeof escenas>[number];
 
 /** Un sorteo ya comprobado, con los juegos con que se vio y lo que se llevaba quien ganó. */
 export interface SorteoAVer {
-  readonly r: Revision;
+  readonly r: Pick<Revision, "nombres" | "ganadores" | "ronda" | "firma" | "semilla" | "huella">;
   readonly plan: readonly Escena[];
   readonly premio: string;
 }
@@ -169,7 +169,7 @@ async function jugar({ r, premio }: SorteoAVer, { juego, puestos }: Escena, vist
  * revisión, y del enlace solo con qué juego se vio. Se cierra cuando se quiera, con la equis, Escape o Atrás, y ahí no empieza ningún otro.
  * Al cerrar, la página queda exactamente como estaba.
  */
-export async function reproducir(sorteos: readonly SorteoAVer[], sonido: AudioContext | null = null): Promise<void> {
+export async function reproducir(sorteos: readonly SorteoAVer[], sonido: AudioContext | null = null): Promise<boolean> {
   usarElDelToque(sonido);
   await saliendo;
   const { body } = document, mundo = mundoActivo(), antes = { ...app }, conElMundo = body.dataset.mundo;
@@ -271,4 +271,5 @@ export async function reproducir(sorteos: readonly SorteoAVer[], sonido: AudioCo
     delete body.dataset.showMomento;
     if (conElMundo === undefined) delete body.dataset.mundo;
   }
+  return !salida.cerrada;
 }
