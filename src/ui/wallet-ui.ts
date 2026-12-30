@@ -2830,6 +2830,9 @@ async function afterConnect(
  */
 export const cerrarSesion = (opciones: { paraCambiar?: boolean } = {}): Promise<void> => disconnect(opciones.paraCambiar === true);
 
+/** Motivo interno de espera (`ENTRADA_ESPERA_UN_SALIR` en `wallet-pollar.ts`, que no se importa acá para no traer el SDK). */
+const ESPERA_UN_SALIR = "salir-pendiente";
+
 async function disconnect(paraCambiar = false): Promise<void> {
   if (!paraCambiar) olvidarLoEscrito();
   // Entrar con otra cuenta mientras otra pestaña está sorteando o pagando con la del proveedor no le borra la sesión guardada (#718):
@@ -2837,7 +2840,7 @@ async function disconnect(paraCambiar = false): Promise<void> {
   const ingresoPropioActivo = import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto";
   if (paraCambiar && ingresoPropioActivo && cierraElProveedor() && otraPestanaOcupada()) {
     notice(t("cambiarEsperaOtraPestana"), true, undefined, false, undefined, true);
-    throw new Error("salir-pendiente");
+    throw new Error(ESPERA_UN_SALIR);
   }
   // Salir con el ingreso propio cierra también la cuenta del proveedor de este navegador (#655), con la misma regla que el resto del
   // ingreso propio. Si otra pestaña está sorteando o pagando con ella, primero espera a que termine (`pollar-ocupada.ts`).
