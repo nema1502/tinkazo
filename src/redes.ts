@@ -72,12 +72,13 @@ type Otros = "ninguno" | "ninguno-cerca" | "parecido" | "hay" | "ejemplo" | "sin
 /** Lo más que se los espera, en ms: con la red floja el resultado sale igual, y dice que eso no se miró. */
 const TOPE_DE_LOS_OTROS_MS = 10_000;
 type Leido =
-  | { que: "salio"; sello: Sello; lugares: number[]; otros: Otros }
+  | { que: "salio"; sello: Sello; lugares: number[]; otros: Otros; firma: string; semilla: string }
   /**
    * La red no contestó, el sorteo está cerrado y todavía no salió, el enlace no es de los contratos de Tinkazo, ese número nunca se dio, o lo
    * que hay no se confirma. En `no` entra también un sorteo que el contrato ya no guarda.
    */
-  | { que: "sin-red" | "sin-resultado" | "ajeno" | "sin-numero" | "no" };
+  | { que: "sin-resultado"; sello: Sello }
+  | { que: "sin-red" | "ajeno" | "sin-numero" | "no" };
 
 /**
  * Los otros sellos con la misma lista, como en Comprobar: de la misma cuenta, o anteriores de otra. Sin los nombres nadie más lo puede
@@ -102,7 +103,7 @@ async function otrosConLaLista({ contrato, id }: Oficial, sello: Sello): Promise
 }
 
 // No es un comprobante: solo se pueden contrastar los puestos contra la huella registrada.
-async function leerLosPuestos(ancla: Oficial): Promise<Leido> {
+export async function leerLosPuestos(ancla: Oficial): Promise<Leido> {
   const { contrato, id } = ancla, no: Leido = { que: "no" };
   // Lo que se selló en un contrato después de que Tinkazo lo dejó.
   if (contrato.ultimoId !== undefined && BigInt(id) > BigInt(contrato.ultimoId)) return { que: "ajeno" };
@@ -116,7 +117,7 @@ async function leerLosPuestos(ancla: Oficial): Promise<Leido> {
   if (wasm !== contrato.wasmSha256) return no;
   if (!s && siguiente !== null && BigInt(id) >= BigInt(siguiente)) return { que: "sin-numero" };
   if (!s || s.id !== id) return no;
-  if (!s.drawn && !r) return { que: "sin-resultado" };
+  if (!s.drawn && !r) return { que: "sin-resultado", sello: s };
   try {
     if (!s.drawn || !r || r.raffleId !== id ||
         s.round !== r.round || s.round < 1 || roundTime(s.round) < s.sealedAt + MIN_LEAD_SECS ||
@@ -126,7 +127,7 @@ async function leerLosPuestos(ancla: Oficial): Promise<Leido> {
     if (bytesToHex(semilla) !== r.randomness) return no;
     const indices = select(semilla, hexToBytes(s.listHash), s.count, s.numWinners);
     if (indices.some((n, i) => n !== r.winners[i])) return no;
-    return { que: "salio", sello: s, lugares: indices.map(i => i + 1), otros: await otrosConLaLista(ancla, s) };
+    return { que: "salio", sello: s, firma: r.signature, semilla: r.randomness, lugares: indices.map(i => i + 1), otros: await otrosConLaLista(ancla, s) };
   } catch {
     return no;
   }

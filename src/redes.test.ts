@@ -56,6 +56,118 @@ async function abrir(fragmento: string, idioma = "es", caraNueva = false) {
   return document.querySelector("main")!;
 }
 
+const jugar = vi.hoisted(() => vi.fn());
+vi.mock("./ui/reproducir-show", () => ({ reproducir: jugar }));
+
+const invitado = "#espectador=" + "a".repeat(24);
+const acceso = () => ({ network: "testnet", id: "4", game: "race", contract, round, listHash: sello.listHash, count: sello.count, expiresAt: Date.now() + 60_000 });
+async function mirar() {
+  await abrir("sorteo=4");
+  history.replaceState(null, "", "/verificar.html" + invitado);
+  leer.mockResolvedValue({ ...registro, sello: { ...sello, meta: "Libros (ganan las primeras 2 personas distintas, la siguiente es suplente)" } });
+  jugar.mockReset().mockResolvedValue(true);
+  return (await import("./mirar-sorteo")).mirarSorteo;
+}
+
+it("el comprobante con juego espera el toque y distingue suplentes según el sello, no el texto del enlace", async () => {
+  jugar.mockReset().mockResolvedValue(true);
+  leer.mockResolvedValue({ ...registro, sello: { ...sello, meta: "Libros (the first 2 different people win, the next one is the alternate)" } });
+  const enlace = await encodeProof({ v: 2, id: "4", net: "testnet", contract, names: V.list, round, signature, prize: "Otro" });
+  const main = await abrir(enlace, "es&juego=wheel");
+  await vi.waitFor(() => expect(main.querySelector("[data-repeticion]")).not.toBeNull());
+  expect(main.querySelector(".winner-name, [data-suplentes]")).toBeNull();
+  expect(main.querySelector("#v-steps")?.textContent).toBe("");
+  main.querySelector<HTMLButtonElement>("[data-repeticion]")!.click();
+  await vi.waitFor(() => expect(main.querySelector("[data-suplentes]")?.textContent).toContain(V.list[winners[2]!]!));
+  expect([...main.querySelectorAll(".winner-name")].map(x => x.textContent)).toEqual(winners.slice(0, 2).map(i => V.list[i]));
+  expect(jugar.mock.calls[0]?.[0]).toMatchObject([{ plan: [{ juego: "wheel", puestos: [0, 1] }], premio: "Libros" }]);
+});
+
+
+it("un plan incompatible no adelanta el resultado ni corona al suplente", async () => {
+  leer.mockResolvedValue({
+    ...registro,
+    sello: { ...sello, meta: "Libros (ganan las primeras 2 personas distintas, la siguiente es suplente)" },
+  });
+  const enlace = await encodeProof({
+    v: 2, id: "4", net: "testnet", contract, names: V.list,
+    round, signature, ...{ show: "1:race.0.1.2" },
+  });
+  const main = await abrir(enlace);
+  await vi.waitFor(() => expect(main.textContent).toContain("Ver el resultado sin el juego"));
+  expect(main.querySelector(".winner-name, [data-suplentes]")).toBeNull();
+  const directo = [...main.querySelectorAll("button")]
+    .find(b => b.textContent === "Ver el resultado sin el juego")!;
+  directo.click();
+  await vi.waitFor(() => expect(main.querySelectorAll(".winner-name")).toHaveLength(2));
+  expect(main.querySelector("[data-suplentes]")?.textContent).toContain(V.list[winners[2]!]!);
+});
+
+it("el mismo comprobante sin consulta mantiene los roles sellados", async () => {
+  leer.mockResolvedValue({
+    ...registro,
+    sello: { ...sello, meta: "Libros (ganan las primeras 2 personas distintas, la siguiente es suplente)" },
+  });
+  const main = await abrir(await encodeProof({
+    v: 2, id: "4", net: "testnet", contract, names: V.list, round, signature,
+  }));
+  await vi.waitFor(() => expect(main.querySelector("[data-suplentes]")).not.toBeNull());
+  expect(main.querySelectorAll(".winner-name")).toHaveLength(2);
+  expect(main.querySelector("[data-suplentes]")?.textContent).toContain(V.list[winners[2]!]!);
+});
+
+it("la repetición no inventa un premio predeterminado", async () => {
+  jugar.mockReset().mockResolvedValue(true);
+  leer.mockResolvedValue({ ...registro, sello: { ...sello, meta: String(T.es.defaultMeta) } });
+  const main = await abrir(await encodeProof({
+    v: 2, id: "4", net: "testnet", contract, names: V.list, round, signature,
+  }), "es&juego=wheel");
+  await vi.waitFor(() => expect(main.querySelector("[data-repeticion]")).not.toBeNull());
+  main.querySelector<HTMLButtonElement>("[data-repeticion]")!.click();
+  await vi.waitFor(() => expect(jugar).toHaveBeenCalledOnce());
+  expect(jugar.mock.calls[0]?.[0][0].premio).toBe("");
+});
+
+it("no adelanta puestos, revalida y repite sin coronar al suplente", async () => {
+  const mirarSorteo = await mirar(), resolver = vi.fn(async () => acceso());
+  await mirarSorteo(invitado, resolver);
+  expect(jugar).not.toHaveBeenCalled();
+  expect(document.querySelector("[data-suplentes]")).toBeNull();
+  const ver = () => document.querySelector<HTMLButtonElement>("[data-repeticion]")!.click();
+  ver();
+  await vi.waitFor(() => expect(document.querySelector("[data-suplentes]")?.textContent).toContain(String(winners[2]! + 1)));
+  expect(document.querySelector("[data-ganan]")?.textContent).toContain(winners.slice(0, 2).map(i => i + 1).join(", "));
+  ver();
+  await vi.waitFor(() => expect(jugar).toHaveBeenCalledTimes(2));
+  for (const [partidas] of jugar.mock.calls) expect(partidas).toMatchObject([{ premio: "Libros", r: { ronda: round, firma: signature, semilla: randomness, ganadores: winners.slice(0, 2) } }]);
+  expect(resolver.mock.calls.length).toBeGreaterThanOrEqual(3);
+});
+
+it("espera la ronda y abre automáticamente después de confirmar el registro", async () => {
+  const mirarSorteo = await mirar();
+  const ahora = vi.spyOn(Date, "now").mockReturnValue(roundTime(round) * 1000 - 500);
+  try {
+    leer.mockResolvedValueOnce({ ...registro, sello: { ...sello, drawn: false }, resultado: null });
+    await mirarSorteo(invitado, async () => acceso());
+    expect(document.querySelector("[role=timer]")?.textContent).toContain("1");
+    expect(jugar).not.toHaveBeenCalled();
+    ahora.mockReturnValue(roundTime(round) * 1000);
+    await vi.waitFor(() => expect(jugar).toHaveBeenCalledOnce(), { timeout: 3000 });
+  } finally { ahora.mockRestore(); }
+});
+
+it.each(["vencido", "corte", "huella", "puestos"])("no anuncia nada ante %s", async fallo => {
+  const mirarSorteo = await mirar();
+  if (fallo === "puestos") leer.mockResolvedValue({ ...registro, resultado: { ...resultado, winners: [...winners].reverse() } });
+  await mirarSorteo(invitado, async () => {
+    if (fallo === "corte") throw new Error();
+    return { ...acceso(), ...(fallo === "vencido" ? { expiresAt: 1 } : fallo === "huella" ? { listHash: "a".repeat(64) } : {}) };
+  });
+  expect(document.querySelector("[data-repeticion], [data-ganan]")).toBeNull();
+  expect(document.querySelector("main")?.textContent).toMatch(/venció|conexión|coinciden/i);
+  expect(jugar).not.toHaveBeenCalled();
+});
+
 const enlaceSinNombres = (): string => location.origin + "/verificar.html#" + hash;
 const elBoton = (main: Element): HTMLButtonElement | null => main.querySelector("button[data-sin-nombres]");
 
@@ -77,7 +189,11 @@ it("desde el comprobante con lista se manda, con el mensaje escrito y exclusivam
 
 it("con la cara nueva, Ver el show va donde iba el video, y el enlace sin nombres debajo de la escena", async () => {
   const comprobante = { v: 2, names: V.list, round, signature, net: "testnet", contract, id: "4", show: "1:race.2:race.1:race.0" };
+  jugar.mockReset().mockResolvedValue(true);
   const main = await abrir(await encodeProof(comprobante), "es", true);
+  await vi.waitFor(() => expect(main.querySelector("[data-repeticion]")).not.toBeNull());
+  expect(main.querySelector(".winner-name")).toBeNull();
+  main.querySelector<HTMLButtonElement>("[data-repeticion]")!.click();
   await vi.waitFor(() => expect(elBoton(main)).not.toBeNull(), { timeout: 5000 });
   expect(elBoton(main)!.matches("#s-escena + #v-demas > button")).toBe(true);
   expect([...main.querySelectorAll(".s-acciones .vd-lugar > button")].map(b => b.textContent)).toEqual(["Ver el show"]);
