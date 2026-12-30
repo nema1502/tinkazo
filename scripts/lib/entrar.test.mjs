@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { crearChip } from "../../src/ui/cuenta-chip";
-import { HAY_VENTANA_JS, SELECTOR_CUENTA_DE_PRUEBA, TOCAR_CUENTA_DE_PRUEBA_JS, YA_ENTRO_JS, BOTON_ENTRAR_JS, HAY_BOTON_ENTRAR_JS, SELECTOR_CHIP_ENTRAR, TOCAR_ENTRAR_JS } from "./entrar.mjs";
+import { HERRAMIENTA_ARMADA_JS, HAY_VENTANA_JS, SELECTOR_CUENTA_DE_PRUEBA, TOCAR_CUENTA_DE_PRUEBA_JS, YA_ENTRO_JS, BOTON_ENTRAR_JS, HAY_BOTON_ENTRAR_JS, SELECTOR_CHIP_ENTRAR, TOCAR_ENTRAR_JS } from "./entrar.mjs";
 
 /** Evalúa una expresión de las que los auditores le mandan a la página, sobre el documento de la prueba. */
 const evaluar = (expresion) => (0, eval)(expresion);
@@ -198,6 +198,30 @@ describe("la cuenta de prueba, en la ventana de entrar", () => {
     expect(evaluar(YA_ENTRO_JS)).toBe(false);
     document.querySelector(".vn-saludo").remove();
     expect(evaluar(YA_ENTRO_JS)).toBe(true);
+  });
+
+  it("la herramienta está armada con su vista puesta: que la página cargue no alcanza", () => {
+    const carga = vi.spyOn(document, "readyState", "get").mockReturnValue("complete");
+    for (const [vista, armada] of [["cargando", false], ["portada", false], ["app", true]]) {
+      document.body.dataset.vista = vista;
+      expect(evaluar(HERRAMIENTA_ARMADA_JS), vista).toBe(armada);
+    }
+    carga.mockReturnValue("interactive");
+    expect(evaluar(HERRAMIENTA_ARMADA_JS)).toBe(false);
+    delete document.body.dataset.vista;
+  });
+
+  it("los guiones que entran directo a la herramienta la esperan armada antes de tocar o de mirar", () => {
+    const leer = (f) => readFileSync(join(process.cwd(), "scripts", f), "utf8");
+    for (const f of ["audit-detalles.mjs", "audit-espera.mjs", "medir-panel-espera.mjs"]) {
+      expect(leer(f), f).toContain("waitFor(HERRAMIENTA_ARMADA_JS");
+      expect(leer(f), f).not.toContain("document.readyState");
+    }
+    expect(leer("audit-palabras-a-la-vista.mjs")).toContain("waitFor(HERRAMIENTA_ARMADA_JS");
+    // En el de la interfaz, las dos pestañas que abren en la herramienta y tocan el ejemplo.
+    const interfaz = leer("audit-ui.mjs"), tocan = [...interfaz.matchAll(/(?:sinCuenta|z)\.eval\(.document\.getElementById\('btn-sample'\)/g)];
+    expect(tocan).toHaveLength(2);
+    for (const { index } of tocan) expect(interfaz.slice(interfaz.lastIndexOf("Page.navigate", index), index)).toContain("HERRAMIENTA_ARMADA_JS");
   });
 
   it("los guiones que entran con la cuenta de prueba usan la pieza compartida", () => {

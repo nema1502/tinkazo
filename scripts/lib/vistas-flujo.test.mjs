@@ -169,11 +169,19 @@ describe("el flujo de auditores a pedido: quién corre cuándo", () => {
     expect(t["datos-a-medias"]).not.toContain("actions/checkout");
   });
 
-  it("la corrida normal sigue igual: construye con la caché, sube el sitio y la matriz tiene sus dieciséis auditores", () => {
+  it("la corrida normal usa la caché, sube el sitio y prueba el selector en un único trabajo obligatorio", () => {
     expect(t.construir).toMatch(/^\s*cache: pnpm$/m);
     expect(t.construir).toContain("pnpm build");
     expect(t.construir).toMatch(/name: sitio-dist/);
-    expect(t.auditar.match(/^ {10}- id: /gm)).toHaveLength(16);
+    const entradas = t.auditar.split(/^ {10}- id: /m).slice(1);
+    expect(entradas.map((entrada) => entrada.split("\n")[0])).toEqual([
+      "palabras", "paginas", "humo-selector", "interfaz", "letra", "juego-wheel",
+    ]);
+    const humo = entradas.find((entrada) => entrada.startsWith("humo-selector\n"));
+    expect(humo).toContain("node scripts/smoke.mjs http://localhost:4173 --selector");
+    expect(humo).not.toContain("instant=1");
+    expect(humo).toContain("navegador: true");
+    expect(humo).toContain("experimental: false");
     expect(flujo).toMatch(/^ {2}pull_request:\n {4}paths:\n {6}- \.github\/workflows\/auditores\.yml$/m);
   });
 });

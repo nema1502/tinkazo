@@ -1,10 +1,10 @@
 /**
- * El ejemplo para una app que ya existe, como lo usa quien instala el paquete: compilado contra los tipos que viajan con él y corrido
+ * Los ejemplos, como los usa quien instala el paquete: compilados contra los tipos que viajan con él y, el de una app que ya existe, corrido
  * contra lo armado, no contra el código. La red es la de mentira de las pruebas.
  */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -12,22 +12,46 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const at = (...p) => join(fileURLToPath(new URL(".", import.meta.url)), "sdk", ...p);
 
+/** La otra biblioteca que usa el ejemplo, donde la dejaría instalar el paquete. */
+function withStellar(folder, from) {
+  mkdirSync(join(folder, "node_modules", "@stellar"), { recursive: true });
+  symlinkSync(resolve(from.resolve("@stellar/stellar-sdk"), "..", "..", ".."), join(folder, "node_modules", "@stellar", "stellar-sdk"), "junction");
+}
+
+/** Todos los ejemplos en TypeScript y los de offline.md, en los dos idiomas, con los tipos que viajan con el paquete. */
+export function checkTypes() {
+  const from = createRequire(at("package.json"));
+  const folder = mkdtempSync(join(tmpdir(), "tinkazo-tipos-"));
+  try {
+    withStellar(folder, from);
+    const files = readdirSync(at("examples")).filter((f) => f.endsWith(".ts"));
+    for (const f of files) cpSync(at("examples", f), join(folder, f));
+    for (const doc of ["offline.md", "offline.es.md"]) {
+      const [, code] = readFileSync(at(doc), "utf8").replaceAll("\r\n", "\n").split(/^```(?:js)?$/m);
+      assert.match(code ?? "", /reviewDraw\(/, `${doc} no trae su ejemplo`);
+      files.push(`${doc}.ts`);
+      writeFileSync(join(folder, `${doc}.ts`), code);
+    }
+    const dist = at("dist").replace(/\\/g, "/");
+    const paths = { tinkazo: [`${dist}/index.d.ts`], "tinkazo/offline": [`${dist}/offline.d.ts`] };
+    writeFileSync(
+      join(folder, "tsconfig.json"),
+      JSON.stringify({ compilerOptions: { target: "es2022", module: "esnext", moduleResolution: "bundler", strict: true, exactOptionalPropertyTypes: true, noEmit: true, skipLibCheck: true, types: [], lib: ["es2022", "dom"], paths }, files }),
+    );
+    execFileSync(process.execPath, [join(dirname(from.resolve("typescript/package.json")), "bin", "tsc"), "-p", folder], { stdio: "inherit" });
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+}
+
 /** `built` es lo armado, `net` una red de mentira recién hecha y `contract` el contrato de esa red. */
 export async function checkExample(built, net, contract) {
   const from = createRequire(at("package.json"));
   const { Contract, FeeBumpTransaction, Keypair, Operation, TransactionBuilder } = await import(pathToFileURL(from.resolve("@stellar/stellar-sdk")).href);
   const folder = mkdtempSync(join(tmpdir(), "tinkazo-app-"));
   try {
-    // La otra biblioteca que usa el ejemplo, donde la dejaría instalar el paquete.
-    mkdirSync(join(folder, "node_modules", "@stellar"), { recursive: true });
-    symlinkSync(resolve(from.resolve("@stellar/stellar-sdk"), "..", "..", ".."), join(folder, "node_modules", "@stellar", "stellar-sdk"), "junction");
-    const dist = at("dist").replace(/\\/g, "/");
+    withStellar(folder, from);
     cpSync(at("examples", "your-app.ts"), join(folder, "your-app.ts"));
-    writeFileSync(
-      join(folder, "tsconfig.json"),
-      JSON.stringify({ compilerOptions: { target: "es2022", module: "esnext", moduleResolution: "bundler", strict: true, exactOptionalPropertyTypes: true, noEmit: true, skipLibCheck: true, types: [], lib: ["es2022", "dom"], paths: { tinkazo: [`${dist}/index.d.ts`] } }, files: ["your-app.ts"] }),
-    );
-    execFileSync(process.execPath, [join(dirname(from.resolve("typescript/package.json")), "bin", "tsc"), "-p", folder], { stdio: "inherit" });
 
     const pack = join(folder, "node_modules", "tinkazo");
     mkdirSync(pack, { recursive: true });

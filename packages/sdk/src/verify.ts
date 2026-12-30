@@ -77,7 +77,10 @@ export interface Reviewed {
 export const verifyReceipt = async (receipt: string, fetchFn: typeof fetch = fetch, now: () => number = Date.now): Promise<Verification> => (await reviewReceipt(receipt, fetchFn, now)).verification;
 
 export async function reviewReceipt(receipt: string, fetchFn: typeof fetch = fetch, now: () => number = Date.now): Promise<Reviewed> {
-  const proof = await readReceipt(receipt);
+  return reviewProof(await readReceipt(receipt), fetchFn, now);
+}
+
+export async function reviewProof(proof: Proof, fetchFn: typeof fetch = fetch, now: () => number = Date.now): Promise<Reviewed> {
   const askInTime = withDeadline(fetchFn, RELAY_MS);
   const deps: Parameters<typeof revisarComprobante>[1] = {
     verificarFirma: async (round, signature) => verifyRound(round, signature),

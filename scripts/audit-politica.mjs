@@ -116,6 +116,8 @@ async function recorrer(browser, nombre, url, { celular = false, pasos = null, e
   const cortados = [];
   const origenes = new Set();
   const notas = [];
+  /** Lo que el recorrido venía a mirar y no apareció: sin eso no se comprobó nada, y cuenta como falla. */
+  const faltan = [];
   page.ws.addEventListener("message", (ev) => {
     const m = JSON.parse(String(ev.data));
     if (m.method === "Runtime.bindingCalled" && m.params.name === "__politicaAviso") {
@@ -175,9 +177,9 @@ async function recorrer(browser, nombre, url, { celular = false, pasos = null, e
   await page.waitFor("document.readyState === 'complete'", 30_000);
   if (pasos) {
     try {
-      await pasos(page, notas);
+      await pasos(page, notas, faltan);
     } catch (e) {
-      notas.push(`un paso falló: ${String(e?.message ?? e).slice(0, 160)}`);
+      faltan.push(`un paso falló: ${String(e?.message ?? e).slice(0, 160)}`);
     }
   }
   await sleep(espera);
@@ -215,11 +217,13 @@ async function recorrer(browser, nombre, url, { celular = false, pasos = null, e
     origenes: [...origenes].sort(),
     excepciones: page.exceptions.slice(0, 3),
     notas,
+    faltan,
   };
   resultados.push(r);
-  const marca = r.bloqueos.length || r.esperadosQueFaltan.length ? "x" : "ok";
+  const marca = r.bloqueos.length || r.esperadosQueFaltan.length || faltan.length ? "x" : "ok";
   console.log(`[${marca}] ${nombre} (${r.segundos} s)${r.bloqueos.length ? `: ${r.bloqueos.length} bloqueos` : ""}${notas.length ? `: ${notas.join(", ")}` : ""}`);
   for (const b of r.bloqueos) console.log(`     ${b.directiva} ${String(b.bloqueado).slice(0, 100)} ${b.archivo ? `(${String(b.archivo).slice(-60)}:${b.renglon})` : ""}`);
+  for (const f of faltan) console.log(`     no se pudo mirar: ${f}`);
   for (const f of r.esperadosQueFaltan) console.log(`     no se frenó lo que tenía que frenarse: ${f}`);
   return r;
 }
@@ -348,15 +352,18 @@ async function principal() {
     if (solo.has("juegos") || solo.has("flujos")) {
       // El QR de la lista antes de sellar: lleva la lista al celular de cada uno, en el fragmento del enlace.
       let enlaceDeLaLista = "";
-      await recorrer(browser, "el QR de Mostrar la lista en grande", `${base}/`, {
-        pasos: async (page, notas) => {
-          await page.waitFor("document.getElementById('btn-sample')", 20_000);
+      await recorrer(browser, "el QR de Mostrar la lista en grande", `${base}/#sortear`, {
+        pasos: async (page, notas, faltan) => {
+          // El botón ya está en el HTML: quien lo escucha es la herramienta, que baja aparte.
+          const armada = await page.waitFor("document.body.dataset.vista === 'app'", 30_000);
+          if (!armada.ok) return void faltan.push("la herramienta no se armó");
           await page.eval("document.getElementById('btn-sample').click(), true");
           await sleep(1500);
           await page.eval("document.getElementById('btn-sala')?.click(), true");
           const r = await page.waitFor("document.querySelector('.sala-qr img')?.getAttribute('src') && document.querySelector('[data-url]')", 20_000);
           enlaceDeLaLista = r.ok ? await page.eval("document.querySelector('[data-url]').dataset.url") : "";
-          notas.push(r.ok ? "QR de la lista pintado" : "sin el QR de la lista");
+          if (r.ok) notas.push("QR de la lista pintado");
+          else faltan.push("el QR de la lista, y con él la lista en el celular");
         },
       });
       if (enlaceDeLaLista) await recorrer(browser, "la lista en el celular (lo que abre el QR)", enlaceDeLaLista, { celular: true, espera: 4000 });
@@ -481,7 +488,7 @@ async function principal() {
         notas.push(String(r));
       };
       await recorrer(browser, "el botón de Google de una campaña de personas", `${base}/participar.html?demo=campana`, { celular: true, espera: 6000, pasos: conElBoton });
-      await recorrer(browser, "el botón de Google en la herramienta, donde se prepara el aparato", `${base}/`, { espera: 6000, pasos: conElBoton });
+      await recorrer(browser, "el botón de Google en la herramienta, donde se prepara el aparato", `${base}/#sortear`, { espera: 6000, pasos: conElBoton });
     }
 
     if (solo.has("cuenta")) {
@@ -572,16 +579,17 @@ async function principal() {
 
   const conBloqueos = resultados.filter((r) => r.bloqueos.length);
   const sinFreno = resultados.filter((r) => r.esperadosQueFaltan.length);
+  const sinMirar = resultados.filter((r) => r.faltan.length);
   const afuera = new Map();
   // Cada origen leído como dirección: el del sitio y los de esta máquina no son de afuera, comparados enteros.
   const deAca = (o) => new URL(o).origin === new URL(base).origin || ["127.0.0.1", "localhost"].includes(new URL(o).hostname);
   for (const r of resultados) for (const o of r.origenes) if (!deAca(o)) afuera.set(o, (afuera.get(o) ?? 0) + 1);
-  console.log(`\nRecorridos: ${resultados.length}. Con bloqueos de la política: ${conBloqueos.length}. Frenos que no frenaron: ${sinFreno.length}.`);
+  console.log(`\nRecorridos: ${resultados.length}. Con bloqueos de la política: ${conBloqueos.length}. Frenos que no frenaron: ${sinFreno.length}. Sin poder mirar: ${sinMirar.length}.`);
   console.log("Orígenes de afuera a los que habló el sitio (recorridos que los usaron):");
   for (const [o, n] of [...afuera].sort()) console.log(`  ${o} (${n})`);
   if (marcos.testigo !== null) console.log(`Páginas que otro sitio puede meter en un marco: ${marcos.abiertas.join(" ") || "ninguna"}.`);
   if (salida) writeFileSync(join(resolve(salida), "audit-politica.json"), `${JSON.stringify({ base, dist, resultados, marcos }, null, 2)}\n`);
-  process.exitCode = conBloqueos.length || sinFreno.length || marcos.testigo === false || marcos.abiertas.length ? 1 : 0;
+  process.exitCode = conBloqueos.length || sinFreno.length || sinMirar.length || marcos.testigo === false || marcos.abiertas.length ? 1 : 0;
 }
 
 principal().catch((e) => {

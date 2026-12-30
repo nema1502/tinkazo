@@ -23,7 +23,7 @@ import type { MunecosDelFinal } from "../../ui/show/munecos-del-final";
 import { pintarAQuienGano, type LoQueSalio } from "./gano";
 
 const NOMBRES = ["Ana Quispe", "Beto Rojas", "Nora Flores"], claves = crearGentio(NOMBRES).todos.map((q) => q.clave as string);
-const salio: LoQueSalio = { nombres: NOMBRES, ganadores: [1], vistos: [0], recien: 0, total: 1, turnos: false, premio: "Termo" };
+const salio: LoQueSalio = { ronda: 1, nombres: NOMBRES, ganadores: [1], vistos: [0], recien: 0, total: 1, turnos: false, premio: "Termo" };
 const ellos = (): MunecosDelFinal => vi.mocked(armarEscena).mock.lastCall?.[0].munecos as MunecosDelFinal;
 /** Contesta todo lo pedido: con su muñeco, o que acá no se puede. */
 const contestar = async (si: boolean): Promise<void> => {

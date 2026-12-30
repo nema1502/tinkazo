@@ -13,7 +13,7 @@ import { topeDeLaRed } from "../../../src/stellar/config";
 import deployments from "../../../src/stellar/deployments.json";
 import { Approvals, requestCode, systemLanguage, type Request } from "./approvals";
 import { heavierOf } from "./chances";
-import { MAX_DRAWS, MOST_REFUSED, RepeatGuard, listedForAssistant, reaches, readReason, sameAsk, sameCrowd, sameText, someoneAgain, visibleText, withReason, type Asked, type Before, type Crowd } from "./guard";
+import { MAX_DRAWS, MOST_REFUSED, RepeatGuard, listedForAssistant, reaches, readReason, saidNo, sameAsk, sameCrowd, sameText, someoneAgain, visibleText, withReason, type Asked, type Before, type Crowd } from "./guard";
 import { asTheSiteReads, giveChances, inTheFile, readList, rows, type Where } from "./lists";
 import { badOption, problem } from "./problems";
 import { canSave, isOf, receiptsOf, saveList, saveReceipt, type SavedReceipt } from "./receipts";
@@ -246,7 +246,7 @@ export class Session {
   private drawnBefore(crowd: Crowd, withWinners = false): string[] {
     const before = this.guard.beforeFromFiles(crowd);
     if (!before.length) return [];
-    const no = this.saidNo({ crowd, again: this.guard.again(crowd, before) }, this.refused.filter((other) => !other.crowd.written));
+    const no = saidNo({ crowd, again: this.guard.again(crowd, before) }, this.refused.filter((other) => !other.crowd.written));
     const next = no ? `${no} Do not ask again. ${ONLY_THE_OTHERS}` : `Another draw with them needs a reason, and the person has to approve it: ${withWinners ? "say first who came out, and tell them this after that, before the next draw" : "tell them now, not at the moment of the draw"}.`;
     return [`There are people here who were already in a draw: ${listedForAssistant(before)}. ${next}`];
   }
@@ -461,13 +461,6 @@ export class Session {
     }
   }
 
-  /** Si la persona ya dijo que no y a este pedido no hay que preguntarlo, cómo se cuenta. */
-  private saidNo(mine: Asked, refused: readonly Asked[] = this.refused): string | undefined {
-    if (refused.some((no) => sameAsk(no, mine))) return "The person said no to another draw with these people.";
-    const about = refused.filter((no) => someoneAgain(no, mine)).length;
-    return about >= MOST_REFUSED ? `The person already said no ${about} times to draws with some of these people.` : undefined;
-  }
-
   /** Sigue solo si la persona ya dijo que sí a este pedido exacto. */
   private async permission(p: { hashHex: string; crowd: Crowd; what: string; given: Record<string, unknown>; entries: readonly number[]; reason: string; before: readonly Before[]; places: unknown; language: "es" | "en" }, run: Run): Promise<void> {
     const code = requestCode(p.hashHex, p.what, p.places, p.reason, p.before);
@@ -485,7 +478,7 @@ export class Session {
       return;
     }
     await this.hearRefusals();
-    const no = this.saidNo(mine);
+    const no = saidNo(mine, this.refused);
     if (no) throw problem("declined", no, `What counts is what was already drawn: ${listedForAssistant(p.before)}. Do not ask again.`);
     // Uno que espera cuenta como el que falta contestar: en la terminal tampoco se juntan más preguntas por la misma persona que esas.
     const about = this.refused.filter((other) => someoneAgain(other, mine)).length;

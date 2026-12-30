@@ -36,8 +36,8 @@ export interface Caras {
   espera: (o: { cortada: boolean; sinLista: boolean; seSortea: string | null; orden: boolean; personas: number; nombres: { h: string; n: readonly string[] } | null }) => void;
   /** `suPremio`: lo que se le dice a quien mira si este sorteo la reemplaza, o vacío. */
   cuenta: (o: { clave: string; seSortea: string | null; orden: boolean; falta: number | null; ronda: number; juego: string; loLanzaAMano: boolean; suPremio: string; nombres: { h: string; n: readonly string[] } | null }) => void;
-  /** Lo que salió. `falto`: quien ganó y no estaba, si alguien, y `meMarcaron`, si es quien mira. Devuelve si la cara es nueva: entonces hay que conectar sus botones. `quien`: cómo se leyó a cada uno en el juego. */
-  salio: (o: { clave: string; quienes: { nombre: string; quien?: string | undefined; premio: string }[]; sigue: string; terminado: boolean; falto: string; meMarcaron: boolean }) => boolean;
+  /** Lo que salió. `falto`: quien ganó y no estaba, si alguien. Devuelve si la cara es nueva: entonces hay que conectar sus botones. `quien`: cómo se leyó a cada uno en el juego. */
+  salio: (o: { clave: string; quienes: { nombre: string; quien?: string | undefined; premio: string }[]; sigue: string; terminado: boolean; falto: string }) => boolean;
   /** El festejo propio, arriba de lo que salió. */
   mio: (o: { titulo: string; premio: string; linea: string } | null) => void;
   aviso: (texto: string) => void;

@@ -1,9 +1,10 @@
-import "./styles.css";
-import "./iconos.css";
+import { alAbrir } from "./portada-carga";
+import { TEXTOS_DE_LA_PORTADA } from "./sitio/textos";
 import { cargaOpcional } from "./version-nueva";
+import { traerLoDelEnlace } from "./cura-de-la-carga";
 import { adelantarLaCarga, cargarEstilosDeLaHerramienta, entraDirecto } from "./herramienta-carga";
 import { $ } from "./dom";
-import { getLang, iniciarSelector, onLangChange, t } from "./i18n";
+import { getLang, onLangChange, t, T } from "./i18n";
 import { arrancarIdioma } from "./idiomas/portada";
 import { SAMPLE, app, cantidadDeLaDemo, currentPace, motorNuevo, nombresDeEjemplo, paraCompartir, params, setPace, setParaCompartir, type Game, type Pace } from "./state";
 import { soundLabel, toggleSound, unlockAudioOnGesture } from "./sound";
@@ -47,7 +48,6 @@ import { initEnsayo, salirDelEnsayo } from "./ui/ensayo";
 import { initStand, salirDelStand } from "./ui/stand";
 import { haySalaGuardada, initStandSala } from "./ui/stand-sala";
 import { initOrganizadorInteractivo } from "./sala/organizador";
-import { conservarVistaEnLaCabecera } from "./ui/enlaces-cabecera";
 import { equiposActivo } from "./equipos/bandera";
 import { abreLaHerramienta } from "./modos/bandera";
 import { reponerEtiquetas } from "./equipos/etiquetas";
@@ -61,9 +61,7 @@ import { cerrarSalidaDelStand, enEnsayo, enPractica, enStand } from "./ensayo-mo
 import { musicOn, toggleMusic } from "./music";
 import { rotateWords } from "./ui/rotar";
 import { iniciarFeedback, origenDelResultado } from "./feedback";
-import { initMenuMas } from "./ui/menu";
 import { destrabarCtas, iniciarDestelloPie, iniciarHoverVivo } from "./estilos-atencion";
-import { iniciarTemblorHero } from "./estilos-atencion-temblor";
 import { iniciarControlesDelEstadio } from "./ui/estadio-controles";
 import { logoParaSellar } from "./logo-guardado";
 import { iniciarLaMarcaSiHay } from "./marca-de-empresa/traer";
@@ -89,10 +87,16 @@ import { irSolo } from "./sin-vueltas";
 import { DEJO_DE_MIRAR } from "./solo-mirar";
 /** La marca que deja "Entrar y sortear" al final de la demo, sin cuenta: la herramienta abre con la ventana de ingreso. */
 const INGRESAR = MARCA_INGRESAR;
+// La portada ya puso su tema, su idioma y su conteo, y no se repiten. No alcanza con mirar qué está a la vista: si la dirección cambió
+// sin un toque, la portada pasó a Cargando antes de que esto llegue.
+const desdePortada = alAbrir.portada === true;
+if (import.meta.env.VITE_SITIO_NUEVO === "1") {
+  for (const idioma of ["es", "en"] as const) Object.assign(T[idioma], TEXTOS_DE_LA_PORTADA[idioma]);
+}
 
 // `?theme=light|dark` fuerza el tema (capturas), también en la captura de la portada (`tema-forzado.ts`).
 const themeParam = params.get("theme");
-fijarElTema(themeParam);
+if (!desdePortada) fijarElTema(themeParam);
 
 // `?lavado=1`: solo para auditar. El estadio se ve como en un proyector pobre, con luz en la sala (menos contraste, negros grises y más brillo).
 // Lo mide `scripts/audit-lavado.mjs`; ninguna persona lo ve si no lo pide en la dirección.
@@ -121,7 +125,7 @@ if (conMundo || document.querySelector(".s-portada")) {
   cuidarElPersonaje(currentSession, enPlenoSorteo);
   // Cambiar mi personaje baja recién con Tu cuenta abierta. Si no llega, Tu cuenta es la de siempre.
   const tuCuenta = (card: Element): void => void import("./vestidor/entrada").then((m) => m.ponerLaEntrada(card, currentSession)).catch(() => undefined);
-  cuandoVanLasVentanas(() => import("./ui/ventanas/vestir").then((m) => m.vestirVentanas({ cuenta: currentSession, enElMomento: enPlenoSorteo, tuCuenta })), entraDirecto(location.search, location.hash));
+  cuandoVanLasVentanas(() => import("./ui/ventanas/vestir").then((m) => m.vestirVentanas({ cuenta: currentSession, enElMomento: enPlenoSorteo, tuCuenta })), alAbrir.entrando === true || entraDirecto(location.search, location.hash));
   // Los personajes de quienes se anotaron a una campaña, si la pestaña se recargó con su lista puesta.
   try {
     if (sessionStorage.getItem(DE_LA_LISTA)) void import("./vestidor/en-la-pantalla").then((m) => m.reponerlos(parseNames)).catch(() => undefined);
@@ -131,7 +135,7 @@ if (conMundo || document.querySelector(".s-portada")) {
 }
 
 // De qué enlace se llegó (`?o=aula`, `?o=video`…), para el contador del embudo (src/contar.ts).
-recordarOrigen();
+if (!desdePortada) recordarOrigen();
 
 // Textos que no viven en atributos data-i.
 onLangChange(() => {
@@ -144,7 +148,6 @@ onLangChange(() => {
 });
 
 // Controles
-iniciarSelector();
 $("btn-sample").addEventListener("click", loadSample);
 // Sin cuenta, el botón de sellar queda con aria-disabled (lo pone `applyGate`) y
 // el clic abre la ventana para elegir una, que es lo que falta. Antes no hacía
@@ -322,13 +325,16 @@ if (cerrarSalidaDelStand()) history.scrollRestoration = "auto";
 reponerBorrador();
 // Con ?modo=turnos la herramienta abre con «Orden de turnos» ya elegido, y con ?modo=amigo con Amigo secreto, después del borrador: lo que pide la dirección manda.
 abrirConElModoPedido();
+if (document.body.dataset.vista === "cargando") {
+  delete document.body.dataset.esperaDirecta;
+  delete document.body.dataset.vista;
+}
 initVistas();
-// Sortear y Mis sorteos de la cabecera no pierden ?lang= ni ?theme= (enlaces-cabecera.ts).
-conservarVistaEnLaCabecera();
 initWalletUI();
 // El cupón que llegó en el enlace (`#cupon=`): se guarda y se saca de la dirección con la sesión. Sin el acceso por cupón a la vista, no hace nada.
 iniciarCupon();
 // El ensayo, si se recargó en él, después de la cuenta (la puerta) y antes de los pasos.
+alAbrir.escuchando?.();
 initEnsayo();
 // El modo stand, si se recargó en él.
 initStandSala();
@@ -350,14 +356,16 @@ if (network.name === "testnet") limpiarPasoDelCupon();
 ingresarSiLoPidio();
 // Sumar eventos, desde la página de precios (`ui/sumar-desde-un-enlace.ts`).
 if (import.meta.env.VITE_PRECIO_EMPRESA === "1" && params.has("sumar")) void conSalida(import("./ui/sumar-desde-un-enlace"), (m) => m.sumarDesdeUnEnlace(enPlenoSorteo), () => (enPlenoSorteo() ? undefined : avisarQueNoCargo()));
-initMenuMas();
 iniciarFeedback(
   () => app.game,
   () => origenDelResultado(new URLSearchParams(location.search).has("demo"), enEnsayo()),
 );
 refreshFreezeLabel();
 // Los pasos de arriba y la barra de "lo que sigue", con la herramienta ya armada.
-initSiguiente({ segundos: secondsToRound });
+// La llamada de initEnsayo a cumplirElToqueTemprano ya está en la cola. Abrir Entrar antes de medir la barra.
+const iniciarBarra = (): void => initSiguiente({ segundos: secondsToRound });
+if (desdePortada && document.querySelector("[data-tocado][data-cta-entrar]")) setTimeout(iniciarBarra);
+else iniciarBarra();
 // "¿Cómo se usa?", que mira en qué paso se está, y lo que se abre y se cierra en la ficha.
 initTutorial();
 // La vitrina de juegos (#626), solo con `?vitrina=1`: moverse en ella elige el juego.
@@ -476,7 +484,8 @@ function initVistas(): void {
       // dirección vuelve a "#sortear": recargar no lo vuelve a abrir solo.
       history.replaceState(null, "", `${location.pathname}${location.search}#sortear`);
       setVista("app", "nuevo");
-      void import("./ui/tutorial").then((m) => m.abrirTutorial(h === "#como-se-usa-fin" ? "end" : "menu"));
+      // El tutorial ya viaja en el módulo diferido de la herramienta. Se abre después de initTutorial.
+      queueMicrotask(() => abrirTutorial(h === "#como-se-usa-fin" ? "end" : "menu"));
     } else return false;
     return true;
   };
@@ -798,7 +807,7 @@ void cargaOpcional(import("./musica/al-tocar").then((m) => m.laMusicaDeLaPagina(
 // texto que se ve sale del markup y los dos archivos se separan sin que se note.
 arrancarIdioma();
 // La palabra del sticker rota después de traducir: el texto sale del diccionario.
-rotateWords();
+if (!desdePortada) rotateWords();
 // Las animaciones de atención (estilos-atencion.ts): el temblor de los botones
 // del hero tras ~8 s sin interactuar (pocas veces, solo si se ve y nunca en la
 // demo, en estilos-atencion-temblor.ts: es solo de la portada y así no viaja a
@@ -806,13 +815,15 @@ rotateWords();
 // capturas de la portada. Ninguna decide nada del sorteo. Cada una tiene su
 // interruptor en ATENCION_PRENDIDA: las cuatro piezas corren desde que se
 // arreglaron (issues 70 y 71).
-iniciarTemblorHero();
-iniciarDestelloPie();
-iniciarHoverVivo(".portada-juegos a");
+if (!desdePortada) {
+  alAbrir.temblor?.();
+  iniciarDestelloPie();
+  iniciarHoverVivo(".portada-juegos a");
+}
 // El contador va aparte y después: no frena la página y queda en su propio
 // archivo, chico, en vez de darle su nombre al código común. Si no baja (un
 // bloqueador, el wifi), no pasa nada y no despierta el aviso de versión nueva.
-void cargaOpcional(import("./analytics").then((m) => m.countVisits()));
+if (!desdePortada) void cargaOpcional(import("./analytics").then((m) => m.countVisits()));
 const demoMode = params.get("demo");
 // Sin 3D en este navegador, quien organiza lo sabe al abrir la herramienta, con tiempo de cambiar (`ui/sin-3d.ts`). Nunca en el celular de quien mira.
 if (conMundo && !demoMode && !params.has("pose") && !/^#(espectador|participante|juntos)=/.test(location.hash)) {
@@ -828,7 +839,7 @@ if (params.get("pose")) setTimeout(() => void poseScene(), 300);
 // página con los datos en el fragmento, y abre la vista de solo-lectura. Se baja aparte:
 // quien entra a sortear no lo descarga. Un enlace roto no cae callado en la herramienta: lo dice.
 if (location.hash.startsWith("#espectador=")) {
-  void import("./ui/espectador").then((m) => {
+  void traerLoDelEnlace(() => import("./ui/espectador")).then((m) => {
     const datos = m.datosDelEnlace(location.hash);
     if (datos) m.abrirEspectador(datos, getLang(), { vestidos: m.vestirALosDelEnlace(datos) });
     else m.avisarEnlaceRoto(getLang());
@@ -840,7 +851,7 @@ if (location.hash.startsWith("#juntos=")) {
   // Con la pantalla del mundo, el celular tiene su página (`vivo.html`).
   const suPagina = conMundo ? aSuPagina(location.hash, location.search) : null;
   if (suPagina) irSolo(suPagina);
-  else void import("./juntos/celular").then((m) => m.abrirJuntos(m.dondeDelFragmento(location.hash), getLang()));
+  else void traerLoDelEnlace(() => import("./juntos/celular")).then((m) => m.abrirJuntos(m.dondeDelFragmento(location.hash), getLang()));
 } else if (hayNocheGuardada() && !location.hash.startsWith("#espectador=") && !location.hash.startsWith("#participante=")) {
   void import("./juntos/sala").then((m) => m.retomarLaNoche()).catch(() => undefined);
 }

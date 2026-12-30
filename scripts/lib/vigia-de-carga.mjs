@@ -5,8 +5,9 @@
  *
  * Los renglones terminan siempre en LF: en una copia de Windows el archivo puede tener otros finales, y el hash cambiaría.
  *
- * JavaScript sin dependencias, para `vite.config.ts` (con los tipos de `vigia-de-carga.d.mts`), Vitest y Node.
+ * JavaScript con el minificador de Vite, para `vite.config.ts` (con los tipos de `vigia-de-carga.d.mts`), Vitest y Node.
  */
+import { minifySync } from "vite";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -22,11 +23,9 @@ export const PAGINAS_DE_LECTURA = [...PAGINAS_QUE_SE_ADELANTAN, "marca"];
 
 /** El texto exacto del guion: la política lleva su hash. */
 export function textoDelVigia() {
-  return readFileSync(FUENTE, "utf8")
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter((l) => l && !l.startsWith("//") && !/^\/\*\*.*\*\/$/.test(l))
-    .join("\n");
+  // Acortar nombres y espacios sin transformar la lógica que debe correr en navegadores viejos.
+  const fuente = readFileSync(FUENTE, "utf8").replace(/\r\n/g, "\n");
+  return minifySync("vigia.js", fuente, { compress: false }).code;
 }
 
 /**
@@ -35,12 +34,18 @@ export function textoDelVigia() {
  *
  * Lo demás queda como estaba. Subir las hojas al principio de la cabeza adelanta el primer pintado de la portada unos 100 ms
  * con 3G, pero atrasa medio segundo el arranque de la herramienta: se probó y no se hizo.
+ *
+ * `herramienta` son los archivos de `/assets/` que la portada baja aparte, por su nombre. Van en la etiqueta y no en el guion, que tiene
+ * que ser el mismo en cada armado: la política lleva su hash.
+ * `despues` son los que ella pide recién al arrancar.
  */
-export function conVigia(html, pagina) {
+export function conVigia(html, pagina, herramienta = [], despues = []) {
   const nombre = pagina.replace(/^.*\//, "").replace(/\.html$/, "");
   if (PAGINAS_SIN_VIGIA.includes(nombre)) return html;
   const primero = html.search(/<(?:script\b[^>]*\btype="module"|link\b[^>]*\brel="(?:stylesheet|modulepreload)")/);
   if (primero < 0) return html;
   const marca = PAGINAS_DE_LECTURA.includes(nombre) ? " data-lectura" : "";
-  return `${html.slice(0, primero)}<script${marca}>${textoDelVigia()}</script>\n  ${html.slice(primero)}`;
+  const lista = (cual, nombres) => (nombres.length ? ` data-${cual}="${nombres.join(" ")}"` : "");
+  const aparte = lista("herramienta", herramienta) + lista("despues", despues);
+  return `${html.slice(0, primero)}<script${marca}${aparte}>${textoDelVigia()}</script>\n  ${html.slice(primero)}`;
 }

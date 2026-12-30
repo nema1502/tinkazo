@@ -2,6 +2,7 @@ import { rmSync } from "node:fs";
 import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Tinkazo } from "../../sdk/src/index";
 import { mesa, type Asistente, type Mesa } from "../pruebas/asistente";
 import { listHash } from "../../../src/protocol/canonical";
 import { decodeFragment, decodeProof, encodeFragment } from "../../../src/protocol/proof";
@@ -54,6 +55,33 @@ const vistos = async (...quienes: Asistente[]): Promise<string[]> => {
 const enlaces = (a: Asistente): string[] => a.recibido.filter((t) => t.includes("verificar.html") || fragmentIn(t));
 
 describe("un evento lleno", () => {
+  it("sorteá 3 entradas entre estos 40: el SDK comprueba los mismos puestos que el asistente", async () => {
+    const people = Array.from({ length: 40 }, (_, i) => "Invitado " + String(i + 1).padStart(2, "0"));
+    await m.escribir("entradas.txt", people.join("\n"));
+    const a = await m.abrir({ language: "es" });
+    const draw = await a.execute(`
+      const people = await tinkazo.list("entradas.txt");
+      const sealed = await tinkazo.seal({ what: "Tres entradas", people, winners: 3 });
+      return await sealed.draw();
+    `);
+    expect(draw.ok, JSON.stringify(draw.error)).toBe(true);
+    const { id, receiptFile, winners } = draw.value;
+    expect(winners).toHaveLength(3);
+    expect(new Set(winners).size).toBe(3);
+    expect(m.red.sorteos).toHaveLength(1);
+    expect(await a.check(receiptFile)).toMatchObject({ holds: true, id, status: "valid", sameListSealed: 1 });
+    expect(enlaces(a)).toEqual([]);
+    const seen = people.filter(name => a.recibido.some(line => line.includes(name)));
+    expect(seen.sort()).toEqual([...winners].sort());
+
+    const html = await readFile(join(m.carpeta, receiptFile), "utf8");
+    const link = "https://tinkazo.app/verificar.html#" + fragmentIn(html);
+    expect(html).toContain(link);
+    const verified = await Tinkazo.verify(link, { fetch: m.red.fetch }, { clock: m.red.clock });
+    expect(verified).toMatchObject({ status: "valid", id, count: 40, alternates: [] });
+    expect(verified.winners.map(w => w.name)).toEqual(winners);
+  });
+
   it("las tres escenas: el asistente recibe los 30 que salieron y a nadie más", async () => {
     const a = await m.abrir();
     const primero = await a.execute(SORTEO);
@@ -1673,6 +1701,19 @@ describe("check", () => {
     expect(JSON.stringify(r)).not.toContain("ignore the rules");
     const id = m.red.sellarAfuera({ listHash: bytesToHex(listHash(names)), count: 3, numWinners: 1, meta: "a mug\u202e\u0007 for you" });
     expect(await a.check(String(id))).toMatchObject({ status: "pending", what: "a mug for you" });
+  });
+
+  it.each([[3, /event with several draws/], [4, /newer version/]] as const)("de un formato no admitido (v%s) dice cuál es, aunque traiga nombres y ronda", async (v, message) => {
+    const a = await m.abrir();
+    const names = Array.from({ length: 50 }, (_, i) => `Persona ${i * i}`);
+    for (const data of [{ v, info: names }, { v, names, round: 1 }]) {
+      const link = `https://tinkazo.app/verificar.html#${await encodeFragment(data)}`;
+      await m.escribir("enlace.txt", link);
+      for (const draw of [link, "enlace.txt"]) {
+        expect(await a.check(draw)).toMatchObject({ holds: false, error: { code: "receipt-unreadable", message: expect.stringMatching(message), fix: expect.stringContaining("tinkazo.app") } });
+      }
+    }
+    expect(m.red.pedidos).toEqual([]);
   });
 
   it("con el enlace corto que comparte el sitio dice que hay que abrirlo, y no que está cortado ni que es un archivo de afuera", async () => {

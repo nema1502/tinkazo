@@ -32,7 +32,7 @@
 import { mkdirSync, writeFileSync, appendFileSync } from "node:fs";
 import { join } from "node:path";
 import { launch, sleep } from "./lib/browser.mjs";
-import { HAY_VENTANA_JS, SELECTOR_CHIP_ENTRAR, SELECTOR_CUENTA_DE_PRUEBA, YA_ENTRO_JS } from "./lib/entrar.mjs";
+import { HERRAMIENTA_ARMADA_JS, HAY_VENTANA_JS, SELECTOR_CHIP_ENTRAR, SELECTOR_CUENTA_DE_PRUEBA, YA_ENTRO_JS } from "./lib/entrar.mjs";
 import { teclaConNombres } from "./lib/textos-de-la-tecla.mjs";
 
 const args = process.argv.slice(2);
@@ -320,6 +320,7 @@ async function flujoSinCuenta(browser, vista, tema) {
     await page.waitFor("document.readyState === 'complete' && document.querySelector('.nav-app')", 30000);
     await sleep(1000);
     await m.tocar(".topnav .nav-app", "Sortear (cabecera)");
+    await page.waitFor(HERRAMIENTA_ARMADA_JS, 30000);
     await sleep(1800);
     const puerta = await m.foto("herramienta");
     unaPrincipal(puerta, `${nombre} · la herramienta sin cuenta`, /Pegar lista|Paste list/);

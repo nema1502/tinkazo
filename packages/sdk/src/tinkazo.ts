@@ -6,7 +6,6 @@ import { select } from "../../../src/protocol/select";
 import { camposDistintos, type Resultado, type Sello } from "../../../src/protocol/verificacion";
 import { StrKey } from "@stellar/stellar-sdk";
 import { contar, cierraComoReparto } from "../../../src/participaciones";
-import { isTurnPrize } from "../../../src/modos/turnos";
 import deployments from "../../../src/stellar/deployments.json";
 import { topeDeLaRed } from "../../../src/stellar/config";
 import { leerHistorial, type ErrorDelHistorial } from "../../../src/stellar/historial";
@@ -14,13 +13,14 @@ import { A_BLOCK_MS, BID, Chain, ContractRefusal, arg, networkDown, noAccountYet
 import { systemClock, type Clock } from "./clock";
 import { askRelay } from "./deadline";
 import { sealsOf } from "./earlier";
-import { TinkazoError, cancelled, isTinkazoError, onlyKnownOptions, onlyTrueOrFalse, orCancelled, throwIfCancelled, withTickets } from "./errors";
+import { TinkazoError, cancelled, isTinkazoError, onlyKnownOptions, onlyTrueOrFalse, orCancelled, throwIfCancelled, withFix, withTickets } from "./errors";
 import { preparePeople, type PreparedList } from "./people";
 import { readReceipt, receiptLink, writtenAsSealed } from "./receipt";
-import { applyRule, endsLikeRule, makeRule, readRule } from "./rule";
+import { checkLanguage, describeDraw, reviewList, wholeNumber } from "./review";
+import { applyRule, readRule } from "./rule";
 import { signsAtOnce, throwawaySigner } from "./signers";
 import type { AppPeople, ConnectOptions, DrawOptions, DrawResult, EarlierDraw, FinishOptions, Network, SealOptions, SealedDraw, Signer, Ticket, Verification } from "./types";
-import { verifyReceipt } from "./verify";
+import { reviewReceipt } from "./verify";
 import { areTickets, fromTickets, openedOf, placed, whoIn, type Who } from "./who";
 
 /**
@@ -44,13 +44,8 @@ const TO_APPROVE = 45;
 const NUMBER_MS = 90_000;
 /** El contrato no acepta un sello con menos margen que este. */
 const CONTRACT_LEAD = 30;
-const MAX_WHAT_BYTES = 160;
 /** Con menos que esto para gastar, en stroops, se avisa al conectar: un XLM. Lo que cuesta un sello es mucho menos, y cambia con la red. */
 const LOW = 10_000_000n;
-
-const SEAL_OPTIONS = ["what", "people", "winners", "alternates", "order", "sameCanWinTwice", "repeated", "codes", "onTickets", "language", "signal", "onProgress"] as const;
-
-const wholeNumber = (n: unknown): n is number => typeof n === "number" && Number.isInteger(n);
 
 /** @internal Lo que solo usan las pruebas: no viaja en los tipos del paquete. */
 interface Internals {
@@ -208,7 +203,7 @@ export class Tinkazo {
   static async verify(receipt: string, op?: { fetch?: typeof fetch }, internals: Internals = {}): Promise<Verification> {
     const options = given(op);
     onlyKnownOptions(options, ["fetch"], "verify()");
-    return verifyReceipt(receipt, options.fetch, internals.clock ? () => (internals.clock as Clock).now() : undefined);
+    return (await reviewReceipt(receipt, options.fetch, internals.clock ? () => (internals.clock as Clock).now() : undefined)).verification;
   }
 
   get network(): Network {
@@ -242,14 +237,8 @@ export class Tinkazo {
   }
 
   #look(options: SealOptions<AppPeople>): { list: PreparedList; meta: string; places: number } {
-    if (!options || typeof options !== "object") throw new TinkazoError("option-invalid", "seal() takes an object.", "Pass what, people and winners.");
-    onlyKnownOptions(options, SEAL_OPTIONS, "seal()");
-    onlyTrueOrFalse(options, ["codes"]);
-    if (options.onTickets !== undefined && (options.codes !== true || typeof options.onTickets !== "function")) {
-      throw new TinkazoError("option-invalid", "onTickets is a function, and it goes with codes: true.", "Leave it out if the list has names.");
-    }
-    const list = preparePeople(options.people, options.repeated, options.codes === true);
-    return { list, ...this.#describe(options, list) };
+    const list = reviewList(options);
+    return { list, ...describeDraw(options, list, this.maxPlaces, this.#language) };
   }
 
   /**
@@ -448,44 +437,6 @@ export class Tinkazo {
     } finally {
       done();
     }
-  }
-
-  /** El texto que se sella, con su regla, y cuántos lugares se piden. */
-  #describe(o: SealOptions<AppPeople>, list: PreparedList): { meta: string; places: number } {
-    onlyTrueOrFalse(o, ["order", "sameCanWinTwice"]);
-    const order = o.order === true;
-    const language = o.language ?? this.#language;
-    checkLanguage(o.language);
-    const what = typeof o.what === "string" ? o.what.normalize("NFC").replace(/\s+/g, " ").trim() : "";
-    if (!what) throw new TinkazoError("what-invalid", "what is missing: say what is being drawn.", 'For example what: "3 places at the workshop".');
-    if (endsLikeRule(what)) {
-      throw new TinkazoError("what-invalid", "what cannot end with a sentence about who wins: that part is written by the draw itself.", "Leave only what is being drawn.");
-    }
-    if (order && o.winners !== undefined) throw new TinkazoError("option-invalid", "With order: true everyone gets a place, so winners is left out.", "Remove winners.");
-    if (order && o.alternates) throw new TinkazoError("option-invalid", "With order: true there are no alternates.", "Remove alternates.");
-    const winners = order ? list.people.length : o.winners;
-    if (!wholeNumber(winners) || winners < 1) throw new TinkazoError("winners-invalid", "winners has to be a whole number, 1 or more.", "Say how many win, or pass order: true to put everyone in order.");
-    const alternates = o.alternates ?? 0;
-    if (!wholeNumber(alternates) || alternates < 0) throw new TinkazoError("winners-invalid", "alternates has to be a whole number, 0 or more.", "Leave it out if there are none.");
-    const rule = makeRule({
-      entries: list.people.map((p) => p.entries),
-      winners,
-      alternates,
-      order,
-      sameCanWinTwice: o.sameCanWinTwice === true,
-      maxPlaces: this.maxPlaces,
-      language,
-    });
-    // La página reconoce un orden por la primera palabra del texto (src/modos/turnos.ts) y lo muestra como una lista de turnos.
-    // Se le pone adelante si falta, y lo demás se sella tal como se escribió: si no entra, se dice.
-    const first = order && !isTurnPrize(what) ? (language === "es" ? "Turnos: " : "Turns: ") : "";
-    const meta = first + what + rule.note;
-    const bytes = new TextEncoder().encode(meta).length;
-    if (bytes > MAX_WHAT_BYTES) {
-      const room = MAX_WHAT_BYTES - (bytes - new TextEncoder().encode(what).length);
-      throw new TinkazoError("what-invalid", `what is too long: there is room for about ${room} characters.`, "Make it shorter.", { room });
-    }
-    return { meta, places: rule.places };
   }
 
   #idOf(value: unknown, transaction: string, again: Again): string {
@@ -762,10 +713,6 @@ function sealedPeople(people: AppPeople, repeated: SealOptions["repeated"], fix:
 
 const hashOf = (names: string[]): string => bytesToHex(listHash(names));
 
-const checkLanguage = (language: unknown): void => {
-  if (language !== undefined && language !== "es" && language !== "en") throw new TinkazoError("option-invalid", 'language is "es" or "en".', "Leave it out to use the usual one.");
-};
-
 /**
  * Un trabajo entre todos los que lo piden a la vez. Cada quien se va cuando quiere, con su propia señal y sin cortar a los demás: el
  * trabajo se frena recién cuando no queda nadie esperándolo. En un servicio, uno que cierra la página no le corta el sorteo al resto.
@@ -842,8 +789,6 @@ const howToResume = ({ repeated, tickets }: Again): string =>
   tickets ? "resume(transaction, { tickets }), with the tickets of this error," : `resume(transaction, { people${repeated ? `, repeated: "${repeated}"` : ""} })`;
 
 /** El mismo error, con otra cosa para hacer. */
-const withFix = (e: TinkazoError, fix: string, details: Record<string, unknown> = {}): TinkazoError => new TinkazoError(e.code, e.message, fix, { ...e.details, ...details }, e.cause);
-
 /** Falló al grabar el resultado. Acá la lista ya está sellada: leer solo que no se mandó nada invita a sellarla de nuevo. */
 const notRecordedYet = (e: TinkazoError, first: string, id: string, again: string): TinkazoError =>
   new TinkazoError(

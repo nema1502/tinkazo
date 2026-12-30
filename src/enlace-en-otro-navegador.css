@@ -6,3 +6,18 @@
 }
 
 .otro-navegador > * { max-width: 100%; }
+
+/* El enlace para copiar a mano: del alto de un botón, y con la letra que no hace acercar la pantalla en un celular. */
+.otro-navegador input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 52px;
+  margin-top: 20px;
+  padding: 8px 14px;
+  border: 2px solid var(--line);
+  border-radius: 14px;
+  background: var(--field);
+  color: var(--ink);
+  font: inherit;
+  font-size: 17px;
+}

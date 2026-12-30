@@ -615,7 +615,7 @@
   .winner-fila:has(.ausente-q) { grid-column: 1 / -1; flex-wrap: wrap; }
   .winner-fila:has(.ausente-q) .ausente { flex: 1 1 100%; }
   @media (max-width: 460px) { .winner-fila { padding: 6px 8px; } .winner-fila .winner-name { font-size: 20px; } }
-  /* El orden de turnos (src/ui/resultado-ganadores.ts): «Turno 12» ocupa más que «#12»; y «Copiar el orden» debajo de la lista. */
+  /* El orden de turnos (src/ui/resultado-ganadores.ts): «Turno 12» ocupa más que «#12»; y «Mandar el orden» debajo de la lista. */
   .winner-turnos .winner-num { min-width: 7ch; }
   .turnos-copiar { margin-top: 14px; }
   /* El de arriba de una lista larga: separa de la lista que sigue, no del título. */
@@ -640,6 +640,8 @@
     .winner-turnos .turno-resto .winner-name { flex: 1 1 auto; min-width: auto; max-width: 100%; overflow-wrap: break-word; }
     .winner-turnos .turno-resto .turno-avisar { margin-left: auto; }
   }
+  /* El aviso que no se pudo mandar ni copiar queda escrito en su renglón, debajo del nombre. */
+  .winner-turnos .winner-fila:has(.turnos-texto) { grid-column: 1 / -1; flex-wrap: wrap; }
   .turnos-texto { display: block; box-sizing: border-box; width: 100%; min-height: 6em; margin-top: 10px; font: inherit; }
   /* Amigo secreto (src/ui/draw.ts, pintarAmigo y reveal). El resultado lleva la marca #winner-box.es-amigo: se ve la lista
      de personas en el orden pegado, cada una con Copiar enlace, y el aviso chico del comprobante. Lo demás del resultado
@@ -720,14 +722,21 @@
   .ok { border-left: 4px solid var(--teal); padding-left: 10px; margin-top: 10px; font-size: 16px; color: var(--ink2); }
   footer { border-top: var(--bw) solid var(--ink); margin-top: 44px; }
   /* Quien llega directo a la herramienta o a un juego no ve el pie de la portada mientras baja lo suyo (`vigia-de-carga.js`). */
+  body[data-vista="cargando"] > footer,
   [data-directo] body:not([data-vista]) > footer { visibility: hidden; }
+  /* Lo que se ve mientras baja la herramienta va sin :is, que Chrome 87 no conoce: descarta la regla entera. */
+  body[data-vista="cargando"] .app-only, body[data-vista="cargando"] .portada-only { display: none !important; }
+  body[data-vista="cargando"]::after { content: attr(data-espera-directa); }
   /* Y ve que algo viene: los mismos tres cuadraditos, en el mismo lugar, que siguen mientras baja el mundo (`ui/mundo/bandera.ts`):
      las animaciones se llaman igual y duran lo mismo en las dos hojas, y así no arrancan de cero al pasar de una a la otra. */
+  body[data-vista="cargando"]::before,
   [data-directo] body:not([data-vista])::before { content: ""; position: fixed; left: calc(50% - 7px); top: 45%; width: 14px; height: 14px; background: currentColor; box-shadow: -28px 0, 28px 0; animation: mundo-viene 1s ease-in-out .3s infinite backwards; }
   @keyframes mundo-viene { 0%, 100% { opacity: 0; } 50% { opacity: .7; } }
   /* La palabra la pone el vigía, en el idioma de la persona, y sale recién si tarda. */
+  body[data-vista="cargando"]::after,
   [data-directo] body:not([data-vista])::after { position: fixed; inset: calc(45% + 34px) 0 auto; text-align: center; font-size: 18px; font-weight: 800; animation: algo-tarda .3s 1.5s backwards; }
   @keyframes algo-tarda { from { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { body[data-vista="cargando"]::before { animation: none; opacity: .5; } }
   @media (prefers-reduced-motion: reduce) { [data-directo] body:not([data-vista])::before { animation: none; opacity: .5; } }
   footer .bar { font-family: ui-monospace, Consolas, monospace; font-size: 14px; text-transform: uppercase; letter-spacing: 0.14em; color: var(--muted); font-weight: 700; }
   /* El pie lleva emoji, y en versalitas con mucho espaciado quedan feos. */
@@ -1820,7 +1829,12 @@
 
   /* Tarjetas: por qué confiar y para quién. */
   .cards3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 18px; margin-top: 18px; }
-  .cards3 article { background: var(--card); border: var(--bw) solid var(--ink); box-shadow: var(--sh); padding: 20px; }
+  .cards3 article, .cards3 a.ir-a-turnos { background: var(--card); border: var(--bw) solid var(--ink); box-shadow: var(--sh); padding: 20px; }
+  /* La que se toca se levanta al pasar y se hunde al apretar, como los botones. */
+  .cards3 a.ir-a-turnos { color: inherit; text-decoration: none; transition: transform 0.08s, box-shadow 0.08s; }
+  .cards3 a.ir-a-turnos:is(:hover, :focus-visible) { transform: translate(-2px, -2px); box-shadow: 8px 8px 0 var(--ink); }
+  .cards3 a.ir-a-turnos:focus-visible { outline: 3px solid var(--magenta); outline-offset: 3px; }
+  .cards3 a.ir-a-turnos:active { transform: translate(3px, 3px); box-shadow: 1px 1px 0 var(--ink); }
   .conf-video { margin: 22px auto 0; max-width: 640px; }
   .conf-video video { display: block; width: 100%; height: auto; background: var(--ink); border: var(--bw) solid var(--ink); box-shadow: var(--sh); }
   .conf-video figcaption { text-align: center; font-size: 14px; color: var(--ink2); padding-top: 8px; }
@@ -2442,7 +2456,9 @@
   .sala-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px; }
   /* La letra la ajusta sala.ts para que entren todos; las columnas crecen con ella. */
   .sala-nombres { margin: 0; padding: 0 0 0 2.2em; column-width: 10.5em; column-gap: 2.6em; overflow-y: auto; font-size: 20px; font-weight: 700; line-height: 1.45; }
+  .sala-nombres[data-tramos] { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5em), 1fr)); align-content: start; columns: auto; }
   .sala-nombres li { break-inside: avoid; overflow-wrap: anywhere; }
+  .sala-nombres[data-tramos] > li[data-cortada] { opacity: 0; }
   .sala-nombres li.rep, .lista-nombres li.rep { color: var(--magenta-ink); }
   .sala-nombres li em, .lista-nombres li em { font-style: normal; font-size: max(14px, 0.72em); text-transform: uppercase; letter-spacing: 0.08em; border: 2px solid currentColor; padding: 0 4px; margin-left: 4px; }
   .sala-qr { display: flex; flex-direction: column; align-items: center; gap: 8px; align-self: start; background: var(--card); border: var(--bw) solid var(--ink); box-shadow: var(--sh); padding: 14px; }
@@ -3155,6 +3171,11 @@
   .st-top > * { pointer-events: auto; }
   .st-actions { gap: 12px; transition: opacity 0.35s ease; }
   .st-actions button { min-height: 48px; font-size: clamp(16px, 2.7vh, 44px); padding: 8px 18px; }
+  @media (pointer: fine) {
+    /* Solo donde alguien lo hace volver al mover el mouse (estadio-controles.ts): quien mira desde su compu no los tiene. */
+    .stadium.st-controles:not(.st-vivo), .stadium.st-controles:not(.st-vivo) *,
+    .sin-puntero, .sin-puntero * { cursor: none !important; }
+  }
   .stadium:not(.st-vivo) .st-actions { opacity: 0; pointer-events: none; }
   .stadium:not(.st-vivo) .st-actions:focus-within { opacity: 1; pointer-events: auto; }
   .commentary {
@@ -3682,14 +3703,26 @@
   }
   /* El botón grande de la portada mientras Google abre su ventana o la sesión vuelve: sin la G, y apagado. */
   .cta-entrar[aria-busy="true"], [data-tocado] { cursor: progress; }
-  /* Y la misma ruedita que la cabecera: sin ella, "Conectando…" parecía un botón que no responde. También en Entrar y en Probar con un
-     ejemplo tocados antes de que baje el código (`data-tocado`, de `vigia-de-carga.js`): dice que se los escuchó. */
-  .cta-entrar:is([aria-busy="true"], [data-tocado]) .cta-t::before, [data-entrar-ensayo][data-tocado]::before {
+  /* Y la misma ruedita que la cabecera: sin ella, "Conectando…" parecía un botón que no responde. También en todo
+     botón de la portada tocado antes de que baje el código (`data-tocado`, de `vigia-de-carga.js` y `portada-carga.ts`, y `aria-busy` en
+     los de la cuenta): dice que se los escuchó. Sin `color-mix` (Chrome anterior a 111) queda el arco solo, sin el resto del aro. */
+  .cta-entrar[aria-busy="true"] .cta-t::before, .cta-entrar[data-tocado] .cta-t::before, [data-entrar-ensayo][data-tocado]::before, [data-entrar-stand][data-tocado]::before, #wallet-box button[aria-busy="true"]::before {
     content: ""; flex: none; display: inline-block; vertical-align: -0.12em; width: 0.8em; height: 0.8em; margin-right: 0.5em; box-sizing: border-box;
-    border: 3px solid color-mix(in srgb, currentColor 30%, transparent); border-top-color: currentColor; border-radius: 50%; animation: cc-gira 0.8s linear infinite;
+    border: 3px solid transparent; border-color: color-mix(in srgb, currentColor 30%, transparent); border-top-color: currentColor; border-radius: 50%; animation: cc-gira 0.8s linear infinite;
   }
+  /* En la cuenta la ruedita va en el lugar del dibujo: sumada a él, corría toda la cabecera en un celular. */
+  #wallet-box .cuenta-chip[aria-busy="true"] > .cc-ico { display: none; }
+  #wallet-box .cuenta-chip.fuera[aria-busy="true"]::before { width: 20px; height: 20px; margin: 0 1px; }
   /* Va después de la de arriba: antes, con el mismo peso, no le ganaba y la ruedita giraba igual. */
-  @media (prefers-reduced-motion: reduce) { .cta-entrar:is([aria-busy="true"], [data-tocado]) .cta-t::before, [data-entrar-ensayo][data-tocado]::before { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { .cta-entrar[aria-busy="true"] .cta-t::before, .cta-entrar[data-tocado] .cta-t::before, [data-entrar-ensayo][data-tocado]::before, [data-entrar-stand][data-tocado]::before, #wallet-box button[aria-busy="true"]::before { animation: none; } }
+  /* Sortear y Mis sorteos, tocados con la portada a la vista, y Más, si estaban en su lista: la ruedita va en el lugar de la palabra, y la
+     fila no se corre. */
+  .topnav a[aria-busy="true"], .topnav button[aria-busy="true"] { position: relative; cursor: progress; -webkit-text-fill-color: transparent; text-shadow: none !important; }
+  .topnav a[aria-busy="true"]::before, .topnav button[aria-busy="true"]::before {
+    content: ""; position: absolute; left: calc(50% - 10px); top: calc(50% - 10px); width: 20px; height: 20px; box-sizing: border-box;
+    border: 3px solid transparent; border-color: color-mix(in srgb, currentColor 30%, transparent); border-top-color: currentColor; border-radius: 50%; animation: cc-gira 0.8s linear infinite;
+  }
+  @media (prefers-reduced-motion: reduce) { .topnav a[aria-busy="true"]::before, .topnav button[aria-busy="true"]::before { animation: none; } }
 
   /* Luma a la vista y su "?" (src/ui/luma-ayuda.ts, 2 de noviembre de 2026): un origen más, sin el color de la casa ni el de la acción del paso. */
   #origenes label.chip.luma-chip, #origenes button.chip.luma-q {

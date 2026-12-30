@@ -132,8 +132,8 @@ export async function abrirPantalla(desde: HTMLElement | null = null, op: { list
   if (cerrarLaDeAntes || yaSeTocoSortear() || yaSaleElSorteo()) return;
   const igual = mismoSorteo();
   const abrio = desde ?? (document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null);
-  const laLista = op.lista ? crearLaLista() : null;
   const fuera = new AbortController(), en = { signal: fuera.signal };
+  const laLista = op.lista ? crearLaLista(fuera.signal) : null;
   const capa = nodo("div", "vp");
   capa.setAttribute("role", "dialog");
   capa.setAttribute("aria-modal", "true");

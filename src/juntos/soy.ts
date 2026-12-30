@@ -30,6 +30,8 @@ export interface Recuerdo {
   duda?: number;
   /** La ronda del sorteo en que salió. */
   ronda?: number;
+  /** Las rondas en que ganó alguien de su mismo nombre, y ya lo sabe. */
+  dichos?: number[];
 }
 
 export function recordado(noche: string): Recuerdo | null {
@@ -76,6 +78,24 @@ export function anotarQueSalio(noche: string, nombre: string, premio = "", duda 
   try {
     const r = JSON.parse(localStorage.getItem(GUARDADO) ?? "null") as Recuerdo | null;
     if (r?.noche === noche && r.nombre === nombre && !(r.salio && r.premio === premio && (r.duda ?? 0) === duda && r.ronda === ronda)) localStorage.setItem(GUARDADO, JSON.stringify({ ...r, salio: true, premio, duda, ronda }));
+  } catch {
+    /* sin almacenamiento, dura lo que la página */
+  }
+}
+
+/** De ese sorteo ya sabe que ganó alguien de su mismo nombre: al recargar no se le repite. Vale para el nombre que eligió ahora. */
+export function yaSeLeDijo(noche: string, ronda: number): boolean {
+  try {
+    const r = JSON.parse(localStorage.getItem(GUARDADO) ?? "null") as Recuerdo | null;
+    return r?.noche === noche && Array.isArray(r.dichos) && r.dichos.includes(ronda);
+  } catch {
+    return false;
+  }
+}
+export function anotarQueSeLeDijo(noche: string, ronda: number): void {
+  try {
+    const r = JSON.parse(localStorage.getItem(GUARDADO) ?? "null") as Recuerdo | null;
+    if (r?.noche === noche && !yaSeLeDijo(noche, ronda)) localStorage.setItem(GUARDADO, JSON.stringify({ ...r, dichos: [...(Array.isArray(r.dichos) ? r.dichos : []), ronda] }));
   } catch {
     /* sin almacenamiento, dura lo que la página */
   }

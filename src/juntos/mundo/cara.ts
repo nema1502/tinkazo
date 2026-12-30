@@ -24,8 +24,8 @@ import { vibrar } from "../../vibrar";
 import type { Caras } from "../caras";
 import type { PorQueNoAbre, Vestido } from "../celular";
 import type { Pizarra } from "../pizarra";
-import { anotarQueSalio } from "../soy";
-import { dudaDe, queHacer, sinNumero } from "../tocayos";
+import { anotarQueSalio, anotarQueSeLeDijo, yaSeLeDijo } from "../soy";
+import { dudaDe, queHacer } from "../tocayos";
 import { ponerElLugar } from "./fondo";
 import { bajarLaEscena, conPaciencia, listaDeTexto, loQueSalio, loDeAntes, mandarMiFoto, pintarAQuienGano, premioDe, tablaDeTodos, type LoQueSalio } from "./gano";
 import { crearGrupo, type Grupo } from "./grupo";
@@ -90,7 +90,9 @@ export function vestir(v: Vestibulo, op: { irse: () => void; recargar?: () => vo
   let cambiando = 0;
   /** El último golpe del show: cuándo fue (reloj monótono) y de quiénes. */
   let golpe: { t: number; nombres: readonly string[] } | null = null;
-  let salida: { clave: string; s: LoQueSalio; k: number | null; terminado: boolean; sigue: string; falto: string; meMarcaron: boolean; acciones: HTMLElement | null; tarde?: true; aca?: true } | null = null;
+  let salida: { clave: string; s: LoQueSalio; k: number | null; terminado: boolean; sigue: string; falto: string; acciones: HTMLElement | null; suyos: string; tarde?: true; aca?: true } | null = null;
+  /** Alguien de su mismo nombre salió en un sorteo que acá no se vio: se le dice cuando no tapa nada. */
+  let porDecir: LoQueSalio | null = null;
   let relojDeTodos = 0;
   /** Lo que salió, si es del sorteo que corre ahora: el que sigue puede empezar con el resultado de antes todavía a la vista. */
   const salidaDeAhora = (): typeof salida => (salida && salida.s.ganadores === app.drawn?.winners ? salida : null);
@@ -210,15 +212,13 @@ export function vestir(v: Vestibulo, op: { irse: () => void; recargar?: () => vo
     acomodarElPie();
     decirQueEsSuyo();
     // La fiesta ya se cerró, o se ve otra cosa: queda la marca que la vuelve a abrir.
-    const suyo = marcado() ? null : (premio?.mio() ?? null), marca = !festejando() && (cara !== "aviso" || fin) && soy.estado() !== "pregunta" && suyo !== null;
+    const suyo = premio?.mio() ?? null, marca = !festejando() && (cara !== "aviso" || fin) && soy.estado() !== "pregunta" && suyo !== null;
     premio?.marcar(marca);
     capa.toggleAttribute("data-gane", marca);
     // Con lo que salió a la vista, quien no ganó y se eligió mal lo corrige arriba, en el mismo lugar que en la espera. Mientras se ve a quien
     // acaba de ganar, solo si recién tocó ese nombre.
     capa.toggleAttribute("data-corrige", !!salida && suyo === null && soy.estado() === "hola" && (cara === "todos" || (cara === "gano" && salida.aca === true)));
   }
-  /** La sala lo marcó como que no está, o ya sortea lo suyo de nuevo: mientras no aparezca, no se le dice que ganó. */
-  const marcado = (): boolean => [...(pizarra?.r ?? []), ...(pizarra?.v ?? [])].includes(nombreDePersona(soy.elegido() ?? ""));
   /** Lo que se ve ahora es quien mira, con su premio. */
   const festejando = (): boolean => cara === "gano" && salida !== null && salida.k !== null && losMios(salida.s).includes(salida.k);
   /**
@@ -226,13 +226,13 @@ export function vestir(v: Vestibulo, op: { irse: () => void; recargar?: () => vo
    * con su nombre, y que esta vez no le tocó.
    */
   function decirQueEsSuyo(): void {
-    const e = salida, caja = e?.acciones, yo = soy.yo(), gano = !!e && (losMios(e.s).length > 0 || miTurno(e.s) !== null);
+    const e = salida, caja = e?.acciones, yo = soy.yo(), gano = !!e && (salioSuNombre(e.s) || miTurno(e.s) !== null);
     const no = e && caja && yo !== null && !gano && !e.s.turnos && e.s.nombres.some((n) => nombreDePersona(n) === nombreDePersona(yo)) ? yo : null;
     // Se buscó acá, y va en el sorteo que sigue.
     const sigue = e && caja && yo !== null && !gano && no === null && !e.s.turnos ? yo : null, de = no ?? sigue;
     // Salió alguien de su mismo nombre, con otro número: puede ser esta persona, que no sabe cuál es el suyo.
-    const tocayo = e && no !== null && e.s.vistos.some((k) => sinNumero(nombreDePersona(e.s.nombres[e.s.ganadores[k] ?? -1] ?? "")) === sinNumero(nombreDePersona(no)));
-    const frase = tocayo ? queHacer(dudaDe(e.s.nombres, no), "vvTuyo") : t(no !== null ? "vvNoTeToco" : "jvHolaB");
+    const iguales = e && no !== null ? (premio?.tocayos(e.s) ?? 0) : 0;
+    const frase = iguales ? queHacer(iguales, "vvTuyo") : t(no !== null ? "vvNoTeToco" : "jvHolaB");
     const dice = de !== null ? `${corto(de)}. ${frase}` : caja && gano ? loQueQueda(e.s) : "";
     const antes = caja?.querySelector<HTMLElement>(".vv-suyo");
     if (caja && (antes?.dataset.dice ?? "") !== dice) {
@@ -263,7 +263,7 @@ export function vestir(v: Vestibulo, op: { irse: () => void; recargar?: () => vo
 
   /** Lo que se le dice a quien ganó en ese resultado. Con alguna duda no se le asegura que es suyo. */
   const leToco = (s: LoQueSalio, frase: "vvTuyo" | "vvYaGanaste"): string => queHacer(premio?.duda(s) ?? 0, frase);
-  const cerrarElPremio = (): void => capa.querySelector<HTMLDialogElement>(".vv-premio")?.close();
+  const cerrarElPremio = (): void => premio?.cerrar();
   /** El sorteo cuya cuenta se está viendo. */
   let suCuenta = "";
   /** A quien reemplaza el sorteo de ahora, qué pasó con su premio. */
@@ -277,7 +277,7 @@ export function vestir(v: Vestibulo, op: { irse: () => void; recargar?: () => vo
     if (a.momento === "entra") void bajarLaEscena().catch(() => undefined);
     if (a.momento === "entra" || a.momento === "corre") {
       const s = salidaDeAhora()?.s;
-      ponerElPie(soy.yo() === null ? suPremio : !s || !losMios(s).length ? t("vvVamos") : salida?.meMarcaron ? t("jvNoEstas") : leToco(s, "vvYaGanaste"));
+      ponerElPie(soy.yo() === null ? suPremio : !s || !salioSuNombre(s) ? t("vvVamos") : losMios(s).length ? leToco(s, "vvYaGanaste") : t("jvNoEstas"));
     }
     if (a.momento !== "golpe") return;
     golpe = { t: performance.now(), nombres: a.nombres ?? [] };
@@ -453,11 +453,10 @@ export function vestir(v: Vestibulo, op: { irse: () => void; recargar?: () => vo
     caja.append(aviso);
     return caja;
   };
-  /** Los lugares que ya se vieron y son de quien mira. */
-  const losMios = (s: LoQueSalio | undefined): number[] => {
-    const yo = soy.elegido();
-    return !s || yo === null || s.turnos ? [] : s.vistos.filter((k) => nombreDePersona(s.nombres[s.ganadores[k] ?? -1] ?? "") === nombreDePersona(yo));
-  };
+  /** Los lugares que ya se vieron y son de quien mira (`mi-premio.ts`, `suyos`). */
+  const losMios = (s: LoQueSalio): number[] => premio?.suyos(s) ?? [];
+  /** Salió su nombre, aunque ya no sea suyo: a esa persona no se le dice que no le tocó. */
+  const salioSuNombre = (s: LoQueSalio): boolean => !!premio?.conSuNombre(s).length;
   /** En un sorteo de turnos nadie gana ni pierde: el lugar de quien mira, contando desde uno. */
   const miTurno = (s: LoQueSalio): number | null => {
     const yo = soy.yo();
@@ -490,14 +489,31 @@ export function vestir(v: Vestibulo, op: { irse: () => void; recargar?: () => vo
     const deOtro = foto !== null && foto.dataset.miFoto !== (yo === null ? "" : nombreDePersona(yo));
     if (deOtro && e.acciones) e.acciones = armarAcciones(losMios(e.s).length ? e.s : null);
     if (cara === "gano" && !deOtro) return;
+    volverAArmar(e);
+  }
+  function volverAArmar(e: NonNullable<typeof salida>, como?: "ya"): void {
     puesta = "";
-    if (cara === "gano" && e.k !== null) verGano(e, e.k, null);
+    if (cara === "gano" && e.k !== null) verGano(e, e.k, null, como);
     else verTodos();
   }
-  /** Quien ganó se queda en su fiesta hasta que la cierra. Pasa a ver a todos, y la marca de arriba la vuelve a abrir. */
+  /** La sala lo marcó como que no está, sorteó lo suyo de nuevo o ya apareció: la fiesta y sus botones dicen otra cosa. */
+  function siCambioLoSuyo(): void {
+    const e = salida, suyos = e ? losMios(e.s).join() : "";
+    if (!e || suyos === e.suyos) return;
+    e.suyos = suyos;
+    if (e.acciones) e.acciones = armarAcciones(suyos ? e.s : null);
+    volverAArmar(e, "ya");
+  }
+  /**
+   * Quien ganó se queda en su fiesta hasta que la cierra: pasa a ver a todos, y la marca de arriba la vuelve a abrir, con No soy yo adentro. Con
+   * Ver a todos abajo la cruz no va. Si detrás no hay nadie más para ver tampoco, siempre que No soy yo ya esté en la fiesta: sin él, la cruz es el
+   * único camino de quien se eligió mal. Con el zoom al 200 % No soy yo no entra (noche.css), y ahí la cruz se ve.
+   */
   function ponerElCierre(): void {
-    if (!festejando() || escena.querySelector(".vv-cerrar")) return;
+    const e = salida;
+    if (!e || !festejando() || escena.querySelector(".vv-cerrar, .vv-ver-todos")) return;
     const x = boton("vv-boton vv-cerrar", "cerrar");
+    x.toggleAttribute("data-angosto", e.s.vistos.length < 2 && escena.querySelector("[data-no-soy]") !== null);
     x.setAttribute("aria-label", t("comoCerrar"));
     x.addEventListener("click", verTodos);
     escena.append(x);
@@ -514,7 +530,7 @@ export function vestir(v: Vestibulo, op: { irse: () => void; recargar?: () => vo
     const mios = losMios(s), faltan = s.total - s.vistos.length, turno = miTurno(s);
     if (turno !== null) return t("jvTurno").replace("{n}", String(turno));
     // La sala marcó que no está: la línea de al lado le dice que se acerque ya, y nada le dice que el premio es suyo.
-    if (mios.length && salida?.meMarcaron) return "";
+    if (!mios.length && salioSuNombre(s)) return "";
     if (salida?.k !== null && salida?.k !== undefined && mios.includes(salida.k)) return leToco(s, "vvTuyo");
     if (mios.length) return leToco(s, "vvYaGanaste");
     if (faltan > 0 && salida && seCorto(salida)) return soy.yo() !== null && salida.sigue === t("jvTermino") ? t("vvGracias") : "";
@@ -579,13 +595,18 @@ export function vestir(v: Vestibulo, op: { irse: () => void; recargar?: () => vo
   };
   /** La noche terminó, o la página de la sala se recargó a mitad de los premios: los que faltan ya no salen acá. */
   const seCorto = (e: NonNullable<typeof salida>): boolean => e.sigue === t("jvTermino") || e.sigue === t("espFinFaltanSala");
-  const loQueSigue = (e: NonNullable<typeof salida>): string => [e.falto, e.sigue].filter(Boolean).join(" ");
+  /**
+   * Quién no estaba. A quien mira y ya no tiene lo que salió con su nombre se le dice siempre por qué, y a quién hablarle: también con la noche
+   * terminada, o si la sala ya arma otra lista y no lo repite.
+   */
+  const loQueFalto = ({ s, falto }: NonNullable<typeof salida>): string => falto || (salioSuNombre(s) && !losMios(s).length ? t(premio?.seLoQuitaron(s) ? "jvTuPremioYa" : "jvNoEstas") : "");
+  const loQueSigue = (e: NonNullable<typeof salida>): string => [loQueFalto(e), e.sigue].filter(Boolean).join(" ");
   /** Con quien ganó a la vista, lo que sigue lo dice el pie. Que se cortó, o que no estaba, va escrito al lado de los botones. */
   function ponerQueSeCorto(): void {
     const e = salida, caja = cara === "gano" ? escena.querySelector<HTMLElement>(".vv-acciones") : null;
     if (!e || !caja) return;
     let linea = caja.querySelector<HTMLElement>(".jv-sigue");
-    const dice = seCorto(e) || (e.falto && e.sigue === t("jvEmpieza")) ? loQueSigue(e) : e.falto;
+    const falto = loQueFalto(e), dice = seCorto(e) || (falto && e.sigue === t("jvEmpieza")) ? loQueSigue(e) : falto;
     if (!dice) return linea?.remove();
     if (!linea) {
       linea = nodo("p", "jv-sigue");
@@ -620,7 +641,7 @@ export function vestir(v: Vestibulo, op: { irse: () => void; recargar?: () => vo
     caja.append(ir);
   }
 
-  const verGano = (e: NonNullable<typeof salida>, k: number, desde: number | null): void => {
+  const verGano = (e: NonNullable<typeof salida>, k: number, desde: number | null, como: "cuadritos" | "ya" = desde !== null ? "ya" : "cuadritos"): void => {
     const mia = losMios(e.s).includes(k);
     poner("gano", e.clave, () => {
       // A la vista hasta que la escena está pintada: con mala señal tarda, y quién ganó se lee igual.
@@ -647,8 +668,8 @@ export function vestir(v: Vestibulo, op: { irse: () => void; recargar?: () => vo
       ponerElCierre();
       // Puede bajar tarde: si para entonces se ve otra cosa, ni la tapa ni la cambia.
       const sigue = (): boolean => p.isConnected;
-      void pintarAQuienGano(escena, e.s, k, desde, sigue).then(() => p.classList.add("sr-only"), () => sigue() && verTodos());
-    }, desde !== null ? "ya" : "cuadritos");
+      void pintarAQuienGano(escena, e.s, k, desde, sigue, () => losMios(e.s).includes(k)).then(() => p.classList.add("sr-only"), () => sigue() && verTodos());
+    }, como);
     if (e.terminado && e.s.total > 1 && !mia) relojDeTodos = window.setTimeout(verTodos, TODOS_TRAS_MS);
   };
 
@@ -675,6 +696,17 @@ export function vestir(v: Vestibulo, op: { irse: () => void; recargar?: () => vo
     delete capa.dataset.busca;
     soy.dejar();
   };
+
+  /** Lo del sorteo que no vio, donde ganó alguien de su mismo nombre: entre dos sorteos, y nunca encima de uno en marcha. */
+  function decirDelTocayo(): void {
+    // Desde entonces ganó quien mira: esa noticia ya es vieja, y encima de lo suyo le haría dudar.
+    if (porDecir && (premio?.mio()?.ronda ?? 0) > porDecir.ronda) porDecir = null;
+    const calma = pizarra?.x === "e" || (cara === "aviso" ? fin : salida?.sigue === t("jvTermino"));
+    if (!porDecir || !calma || capa.classList.contains("detras") || soy.estado() === "pregunta" || capa.querySelector(".vv-premio")) return;
+    premio?.abrir(porDecir);
+    anotarQueSeLeDijo(suNoche, porDecir.ronda);
+    porDecir = null;
+  }
 
   /* ---------------------------------------------------------------- lo que pide `celular.ts` */
 
@@ -712,6 +744,7 @@ export function vestir(v: Vestibulo, op: { irse: () => void; recargar?: () => vo
       espera = { cortada: o.cortada, sinLista: o.sinLista, orden: o.orden, personas: o.personas };
       soy.preguntar(sePregunta(espera));
       verEspera();
+      decirDelTocayo();
     },
     cuenta(o) {
       cuerpo.dataset.cara = "cuenta";
@@ -773,23 +806,25 @@ export function vestir(v: Vestibulo, op: { irse: () => void; recargar?: () => vo
       if (salida && otraVez && /^(?:gano|todos):/.test(puesta)) {
         salida.sigue = o.sigue;
         salida.falto = o.falto;
-        salida.meMarcaron = o.meMarcaron;
+        siCambioLoSuyo();
         const linea = cara === "todos" ? escena.querySelector(".jv-sigue") : null, dice = loQueSigue(salida);
         if (linea && linea.textContent !== dice) linea.textContent = dice;
         ponerQueSeCorto();
         ponerLaSalida();
         ponerElPie(loQueQueda(salida.s));
+        decirDelTocayo();
         return false;
       }
       soy.preguntar(false);
       // Si estaba buscándose, primero lo que salió: puede volver a buscarse después.
       soy.dejar();
       delete capa.dataset.busca;
-      premio?.anotar(s, pizarra?.d?.net, app.frozen?.round ?? 0);
+      premio?.anotar(s, pizarra?.d?.net);
+      if (premio?.tocayos(s)) anotarQueSeLeDijo(suNoche, s.ronda);
       // Salió otro premio: lo de antes no lo tapa.
       cerrarElPremio();
       const recien = elGolpeDe(s);
-      const e = (salida = { clave: o.clave, s, k: s.recien, terminado: o.terminado, sigue: o.sigue, falto: o.falto, meMarcaron: o.meMarcaron, acciones: null as HTMLElement | null });
+      const e = (salida = { clave: o.clave, s, k: s.recien, terminado: o.terminado, sigue: o.sigue, falto: o.falto, suyos: losMios(s).join(), acciones: null as HTMLElement | null });
       if (o.terminado) e.acciones = armarAcciones(losMios(s).length ? s : null);
       // De a uno se ve a quien acaba de ganar. Con todo terminado hace rato, o si salieron juntos, a todos.
       if (s.recien !== null && (s.total === 1 || !o.terminado || recien !== null)) verGano(e, s.recien, recien);
@@ -815,6 +850,7 @@ export function vestir(v: Vestibulo, op: { irse: () => void; recargar?: () => vo
         dice.append(h);
         escena.append(dice);
       }, "ya");
+      decirDelTocayo();
     },
   });
 
@@ -853,6 +889,7 @@ export function vestir(v: Vestibulo, op: { irse: () => void; recargar?: () => vo
           else if (!pregunta && sigue) sigue();
           if (!pregunta) delete capa.dataset.busca;
           if (eligio && salida) salida.aca = true;
+          if (salida) salida.suyos = losMios(salida.s).join();
           volverADecirQuienGano();
           ponerElPie(salida ? loQueQueda(salida.s) : pieTexto);
           tocando = false;
@@ -863,6 +900,13 @@ export function vestir(v: Vestibulo, op: { irse: () => void; recargar?: () => vo
             anotarQueSalio(noche, soy.elegido() ?? "", suyo.premio, suyo.duda, suyo.ronda);
             vibrar("cartel");
             if (!festejando()) premio?.abrir();
+          } else if (eligio) {
+            // O ganó alguien de su mismo nombre. Con ese resultado a la vista ya lo dice la línea de abajo. Con el que sigue ya sellado
+            // espera a que termine: nada tapa la cuenta.
+            const s = premio?.elDelTocayo() ?? null, aLaVista = s !== null && s.ronda === salida?.s.ronda;
+            if (aLaVista) anotarQueSeLeDijo(noche, s.ronda);
+            porDecir = aLaVista ? null : s;
+            decirDelTocayo();
           }
           eligio = false;
         },
@@ -884,9 +928,9 @@ export function vestir(v: Vestibulo, op: { irse: () => void; recargar?: () => vo
       soltarLaBusqueda();
     },
     salioAntes(d, o) {
-      const s = loDeAntes(d), antes = premio?.mio() ?? null;
-      premio?.anotar(s, d.net, d.r, o.eligioAntes ? soy.elegido() : null);
-      const g = premio?.mio();
+      if (!premio) return;
+      const antes = premio.mio(), yaSabia = premio.elDelTocayo(d.r) !== null, s = premio.anotar(loDeAntes(d), d.net, o.eligioAntes ? soy.elegido() : null), g = premio.mio();
+      if (premio.tocayos(s) && !yaSabia && !yaSeLeDijo(suNoche, d.r)) porDecir = s;
       // Es de este sorteo, y no lo sabía: ni lo vio salir, ni quedó anotado antes de recargar.
       if (g?.de?.s === s) {
         const nuevo = !antes || (antes.ronda ?? d.r) !== d.r || antes.premio !== g.premio;
@@ -894,8 +938,9 @@ export function vestir(v: Vestibulo, op: { irse: () => void; recargar?: () => vo
         if (nuevo && !capa.classList.contains("detras")) vibrar("cartel");
         // Sin ningún sorteo en marcha es su fiesta, ahora, también con el resultado de otro a la vista. Con el que sigue ya sellado le queda
         // la marca, y nada tapa la espera.
-        if (nuevo && o.tranquila && soy.estado() !== "pregunta") premio?.abrir();
+        if (nuevo && o.tranquila && soy.estado() !== "pregunta") premio.abrir();
       }
+      decirDelTocayo();
       ponerElPie();
     },
     ponerSoy(si, ns, mas = []) {
@@ -920,9 +965,7 @@ export function vestir(v: Vestibulo, op: { irse: () => void; recargar?: () => vo
     },
     alLeer(p) {
       pizarra = p;
-      const yo = nombreDePersona(soy.elegido() ?? "");
-      premio?.quitar(p.f ?? []);
-      if (p.r?.includes(yo) || !premio?.mio()) cerrarElPremio();
+      premio?.marcas(p);
       ponerElLugar(fondo, p.g);
       ponerPremios();
     },

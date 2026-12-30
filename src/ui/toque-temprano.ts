@@ -1,9 +1,11 @@
 /**
- * El toque en Entrar o en Probar con un ejemplo que llegó antes que el código. El vigía de la carga (`../vigia-de-carga.js`), que
- * corre desde el primer momento, lo deja guardado en el botón (`data-tocado`), y acá se cumple con la página armada: el botón se toca
+ * El toque en Entrar, en Probar con un ejemplo o en Probarlo en mi stand que llegó antes que el código. El vigía de la carga
+ * (`../vigia-de-carga.js`), que corre desde el primer momento, o la portada (`../portada-carga.ts`), mientras baja la herramienta, lo
+ * dejan guardado en el botón (`data-tocado`), y acá se cumple con la página armada: el botón se toca
  * solo y hace lo mismo que siempre, ni más ni menos. Entrar abre la ventana de entrar, nunca la de Google, que pide un toque de verdad.
  *
- * Se olvida si la persona ya está en otra cosa: siguió leyendo y el botón no se ve, hay algo abierto encima, está entrando con su
+ * Seguir leyendo no lo olvida: la herramienta tarda, y deslizar mientras tanto no es arrepentirse. Sí lo olvida que la persona ya esté en
+ * otra cosa: tocó otro control, hay algo abierto encima, está entrando con su
  * cuenta, o llegó con un enlace que trae lo suyo. La sala de quien mira o participa y la clave de un premio las lee del fragmento lo
  * que baja aparte, después de esto, y el ejemplo cambia la dirección. El cupón ya se guardó (`iniciarCupon`, en main.ts).
  */
@@ -16,10 +18,8 @@ const nadaCambio = (): boolean =>
 
 const elEnlaceTraeLoSuyo = (): boolean => /^#(espectador|participante|juntos|cobrar)=/.test(location.hash);
 
-const seVe = (boton: Element): boolean => {
-  const { width, top, bottom } = boton.getBoundingClientRect();
-  return width > 0 && bottom > 0 && top < innerHeight;
-};
+/** Está en la página, aunque haya quedado más arriba o más abajo. Uno escondido no se puede haber querido tocar. */
+const esta = (boton: Element): boolean => boton.getBoundingClientRect().width > 0;
 
 /** Se llama una vez, con los botones ya escuchando. Toca como mucho una vez, y nunca en el mismo turno. */
 export async function cumplirElToqueTemprano(): Promise<void> {
@@ -30,5 +30,5 @@ export async function cumplirElToqueTemprano(): Promise<void> {
   await new Promise((listo) => setTimeout(listo));
   boton.removeAttribute("data-tocado");
   document.getElementById("toque-aviso")?.replaceChildren();
-  if (!conLoSuyo && seVe(boton) && nadaCambio()) boton.click();
+  if (!conLoSuyo && esta(boton) && nadaCambio()) boton.click();
 }

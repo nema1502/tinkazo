@@ -27,6 +27,7 @@ import { listHash } from "../protocol/canonical";
 import { esListaDeCampana, listaCambiadaDeLaCampana } from "../campana/en-curso";
 import { avisarError } from "../errores/aviso";
 import { contar as contarEnElEmbudo, errorContable } from "../contar";
+import { medirSello } from "./medir-sello";
 import { leerPendiente as pendienteDelCaminoDeHoy } from "./sello-seguro";
 import { pedirPantallaCompleta } from "./pantalla-completa";
 import { sinGrabar } from "../ensayo-modo";
@@ -1562,6 +1563,7 @@ export function sellarConLlave(opciones: { sinLlave?: boolean }, p: PaginaDelSel
   grandeSinGesto = false;
   // Lo que quedara a la vista de antes (el Listo del permiso por horas) se va con el toque.
   acompanarLaHuella(null);
+  const reloj = import.meta.env.VITE_MEDIR_SELLO === "1" ? medirSello(sinHuella) : undefined;
   const toque = lp.tocarSellar(
     lista,
     () => {
@@ -1570,6 +1572,7 @@ export function sellarConLlave(opciones: { sinLlave?: boolean }, p: PaginaDelSel
         anotarHuellaUsada(almacenDelNavegador());
         acompanarLaHuella(null);
       }
+      reloj?.desbloqueado();
       pasos("sending");
       p.marcarMandando(true);
       // Si la pantalla completa no quedó puesta al tocar (el navegador la negó, o el gesto ya no valía), con el gesto vivo se pide
@@ -1617,7 +1620,7 @@ export function sellarConLlave(opciones: { sinLlave?: boolean }, p: PaginaDelSel
     if (!soloPregunta) estado.classList.add("es-paso");
     estado.textContent = sinHuella && !soloPregunta ? stepLabel("sending") : lp.texto(soloPregunta ? "llComprobandoSello" : "llEsperandoDesbloqueo");
   }
-  return seguir(toque, lista, names, prize, numWinners, ts, lp, acciones, p, btn, soloPregunta, quien);
+  return seguir(toque, lista, names, prize, numWinners, ts, lp, acciones, p, btn, soloPregunta, quien, reloj);
 }
 
 /**
@@ -1798,6 +1801,7 @@ async function seguir(
   btn: HTMLButtonElement,
   soloPregunta: boolean,
   quien: string | null,
+  reloj: ReturnType<typeof medirSello> | undefined,
 ): Promise<void> {
   let fin: Awaited<ReturnType<LlaveDeLaPagina["seguirSello"]>>;
   let tarda: ReturnType<typeof setTimeout> | undefined;
@@ -1821,6 +1825,13 @@ async function seguir(
   // Mientras se mandaba, en esta página entró otra persona: lo que pasó con ese sello no se le muestra ni le cierra la lista. Si quedó
   // sellada, queda anotada en Mis sorteos de quien la selló. Si no se sabe, el sello guardado es suyo y lo sigue cuando vuelva.
   const ahoraEs = persona();
+  if (import.meta.env.VITE_MEDIR_SELLO === "1" && reloj) {
+    const duda = fin.tipo === "fallo" && (fin.fallo === "F3-incierto" || fin.fallo === "ajeno");
+    try {
+      performance.clearMarks("tinkazo:sello");
+      performance.mark("tinkazo:sello", { detail: reloj.fin(soloPregunta, duda, fin.tipo === "sellado") });
+    } catch { /* Sin User Timing, el sello sigue igual. */ }
+  }
   const deOtra = quien !== null && ahoraEs !== null && ahoraEs !== quien;
   if (deOtra) {
     estadoSinResolver = null;

@@ -57,6 +57,9 @@ export class TinkazoError extends Error {
 export const isTinkazoError = (e: unknown): e is TinkazoError =>
   e instanceof TinkazoError || (e instanceof Error && e.name === "TinkazoError" && typeof (e as { code?: unknown }).code === "string");
 
+/** El mismo error, con otro consejo: el que sirve donde se lo llamó. */
+export const withFix = (e: TinkazoError, fix: string, details: Record<string, unknown> = {}): TinkazoError => new TinkazoError(e.code, e.message, fix, { ...e.details, ...details }, e.cause);
+
 /** Los papeles llevan nombres y sales: viajan con lo que se devuelve, y no salen en la consola, en un registro ni en un JSON. */
 export const withTickets = <T extends object>(on: T, tickets: readonly Ticket[] | undefined): T => (tickets ? Object.defineProperty(on, "tickets", { value: tickets, enumerable: false }) : on);
 

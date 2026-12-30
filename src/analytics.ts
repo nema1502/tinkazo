@@ -13,6 +13,7 @@
  * "Y además"; si esto cambia, cambian ellos.
  */
 
+import { cargaOpcional } from "./carga-opcional";
 import { noContar, puedeContar as shouldCount } from "./no-contar";
 export { shouldCount };
 const SCRIPT = "/_vercel/insights/script.js";
@@ -72,4 +73,6 @@ export function countVisits(): void {
   s.src = SCRIPT;
   s.defer = true;
   document.head.appendChild(s);
+  // Nuestro propio conteo, apagado (#855). Va acá para que cada visita se cuente una sola vez, con las mismas reglas.
+  if (import.meta.env.VITE_VISITAS === "1") void cargaOpcional(import("./visitas").then((m) => m.recordVisit(cleanUrl(location.href))));
 }
