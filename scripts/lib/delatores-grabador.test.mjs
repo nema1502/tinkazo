@@ -7,6 +7,22 @@ import { grabador } from "./delatores-grabador.mjs";
  * que pide cada juego le llegue. Que grabe lo que ve la sala lo comprueba la
  * corrida en el navegador (la validación con race y sapo en el informe).
  */
+const capa = (o = {}) => ({ children: [], visible: true, alpha: 1, scale: { x: 1 }, ...o });
+/** Una página de mentira con el estadio abierto: corre el guion y le da cuerda de a un cuadro. */
+function pagina() {
+  const estadio = capa({ children: Array.from({ length: 7 }, () => capa()) }), lienzo = { dataset: {} };
+  let sigue = () => {};
+  const ventana = { requestAnimationFrame: (cb) => { sigue = cb; return 1; }, cancelAnimationFrame: () => {} }, global = {};
+  const doc = { readyState: "complete", addEventListener: () => {}, getElementById: (id) => (id === "stadium" ? { style: { display: "block" } } : id === "race-canvas" ? lienzo : null) };
+  // eslint-disable-next-line no-new-func
+  new Function("window", "globalThis", "document", "performance", "innerWidth", "innerHeight", "Node", grabador({ turbo: 1 }))(ventana, global, doc, {}, 1280, 720, class {});
+  global.__PIXI_APP_INIT__({ renderer: { render: () => {} }, stage: estadio });
+  return {
+    estadio, rec: () => ventana.__delator, marcar: (clave, valor) => { lienzo.dataset[clave] = valor; },
+    cuadro: () => { ventana.requestAnimationFrame(() => {}); sigue(); },
+  };
+}
+
 describe("el guion del grabador", () => {
   it("es JavaScript válido, con y sin opciones", () => {
     for (const cfg of [{}, { numeros: true }, { trazos: [{ color: 0xffc629, alpha: 0.9 }] }, { trazos: [{ color: 0xf6efe2, capa: 1 }], escena: true }, { dibujar: true, turbo: 60, cada: 2 }]) {
@@ -55,7 +71,20 @@ describe("el guion del grabador", () => {
 
   it("sabe cuándo se vio a quien ganó también con la cara nueva, donde el estadio no muestra su cartel", () => {
     // Sin eso no medía ninguna semilla: todas quedaban como que no llegaban al ganador.
-    expect(grabador()).toMatch(/rec\.revelado === null && \(ds\.corona !== undefined \|\| /);
+    // Y una palabra gritada a la mitad del juego no cuenta: con ella el auditor dejaba de juzgar ahí todo lo que venía después.
+    const { rec, estadio, marcar, cuadro } = pagina();
+    cuadro();
+    // Las siete capas del estadio: fondo, escena, contador, nombres, los de quienes ganan, cartel y la palabra.
+    const capas = estadio.children;
+    expect(capas).toHaveLength(7);
+    for (const cual of [4, 6]) {
+      capas[cual].children = [capa({ visible: true })];
+      cuadro();
+      expect(rec().revelado, `la capa ${cual}`).toBeNull();
+    }
+    marcar("corona", "1");
+    cuadro();
+    expect(rec().revelado).toBeGreaterThan(0);
   });
 
   it("engancha lo que ve la sala: la aplicación de PixiJS, el relator y el reloj", () => {

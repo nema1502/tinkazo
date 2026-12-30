@@ -208,6 +208,8 @@ export interface Contexto {
   /** El azar de la ronda. El kit nunca lo llama: lo gasta el plan, en el orden que quiera. */
   readonly rng: () => number;
   readonly idioma: Idioma;
+  /** Se eligió el ritmo Rápido: hay menos segundos para lo mismo. Sin decirlo, no. */
+  readonly apurado?: boolean;
   /** Una frase en el idioma de la sala. */
   txt(clave: string, ...args: readonly unknown[]): string;
   /** Un azar derivado de la ronda y de una etiqueta; no gasta el `rng`. */

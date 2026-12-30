@@ -7,7 +7,7 @@
     "wheel": { "llamadas": 60, "triangulos": 100000, "puntos": 1700000, "programas": 6 },
     "guajojo": { "llamadas": 50, "triangulos": 40000, "puntos": 1300000, "programas": 6 },
     "toborochi": { "llamadas": 45, "triangulos": 90000, "puntos": 900000, "programas": 6 },
-    "bolillas": { "llamadas": 25, "triangulos": 105000, "puntos": 1250000, "programas": 6 }
+    "bolillas": { "llamadas": 45, "triangulos": 105000, "puntos": 1250000, "programas": 6 }
   },
   "fuerte": {
     "race": { "llamadas": 160, "triangulos": 245000, "puntos": 2800000, "programas": 6 },
@@ -17,7 +17,7 @@
     "wheel": { "llamadas": 65, "triangulos": 95000, "puntos": 2400000, "programas": 6 },
     "guajojo": { "llamadas": 55, "triangulos": 150000, "puntos": 2100000, "programas": 6 },
     "toborochi": { "llamadas": 55, "triangulos": 85000, "puntos": 1300000, "programas": 6 },
-    "bolillas": { "llamadas": 25, "triangulos": 220000, "puntos": 1800000, "programas": 6 }
+    "bolillas": { "llamadas": 55, "triangulos": 220000, "puntos": 1800000, "programas": 6 }
   },
   "titulo": {
     "race": { "titulo": 10, "larga": 4 },

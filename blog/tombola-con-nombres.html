@@ -25,10 +25,10 @@
 </script>
 <style>
   .blog > .bl-fuente { width: var(--adentro); margin: 40px auto 0; } .blog > .bl-fuente p { color: var(--ink2); font-size: 18px; line-height: 1.5; }
-  /* El Salar, con la bolsa enorme en el medio y los papelitos que saltan. */
-  .to-salar { position: absolute; z-index: -3; inset: 0; overflow: hidden; background: #171126; }
-  .to-salar img { position: absolute; inset: 0; width: 100%; max-width: none; height: 100%; object-fit: cover; object-position: 50% 70%; }
-  .to-salar::before { content: ""; position: absolute; z-index: 1; inset: 0; background: linear-gradient(rgba(var(--s-velo, 23, 17, 38), .74), rgba(var(--s-velo, 23, 17, 38), 0) 190px), linear-gradient(to top, var(--paper) 2%, rgba(var(--s-velo, 23, 17, 38), .3) 18%, rgba(var(--s-velo, 23, 17, 38), 0) 40%); }
+  /* El claro de tierra, con la bolsa enorme en el medio y los papelitos que saltan. */
+  .to-claro { position: absolute; z-index: -3; inset: 0; overflow: hidden; background: #171126; }
+  .to-claro img { position: absolute; inset: 0; width: 100%; max-width: none; height: 100%; object-fit: cover; object-position: 50% 70%; }
+  .to-claro::before { content: ""; position: absolute; z-index: 1; inset: 0; background: linear-gradient(rgba(var(--s-velo, 23, 17, 38), .74), rgba(var(--s-velo, 23, 17, 38), 0) 190px), linear-gradient(to top, var(--paper) 2%, rgba(var(--s-velo, 23, 17, 38), .3) 18%, rgba(var(--s-velo, 23, 17, 38), 0) 40%); }
   .bl-gente.to-tombola { position: relative; min-height: calc(var(--ancho) * 2.6); }
   .bl-gente > .to-bolsa { position: relative; z-index: 1; width: calc(var(--ancho) * 2); margin: 0 calc(var(--ancho) * -.1) calc(var(--ancho) * -.14); }
   .to-bolsa .jug { position: relative; z-index: 1; }
@@ -106,7 +106,7 @@
 </style>
 
 <section class="bl-mundo viva" id="portada" data-escena>
-  <div class="to-salar" aria-hidden="true"><picture><source srcset="/juegos/mundo/bolillas-light.webp" media="(prefers-color-scheme: light)"><img src="/juegos/mundo/bolillas.webp" width="1280" height="720" alt=""></picture></div>
+  <div class="to-claro" aria-hidden="true"><picture><source srcset="/juegos/mundo/bolillas-light.webp" media="(prefers-color-scheme: light)"><img src="/juegos/mundo/bolillas.webp" width="1280" height="720" alt=""></picture></div>
   <h1>Una tómbola con los nombres de tu gente</h1>
   <h1 lang="en">Draw names from a hat, the easy way</h1>
   <p>En papel o en pantalla. Vos ponés los nombres.</p>
@@ -214,18 +214,18 @@
   <div>
     <h2>¿Son muchos? Una tómbola virtual, con canicas</h2>
     <h2 lang="en">A big group? Do it on a screen</h2>
-    <p>Cada persona es una canica con su nombre. Por turnos, una saca a otra. La última que queda, gana.</p>
-    <p lang="en">Each person is a marble with their name. Taking turns, one knocks another out. The last one left wins.</p>
+    <p>Hay un hoyo donde entra una sola canica. Cada persona tira la suya: si le pega a la que está adentro, la saca y se queda en su lugar. Gana quien se queda en el hoyo.</p>
+    <p lang="en">There is a hole where only one marble fits. Each person flicks theirs: if it hits the one inside, it knocks it out and takes its place. Whoever stays in the hole wins.</p>
     <p>El juego se llama Bolillas. Buscalo con las flechas.</p>
     <p lang="en">The game is called Bolillas. Find it with the arrows.</p>
-    <p class="bl-dato">Con más de doce, primero van por grupos hasta que quedan doce canicas. Entran hasta 200 personas, y todos lo siguen en su celular sin cuenta.</p>
-    <p lang="en">With more than twelve, groups go first until twelve marbles are left. Up to 200 people fit, and everyone follows on their phone with no account.</p>
+    <p class="bl-dato">Con más de doce, primero tiran por grupos hasta que quedan doce. Entran hasta 200 personas, y todos lo siguen en su celular sin cuenta.</p>
+    <p lang="en">With more than twelve, groups go first until twelve are left. Up to 200 people fit, and everyone follows on their phone with no account.</p>
     <a class="bl-tecla" data-a-la-herramienta href="/#sortear">Poner los nombres</a><a lang="en">Add the names</a>
     <a class="bl-boton" href="/?demo=bolillas">Ver un ejemplo</a><a lang="en">See an example</a>
   </div>
   <div class="bl-escena rosa to-tele" data-escena><dibujo-paisaje></dibujo-paisaje>
-    <figure class="to-pantalla"><img src="/blog/juegos/bolillas.webp" srcset="/blog/juegos/bolillas-640.webp 640w, /blog/juegos/bolillas.webp 1280w" sizes="(max-width: 899px) 82vw, 580px" width="1280" height="720" loading="lazy" decoding="async" alt="Doce canicas de vidrio en un círculo, cada una con el nombre de una persona, en el Salar de Uyuni, con la gente mirando"></figure>
-    <figure lang="en"><img src="/blog/juegos/bolillas.webp" srcset="/blog/juegos/bolillas-640.webp 640w, /blog/juegos/bolillas.webp 1280w" sizes="(max-width: 899px) 82vw, 580px" width="1280" height="720" loading="lazy" decoding="async" alt="Twelve glass marbles in a circle, each with a person's name, on the Uyuni salt flat, with people watching"></figure>
+    <figure class="to-pantalla"><img src="/blog/juegos/bolillas.webp" srcset="/blog/juegos/bolillas-640.webp 640w, /blog/juegos/bolillas.webp 1280w" sizes="(max-width: 899px) 82vw, 580px" width="1280" height="720" loading="lazy" decoding="async" alt="Un claro de tierra bajo un árbol: alguien tira su bolilla de vidrio desde la raya, otra persona va ganando al lado del hoyo y las demás esperan en el banco, cada una con su nombre"></figure>
+    <figure lang="en"><img src="/blog/juegos/bolillas.webp" srcset="/blog/juegos/bolillas-640.webp 640w, /blog/juegos/bolillas.webp 1280w" sizes="(max-width: 899px) 82vw, 580px" width="1280" height="720" loading="lazy" decoding="async" alt="A clearing under a tree: someone flicks a glass marble from the line, another person is ahead next to the hole and the rest wait on the bench, each with their name"></figure>
     <svg viewBox="0 0 480 176" aria-hidden="true">
       <dibujo-persona nombre="Omar" gesto="saluda" x="24" y="14" width="174" height="174"></dibujo-persona><dibujo-persona nombre="Sara" x="146" y="14" width="174" height="174"></dibujo-persona>
       <g class="rueda" style="--i:3"><dibujo-cosa cual="canica" x="306" y="116" width="60" height="60"></dibujo-cosa></g><g class="rueda" style="--i:2"><dibujo-cosa cual="canica" x="360" y="104" width="72" height="72"></dibujo-cosa></g><g class="rueda" style="--i:1"><dibujo-cosa cual="canica" x="426" y="120" width="56" height="56"></dibujo-cosa></g><g class="rueda" style="--i:4"><dibujo-cosa cual="canica" x="2" y="122" width="54" height="54"></dibujo-cosa></g>
