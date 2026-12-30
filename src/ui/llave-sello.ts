@@ -1434,7 +1434,7 @@ function esperarMisSorteos(intento: IntentoSinResolver, names: string[], p: Pagi
  * El clic de Sellar la lista con la llave. Sincrónico hasta pedir el desbloqueo: lo llama `freeze` antes de la pantalla
  * completa y antes de cualquier espera. Devuelve null si sigue el camino de hoy, o la promesa de lo que hizo la llave.
  */
-export function sellarConLlave(opciones: { sinLlave?: boolean }, p: PaginaDelSello): Promise<void> | null {
+export function sellarConLlave(opciones: { sinLlave?: boolean }, p: PaginaDelSello): Promise<"sin-resolver" | void> | null {
   // Desde cuándo espera este toque, si viene de otra espera (`seguirElMismoToque`): ninguna espera pasa del tope de todo el toque.
   const desde = desdeDelToque();
   const datos = datosDeLaPagina();
@@ -1810,7 +1810,7 @@ async function seguir(
   soloPregunta: boolean,
   quien: string | null,
   reloj: ReturnType<typeof medirSello> | undefined,
-): Promise<void> {
+): Promise<"sin-resolver" | void> {
   let fin: Awaited<ReturnType<LlaveDeLaPagina["seguirSello"]>>;
   let tarda: ReturnType<typeof setTimeout> | undefined;
   try {
@@ -1931,6 +1931,7 @@ async function seguir(
     else hacerDeLaTecla("releer");
   }
   lp.mostrarFallo(fin.fallo, acciones, { ...(fin.hasta !== undefined ? { hasta: fin.hasta } : {}), ...(fin.regalo ? { regalo: fin.regalo } : {}) });
+  return fin.fallo === "F3-incierto" || fin.fallo === "ajeno" ? "sin-resolver" : undefined;
 }
 
 /**
