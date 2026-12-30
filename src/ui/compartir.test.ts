@@ -799,6 +799,15 @@ describe("lo que se comparte de un sorteo", () => {
     expect(l.foto.filas.map((x) => x.nombre)).toEqual([...names].sort((a, b) => a.localeCompare(b, "es")));
   });
 
+  it("los suplentes se dicen aparte, después de quienes ganaron y antes del enlace, en los dos idiomas", async () => {
+    const d = { ...(await datos()), ganadores: ["Ana Quispe", "Beto Mamani"], suplentes: ["Carla Choque"] };
+    expect((await prepararSorteo(d, "es", { corto: false })).mensaje).toBe(`Ganaron Ana Quispe y Beto Mamani. Suplente: Carla Choque.\n${d.enlace}`);
+    const dos = { ...d, ganadores: ["Ana Quispe"], suplentes: ["Beto Mamani", "Carla Choque"] };
+    expect((await prepararSorteo(dos, "en", { corto: false })).mensaje).toBe(`Ana Quispe won. Alternates: Beto Mamani and Carla Choque.\n${d.enlace}`);
+    const { suplentes: _sin, ...sinSuplentes } = d;
+    expect((await prepararSorteo(sinSuplentes, "es", { corto: false })).mensaje).toBe(`Ganaron Ana Quispe y Beto Mamani\n${d.enlace}`);
+  });
+
   it("un enlace que no trae un comprobante no muestra ninguna lista", async () => {
     expect((await prepararSorteo({ ...(await datos()), enlace: "https://api.drand.sh/public/1" }, "es", { corto: false })).nombres).toBe(0);
   });

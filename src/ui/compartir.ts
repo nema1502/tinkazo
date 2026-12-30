@@ -105,6 +105,8 @@ export interface DatosSorteo extends SorteoDelMensaje {
   evento?: string;
   /** Los lugares, desde cero, de quienes no estaban: su premio se sorteó de nuevo, así que no llevan tarjeta. */
   ausentes?: readonly number[];
+  /** Quienes quedaron de suplentes, aparte de quienes ganaron: se dicen en el mensaje, no en la foto. */
+  suplentes?: readonly string[];
 }
 
 /** Lo que hace falta de un sorteo del evento para saber si se hizo sin sello (`esSinSello`). */
@@ -487,6 +489,19 @@ const conVideo = (posibles: ((m: ModuloDelVideo) => VideosPosibles) | undefined,
   });
 };
 
+/**
+ * Los suplentes se dicen aparte, así nadie los cuenta entre quienes ganaron: una frase después de la línea y antes del
+ * enlace, como en el enlace sin nombres (`redes.ts`). Vacío si no hay.
+ */
+function conSuplentes(mensaje: string, lang: Lang, suplentes: readonly string[] | undefined): string {
+  if (!suplentes?.length) return mensaje;
+  const lista = new Intl.ListFormat(lang === "es" ? "es" : "en-GB", { type: "conjunction" }).format(suplentes);
+  const rotulo = suplentes.length === 1 ? cad(lang, "vSuplente") : cad(lang, "vSuplentes");
+  const aparte = `${rotulo}: ${lista}.`;
+  const corte = mensaje.indexOf("\n"), linea = corte < 0 ? mensaje : mensaje.slice(0, corte), resto = corte < 0 ? "" : mensaje.slice(corte);
+  return `${linea}${linea ? ". " : ""}${aparte}${resto}`;
+}
+
 /** Lo que se comparte de un sorteo: intenta el enlace corto y, si no sale, usa el largo. */
 export const prepararSorteo = async (d: DatosSorteo, lang: Lang = getLang(), op: OpcionesDelSorteo = {}): Promise<Listo> => (await armarSorteo(d, lang, op)).listo;
 
@@ -512,7 +527,7 @@ async function armarSorteo(d: DatosSorteo, lang: Lang, op: OpcionesDelSorteo): P
   const datos = { ...d, ...campana, enlace };
   // Sin el modo Oficial todo es de Prueba y no hay qué distinguir: como en el evento, las bases y la verificación, no se marca.
   if (!hayModoOficial) delete datos.red;
-  const mensaje = amigo ? amigoMessage(lang, { prize: d.premio }) : mensajeDeSorteo(lang, datos);
+  const mensaje = amigo ? amigoMessage(lang, { prize: d.premio }) : conSuplentes(mensajeDeSorteo(lang, datos), lang, datos.suplentes);
   return { listo: { mensaje, foto: fotoDeSorteo(lang, datos), enlace, conQr: !d.sinSello && !amigo, nombres, archivo: archivoDe(d.numero, d.fecha) }, datos };
 }
 
@@ -605,10 +620,10 @@ function modoVariasDelEnlace(enlace: string): boolean {
 }
 
 /** Desde Mis sorteos y la verificación: el comprobante trae el número de personas, el premio, la fecha y el número del sorteo. */
-export async function compartirSorteo(enlace: string, ganadores: string[], lang: Lang = getLang(), logo?: Logo | null, op: { alAbrir?: "video" | undefined; evento?: string | undefined; empresa?: Empresa; ausentes?: readonly number[] | undefined } = {}): Promise<void> {
+export async function compartirSorteo(enlace: string, ganadores: string[], lang: Lang = getLang(), logo?: Logo | null, op: { alAbrir?: "video" | undefined; evento?: string | undefined; empresa?: Empresa; ausentes?: readonly number[] | undefined; suplentes?: readonly string[] | undefined } = {}): Promise<void> {
   const comprobante = await decodeProof(enlace.slice(enlace.indexOf("#")));
   const datos = datosDeComprobante(comprobante, enlace, ganadores);
-  abrirSorteo({ ...datos, ...(logo ? { logo } : {}), ...(op.empresa ? { empresa: op.empresa } : {}), ...(op.ausentes ? { ausentes: op.ausentes } : {}) }, lang, {
+  abrirSorteo({ ...datos, ...(logo ? { logo } : {}), ...(op.empresa ? { empresa: op.empresa } : {}), ...(op.ausentes ? { ausentes: op.ausentes } : {}), ...(op.suplentes?.length ? { suplentes: op.suplentes } : {}) }, lang, {
     video: (m) => m.videosDelComprobante(comprobante, ganadores, { evento: op.evento ?? "", ...comoSeLee(comprobante.names, modoVariasDelEnlace(enlace)) }),
     ...(op.alAbrir ? { alAbrir: op.alAbrir } : {}),
   });
