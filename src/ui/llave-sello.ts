@@ -55,6 +55,9 @@ import { porElProveedor } from "../ingreso/por-el-proveedor";
 import { clavePersona, hastaCuandoCreaConLaSesion, sesionPropia, tomarLaSesionDeCrear } from "../ingreso/sesion-propia";
 import { conSalida } from "../carga-con-salida";
 import { alCerrarElAnuncio } from "./al-cerrar-el-anuncio";
+import "./aparatos.css";
+import "../premios-vivos/premios-vivos.css";
+import { premioSvg } from "../premios-vivos/svg";
 import { acompanarLaHuella, anotarHuellaUsada, avisarLaHuella, dibujoDelPermiso } from "./huella";
 import { ponerElDelResultado, sacarElDelResultado } from "./huella-despues";
 import { llego, mirarLaLlegada, recienLlego, yaEmpezo } from "./recien-llegada";
@@ -497,6 +500,12 @@ async function tokenDelProveedor(): Promise<string | null> {
   return currentSession()?.address === s.address ? token : null;
 }
 
+/**
+ * Hay un sorteo sin terminar: no se saca ningún aparato ni se pide Google. Sin el ingreso propio su módulo no viaja en el armado, y el
+ * momento es el de la lista sellada, como en `wallet-ui.ts`.
+ */
+const enElMomentoDelSorteo = import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto" ? enPlenoMomento : (): boolean => !!app.frozen;
+
 /** Las salidas de una pantalla de la llave y a dónde vuelve el foco. Sin una lista de por medio, sellar no hace nada. */
 export function accionesSinLista(volverA: HTMLElement | null): AccionesDeLaPagina {
   return {
@@ -508,6 +517,7 @@ export function accionesSinLista(volverA: HTMLElement | null): AccionesDeLaPagin
       ...(network.name === "mainnet" ? { pasarAPrueba: () => pasarAModo("testnet"), puedePasarAPrueba: () => puedeCambiarDeModo() } : {}),
       cerrarSesion: () => cerrarSesion(),
     },
+    aparatos: { dibujo: (tipo) => premioSvg(tipo === "compu" ? "laptop" : "celular"), enElMomento: enElMomentoDelSorteo },
     // El permiso por horas se pide al abrir la herramienta y también desde Tu cuenta: la misma pantalla y el mismo Listo.
     ...(import.meta.env.VITE_PERMISO === "1" ? loDelPermiso() : {}),
   };
@@ -2160,8 +2170,6 @@ export function llaveEnElPanel(cuerpo: HTMLElement): void {
   lugar.className = "ll-panel-lugar";
   ponerEnElPanel(cuerpo, lugar);
   const acciones = accionesSinLista(document.getElementById("btn-freeze"));
-  // Sin el ingreso propio su módulo no viaja en el armado, y el momento es el de la lista sellada, como en `wallet-ui.ts`.
-  const enElMomentoDelSorteo = import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto" ? enPlenoMomento : (): boolean => !!app.frozen;
   lp.panel(lugar, { ...acciones, salidas: { cerrarSesion: acciones.salidas.cerrarSesion } }, { enElMomento: enElMomentoDelSorteo });
 }
 

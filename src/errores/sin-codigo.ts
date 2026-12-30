@@ -45,7 +45,7 @@ export const SIN_CODIGO: Readonly<Record<string, string>> = {
   ...con(ESPERA, `txRetrying drawTryRed cpErrMucha cpErrCreando cpoNoAvisamos cpoNoComprobo cpoDepSinLectura cpoCmSinMirarL`),
   ...con(REGISTRO, `redSinRpc`),
   ...con(MISMO_BOTON, `noAbrio escuchaNoArmo`),
-  ...con(APARATO, `noGuarda registroNoSalio histRebuildFileBad llEnlaceNoCopiado espCompartirFallo maError crNoCopio eqNoSeCopio canjeCamara cmpSinFoto maCopiado cpNoSeCopio noCopio pagoSinQrAviso noSeMando llPmNoSeQuito`),
+  ...con(APARATO, `noGuarda registroNoSalio histRebuildFileBad llEnlaceNoCopiado espCompartirFallo maError crNoCopio eqNoSeCopio canjeCamara cmpSinFoto maCopiado cpNoSeCopio noCopio pagoSinQrAviso noSeMando llPmNoSeQuito llUsarNoSalio`),
   ...con(VERIFICACION, `vTechSelloFallo nocheSinSaber histRebuildNoSe grabAnteriorVer sP1Mal sP2Mal sP3Mal cpoPremioFallo cpoPremioNoSalio`),
   ...con(EXPLICA, `tmMore2 tmErrores tmCortoB tmCompraDevolver sgLimit4 cosSinClasificar1`),
   ...con(PRUEBA_INTERNA, `noApareceLinea noSeComproboTitulo sinFondosLinea noSeArmoTitulo noSeSelloTitulo enviadoLineaNotaSinDato noRecibeTitulo saldoSinLeerTitulo`),
