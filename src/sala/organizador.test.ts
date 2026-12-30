@@ -5,6 +5,7 @@ import { anotarseEnSala, ganadoresDe, listaEnOrden, resultadoPersonal, seguirViv
 import { bytesToHex } from "../protocol/quicknet";
 import { listHash } from "../protocol/canonical";
 import { t, T } from "../i18n";
+import { despiertaPedida, soltarDespierta } from "../ui/despierta";
 
 /**
  * El panel del organizador de los juegos interactivos (`sala/organizador.ts`): abre la sala, muestra
@@ -250,6 +251,31 @@ describe("el panel del organizador", () => {
     // El QR lleva el enlace del participante (con la clave), no la página del stand.
     expect(panel.raiz.querySelector<HTMLImageElement>(".ji-qr img")?.getAttribute("src")).toBeTruthy();
     expect(panel.raiz.textContent).toContain(T.es.jiQrSub);
+  });
+
+  it("con el QR a la vista la pantalla no se apaga, y se suelta al cerrar el panel o la sala", async () => {
+    soltarDespierta("sala-interactiva");
+    const sala = salaDeMentira();
+    const { panel } = panelDe(sala);
+    panel.abrir();
+    expect(despiertaPedida()).toBe(false);
+    boton(panel.raiz, ".ji-abrir").click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(despiertaPedida()).toBe(true);
+    // Volver a la pestaña con el QR a la vista la vuelve a pedir (el motivo sigue puesto).
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(despiertaPedida()).toBe(true);
+    // Cerrar el panel suelta; volver a abrirlo con la sala viva la pide de nuevo.
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    expect(panel.abierta()).toBe(false);
+    expect(despiertaPedida()).toBe(false);
+    panel.abrir();
+    expect(despiertaPedida()).toBe(true);
+    // Cerrar la sala la suelta del todo.
+    boton(panel.raiz, ".ji-cerrar-sala").click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sala.st.borrada).toBe(true);
+    expect(despiertaPedida()).toBe(false);
   });
 
   it("con la sala abierta, el socket se presenta y el estado dice en vivo", async () => {

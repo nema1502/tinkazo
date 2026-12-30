@@ -20,6 +20,10 @@ import {
 import { enlaceDeParticipante, ganadoresDe } from "./participante";
 import type { RondaDeSala } from "../../workers/sala/src/logica";
 import { avisarError } from "../errores/aviso";
+import { mantenerDespierta, soltarDespierta } from "../ui/despierta";
+
+/** Lo que mantiene la pantalla encendida mientras se muestra el QR de la sala. */
+const MOTIVO = "sala-interactiva";
 
 /**
  * El panel del organizador de los juegos interactivos: la misma sala del stand
@@ -232,6 +236,7 @@ export function crearPanelInteractivo(deps: DepsDePanel): PanelInteractivo {
     siguienteRonda = 1;
     qrDe = "";
     sinJuego = false;
+    soltarDespierta(MOTIVO);
   }
 
   /** El servicio no tiene este paso (o la sala ya no está): se dice una vez y los botones del juego quedan quietos. */
@@ -249,6 +254,7 @@ export function crearPanelInteractivo(deps: DepsDePanel): PanelInteractivo {
     void precargarQr();
     try {
       sala = await crearSala(deps.dep, deps.servicio);
+      mantenerDespierta(MOTIVO);
       mensajeError = "";
       empezarAEscuchar(sala);
     } catch (e) {
@@ -445,6 +451,7 @@ export function crearPanelInteractivo(deps: DepsDePanel): PanelInteractivo {
     if (abierta) return;
     if (!raiz.isConnected) document.body.append(raiz);
     abierta = true;
+    if (sala !== null) mantenerDespierta(MOTIVO);
     volverA = desde;
     raiz.hidden = false;
     addEventListener("keydown", tecla);
@@ -455,6 +462,7 @@ export function crearPanelInteractivo(deps: DepsDePanel): PanelInteractivo {
   function cerrar(): void {
     if (!abierta) return;
     abierta = false;
+    soltarDespierta(MOTIVO);
     raiz.hidden = true;
     removeEventListener("keydown", tecla);
     // La sala sigue: el organizador puede reabrir el panel con la lista que había. Si el botón que lo abrió quedó adentro de
