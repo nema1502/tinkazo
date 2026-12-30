@@ -734,7 +734,7 @@ async function sortearEnUnRpc(raffleId: bigint, signature96: Uint8Array, onStep:
     throw anotarEntrega(e, false);
   }
 
-  const { hash, desenlace } = await firmarYConfirmar(tx, onStep, SIN_RED_SORTEO_MS);
+  const { hash, desenlace } = await firmarYConfirmar(tx, onStep, SIN_RED_SORTEO_MS, undefined, opciones.antesDeFirmar);
   if (desenlace.estado === "entro") {
     const draw = unwrap<{ winners: number[]; randomness: Uint8Array }>(await valorNativo(desenlace.valor));
     onStep("confirmed", hash);

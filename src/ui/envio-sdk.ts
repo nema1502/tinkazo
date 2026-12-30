@@ -173,9 +173,30 @@ const avisarSaturacion = (): void => void import("../stellar/registro-red").then
  * sello, quizás un segundo sello). Ahora un corte se arregla mandando la misma,
  * que la red aplica una sola vez.
  */
-export async function firmarYConfirmar(tx: TxArmada, onStep: OnStep, sinRedMs: number, revisar?: () => void): Promise<{ hash: string; desenlace: Desenlace }> {
+export async function firmarYConfirmar(
+  tx: TxArmada,
+  onStep: OnStep,
+  sinRedMs: number,
+  revisar?: () => void,
+  justoAntesDeAbrir?: () => void,
+): Promise<{ hash: string; desenlace: Desenlace }> {
   try {
-    await tx.sign();
+    if (justoAntesDeAbrir) {
+      // La billetera propia firma por el kit (el SDK llama a `signTransaction`): se le pasa el gancho dentro de sus
+      // esperas, justo antes de abrir la ventana. Si ya aprobó con su ventana abierta, no se vuelve a frenar acá.
+      const { activeWallet } = await import("../stellar/wallet");
+      const wallet = activeWallet();
+      if (wallet) {
+        await tx.sign({
+          signTransaction: (xdr: string, opts?: { networkPassphrase?: string; address?: string }) =>
+            wallet.signTransaction(xdr, { ...opts, justoAntesDeAbrir }),
+        });
+      } else {
+        await tx.sign();
+      }
+    } else {
+      await tx.sign();
+    }
     revisar?.();
   } catch (e) {
     // La persona canceló, la billetera falló o la ronda ya no alcanza: no se mandó nada.

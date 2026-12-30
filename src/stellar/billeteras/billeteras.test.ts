@@ -205,6 +205,15 @@ describe("la ventana de una billetera", () => {
     await pedida;
   });
 
+  it("si el gancho frena justo antes de abrir, no abre la ventana y sale ese error", async () => {
+    const b = await traer("Albedo");
+    b.retomar(YO.publicKey());
+    const frenado = new Error("frenado");
+    const e = await b.signTransaction(armar(), { justoAntesDeAbrir: () => { throw frenado; } }).catch((x: unknown) => x);
+    expect(e).toBe(frenado);
+    expect(ventanas).toHaveLength(0);
+  });
+
   it("si la persona la cierra, es un no", async () => {
     const b = await traer("Albedo");
     hace = "calla";
@@ -365,6 +374,17 @@ describe("LOBSTR", () => {
     pidioLobstr.length = 0;
     await b.signTransaction(armar());
     expect(pidioLobstr.map((m) => m.type)).toEqual(["REQUEST_ACCESS", "SIGN"]);
+  });
+
+  it("el gancho de antes de abrir corre después de pedir el permiso y antes de firmar", async () => {
+    const b = await traer("LOBSTR");
+    await b.connect();
+    sessionStorage.clear();
+    pidioLobstr.length = 0;
+    const frenado = new Error("frenado");
+    const e = await b.signTransaction(armar(), { justoAntesDeAbrir: () => { throw frenado; } }).catch((x: unknown) => x);
+    expect(e).toBe(frenado);
+    expect(pidioLobstr.map((m) => m.type)).toEqual(["REQUEST_ACCESS"]);
   });
 });
 
