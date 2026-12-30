@@ -16,6 +16,7 @@ import { textoDeLasReglas } from "./scripts/lib/adelantar-lectura.mjs";
 import { fotosConHuella, fotosEnElCodigo } from "./scripts/lib/fotos-con-huella.mjs";
 import { leerVercel, problemasDeLaPagina, variablesQueLaPoliticaNoDeja } from "./scripts/lib/politica-de-guiones.mjs";
 import { PruebasParejas } from "./scripts/lib/pruebas-parejas.mjs";
+import { trozosEnCirculo } from "./scripts/lib/trozos-en-circulo.mjs";
 import { conVigia } from "./scripts/lib/vigia-de-carga.mjs";
 import {
   aplicarGratisMes,
@@ -1333,6 +1334,18 @@ function trozoConNombre(id: string): string | undefined {
   return /\/src\/premios-vivos\/(?:catalogo|cual|dibujos|grilla|svg)\.ts$/.test(ruta) ? "premios" : undefined;
 }
 
+/** Si dos trozos se importan en círculo, uno arranca con cosas sin definir y nadie avisa (`scripts/lib/trozos-en-circulo.mjs`): el armado se frena. */
+function sinTrozosEnCirculo(): Plugin {
+  return {
+    name: "tinkazo:sin-trozos-en-circulo",
+    apply: "build",
+    generateBundle(_opciones, bundle) {
+      const grupos = trozosEnCirculo(Object.fromEntries(Object.values(bundle).flatMap((t) => (t.type === "chunk" ? [[t.fileName, t.imports]] : []))));
+      if (grupos.length) this.error(`Estos trozos se importan en círculo: ${grupos.map((g) => g.join(", ")).join(" | ")}. Casi siempre es un import() de más hacia algo que la herramienta ya trae.`);
+    },
+  };
+}
+
 export default defineConfig({
   plugins: [
     pruebaDeLlave(),
@@ -1366,6 +1379,7 @@ export default defineConfig({
     direccionesConNombre(),
     avisoDeTrozosGrandes(),
     politicaDeGuiones(),
+    sinTrozosEnCirculo(),
   ],
   // Los trabajadores se arman aparte, con sus propios complementos: el video dibuja los juegos en uno.
   worker: { plugins: () => [fotosEnElCodigo(__dirname)] },

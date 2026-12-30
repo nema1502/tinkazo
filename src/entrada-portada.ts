@@ -16,6 +16,7 @@ import { iniciarTemblorHero } from "./estilos-atencion-temblor";
 import { rotateWords } from "./ui/rotar";
 import { recordarOrigen } from "./contar";
 import { enlaceDeFeedback } from "./feedback";
+import { adelantarHerramienta } from "./portada-adelanta";
 import { alAbrir, avisarSiSeRompio, esperarHerramienta } from "./portada-carga";
 import { vuelveSola } from "./portada-guardada";
 
@@ -100,6 +101,7 @@ async function portada(): Promise<void> {
   iniciarDestelloPie();
   iniciarHoverVivo(".portada-juegos a");
   void cargaOpcional(import("./analytics").then((m) => m.countVisits()));
+  if (!herramienta) adelantarHerramienta(cargar);
 }
 
 // Todo lo que atiende el primer toque queda conectado en el mismo turno, incluso con un idioma lento.
@@ -114,9 +116,8 @@ const cargar = esperarHerramienta({
   },
   guardada,
   prepararIngreso: () => {
-    // La ventana y la cuenta primero, en paralelo. Entrar espera al borrador y la retoma, como siempre.
+    // La cuenta no se pide suelta: ya viene con la herramienta, y un import() propio la parte en dos trozos que se necesitan entre sí.
     void cargaOpcional(import("./ingreso/escena/ventana"));
-    void cargaOpcional(import("./ui/wallet-ui"));
   },
   // Un turno después: `cargar` ya existe para cuando el idioma lo necesite.
   verPortada: () => {
