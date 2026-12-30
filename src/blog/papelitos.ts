@@ -276,6 +276,8 @@ export function montar(raiz: HTMLElement, idioma: "es" | "en"): void {
     if (!nombres.length) return;
     e.preventDefault();
     armando = true;
+    // Lo que se dijo del intento anterior se va: uno que falló no queda escrito al lado de uno que sale bien.
+    pintar();
     tecla.setAttribute("aria-disabled", "true");
     tecla.textContent = dichos.armando;
     try {

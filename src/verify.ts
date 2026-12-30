@@ -48,7 +48,7 @@ import { botonDelOtro, enlaceDelOtro, hastaDondeSeMiro, queSeSorteo, sorteoQueDi
 import { avisarError } from "./errores/aviso";
 import type { LaNoche, LineaDeLaNoche, Noche } from "./noche-pagina";
 import type { TandaHermana } from "./protocol/noche";
-import { nocheALaVista } from "./noche-bandera";
+import { esDeUnaParte, nocheALaVista } from "./noche-bandera";
 import type { Logo } from "./logo";
 import { guardarElLugar } from "./ui/video/lugar";
 import { hayVideo } from "./ui/video/puerta";
@@ -78,7 +78,7 @@ import { recargarPagina } from "./se-va";
 /** La noche completa a la vista, salvo con `?noche=0` (`noche-bandera.ts`). */
 const conNoche = nocheALaVista();
 // Describe el alcance del texto, nunca decide el resultado ni el color.
-const enParte = conNoche && new URLSearchParams(location.search).get("parte") === "1";
+const enParte = conNoche && esDeUnaParte(location.search);
 /** El código y los textos de la noche (`noche-pagina.ts`), ya bajados. `null` con la noche apagada, o mientras no llegan. */
 let laNoche: LaNoche | null = null;
 /**

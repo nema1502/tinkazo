@@ -8,7 +8,7 @@ export const TEXTOS_COMPROBAR = {
     leyendo: "Comprobando",
     leyendoB: "Un momento. Estamos leyendo el registro público.",
     // Las tres de abajo. El comprobante entero mira más.
-    bien: "Sello, lista y resultado coinciden",
+    bien: "Las tres cosas coinciden",
     fuera: "No estás en esta lista",
     fueraB: "El resultado coincide. Preguntale a quien organiza por qué no estás.",
     // Se buscó por un nombre que estaba en una lista de la misma noche: lo más común es que ya haya salido.
@@ -66,7 +66,7 @@ export const TEXTOS_COMPROBAR = {
   en: {
     leyendo: "Checking",
     leyendoB: "One moment. We're reading the public record.",
-    bien: "Seal, list and result match",
+    bien: "All three match",
     fuera: "You're not on this list",
     fueraB: "The result matches. Ask the organizer why you're not on it.",
     fueraNombreB: "The result matches. If you already came out before, that's why. If not, tell the organizer.",

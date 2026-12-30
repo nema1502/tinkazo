@@ -19,7 +19,7 @@ afterEach(() => {
   sessionStorage.clear();
 });
 
-it.each(["compu", "sin menú", "celular", "copia"])("manda el enlace propio del equipo: %s", async (via) => {
+it.each(["compu", "sin menú", "celular", "copia", "respaldo", "nada"])("manda el enlace propio del equipo: %s", async (via) => {
   vi.resetModules();
   const { T, setLang } = await import("./i18n");
   const { usarTextos } = await import("./idioma");
@@ -28,8 +28,10 @@ it.each(["compu", "sin menú", "celular", "copia"])("manda el enlace propio del 
   history.replaceState(null, "", "/equipos.html?sala=AbCd1234#" + generarClave());
   const html = readFileSync("equipos.html", "utf8");
   document.body.innerHTML = new DOMParser().parseFromString(html, "text/html").querySelector("main")!.outerHTML;
-  const abrir = vi.fn(() => via === "copia" ? null : { opener: null });
-  const menu = vi.fn(async () => undefined), copiar = vi.fn(async () => undefined);
+  const abrir = vi.fn(() => ["copia", "respaldo", "nada"].includes(via) ? null : { opener: null });
+  const menu = vi.fn(async () => undefined), copiar = vi.fn(async () => { if (via !== "copia") throw new Error("la app no deja"); });
+  // Sin portapapeles, el respaldo copia un campo elegido, y hay apps que tampoco dejan.
+  Object.defineProperty(document, "execCommand", { configurable: true, value: () => via === "respaldo" });
   vi.stubGlobal("open", abrir);
   vi.stubGlobal("matchMedia", () => ({ matches: via === "celular" }));
   vi.stubGlobal("navigator", { userAgent: "prueba", share: via === "sin menú" ? undefined : menu, clipboard: { writeText: copiar } });
@@ -55,7 +57,17 @@ it.each(["compu", "sin menú", "celular", "copia"])("manda el enlace propio del 
     expect(menu).not.toHaveBeenCalled();
     expect(abrir).toHaveBeenCalledWith("https://web.whatsapp.com/send?text=" + encodeURIComponent(enlace), "tinkazo-whatsapp");
   }
-  if (via === "copia") {
+  if (via === "nada") {
+    // Ni ventana ni portapapeles: el enlace queda a la vista, ya elegido y una sola vez, y se va con otro equipo.
+    const aMano = () => [...document.querySelectorAll<HTMLInputElement>("#eqp-compartir + input")];
+    await vi.waitFor(() => expect(aMano().map((c) => c.value)).toEqual([enlace]));
+    expect([aMano()[0]?.selectionStart, aMano()[0]?.selectionEnd]).toEqual([0, enlace.length]);
+    boton.click();
+    await vi.waitFor(() => expect(abrir).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(aMano()).toHaveLength(1));
+    ver("eqp-otro").click();
+    await vi.waitFor(() => expect(aMano()).toHaveLength(0));
+  } else if (via === "copia" || via === "respaldo") {
     expect(copiar).toHaveBeenCalledWith(enlace);
     await vi.waitFor(() => expect(ver("eqp-msg").textContent).toBe("El enlace de tu equipo quedó copiado."));
     expect(ver("eqp-msg").classList.contains("mal")).toBe(false);

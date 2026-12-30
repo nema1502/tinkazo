@@ -14,7 +14,8 @@ const claves = { ok: "sBien", bad: "sMal", pending: "sFalta", working: "sRevisan
 
 /** Fuera del rótulo de la comprobación: se usa tal cual para armar las tres marcas. */
 export function decirEstado(lugar: Element | null, estado: keyof typeof claves): void {
-  if (!lugar || lugar.firstElementChild?.classList.contains("sr-only")) return;
+  // Las de un evento con varios sorteos ya traen escrito cómo salieron (`verify-v3.ts`), al final: no se dice dos veces.
+  if (!lugar || lugar.querySelector(":scope > .sr-only")) return;
   const voz = document.createElement("i");
   voz.className = "sr-only";
   voz.dataset.i = claves[estado];
