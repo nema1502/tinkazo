@@ -13,9 +13,9 @@ const screens: [EntryScreen, string, string, string[]][] = [
   ["entry", "Entrá a tu cuenta", "Sign in to your account", ["google", "email"]],
   ["offer", "Sellá como desbloqueás tu celular", "Seal the way you unlock your phone", ["add", "close"]],
   ["confirm", "Confirmá que sos vos", "Confirm it's you", ["google", "close"]],
-  ["saving", "Guardando tu llave de acceso", "Saving your passkey", []],
+  ["saving", "Guardando tu llave", "Saving your key", []],
   ["done", "Listo", "Done", ["close"]],
-  ["account", "Llave de acceso", "Passkey", ["offer"]],
+  ["account", "Llave", "Key", ["offer"]],
 ];
 
 describe.each(["es", "en"] as const)("piloto en %s", (lang) => {
@@ -28,6 +28,7 @@ describe.each(["es", "en"] as const)("piloto en %s", (lang) => {
     expect(element.lang).toBe(lang);
     expect(element.querySelector("form, input, a")).toBeNull();
     const copy = Array.from(element.querySelectorAll("h2, p, button"), (e) => e.textContent).join(" ");
+    expect(copy).not.toMatch(/llave de acceso|passkey/i);
     expect(copy).toContain(es ? spanish : english);
     expect(copy.trim().split(/\s+/).length).toBeLessThanOrEqual(25);
     expect(copy).not.toMatch(/aparato|prepar|cuenta de siempre|elegir mi cuenta|más formas|protegido por|volver|prueba|cerrar sesión|device|set up|usual account|choose my|more ways|protected by|back|test|sign out/i);
@@ -37,11 +38,12 @@ describe.each(["es", "en"] as const)("piloto en %s", (lang) => {
       expect(buttons.item(0).textContent).toContain("Google");
       expect(buttons.item(1).textContent).toBe(es ? "Entrar con mi correo" : "Sign in with my email");
     } else {
-      expect(copy.toLowerCase()).toContain(es ? "llave de acceso" : "passkey");
+      expect(copy.toLowerCase()).toContain(es ? "llave" : "key");
       expect(element.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
     }
     if (screen === "offer" || screen === "confirm") {
       expect(buttons.item(1).textContent).toBe(es ? "Ahora no" : "Not now");
+      if (screen === "offer") expect(buttons.item(0).textContent).toBe(es ? "Crear mi llave" : "Create my key");
       if (screen === "confirm") expect(buttons.item(0).textContent).toContain("Google");
     }
     expect(onAction).not.toHaveBeenCalled();
