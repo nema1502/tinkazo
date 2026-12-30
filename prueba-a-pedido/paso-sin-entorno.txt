@@ -1,0 +1,1 @@
+dist no trae el autor ni el mensaje del último commit.

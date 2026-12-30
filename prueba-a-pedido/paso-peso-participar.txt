@@ -1,0 +1,20 @@
+Entrada (participar-*.js): 15,8 KB de 15,8 KB
+Código solo del celular, en todos sus trozos: 27,6 KB de 29,9 KB
+Pantallas de después del sorteo (/assets/despues-mE3f6j5K.js), que la página pide sola al pintar: 1,4 KB de 1,4 KB
+participar.html con sus textos: 7,4 KB de 8,0 KB
+Hoja de estilos de la campaña: 5,0 KB de 5,0 KB
+
+Trozos del celular:
+  /assets/participar-C28GAdCv.js  15,8 KB  (43,7 KB sin comprimir)
+  /assets/formato-CcHaSHQf.js  1,3 KB  (3,2 KB sin comprimir)
+  /assets/camino-comprobante-qy053m8v.js  0,1 KB  (0,1 KB sin comprimir)
+  /assets/modelo-CYdu8Cmd.js  2,3 KB  (5,3 KB sin comprimir)
+  /assets/piezas-DbGcf59t.js  0,8 KB  (1,8 KB sin comprimir)
+  /assets/sustituir-CJmJs1QP.js  0,2 KB  (0,2 KB sin comprimir)
+  /assets/memoria-Bsir6Uha.js  0,9 KB  (2,0 KB sin comprimir)
+  /assets/comprobar-abrir-Cwby0dHJ.js  0,8 KB  (1,3 KB sin comprimir)
+  /assets/campana-COa9dOYU.js  2,3 KB  (5,4 KB sin comprimir)
+  /assets/recibir-t0tVzqPK.js  0,2 KB  (0,3 KB sin comprimir)
+  /assets/persona-bandera-DQeFbbYR.js  0,3 KB  (0,5 KB sin comprimir)
+  /assets/invitada-BCcUAQfo.js  0,5 KB  (0,8 KB sin comprimir)
+  /assets/sesion-CjmaV04B.js  2,2 KB  (6,2 KB sin comprimir)

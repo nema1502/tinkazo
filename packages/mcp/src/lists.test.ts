@@ -34,8 +34,26 @@ describe("solo listas de la carpeta", () => {
   it("lee las de adentro, con sus participaciones", async () => {
     const r = await readList(carpeta, "listas/a.csv", { entries: "Participaciones" });
     expect(r.people).toEqual([{ name: "Ana Quispe", entries: 3 }, { name: "Beto Rojas", entries: 1 }]);
-    expect(r.rows).toEqual([0, 1]);
+    expect(r.rows).toHaveLength(2);
+    expect(r.rows.map((cells) => cells.includes("anaquispe"))).toEqual([true, false]);
     expect((await readList(carpeta, "listas/a.csv")).note).toContain("Participaciones");
+  });
+
+  it("de cada persona queda lo que es solo suyo: ni lo que comparte con otra, ni una fecha, una hora o un enlace", async () => {
+    await writeFile(join(carpeta, "suyo.csv"), "name,email,city,status,signed,at,link\nAna Paz,ana@example.org,Sucre,came,2026-12-01,10:22,https://example.org/a\nBeto Rey,beto@example.org,Sucre,came,2026-12-02,10:23,https://example.org/b\nNora Sol,familia@example.org,Oruro,,3/12/2026,,\nLuz Sol,familia@example.org,Tarija,,,,\n");
+    expect((await readList(carpeta, "suyo.csv")).rows).toEqual([["anapaz", "ana@example.org"], ["betorey", "beto@example.org"], ["norasol", "oruro"], ["luzsol", "tarija"]]);
+  });
+
+  it("quien está en varios renglones no pierde lo suyo, se elija la columna que se elija: se cuentan personas", async () => {
+    await writeFile(join(carpeta, "compras.csv"), "name,email,city\nAna Paz,ana@example.org,Sucre\nBeto Rey,beto@example.org,Sucre\nana paz,ana@example.org,Sucre\nBeto Rey,beto2@example.org,Sucre\n");
+    expect((await readList(carpeta, "compras.csv", { column: "name" })).rows).toEqual([["anapaz", "ana@example.org"], ["betorey", "beto@example.org"], ["anapaz", "ana@example.org"], ["betorey", "beto2@example.org"]]);
+    // Por el correo, Beto son dos personas, y su nombre es de las dos.
+    expect((await readList(carpeta, "compras.csv", { column: "email" })).rows).toEqual([["anapaz", "ana@example.org"], ["beto@example.org"], ["anapaz", "ana@example.org"], ["beto2@example.org"]]);
+  });
+
+  it("un número de inscripción que va uno detrás del otro se separa de los teléfonos y los documentos", async () => {
+    await writeFile(join(carpeta, "folios.csv"), "folio,name,phone\nEV-100004,Ana Paz,70012345\nEV-100001,Beto Rey,+591 7123 9876\nEV-100002,Nora Sol,60198234\nEV-100009,Luz Vega,\n");
+    expect([...(await readList(carpeta, "folios.csv", { column: "name" })).serial].sort()).toEqual(["ev100001", "ev100002", "ev100004", "ev100009"]);
   });
 
   it("nada de afuera, ni escondido, ni que no sea una lista", async () => {

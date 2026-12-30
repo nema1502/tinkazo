@@ -1,0 +1,3 @@
+
+  3 uso(s) de entradas "avisar" por decidir (--todo los muestra)
+APROBADO: 43 archivos sin palabras de la lista (32 entradas)

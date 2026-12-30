@@ -1,0 +1,3 @@
+$ node workers/patrocinio/tipos-llave.mjs
+Errores de tipos en la llave del portero: 0.
+Errores de tipos nuevos en el resto del portero (fuera de los de antes de la llave): 0.
