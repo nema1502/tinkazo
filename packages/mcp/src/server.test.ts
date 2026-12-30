@@ -1703,18 +1703,17 @@ describe("check", () => {
     expect(await a.check(String(id))).toMatchObject({ status: "pending", what: "a mug for you" });
   });
 
-  it.each([3, 4])("conserva el error de check para un formato no admitido (v%s)", async (v) => {
+  it.each([[3, /event with several draws/], [4, /newer version/]] as const)("de un formato no admitido (v%s) dice cuál es, aunque traiga nombres y ronda", async (v, message) => {
     const a = await m.abrir();
-    const { encodeFragment } = await import("../../../src/protocol/proof");
-    const code = await encodeFragment({ v, info: Array.from({ length: 50 }, (_, i) => i * i) });
-    expect(await a.check(`https://tinkazo.app/verificar.html#${code}`)).toMatchObject({
-      holds: false,
-      error: {
-        code: "receipt-unreadable",
-        message: "That is not a Tinkazo receipt, or it was cut.",
-        fix: "Copy the whole link, with everything that comes after the #.",
-      },
-    });
+    const names = Array.from({ length: 50 }, (_, i) => `Persona ${i * i}`);
+    for (const data of [{ v, info: names }, { v, names, round: 1 }]) {
+      const link = `https://tinkazo.app/verificar.html#${await encodeFragment(data)}`;
+      await m.escribir("enlace.txt", link);
+      for (const draw of [link, "enlace.txt"]) {
+        expect(await a.check(draw)).toMatchObject({ holds: false, error: { code: "receipt-unreadable", message: expect.stringMatching(message), fix: expect.stringContaining("tinkazo.app") } });
+      }
+    }
+    expect(m.red.pedidos).toEqual([]);
   });
 
   it("con el enlace corto que comparte el sitio dice que hay que abrirlo, y no que está cortado ni que es un archivo de afuera", async () => {

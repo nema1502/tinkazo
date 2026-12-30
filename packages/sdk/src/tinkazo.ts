@@ -13,7 +13,7 @@ import { A_BLOCK_MS, BID, Chain, ContractRefusal, arg, networkDown, noAccountYet
 import { systemClock, type Clock } from "./clock";
 import { askRelay } from "./deadline";
 import { sealsOf } from "./earlier";
-import { TinkazoError, cancelled, isTinkazoError, onlyKnownOptions, onlyTrueOrFalse, orCancelled, throwIfCancelled, withTickets } from "./errors";
+import { TinkazoError, cancelled, isTinkazoError, onlyKnownOptions, onlyTrueOrFalse, orCancelled, throwIfCancelled, withFix, withTickets } from "./errors";
 import { preparePeople, type PreparedList } from "./people";
 import { readReceipt, receiptLink, writtenAsSealed } from "./receipt";
 import { checkLanguage, describeDraw, reviewList, wholeNumber } from "./review";
@@ -789,8 +789,6 @@ const howToResume = ({ repeated, tickets }: Again): string =>
   tickets ? "resume(transaction, { tickets }), with the tickets of this error," : `resume(transaction, { people${repeated ? `, repeated: "${repeated}"` : ""} })`;
 
 /** El mismo error, con otra cosa para hacer. */
-const withFix = (e: TinkazoError, fix: string, details: Record<string, unknown> = {}): TinkazoError => new TinkazoError(e.code, e.message, fix, { ...e.details, ...details }, e.cause);
-
 /** Falló al grabar el resultado. Acá la lista ya está sellada: leer solo que no se mandó nada invita a sellarla de nuevo. */
 const notRecordedYet = (e: TinkazoError, first: string, id: string, again: string): TinkazoError =>
   new TinkazoError(

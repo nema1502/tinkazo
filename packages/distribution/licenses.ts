@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync } from "node:fs";
+import { copyFileSync, readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Plugin } from "vite";
 
@@ -6,8 +6,12 @@ const SCENE = /\/(src\/games|node_modules\/(pixi.js|pixi-filters|gsap|three))\//
 /** Los datos del selector, que están en la carpeta de los juegos y no traen ninguna escena. */
 const ONLY_DATA = /\/src\/games\/(pixi\/kit\/catalogo|ediciones)\.ts$/;
 
-/** Cada archivo suelto lleva nuestras licencias y las del código incluido, después de achicar. */
+/**
+ * Cada archivo suelto lleva nuestras licencias y las del código incluido, después de achicar. La nuestra va además al lado del
+ * `package.json`, que es de donde la toma `npm pack`: es una copia de la de la raíz y no se versiona, así nunca hay dos distintas.
+ */
 export function withTheLicenses(): Plugin {
+  let own = "";
   const textOf = (folder: string): string => {
     const files = readdirSync(folder).filter((f) => /^(licen[cs]e|notice)/i.test(f));
     if (!files.length) throw new Error(`${folder} no trae su licencia: revisar packages/distribution/licenses.ts`);
@@ -16,6 +20,12 @@ export function withTheLicenses(): Plugin {
   return {
     name: "tinkazo-with-the-licenses",
     enforce: "post",
+    configResolved(config) {
+      own = config.root;
+    },
+    closeBundle() {
+      copyFileSync(resolve(import.meta.dirname, "../../LICENSE"), resolve(own, "LICENSE"));
+    },
     generateBundle(_, bundle) {
       for (const part of Object.values(bundle)) {
         if (part.type !== "chunk") continue;

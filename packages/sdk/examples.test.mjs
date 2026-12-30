@@ -7,6 +7,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { JSDOM } from "jsdom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { decodeProof } from "../../src/protocol/proof";
 import { look, tell } from "../check/src/more";
 import { redDeMentira } from "../pruebas/red-de-mentira";
 import { Tinkazo, TinkazoError, keySigner } from "./src/index";
@@ -86,18 +87,21 @@ it("retoma veinte códigos sin volver a sellar y Comprobalo lee el mismo recibo"
   instalar("resume.ts");
   const { start, finish } = await traer("resume.ts");
   const saved = JSON.parse(JSON.stringify(await start()));
-  expect(saved.id).toBe("1");
+  const transaccionDe = async (recibo) => (await decodeProof(new URL(recibo).hash.slice(1))).stx;
+  expect(await transaccionDe(saved.receipt)).toMatch(/^[0-9a-f]{64}$/);
   expect(saved.people).toEqual(Array.from({ length: 20 }, (_, i) => "C" + String(i + 1).padStart(2, "0")));
   cortarLaLectura();
   await expect(finish(saved)).rejects.toThrow();
   arreglar();
   const { result, verification } = await finish(saved);
   expect(red.sorteos).toHaveLength(1);
-  expect(result).toMatchObject({ id: saved.id, recorded: true });
+  expect(result).toMatchObject({ id: "1", recorded: true });
+  // Con el número solo se perdía la transacción del sello, y sin ella el comprobante deja de poder comprobarse cuando el contrato ya no lo guarda.
+  expect(await transaccionDe(result.receipt)).toBe(await transaccionDe(saved.receipt));
   expect(result.winners).toHaveLength(2);
   expect(result.alternates).toHaveLength(1);
   expect(new Set([...result.winners, ...result.alternates].map(w => w.name)).size).toBe(3);
-  expect(verification).toMatchObject({ status: "valid", id: saved.id, winners: result.winners, alternates: result.alternates });
+  expect(verification).toMatchObject({ status: "valid", id: "1", winners: result.winners, alternates: result.alternates });
 
   vi.stubGlobal("fetch", red.fetch);
   const now = vi.spyOn(Date, "now").mockImplementation(red.clock.now);

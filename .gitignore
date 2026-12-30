@@ -18,6 +18,8 @@
 # Dependencias y builds
 node_modules/
 dist/
+# La licencia de cada paquete es una copia de la de la raíz: la deja el armado (packages/distribution/licenses.ts)
+packages/*/LICENSE
 target/
 *.tsbuildinfo
 

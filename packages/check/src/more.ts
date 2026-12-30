@@ -20,7 +20,7 @@ import { PROBLEMS, WORDS, type Part } from "./words";
 /** Lo que se comprobó, y si con la misma lista hay otro sorteo. Es lo que recibe la página en `tinkazo:checked`. */
 export interface Checked extends Verification, Search {}
 
-/** Por qué no se pudo leer: es el enlace corto, es de un evento con varios sorteos, está cortado, o este navegador no lo sabe abrir. */
+/** Por qué no se pudo leer: es el enlace corto, es de un evento con varios sorteos, es de una versión más nueva, está cortado, o este navegador no lo sabe abrir. */
 type Unreadable = "short" | "event" | "newer" | "cut" | "old";
 
 export type Found = { readonly open: string | undefined } & (

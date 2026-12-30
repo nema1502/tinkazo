@@ -45,7 +45,7 @@ For versions above v3 the button says the format is newer, not that it is an eve
 
 **By default the link carries every name on the list, and it stays written in your page.** Anyone who looks at the code of the page can read them all, not only the winners. Use it only where those names can be seen.
 
-With [v2 codes](../sdk/README.md), `receipt` exposes all codes and any openings you share. Use the unopened link to show no salts or names. Never put the CSV or private references there. `tinkazo:checked` reports places with codes, not the list or openings. The button checks the draw, not the opened names. Use `codes.verify` for those. With fresh codes `repeated` cannot recognize the same people.
+With [codes](../sdk/README.md#inside-your-app), the link leaves every code in sight, and the name and the salt of the ones you already opened. To show no name, use the receipt from before the draw, or one prepared with `codes` and not opened. Never put the tickets or the file there. The button and `tinkazo:checked` give the name of the ones who came out if the link brings it and it gives their code. If not, the code stays. The event does not carry the list or the salts.
 
 If the person writing the receipt is not you, put it with `setAttribute("receipt", link)` and not by pasting text into your HTML.
 

@@ -1,14 +1,11 @@
-import { StrKey } from "@stellar/stellar-sdk";
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
+import { redDeMentira } from "../pruebas/red-de-mentira";
 import { Tinkazo, isTinkazoError } from "../sdk/src/index";
 import cases from "./cases.json";
 
-// review no usa la red. Simulamos sólo la consulta inicial, sin crear cuentas ni firmar.
-vi.mock("../sdk/src/chain", () => ({ Chain: class { network = "testnet"; sequence() { return "0"; } } }));
-const sdk = await Tinkazo.connect({
-  signer: { getAddress: () => StrKey.encodeEd25519PublicKey(Buffer.alloc(32)) },
-  automaticSigner: true,
-});
+// review no usa la red. Conectar sí, y va contra la de mentira.
+const red = redDeMentira();
+const sdk = await Tinkazo.connect({ fetch: red.fetch }, { clock: red.clock });
 
 it.each(cases)("revisión del SDK: %s", (_, options, expected) => {
   const request = { what: "Taller", people: ["P1", "P2", "P3"], ...options };

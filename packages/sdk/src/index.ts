@@ -2,6 +2,7 @@ import { officialContract } from "./chain";
 import { codeTools } from "./codes";
 import type { CodeTools } from "./types";
 
+/** For a draw with codes: make them before sealing, keep them in a private file, and check who is on the list. `seal({ codes: true })` does not need it. */
 export const codes: CodeTools = codeTools;
 export { Tinkazo } from "./tinkazo";
 export { TinkazoError, isTinkazoError, type ErrorCode } from "./errors";
@@ -11,7 +12,6 @@ export { MAX_ENTRIES_PER_PERSON, MAX_LIST } from "./people";
 export const TINKAZO_CONTRACT: string = officialContract("testnet").contractId;
 export type {
   AppPeople,
-  CodeReference,
   CodeVerification,
   ConnectOptions,
   DrawOptions,

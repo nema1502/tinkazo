@@ -95,17 +95,21 @@ describe("el botón", () => {
     const b = put(receipt);
     b.button.click();
     await b.done();
-    expect(b.events.map(e => e.detail)).toMatchObject([{ status: "valid", winners: result.winners }]);
+    // El enlace abre a quien salió, así que el aviso también lo nombra. De los demás no dice nada.
+    const code = result.winners[0]!.name;
+    const winner = list.tickets.find((t) => t.code === code)!;
+    expect(b.events.map(e => e.detail)).toMatchObject([{ status: "valid", winners: [{ place: 1, name: winner.name, code }] }]);
     expect(blocked).not.toHaveBeenCalled();
     const proof = await decodeProof(receipt.split("#")[1]!);
     expect(proof.opened).toHaveLength(1);
-    const publicData = JSON.stringify([red.pedidos, b.events.map(e => e.detail)]);
+    const sent = JSON.stringify(red.pedidos);
+    const events = JSON.stringify(b.events.map(e => e.detail));
     const visible = JSON.stringify([proof, list, b.host.outerHTML, b.root.innerHTML]);
-    for (const p of list.references()) {
-      expect(publicData).not.toContain(p.name);
-      expect(publicData).not.toContain(p.salt);
-      if (p.code === result.winners[0]!.name) continue;
-      expect(visible).not.toContain(p.name);
+    for (const p of list.tickets) {
+      expect(sent).not.toContain(p.name);
+      expect(sent + events).not.toContain(p.salt);
+      if (p === winner) continue;
+      expect(events + visible).not.toContain(p.name);
       expect(visible).not.toContain(p.salt);
     }
     proof.opened![0]!.name = "Otra";

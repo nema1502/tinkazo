@@ -63,7 +63,9 @@ Es un solo archivo, así que también lo podés copiar al lado de tu página. La
 | `tinkazo.earlier(people)` | Los últimos sorteos de esta misma lista sellados con este paquete, desde cualquier cuenta |
 | `Tinkazo.verify(receipt)` | Comprueba un comprobante contra la red. No necesita cuenta. Recibe el enlace entero, no el corto (`tinkazo.app/c/...`): ese abrilo y copiá la dirección de la página |
 
-`verify` lee comprobantes completos de un sorteo (v1 y v2). Ante `receipt-unreadable`, mirá `details.reason`: `short-link` necesita la dirección entera, `event` es un evento con varios sorteos (v3) y `newer-version` necesita un lector más nuevo. Abrí el comprobante original en tinkazo.app. El SDK lee el fragmento localmente, sin consultar el servidor del enlace.
+Para revisar una lista o elegir un juego sin conectar una cuenta hay una entrada aparte, `tinkazo/offline`: está en [antes de conectar](offline.es.md).
+
+`verify` lee comprobantes completos de un sorteo (v1 y v2). Ante `receipt-unreadable`, mirá `details.reason`: `short-link` necesita la dirección entera, `event` es un evento con varios sorteos (v3) y `newer-version` necesita una versión más nueva de este paquete. Esos abrilos en tinkazo.app. `resume`, `finish` y `codes.verify` dicen lo mismo. El SDK lee el fragmento localmente, sin consultar el servidor del enlace.
 
 `seal` también recibe `alternates` para suplentes, `order: true` para turnos, `sameCanWinTwice` y `repeated`, para un nombre que está dos veces (con `"once"` vale el `entries` más bajo). Las mayúsculas, las tildes, los espacios y los signos no hacen otro nombre: "Ana Paz" y "ana-paz." son el mismo. Para darle más participaciones a alguien, pasá `{ name: "Ana", entries: 3 }`, de 1 a 10: con más participaciones, un sorteo tiene una sola persona ganadora y ningún suplente, o `sameCanWinTwice: true`. Cualquier otra cosa adentro de una persona es un error, así una letra de más no le cambia las chances a nadie.
 
@@ -112,32 +114,35 @@ En una página web, `feePayer` puede pedirle la firma a tu servidor, donde está
 
 [Todo esto en un archivo](examples/your-app.ts).
 
-## Sortear con códigos (v2)
+## Preparar los códigos antes de sellar
+
+Con `codes: true`, el mismo programa que sabe los nombres hace los códigos y sella. Si sella otro que no tiene que ver los nombres, como un servicio, o si querés guardar todo en un archivo, preparalos antes con `codes`:
 
 ```js
 import { codes, Tinkazo } from "tinkazo";
 
 const list = codes.prepare(Array.from({ length: 20 }, (_, i) => `Persona ${i + 1}`));
 const file = list.exportFile("es");
-// Antes del sello, guardá el CSV en privado y la huella list.hashHex por separado.
+// Antes de sellar, guardá el archivo en privado y la huella, list.hashHex, aparte.
 const saved = codes.restore(file, list.hashHex);
-// Entregá por un canal privado una sola referencia a cada persona.
-const references = saved.references(); // en orden de código, no de inscripción
 const tinkazo = await Tinkazo.connect({ language: "es" });
+// Sin codes: true, porque ya son códigos.
 const sealed = await tinkazo.seal({ what: "Taller", people: saved.people, winners: 2, alternates: 1 });
 // Guardá sealed.receipt para retomar sin volver a sellar.
-const result = await sealed.draw();
-const receipt = await saved.reveal(result.receipt);
+const result = await sealed.draw(); // quienes salieron, como códigos
+const receipt = await saved.reveal(result.receipt); // el mismo comprobante, con sus nombres
 
 // En otra página, sin el archivo ni una cuenta:
 const check = await codes.verify(receipt);
-// Con la referencia propia, en privado: codes.positions(check.lines, reference)
+// Cada persona con su papel, en privado: codes.positions(check.lines, ticket)
 ```
 
-- **En tu página:** no se guarda nada automáticamente. El CSV privado no está cifrado. `restore` necesita el original y la huella, también después de recargar. Si lo perdés, el comprobante se sigue verificando con códigos, pero para abrir un nombre hará falta que alguien conserve su sal. No registres el archivo ni las referencias, ni los pongas en HTML. Cada referencia incluye nombre, código entero, sal y `chances`. Pasá la lista completa de códigos a `positions`. Devuelve los índices desde cero o `[]` si la referencia no coincide, los renglones están mal escritos o la lista supera las 5000 entradas. Compará también con `list.lines` antes del sello.
-- **Para sellar o enviar a un servicio:** solo `list.people` y las opciones públicas. No pongas datos privados en `what`. Usá `{ name, entries }` para varias entradas, con las mismas restricciones de `seal`. Se rechazan nombres repetidos. Prepará códigos nuevos para cada sorteo: `earlier()` y `repeated` comparan huellas y no detectan a la misma gente con otros códigos.
-- **Para compartir:** `result.receipt` lleva todos los renglones con códigos, no es un resumen. `reveal` acepta tu propio comprobante guardado, nunca le pases uno de terceros: otra persona podría sellar esos códigos de nuevo. Esperá un resultado verificado (si falta grabarlo, usá `sealed.record()`). El nuevo enlace publica además los nombres y sales de quienes ganaron y sus suplentes. Se ven las cantidades de entradas, no hay anonimato garantizado. No vale para eventos v3.
-- **Para comprobar:** `check.verification` comprueba el sorteo con códigos. Usá `check.winners` y `check.alternates` solo con `check.openings === "valid"`. `closed` no trae aperturas, `invalid` indica que no cierran y `unchecked` que el sorteo no se confirmó. El [botón](../check/README.es.md) deja visible `receipt` en el HTML y avisa con códigos en `tinkazo:checked`, no valida aperturas.
+- **Lo que guardás:** `saved.tickets` sirven igual que `sealed.tickets` en `resume`, `finish` y `earlier`. Vienen en el orden de los códigos. Dale a cada quien solo el suyo. El archivo es un CSV sin cifrar, con el nombre, el código, la sal y las participaciones de cada persona. Si le diste un `id`, guarda el id y no el nombre, porque nada podría decir si alguien cambió ese nombre. Después de `restore`, quienes ganan vuelven con su `id`, y en `name` también va ese id: el nombre buscalo en tus datos. No se guarda nada solo, y `restore` necesita el archivo original y la huella. No pongas el archivo ni los papeles en un registro ni en el HTML. Si los perdés, el sorteo vale igual y se ven solo códigos.
+- **Lo que le mandás a quien sella:** solo `list.people` y lo que es público. No pongas datos privados en `what`. La lista se revisa igual que en `seal()`, con los mismos errores. Acá no hay `repeated`: dejá una sola fila por persona, con sus participaciones sumadas, o dale un `id` a cada una. Prepará códigos nuevos para cada sorteo.
+- **Lo que compartís:** `result.receipt` lleva todos los códigos y ningún nombre. `reveal` suma los nombres y las sales de quienes salieron, suplentes también, cuando el resultado ya está anotado. Si no lo está, el error trae `pending` en `details.status`: llamá antes a `sealed.record()`. Sin red el código es `network-down`, y podés llamarlo de nuevo. Pasale solo tu propio comprobante guardado, nunca uno que te mandó otra persona, que pudo sellar esos códigos de nuevo.
+- **Lo que comprueba cualquiera:** `check.verification` es lo mismo que da `Tinkazo.verify`, `check.lines` es la lista de códigos, y `check.openings` dice cómo están los nombres: `closed` si el enlace no trae ninguno, `valid` si están todos y cada uno da su código, `invalid` si alguno no, y `unchecked` si el sorteo no se pudo confirmar. `check.notices` trae lo que conviene mirar y no hace falso nada: con `same-name`, algunas de las personas que salieron se llaman igual o casi, como los ids `aB3xK9` y `ab3xk9`, que son dos personas. `check.winners` y `check.alternates` vienen solo con `valid`. `positions` da los lugares de una persona en la lista, contando desde cero, o `[]` si el papel no coincide.
+
+No sirve para eventos con varios sorteos (v3).
 
 ## Ejemplos
 
