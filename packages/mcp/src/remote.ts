@@ -1,9 +1,11 @@
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { version } from "../package.json";
+import { Refusal, type AccountBrake, type Review } from "./repeat";
 
-const actions = [
-  ["receipt", "draw:read", "Consultar un comprobante / Read a receipt"],
+/** Las herramientas de este servidor. La guía nombra estas mismas (guide-text.ts). */
+export const actions = [
+  ["status", "draw:read", "Consultar cómo va un sorteo / See how a draw is going"],
   ["create", "draw:create", "Crear un sorteo desde un borrador / Create a draw from a draft"],
   ["complete", "draw:complete", "Completar un sorteo / Complete a draw"],
 ] as const;
@@ -30,8 +32,15 @@ export interface RemoteOptions {
   issuer: string;
   clients: readonly string[];
   verify(token: string): Promise<Grant | undefined>;
-  /** Resolver el identificador solo dentro de la cuenta indicada. */
-  run(account: string, action: Action, id: string): Promise<string | null>;
+  /** Resolver el identificador solo dentro de la cuenta indicada. No hay nombres ni comprobantes que devolver: no se guardan. */
+  run(account: string, action: Exclude<Action, "create">, id: string): Promise<string | null>;
+  /** Sin esto no se ofrece `create`. */
+  create?: {
+    /** El borrador que la persona ya revisó y confirmó aparte. Su revisión es el identificador. */
+    draft(account: string, id: string): Promise<Review | null>;
+    /** La misma instancia que usa `draw` (prepare.ts): el freno es uno solo por cuenta. */
+    brake(account: string): AccountBrake;
+  };
   now?(): number;
 }
 
@@ -62,6 +71,13 @@ export function remoteHandler(options: RemoteOptions) {
     return undefined;
   }
 
+  async function create(account: string, id: string): Promise<string | null> {
+    const review = await options.create?.draft(account, id);
+    const now = (options.now?.() ?? Date.now() / 1000) * 1000;
+    if (!options.create || !review || review.account !== account || review.revision !== id || review.expiresAt <= now) return null;
+    return JSON.stringify({ id: await options.create.brake(account).seal(review), network: review.network, game: review.game });
+  }
+
   return async (request: Request): Promise<Response> => {
     if (options.enabled !== true || !secureOrigin(origin) || !secureOrigin(issuer)) return new Response(null, { status: 404 });
     if (request.url === metadata && request.method === "GET") {
@@ -77,7 +93,7 @@ export function remoteHandler(options: RemoteOptions) {
         "WWW-Authenticate": `Bearer resource_metadata="${metadata}", scope="draw:read"`,
       } });
     }
-    const allowed = actions.filter(([, scope]) => grant.scopes.has(scope));
+    const allowed = actions.filter(([name, scope]) => grant.scopes.has(scope) && (name !== "create" || options.create));
     const instructions = `Primero leé ${origin}/docs antes de enviar datos. No envíes nombres. Usá solo identificadores. `
       + `Read ${origin}/docs before sending data. Send IDs only, never names. `
       + `Permisos / Permissions: ${allowed.map(([, , description]) => description).join(", ")}.`;
@@ -86,14 +102,16 @@ export function remoteHandler(options: RemoteOptions) {
       for (const [name, scope, description] of allowed) {
         server.registerTool(name, {
           description, inputSchema: z.strictObject({ id: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/) }),
-          annotations: { readOnlyHint: name === "receipt" },
+          annotations: { readOnlyHint: name === "status" },
         }, async ({ id }) => {
           const current = await authorize(token);
           if (current?.account === grant.account && current.client === grant.client && current.scopes.has(scope)) {
             try {
-              const text = await options.run(current.account, name, id);
+              const text = name === "create" ? await create(current.account, id) : await options.run(current.account, name, id);
               if (text !== null) return { content: [{ type: "text", text }] };
-            } catch {
+            } catch (e) {
+              // El motivo del freno es de esta misma cuenta, y le dice qué hacer.
+              if (e instanceof Refusal) return { isError: true, content: [{ type: "text", text: JSON.stringify(e) }] };
               // No distinguir entre un recurso ajeno, uno inexistente y un fallo interno.
             }
           }

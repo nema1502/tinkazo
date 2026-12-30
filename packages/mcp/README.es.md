@@ -58,7 +58,7 @@ Las consultas vienen apagadas. La línea de comandos sigue ofreciendo las mismas
 
 - `list_games` muestra nombres, descripciones y límites.
 - `get_game` acepta `{"game":"la carrera de llamas"}` o `{"game":"race"}`. Si hay varias coincidencias, preguntá cuál quiere la persona.
-- `recommend_games` con `{"people":20,"winners":2,"alternates":1}` compara los juegos para tres puestos. `fits` indica si convienen y `null` es neutral. Solo `compatible: false` impide usar el juego. No lo cambies sin preguntar.
+- `recommend_games` con `{"entries":20,"winners":2,"alternates":1}` compara los juegos para tres puestos. `entries` es el total de participaciones, no de personas: quien tiene tres cuenta tres. `status` dice cuánto conviene cada uno, con la misma regla que `recommendGames` del SDK. Solo `incompatible` impide usar el juego. No lo cambies sin preguntar.
 
 Ninguna consulta necesita nombres, guarda datos ni sella el sorteo.
 

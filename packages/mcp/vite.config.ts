@@ -1,22 +1,12 @@
 import { resolve } from "node:path";
 import { defineConfig } from "vite";
-import { soloElNucleo } from "../en-el-armado";
+import { catalogoSinEscenas, soloElNucleo } from "../en-el-armado";
 
 /** Un solo archivo que corre en Node. Las dependencias quedan afuera: las instala quien lo usa. */
 export default defineConfig({
   root: import.meta.dirname,
   publicDir: false,
-  plugins: [soloElNucleo(), {
-    name: "catalogo-sin-escenas",
-    enforce: "pre",
-    transform(code, id) {
-      if (!id.replace(/\\/g, "/").endsWith("/games/pixi/kit/catalogo.ts")) return;
-      // El selector solo necesita los datos, no las funciones que importan las escenas.
-      const data = code.replace(/^\s*cargar: \(\) => import\(.*$/gm, "");
-      if (/\bimport\s*\(/.test(data)) throw new Error("Revisar las escenas del catálogo");
-      return data;
-    },
-  }],
+  plugins: [soloElNucleo(), catalogoSinEscenas()],
   build: {
     target: "node22",
     outDir: resolve(import.meta.dirname, "dist"),

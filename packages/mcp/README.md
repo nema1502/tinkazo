@@ -58,7 +58,7 @@ Game tools are off by default. The command line still offers the same three tool
 
 - `list_games` shows names, descriptions and limits.
 - `get_game` accepts `{"game":"Llama race"}` or `{"game":"race"}`. If several games match, ask which one the person wants.
-- `recommend_games` with `{"people":20,"winners":2,"alternates":1}` compares games for three places. `fits` indicates a recommendation and `null` is neutral. Only `compatible: false` rules a game out. Ask before changing a choice.
+- `recommend_games` with `{"entries":20,"winners":2,"alternates":1}` compares games for three places. `entries` is the total number of entries, not of people: someone with three counts as three. `status` says how well each game fits, by the same rule as `recommendGames` in the SDK. Only `incompatible` rules a game out. Ask before changing a choice.
 
 None of these queries need participant names, save data or seal a draw.
 

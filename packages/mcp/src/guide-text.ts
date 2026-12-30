@@ -1,26 +1,45 @@
+import { actions } from "./remote";
+
 function example(name: string, args: object, response: object) {
   return `\n\n\`\`\`json\n${JSON.stringify({ name, arguments: args, response })}\n\`\`\``;
 }
 
 export function guideText(origin: string, lang: "es" | "en") {
   const es = lang === "es";
-  const connect = es ? `Cuando esté habilitada la conexión remota, copiá esa URL en tu asistente como servidor MCP por HTTP. Revisá los permisos y autorizá tu cuenta en el navegador. Para desconectar, quitá el servidor en tu asistente y revocá el acceso en tu cuenta.
+  const remote = actions.map(([name]) => name).join(", ");
+  const connect = es ? `**El servidor remoto es una propuesta: todavía no se puede conectar.** Hoy funciona el servidor local.
 
-Para consultar sin cuenta usá ${origin}/docs-mcp. No mandes tu lista al chat ni a la ayuda. En el servidor local, la lista se lee desde la carpeta que elegiste. El sello de prueba es público, no pongas nombres en el título. El comprobante lleva la lista completa. Compartilo solo con quienes tengan permiso.`
-    : `Once remote access is enabled, copy that URL into your assistant as an HTTP MCP server. Review the permissions and authorize your account in the browser. To disconnect, remove the server in your assistant and revoke access in your account.
+La dirección prevista es ${origin}/mcp, para agregarla en tu asistente como servidor MCP por HTTP. Ahí vas a revisar los permisos y autorizar tu cuenta en el navegador, y vas a poder revocar el acceso desde tu cuenta.
 
-For help without an account use ${origin}/docs-mcp?lang=en. Don't send your list to the chat or help service. The local server reads the list from your chosen folder. The test seal is public, so keep names out of the title. The receipt includes the entire list. Share it only with authorized people.`;
+Cada servidor tiene sus herramientas:
+
+- Servidor local: search, execute y check.
+- Servidor remoto, cuando exista: ${remote}, según los permisos.
+- Esta ayuda, sin cuenta, en ${origin}/docs-mcp: get_connection_guide, list_capabilities y get_troubleshooting.
+
+No mandes tu lista al chat ni a la ayuda. En el servidor local, la lista se lee desde la carpeta que elegiste. El sello de prueba es público, no pongas nombres en el título. El comprobante lleva la lista completa. Compartilo solo con quienes tengan permiso.`
+    : `**The remote server is a proposal: you cannot connect to it yet.** The local server works today.
+
+The planned address is ${origin}/mcp, to add to your assistant as an HTTP MCP server. There you will review the permissions and authorize your account in the browser, and you will be able to revoke access from your account.
+
+Each server has its own tools:
+
+- Local server: search, execute and check.
+- Remote server, once it exists: ${remote}, depending on the permissions.
+- This help, without an account, at ${origin}/docs-mcp?lang=en: get_connection_guide, list_capabilities and get_troubleshooting.
+
+Don't send your list to the chat or help service. The local server reads the list from your chosen folder. The test seal is public, so keep names out of the title. The receipt includes the entire list. Share it only with authorized people.`;
 
   const first = es ? `## Antes de actuar
 
-1. Leé esta guía y consultá tools/list. Para “¿qué puedo hacer?” usá list_capabilities. Para “quiero ver un sorteo” preguntá si ya tiene enlace o número. No crees otro sorteo.
-2. Para uno nuevo, buscá las opciones con search en el servidor local. No inventes juegos. Pedí permiso antes de leer la lista y revisá cantidades y avisos antes de pedir confirmación explícita del sorteo. Autorizar la cuenta no confirma el sello.
+1. Leé esta guía y consultá tools/list. Usá solo las herramientas que aparezcan ahí. Para “quiero ver un sorteo” preguntá si ya tiene enlace o número. No crees otro sorteo.
+2. Para uno nuevo, buscá las operaciones con search en el servidor local. Los juegos se consultan con list_games y recommend_games, si el servicio las ofrece. Si no están, no prometas elegir juego. Pedí permiso antes de leer la lista y revisá cantidades y avisos antes de pedir confirmación explícita del sorteo. Autorizar la cuenta no confirma el sello.
 3. Solo después de confirmar usá execute para sellar una vez. Si recibís draw-waiting, retomá el mismo número con tinkazo.resume y draw().
 4. Si el servicio ofrece un enlace y la persona puede recibirlo, entregalo tal cual, sin revelar quién ganó. Si no, indicá dónde abrir el comprobante local. No inventes enlaces.`
     : `## Before acting
 
-1. Read this guide and call tools/list. For “what can I do?” use list_capabilities. For “I want to watch a draw” ask if they have a link or number. Don't start another draw.
-2. For a new draw, look up options with search on the local server. Never invent games. Ask permission before reading the list and review counts and notes before asking for explicit confirmation of the draw. Account access does not confirm the seal.
+1. Read this guide and call tools/list. Use only the tools listed there. For "I want to watch a draw" ask if they have a link or number. Don't start another draw.
+2. For a new draw, look up the operations with search on the local server. Games are looked up with list_games and recommend_games, if the service offers them. If they are not there, do not promise a choice of game. Ask permission before reading the list and review counts and notes before asking for explicit confirmation of the draw. Account access does not confirm the seal.
 3. Only after confirmation use execute to seal once. On draw-waiting, resume the same number with tinkazo.resume and draw().
 4. If the service returns a link and the recipient is authorized, pass it on unchanged, without revealing who won. Otherwise explain where to open the local receipt. Never invent links.`;
 
@@ -29,7 +48,7 @@ For help without an account use ${origin}/docs-mcp?lang=en. Don't send your list
 “Quiero sortear una taza”. Elegís un juego del catálogo que te muestra el asistente. Autorizás la lectura de tu archivo y revisás el resumen: 20 participantes, un premio y sin suplentes. Confirmás esos datos y el juego. Guardás el número mientras llega el resultado. Cuando recibís el enlace en el chat, lo abrís para ver el sorteo. El juego muestra el resultado, no lo decide.`
     : `## Planned example, not yet available in chat
 
-“I want to draw a winner for a mug.” Pick a game from the catalog the assistant shows you. Allow it to read your file and review the summary: 20 participants, one prize and no alternates. Confirm those details and the game. Keep the draw number while you wait. When the link arrives in chat, open it to watch the draw. The game shows the result, it doesn't decide it.`;
+"I want to draw a winner for a mug." Pick a game from the catalog the assistant shows you. Allow it to read your file and review the summary: 20 participants, one prize and no alternates. Confirm those details and the game. Keep the draw number while you wait. When the link arrives in chat, open it to watch the draw. The game shows the result, it doesn't decide it.`;
 
   const capabilities = [
     es ? `## Herramientas locales disponibles
@@ -73,16 +92,16 @@ draw: number or receipt file as text of 1 to 200,000 characters. network is opti
 - not-found: check the number and network. Missing a tool? Check whether you connected to help instead of the local server.`;
 
   const tools = {
-    get_connection_guide: { description: es ? "Conectar y dar el primer paso" : "Connect and get started", text: `${origin}/mcp\n\n${connect}\n\n${first}` },
+    get_connection_guide: { description: es ? "Conectar y dar el primer paso" : "Connect and get started", text: `${connect}\n\n${first}` },
     list_capabilities: { description: es ? "Consultar herramientas locales" : "Explore local tools", text: capabilities },
     get_troubleshooting: { description: es ? "Resolver problemas" : "Resolve problems", text: trouble },
   };
   const help = es ? `## Ayuda pública
 
-Sin cuenta, sin cambios y sin argumentos ({}). Cada llamada devuelve texto. Por ejemplo:`
+Sin cuenta, sin cambios y sin argumentos ({}). Cada llamada devuelve texto.`
     : `## Public help
 
-No account, changes or arguments ({}). Each call returns text. For example:`;
+No account, changes or arguments ({}). Each call returns text.`;
   const next = {
     get_connection_guide: es ? "Seguí con list_capabilities." : "Continue with list_capabilities.",
     list_capabilities: es ? "Contrastá con tools/list en el servidor local." : "Compare with tools/list on the local server.",
@@ -90,7 +109,7 @@ No account, changes or arguments ({}). Each call returns text. For example:`;
   };
   const samples = (Object.keys(tools) as (keyof typeof tools)[]).map(name => {
     const tool = tools[name];
-    return `- **${name}**: ${tool.description}. \`${tool.text.split("\n")[0]}\`. ${next[name]}`;
+    return `- **${name}**: ${tool.description}. ${next[name]}`;
   });
   const language = es ? `[English](${origin}/docs?lang=en)` : `[Español](${origin}/docs)`;
   return { tools, markdown: [tools.get_connection_guide.text, planned, capabilities, trouble, help, samples.join("\n"), language].join("\n\n") };

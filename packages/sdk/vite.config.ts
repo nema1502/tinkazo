@@ -1,21 +1,7 @@
 import { resolve } from "node:path";
-import { defineConfig, type Plugin } from "vite";
-import { soloElNucleo } from "../en-el-armado";
+import { defineConfig } from "vite";
+import { catalogoSinEscenas, soloElNucleo } from "../en-el-armado";
 import { withTheLicenses } from "../distribution/licenses";
-
-/** El selector solo necesita los datos del catálogo, no las funciones que importan las escenas. */
-function catalogoSinEscenas(): Plugin {
-  return {
-    name: "catalogo-sin-escenas",
-    enforce: "pre",
-    transform(code, id) {
-      if (!id.replace(/\\/g, "/").endsWith("/games/pixi/kit/catalogo.ts")) return null;
-      const data = code.replace(/^\s*cargar: \(\) => import\(.*$/gm, "");
-      if (data.includes("import(")) throw new Error("Revisar las escenas del catálogo");
-      return { code: data, map: null };
-    },
-  };
-}
 
 /**
  * Tres armados. El de siempre deja afuera las dependencias, que las instala quien lo usa. El de la página (`--mode browser`) trae
