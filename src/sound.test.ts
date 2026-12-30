@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
-import { ContextoFalso } from "./sonidos/audio-falso";
+import { ContextoFalso, type ParamFalso } from "./sonidos/audio-falso";
 import { reanudarSiHaceFalta } from "./sound";
 
 /**
@@ -137,6 +137,59 @@ describe("el teléfono corta el audio y vuelve solo", () => {
 });
 
 describe("con el sonido apagado", () => {
+  it("corta también la salida directa de la tribuna sin cambiar su nivel", async () => {
+    const t = await sonidoConContexto("running", false);
+    try {
+      const ctx = t.sound.audio()!;
+      const fuente = ctx.createGain();
+      const conectar = t.sound.conectarTribuna(fuente);
+      const directa = () => (fuente as unknown as { conectado: { gain: ParamFalso }[] }).conectado.at(-1)!.gain;
+      const anterior = directa();
+      expect(anterior.en(0)).toBe(1);
+      t.sound.silenciarPorAhora(true);
+      expect(anterior.en(0.1)).toBe(0);
+      t.sound.silenciarPorAhora(false);
+      expect(directa().en(0.2)).toBe(0);
+      conectar(); // La próxima ovación usa la misma fuente de la carrera.
+      expect(directa().en(0.2)).toBe(1);
+      expect(anterior.en(0.2)).toBe(0);
+    } finally {
+      t.limpiar();
+    }
+  });
+
+  it.each(["estadio", "celular"])("%s: corta los efectos en curso sin revivirlos al prender enseguida", async (donde) => {
+    const t = await sonidoConContexto("running", false);
+    vi.useFakeTimers();
+    try {
+      const cambiar = (si: boolean) => donde === "estadio" ? t.sound.toggleSound() : t.sound.silenciarPorAhora(si);
+      const salida = () => (t.sound.salidaDeEfectos()!.out as unknown as { gain: ParamFalso }).gain;
+      t.ctx.currentTime = 3;
+      const anterior = salida();
+      expect(anterior.en(3)).toBe(0.9);
+      t.sound.fanfare();
+      const notas = () => t.ctx.nodos.filter(n => n.tipo === "oscilador").length;
+      const iniciadas = notas();
+      expect(iniciadas).toBeGreaterThan(0);
+      cambiar(true);
+      expect(t.sound.salidaDeEfectos()).toBeNull();
+      expect(anterior.en(3.1)).toBe(0);
+      expect(localStorage.getItem("tinkazo.muted")).toBe(donde === "estadio" ? "1" : null);
+      t.sound.fanfare();
+      cambiar(false);
+      expect(salida().en(3.1)).toBe(0.9);
+      vi.advanceTimersByTime(500);
+      expect(anterior.en(3.5)).toBe(0);
+      expect(notas()).toBe(iniciadas);
+      t.sound.beep(440);
+      expect(notas()).toBeGreaterThan(iniciadas);
+    } finally {
+      vi.useRealTimers();
+      localStorage.removeItem("tinkazo.muted");
+      t.limpiar();
+    }
+  });
+
   it("ni los toques ni el juego arman un contexto de audio, y prenderlo lo arma en ese toque", async () => {
     localStorage.setItem("tinkazo.muted", "1");
     vi.resetModules();
