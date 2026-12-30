@@ -905,6 +905,12 @@ describe("la vista del participante", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(h.anotarseEnSala).not.toHaveBeenCalled();
     expect(vista().textContent).toContain(T.es.jiPNombreMalo);
+    // De una sola letra tampoco, y el motivo es otro: le faltan letras.
+    input().value = "J";
+    botonSumarme().click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.anotarseEnSala).not.toHaveBeenCalled();
+    expect(vista().textContent).toContain(T.es.jiPNombreCorto);
   });
 
   it("con el enlace de una pantalla anterior el campo corta en 40, como siempre: esa pantalla borraría lo más largo", () => {
@@ -1013,6 +1019,18 @@ describe("la vista del participante", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(h.anotarseEnSala).not.toHaveBeenCalled();
     expect(vista().textContent).toContain(T.es.jiPTarde);
+  });
+
+  it("si la lista se abre otra vez lo dice, y ya se puede sumar", async () => {
+    abrirParticipante(PARTICIPANTE, "es");
+    escucha().alCierre?.();
+    escucha().alReabre?.();
+    expect(vista().textContent).toContain(T.es.jiPReabrio);
+    expect(vista().textContent).not.toContain(T.es.jiPCerrada);
+    input().value = "Ana";
+    botonSumarme().click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.anotarseEnSala).toHaveBeenCalledTimes(1);
   });
 
   it("cuando comparten la ronda ve su resultado personal, con los mismos ganadores que la pantalla", async () => {
