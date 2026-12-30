@@ -20,6 +20,23 @@ const BASE = "https://tinkazo.app";
 const lista = (lang: "es" | "en", nombres: string[]): string =>
   new Intl.ListFormat(lang === "es" ? "es" : "en", { type: "conjunction" }).format(nombres);
 
+it("si la presentación sola hace pasar el tope de un evento indivisible, conserva todo el sorteo sin ella", async () => {
+  vi.stubGlobal("CompressionStream", undefined);
+  try {
+    const names = Array.from({ length: 301 }, (_, i) => String(i));
+    const s = { v: 2, names, round: 45, ganadores: names.slice(0, 300) };
+    const show = "1:" + s.ganadores.map((_, i) => "toborochi." + i).join(":");
+    const sin = await eventoUrl("Sala", [s], BASE);
+    expect(sin.length).toBeLessThan(EVENTO_PRESUPUESTO_CARACTERES);
+    const con = { ...s, show };
+    const r = await paqueteDeEvento("Sala", [con], "es", BASE);
+    expect(r?.enlaces.length).toBeLessThanOrEqual(EVENTO_PRESUPUESTO_CARACTERES);
+    expect(r?.enlaces).toBe(sin);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 describe("lo que se dibuja en la foto", () => {
   it("empieza a bajar mientras se arma el enlace, sin que nadie pida la foto todavía", async () => {
     const pedidas: string[] = [];
@@ -250,6 +267,25 @@ describe("evento en las partes de siempre: títulos, enlaces y mensaje", () => {
 
   const contrato = "CDNWNY26VWXM7ISXJD2OFWDUAPIOAJTR5TMAXFFHWWUHZWGCEWDKYV3A";
   const anclados = sorteos.map((s, i): SorteoDelEvento => ({ ...s, net: "testnet", contract: contrato, id: String(i + 1) }));
+
+  it("la indicación opcional no desplaza las referencias a las otras partes de la noche", async () => {
+    vi.stubGlobal("CompressionStream", undefined);
+    try {
+      const names = Array.from({ length: 301 }, (_, i) => String(i));
+      const s = { v: 2, names, round: 45, ganadores: names.slice(0, 300), contract: contrato, net: "testnet" };
+      const show = "1:" + s.ganadores.map((_, i) => "toborochi." + i).join(":");
+      const r = await paqueteDeEvento("Sala", ["1", "2"].map(id => ({ ...s, id, show })), "es", BASE, true);
+      expect(r?.sinOtras).toBeUndefined();
+      expect(r?.partes).toHaveLength(2);
+      for (const p of r!.partes) {
+        expect(p.enlace.length).toBeLessThanOrEqual(EVENTO_PRESUPUESTO_CARACTERES);
+        const ev = await decodeEvento(new URL(p.enlace).hash, true);
+        expect(ev.otras).toEqual([{ contract: contrato, id: p.sorteos[0]?.id === "1" ? "2" : "1" }]);
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 
   it("con la noche a la vista, cada parte nombra los sorteos anclados de las otras, así su página no los da por escondidos", async () => {
     const r = await paqueteDeEvento("Meetup", anclados, "es", BASE, true);

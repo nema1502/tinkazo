@@ -19,7 +19,7 @@ const V = JSON.parse(readFileSync(join(process.cwd(), "docs/vectors.json"), "utf
 };
 const salen = (k: number): string[] => (V.cases.find((c) => c.k === k)?.winners ?? []).map((i) => V.list[i] ?? "");
 
-async function abrir(mas: Partial<Proof>): Promise<string[]> {
+async function abrir(mas: Partial<Proof> & { show?: unknown }): Promise<string[]> {
   const { encodeProof } = await import("./protocol/proof");
   const proof: Proof = { v: 2, names: V.list, round: V.quicknet.round, signature: V.quicknet.signature, ...mas };
   history.replaceState(null, "", `/verificar.html?lang=es#${await encodeProof(proof)}`);
@@ -44,7 +44,31 @@ beforeEach(() => {
   vi.stubGlobal("fetch", async () => new Response("", { status: 404 }));
 });
 
+const jugar = vi.hoisted(() => vi.fn());
+vi.mock("./ui/reproducir-show", () => ({ reproducir: jugar }));
+
 describe("un sorteo sin sello en Comprobar", () => {
+  it.each([
+    { names: ["Ana", "Beto"], numWinners: 2, show: "1:race.0:wheel.1" },
+    { names: Array.from({ length: 201 }, (_, i) => `Persona ${i}`), numWinners: 1, show: "1:wheel.0" },
+  ])("no ofrece una escena imposible: $show", async datos => {
+    await abrir({ ...datos, prize: "Polera" });
+    expect(veredicto()).toEqual(["verdict partial", T.es.vVerdictPartial]);
+    expect(document.querySelector("[data-repeticion]")).toBeNull();
+  });
+
+  it.each([undefined, "9:race.0", "1:wheel.0", "1:race.0"])("la presentación %s no decide el ganador ni el veredicto", async show => {
+    jugar.mockClear();
+    expect(await abrir({ prize: "Una mochila", show })).toEqual([`${salen(1)[0]}: Se lleva: Una mochila`]);
+    expect(veredicto()).toEqual(["verdict partial", T.es.vVerdictPartial]);
+    expect(jugar).not.toHaveBeenCalled();
+    const boton = document.querySelector<HTMLButtonElement>("[data-repeticion]");
+    if (!show?.startsWith("1:")) return expect(boton).toBeNull();
+    expect(boton?.textContent).toContain("Repetición");
+    boton!.click();
+    await vi.waitFor(() => expect(jugar).toHaveBeenCalledTimes(1));
+    expect(jugar.mock.calls[0]?.[0]).toMatchObject({ nombres: V.list, ganadores: V.cases.find(c => c.k === 1)?.winners, firma: V.quicknet.signature });
+  });
   it("con un premio por lugar salen todas las personas que ganaron, cada una con el suyo", async () => {
     const [a, b, c] = salen(3);
     expect(await abrir({ sinSello: true, prize: "1.er premio: Bici, 2.º premio: Polera, 3.er premio: Termo" })).toEqual([`${a}: Se lleva: Bici`, `${b}: Se lleva: Polera`, `${c}: Se lleva: Termo`]);
