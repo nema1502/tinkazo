@@ -57,7 +57,7 @@ export interface SorteoDelMensaje {
 }
 
 /** Hasta cuántas personas se nombran. Con más, cuántas son: la foto y el enlace dicen quiénes. */
-const A_NOMBRAR = 3;
+export const A_NOMBRAR = 3;
 
 const juntaPersonas = (d: SorteoDelMensaje): boolean => d.personas !== undefined && d.personas !== d.total;
 

@@ -67,6 +67,8 @@ To check a list or choose a game without connecting an account there is a separa
 
 `verify` reads full single-draw receipts (v1 and v2). For an unsupported format, check `receipt-unreadable` and `details.reason`: `short-link` needs the full address, `event` is a multi-draw event (v3), and `newer-version` needs a newer version of this package. Open those at tinkazo.app. `resume`, `finish` and `codes.verify` say the same. The SDK reads the fragment locally, not the supplied host.
 
+The result also says which draw it was: `round` (`number` and `url`), `hashHex`, the fingerprint of the list, and `contract`, the one that sealed it, only with `valid` or `pending`. Each one is `undefined` when it is not known.
+
 `seal` also takes `alternates`, `order: true` for turns, `sameCanWinTwice` and `repeated`, for a name that is there twice (with `"once"`, the lower `entries` counts). Capital letters, accents, spaces and signs do not make another name: "Ana Paz" and "ana-paz." are the same one. To give someone more entries, pass `{ name: "Ana", entries: 3 }`, from 1 to 10: with more entries, a draw has one winner and no alternates, or `sameCanWinTwice: true`. Anything else inside a person is an error, so a typo does not change someone's chances.
 
 Every error has a stable `code`, a `message` and a `fix` that says what to do. None of them carries a name from your list. If the network fails once the seal was sent, the code is `seal-unconfirmed` and `details.transaction` lets you pick it up with `resume(transaction, { people })`, and with the same `repeated` if you passed one: do that before sealing again, or there will be two draws.

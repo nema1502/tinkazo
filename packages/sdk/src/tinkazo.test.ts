@@ -3,7 +3,7 @@ import { Contract, FeeBumpTransaction, Keypair, TransactionBuilder, type Transac
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { redDeMentira, type RedDeMentira } from "../../pruebas/red-de-mentira";
 import { TinkazoError, Tinkazo, keySigner } from "./index";
-import type { SealOptions } from "./types";
+import type { SealOptions, Verification } from "./types";
 
 /**
  * El sorteo entero contra una red de mentira (`packages/pruebas/red-de-mentira.ts`): el mismo camino que contra la de verdad, sin
@@ -982,4 +982,13 @@ describe("quien firma", () => {
     // Ni se pidió saldo para la otra cuenta.
     expect(red.pedidos.map((p) => p.metodo)).toEqual(["getLedgerEntries", "getLedgerEntries"]);
   });
+});
+
+it("quien arma su propio resultado de verify en sus pruebas no tiene que sumar la ronda, la huella ni el contrato", () => {
+  // Lo que importa acá lo mira el control de tipos: un objeto escrito antes de que existieran los tres sigue sirviendo.
+  const before: Verification = {
+    status: "valid", valid: true, summary: "It matches.", problems: [], what: "A mug", network: "testnet", id: "1",
+    count: 2, entries: 2, winners: [], alternates: [], sealedAt: undefined,
+  };
+  expect([before.round, before.hashHex, before.contract]).toEqual([undefined, undefined, undefined]);
 });

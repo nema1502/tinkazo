@@ -358,6 +358,20 @@ describe("el botón", () => {
     expect(await Tinkazo.verify(badList)).toMatchObject({ status: "invalid", hashHex: undefined });
   });
 
+  it("el contrato se dice solo si un sello respalda el comprobante, no porque el enlace lo nombre", async () => {
+    const sealed = await (await Tinkazo.connect({ fetch: red.fetch }, { clock: red.clock })).seal({ what: "Taller", people: PEOPLE, winners: 1 });
+    const contract = (await decodeProof(sealed.receipt.slice(sealed.receipt.indexOf("#") + 1))).contract;
+    expect(contract).toBeDefined();
+    // Sellado y sin sortear: el sello ya está.
+    expect(await Tinkazo.verify(sealed.receipt, { fetch: red.fetch }, { clock: red.clock })).toMatchObject({ status: "pending", contract });
+    const { receipt, id } = await sealed.draw();
+    const numbered = (n: number) => changed(receipt, ({ stx: _s, dtx: _d, ...p }) => ({ ...p, id: String(n) }));
+    // Un número que nunca salió, uno sin sello que mirar y una lista que no es la sellada.
+    expect(await Tinkazo.verify(await numbered(999_999))).toMatchObject({ status: "invalid", contract: undefined });
+    expect(await Tinkazo.verify(await numbered(Number(id) + 1))).toMatchObject({ status: "not-found", contract: undefined });
+    expect(await Tinkazo.verify(await withOtherName(receipt))).toMatchObject({ status: "invalid", contract: undefined });
+  });
+
   it("avisa a la página una vez, y lo que la página le haga a ese aviso no cambia lo que se ve", async () => {
     const { receipt, id } = await drawn();
     const b = put(receipt);

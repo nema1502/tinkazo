@@ -81,7 +81,36 @@ describe("los suplentes de un sorteo del SDK o del asistente en Mis sorteos", ()
     hist.remember(conNombres());
     hist.renderHistory(WHO);
     expect(negritas()).toEqual(["Beto, Eva", "Suplentes: Gabi, Hugo"]);
+    // Otra oración, como en el mensaje que se comparte.
+    expect(tarjeta().querySelector(".hc-meta")?.textContent).toContain("ganaron Beto, Eva. Suplentes: Gabi, Hugo");
     expect(hist.winnerLabel(conNombres())).toBe("Beto, Eva");
+  });
+
+  it("sin nombres y con un premio por lugar, la tarjeta dice los puestos de quienes ganaron, no los premios sueltos", async () => {
+    const hist = await import("./history");
+    const premios = "1.er premio: Bici, 2.º premio: Termo";
+    hist.remember(deLaCadena({ prize: premios, numWinners: 2, winnerIdx: [1, 4] }));
+    hist.renderHistory(WHO);
+    expect(negritas()).toEqual(["nº 2, 5 de la lista"]);
+    localStorage.clear();
+    hist.remember(deLaCadena({ listHash: "ab", prize: `${premios}${REGLA}` }));
+    hist.renderHistory(WHO);
+    expect(negritas()).toEqual(["nº 2, 5 de la lista", "Suplentes: nº 7, 8 de la lista"]);
+  });
+
+  it("en un evento también van aparte: en la fila para sumarlo y en la del sorteo ya sumado, sin recortar lo guardado", async () => {
+    vi.resetModules();
+    const guardados = (): { sorteos: unknown[] }[] => JSON.parse(localStorage.getItem("tinkazo.eventos.testnet") ?? "[]");
+    localStorage.setItem("tinkazo.eventos.testnet", JSON.stringify([{ id: "e1", nombre: "Feria", organizer: WHO, sorteos: [] }]));
+    const hist = await import("./history");
+    hist.remember(conNombres());
+    hist.renderHistory(WHO);
+    const filaDelEvento = (): string => document.querySelector("#hist-eventos .evn-sorteo .hc-meta")?.innerHTML ?? "";
+    expect(filaDelEvento()).toBe("#10: ganaron <b>Beto, Eva</b>. <b>Suplentes: Gabi, Hugo</b>");
+    document.querySelector<HTMLButtonElement>("[data-evento-sumar]")!.click();
+    expect(filaDelEvento()).toBe("ganaron <b>Beto, Eva</b>. <b>Suplentes: Gabi, Hugo</b>");
+    // La página del evento rehace el sorteo y compara todos los lugares: el enlace los lleva enteros.
+    expect(guardados()[0]?.sorteos).toEqual([{ enlace: conNombres().proof, ganadores: ["Beto", "Eva", "Gabi", "Hugo"] }]);
   });
 
   it("con un solo suplente lo dice en singular", async () => {
@@ -116,11 +145,16 @@ describe("los suplentes de un sorteo del SDK o del asistente en Mis sorteos", ()
     expect(op).toMatchObject({ suplentes: ["Gabi", "Hugo"] });
   });
 
-  it("la planilla tiene su columna de suplentes al lado de la de quienes ganaron", async () => {
+  it("la planilla tiene su columna de suplentes, al final: las demás quedan en el lugar de siempre", async () => {
     const hist = await import("./history");
     hist.remember(conNombres());
     const { cabecera, fila } = await planilla();
-    expect(cabecera[cabecera.indexOf("ganadores") + 1]).toBe("suplentes");
+    // Quien lee la planilla por la posición de la columna sigue leyendo lo mismo.
+    expect(cabecera).toEqual([
+      "id", "fecha", "cuenta", "list_hash", "participantes", "ganadores", "ronda", "premio", "tx_sello", "tx_sorteo",
+      "comprobante", "origen", "contrato", "no_estaban", "suplentes",
+    ]);
+    expect(fila).toHaveLength(cabecera.length);
     expect([fila[cabecera.indexOf("ganadores")], fila[cabecera.indexOf("suplentes")]]).toEqual(["Beto | Eva", "Gabi | Hugo"]);
   });
 
@@ -129,6 +163,18 @@ describe("los suplentes de un sorteo del SDK o del asistente en Mis sorteos", ()
     hist.remember(deLaCadena());
     const { cabecera, fila } = await planilla();
     expect([fila[cabecera.indexOf("ganadores")], fila[cabecera.indexOf("suplentes")]]).toEqual(["#2 | #5", "#7 | #8"]);
+  });
+
+  it("sin suplentes, el renglón de la tarjeta es el de siempre, letra por letra", async () => {
+    const hist = await import("./history");
+    hist.remember(conNombres({ listHash: "ee", round: 104, prize: "Termo", numWinners: 2, winners: ["Beto", "Eva"] }));
+    hist.renderHistory(WHO);
+    expect(tarjeta().querySelector(".hc-meta")?.innerHTML).toContain("8 personas, ganaron <b>Beto, Eva</b>");
+    // La que trae la cadena sin nombres se sigue diciendo como antes.
+    localStorage.clear();
+    hist.remember(deLaCadena({ listHash: "ff", round: 105, prize: "Termo", numWinners: 2, winnerIdx: [1, 4] }));
+    hist.renderHistory(WHO);
+    expect(tarjeta().querySelector(".hc-meta")?.innerHTML).toContain("8 personas, ganó <b>nº 2, 5 de la lista</b>");
   });
 
   it("un sorteo sin regla en el texto sigue igual: todos los lugares en ganadores y la columna de suplentes vacía", async () => {

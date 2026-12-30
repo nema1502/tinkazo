@@ -66,6 +66,8 @@ Si el sorteo es de la red de prueba, lo dice. Después de cada comprobación el 
 document.addEventListener("tinkazo:checked", (e) => console.log(e.detail.status, e.detail.repeated));
 ```
 
+También lleva `round` (`number` y `url`), `hashHex` y `contract`, como los da `Tinkazo.verify`.
+
 | `repeated` | Si hay otro sorteo con la misma lista |
 | --- | --- |
 | `no` | No hay otro en el contrato |

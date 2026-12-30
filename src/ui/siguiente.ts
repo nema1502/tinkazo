@@ -191,11 +191,8 @@ function botonDe(paso: Paso): HTMLButtonElement | null {
   }
 }
 
-/** El paso en que está el sorteo ahora (lo usa el tutorial para abrir en su tarjeta). */
-export function pasoActual(): Paso {
-  if (!listo) return 1;
-  return calcular().paso;
-}
+/** El paso en que está el sorteo ahora. El tutorial lo usa para abrir en su tarjeta, también antes de que la barra esté armada (#1000). */
+export const pasoActual = (): Paso => pasoDe({ nombres: nombres(), sellada: app.frozen !== null, revelado: app.drawn !== null && $("winner-box").style.display === "block" });
 
 /**
  * Si el panel de equipos ya ofrece usar los que tienen cupón como lista, manda esa: la barra no propone "Pegar
@@ -218,9 +215,8 @@ export function mandaListaDeCupones(): boolean {
  * ganador.
  */
 function calcular(): Toca {
-  const revelado = app.drawn !== null && $("winner-box").style.display === "block";
   const n = nombres();
-  const paso = pasoDe({ nombres: n, sellada: app.frozen !== null, revelado });
+  const paso = pasoActual();
   // En el stand la barra es solo para empezar la ronda: ni "Pegar lista" ni nada de después.
   const botonReal = enStand() && (paso !== 2 || app.frozen) ? null : botonDe(paso);
   // Con equipos con cupón, manda usar esa lista que ofrece el panel.

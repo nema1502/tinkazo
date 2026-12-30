@@ -100,8 +100,8 @@ export async function reviewProof(proof: Proof, fetchFn: typeof fetch = fetch, n
   // Quién ganó se dice solo si se puede creer: con algo mal, los nombres que da la cuenta no son los de nadie.
   const { winners, alternates } = status === "valid" || status === "not-sealed" ? applyRule(r.nombres, r.ganadores, rule) : { winners: [], alternates: [] };
   const sealedAt = r.registro?.sello?.sealedAt ?? (r.historial?.ok ? r.historial.sello.closedAt : undefined);
-  // Lo que no se sabe no se adivina: sin ronda válida no hay número ni enlace, una lista mal escrita no tiene huella, y un lugar que no
-  // es de Tinkazo no es el contrato que selló.
+  // Lo que no se sabe no se adivina: sin ronda válida no hay número ni enlace, y una lista mal escrita no tiene huella. El contrato lo
+  // escribe el enlace: se dice solo si se encontró ahí un sello y todo lo que se comprobó coincide.
   const round = Number.isSafeInteger(r.ronda) && r.ronda >= 1 ? { number: r.ronda, url: roundUrl(r.ronda) } : undefined;
   const names = canonicalList(r.nombres.join("\n"));
   const { who, wrong } = whoIn(proof.opened === undefined ? { names } : { names, opened: proof.opened });
@@ -121,7 +121,7 @@ export async function reviewProof(proof: Proof, fetchFn: typeof fetch = fetch, n
     sealedAt: sealedAt === undefined ? undefined : new Date(sealedAt * 1000),
     round,
     hashHex: r.motivos.includes("lista-deforme") ? undefined : r.huella,
-    contract: r.ancla.tipo === "oficial" ? r.ancla.contrato.contractId : undefined,
+    contract: (status === "valid" || status === "pending") && r.ancla.tipo === "oficial" ? r.ancla.contrato.contractId : undefined,
   };
   return { verification, proof, revision: r };
 }
