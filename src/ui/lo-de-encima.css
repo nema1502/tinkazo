@@ -1,0 +1,9 @@
+/* La persona volvió a la página con Atrás y el show sigue, sin verse (`show-aparte.ts`). El estadio guarda su medida: vuelve en el punto donde va. */
+body[data-show-aparte] { overflow-y: auto !important; }
+body[data-show-aparte] > :is(#stadium, .game-card, .cortina, .sg, .sg-cuadritos) { visibility: hidden !important; opacity: 0 !important; pointer-events: none !important; }
+body[data-show-aparte] #btn-draw { display: none; }
+/* 3, 2, 1, si no hay juego que cuente quién ganó (`tres-dos-uno.ts`). */
+.cortina.tres { background: radial-gradient(circle at 50% 50%, rgb(255 210 74 / .34), transparent 58%), repeating-conic-gradient(from 0deg at 50% 50%, rgb(255 210 74 / .13) 0 10deg, transparent 0 20deg), #171126; }
+.cortina.tres h2 { color: #ffd24a; font-size: clamp(180px, 52vmin, 520px); text-shadow: 0 .045em 0 #a97a10, 0 .1em .12em rgb(0 0 0 / .45); animation: tres-golpe .9s cubic-bezier(.2, 1.4, .4, 1) both; }
+@keyframes tres-golpe { from { transform: scale(1.7); opacity: 0; } 35%, 80% { transform: none; opacity: 1; } to { transform: scale(.92); opacity: .5; } }
+@media (prefers-reduced-motion: reduce) { .cortina.tres h2 { animation: none; } }

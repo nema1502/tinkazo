@@ -30,6 +30,12 @@ describe("antes del resultado", () => {
     expect(queToca(lectura({ volviendo: true, lanzar: listo })).hace).toBeNull();
     expect(queToca(lectura()).hace).toBeNull();
   });
+  it("con el show corriendo aparte, la tecla vuelve a él, también en el del segundo premio (#955)", () => {
+    const vuelve = { dice: { clave: "showVolver" }, hace: "btn-volver-show" };
+    expect(queToca(lectura({ aparte: true }))).toEqual(vuelve);
+    expect(queToca(lectura({ aparte: true, revelado: true, sigue: "Termo" }))).toEqual(vuelve);
+    expect(tx("showVolver")).toBe("Volver al show");
+  });
   it("nada va al lado: no se ofrece otra cosa", () => {
     expect(queVaAlLado(lectura({ lanzar: listo }))).toEqual([]);
   });

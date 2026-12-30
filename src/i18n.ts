@@ -1966,6 +1966,8 @@ export const T: Record<Lang, Dict> = {
     histBuscando: "Buscando tus sorteos…",
     histDraw: "Sorteo",
     histResume: "Sortear ahora",
+    // Quién ganó se descubre en el show (#955): la fila de un sorteo que no se terminó de ver, y volver al que sigue corriendo.
+    histVerShow: "Ver el show", histPorVer: "Show por ver", showVolver: "Volver al show",
     histSeeProof: "Ver comprobante",
     histOnChain: "Ver el registro",
     histStateDone: "Sorteado",
@@ -5576,6 +5578,7 @@ export const T: Record<Lang, Dict> = {
     histBuscando: "Looking for your draws...",
     histDraw: "Draw",
     histResume: "Draw now",
+    histVerShow: "Watch the show", histPorVer: "Show to watch", showVolver: "Back to the show",
     histSeeProof: "See the receipt",
     histOnChain: "See the record",
     histStateDone: "Drawn",

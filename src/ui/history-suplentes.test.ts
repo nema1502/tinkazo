@@ -21,7 +21,8 @@ vi.mock("./compartir", () => ({
 const WHO = "GBZQHWXF4I4ERXBLLHLQOENNXIJMHDGIYMFDYZVNX5KZM4OXTY4BDSQY";
 /** La regla que escribe el sorteo en español para dos lugares y dos suplentes. */
 const REGLA = " (ganan las primeras 2 personas distintas, las 2 siguientes son suplentes)";
-const AHORA = Math.floor(Date.now() / 1000);
+// De hace dos días: el primero, uno de otro aparato ofrece su show antes de decir quién ganó (`show-por-ver.ts`).
+const AHORA = Math.floor(Date.now() / 1000) - 2 * 86_400;
 
 /** La fila como la trae la cadena cuando el sorteo se hizo con el SDK o el asistente: sin nombres, con los lugares. */
 const deLaCadena = (mas: Partial<Entry> = {}): Entry => ({
