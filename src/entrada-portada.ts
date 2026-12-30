@@ -16,6 +16,7 @@ import { iniciarTemblorHero } from "./estilos-atencion-temblor";
 import { rotateWords } from "./ui/rotar";
 import { recordarOrigen } from "./contar";
 import { enlaceDeFeedback } from "./feedback";
+import { adelantarHerramienta } from "./portada-adelanta";
 import { alAbrir, avisarSiSeRompio, esperarHerramienta } from "./portada-carga";
 import { vuelveSola } from "./portada-guardada";
 
@@ -100,6 +101,7 @@ async function portada(): Promise<void> {
   iniciarDestelloPie();
   iniciarHoverVivo(".portada-juegos a");
   void cargaOpcional(import("./analytics").then((m) => m.countVisits()));
+  if (!herramienta) adelantarHerramienta(cargar);
 }
 
 // Todo lo que atiende el primer toque queda conectado en el mismo turno, incluso con un idioma lento.

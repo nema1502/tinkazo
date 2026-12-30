@@ -12,7 +12,8 @@ import { isStaleChunkError } from "./version-nueva";
  *    archivos a bajar (`vigia-de-carga.js`).
  *  - Una dirección que trae otra cosa que ella atiende, una sesión guardada o algo pendiente (`necesitaHerramienta`): la portada se queda
  *    a la vista y la herramienta baja por detrás.
- *  - Lo demás: baja con el primer toque que la pide. La portada sigue a la vista hasta que llegue, y lo tocado lleva una ruedita.
+ *  - Lo demás: baja con el primer toque que la pide, o sola cuando la portada ya se ve y el celular está libre (`portada-adelanta.ts`). La
+ *    portada sigue a la vista, y lo tocado lleva una ruedita hasta que llegue.
  *
  * Si no llega, el aviso con Recargar lo pone el vigía, que cuida toda la carga: se le avisa con `tinkazo:baja`.
  */
