@@ -126,6 +126,7 @@ vi.mock("./red", () => ({
   mostrarSinPatrocinio: (...a: unknown[]) => h.mostrarSinPatrocinio(...a),
   mostrarSinSaldo: (...a: unknown[]) => h.mostrarSinSaldo(...a),
   patrocinioDelError: () => null,
+  soltarElToque: () => undefined,
   verLaRedTrasFallar: (...a: unknown[]) => h.verLaRedTrasFallar(...a),
   verSinSello: async () => undefined,
 }));

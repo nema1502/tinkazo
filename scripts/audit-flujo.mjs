@@ -46,7 +46,7 @@
  *  3. costo alto: la simulación del sello devuelve el costo del 25 de octubre
  *     (69 XLM, `Fetch.fulfillRequest` con el fixture). Pide restaurar el contrato
  *     (rojo): la frase del caso 1, "Seguir sin sello" con su confirmación (sin
- *     "verificable" ni XLM) y "Esperar a la red". Y si de verdad se sigue ("Seguir
+ *     "verificable" ni XLM) y "Esperar". Y si de verdad se sigue ("Seguir
  *     igual"), nada de lo que se lee dice "sellada" ni invita a comprobar lo que
  *     no se puede comprobar: el título de la sección, la línea de la cuenta, la
  *     espera en grande y, en la primera pantalla (espera la ronda de 90 s), el QR
@@ -557,7 +557,9 @@ const MEDIR_RED = `JSON.stringify((() => {
 
 /** Los textos de la contingencia, en los dos idiomas: lo que se espera ver. */
 const TEXTO = {
-  sinRpc: /El registro no contesta|The record isn't answering|Stellar no contesta|Stellar isn't answering/i,
+  registro: /El registro no contesta|The record isn't answering/i,
+  // Contra la testnet de verdad, si la conexión de esta máquina anda mal, la caja dice eso.
+  sinRpc: /El registro no contesta|The record isn't answering|Stellar no contesta|Stellar isn't answering|Tu conexión está lenta|Your connection is slow|Internet no contesta|The internet isn't answering|No tenés internet|You're offline/i,
   costoAlto: /cuesta más de lo que Tinkazo puede pagar|costs more today than Tinkazo can cover/i,
   costoMedio: /cuesta más de lo normal|costs more than usual/i,
   sinSaldo: /no tiene saldo para sellar|has no balance to seal/i,
@@ -565,7 +567,7 @@ const TEXTO = {
   cargar: /^(Cargar saldo de prueba|Add test funds)$/,
   seguirSin: /^(Seguir sin sello|Continue without a seal)$/,
   seguirIgual: /^(Seguir igual|Continue anyway)$/,
-  esperar: /^(Esperar a la red|Wait for the network)$/,
+  esperar: /^(Esperar|Wait)$/,
   confirma: /Sin sello, nadie va a poder comprobar|Without a seal, nobody will be able to check/i,
 };
 
@@ -633,7 +635,7 @@ async function exigirModoPrueba(page) {
 }
 
 /** Una pantalla lista para probar la red: la cuenta de prueba conectada, el ejemplo cargado y la tarjeta arriba. */
-async function abrirParaLaRed(browser, vista, tema, antesDeLaLista) {
+async function abrirParaLaRed(browser, vista, tema, antesDeLaLista, ganadores = 2) {
   const [, ancho, alto, dpr, celular] = vista;
   const page = await browser.open("about:blank");
   await page.send("Emulation.setDeviceMetricsOverride", { width: ancho, height: alto, deviceScaleFactor: dpr, mobile: celular, screenWidth: ancho, screenHeight: alto });
@@ -642,7 +644,7 @@ async function abrirParaLaRed(browser, vista, tema, antesDeLaLista) {
   await exigirModoPrueba(page);
   await conectarCuentaDePrueba(page);
   await antesDeLaLista?.(page);
-  await page.eval(`document.getElementById('nw').value = '2'; document.getElementById('nw').dispatchEvent(new Event('change', { bubbles: true })); document.getElementById('btn-sample').click(); true`);
+  await page.eval(`document.getElementById('nw').value = '${ganadores}'; document.getElementById('nw').dispatchEvent(new Event('change', { bubbles: true })); document.getElementById('btn-sample').click(); true`);
   await sleep(900);
   await page.eval(A_LA_MESA_JS);
   await page.eval("document.getElementById('sec-participants').scrollIntoView({ block: 'start' }); true");
@@ -712,13 +714,14 @@ async function falloDelSello(browser, vista, tema, completo) {
   const quien = `${etiqueta} ${tema} · la red no contesta`;
   const page = await abrirParaLaRed(browser, vista, tema);
   try {
+    // El sitio propio anda, así que la caja no puede culpar a la conexión de la persona.
     // Los dos RPC de testnet dejan de contestar DESPUÉS de cargar la lista: lo último que se midió (hace menos de
     // 60 s) decía "bien", y es lo difícil: el sello falla, y la app tiene que mirar de nuevo y decirlo en vez de
     // dejar un error genérico.
     await interceptar(page, ["*soroban-testnet.stellar.org*", "*rpc.ankr.com*"], () => "fallar");
     const usaBarra = await pulsar(page, { etiqueta, tema, celular }, REAL.lista, "sellar con la red caída");
-    const dijo = await page.waitFor(`(() => { const c = document.getElementById('red-estado'); return getComputedStyle(c).display !== 'none' && /El registro no contesta|The record isn't answering|Stellar no contesta|Stellar isn't answering/i.test(c.textContent || ''); })()`, 60000);
-    check(`${quien}: lo dice antes de sellar${usaBarra ? " (se apretó la barra)" : ""}`, dijo.ok, dijo.ok ? "" : "no apareció la frase en 60 s: ¿cambió el servidor de Stellar o el RPC de respaldo?");
+    const dijo = await page.waitFor(`(() => { const c = document.getElementById('red-estado'); return getComputedStyle(c).display !== 'none' && ${TEXTO.registro}.test(c.textContent || ''); })()`, 60000);
+    check(`${quien}: lo dice antes de sellar${usaBarra ? " (se apretó la barra)" : ""}`, dijo.ok, dijo.ok ? "" : `en 60 s no culpó al registro, y es lo único caído: ¿cambió el servidor de Stellar o el RPC de respaldo? Dice "${await page.eval("document.getElementById('red-estado').textContent")}"`);
     if (!dijo.ok) return;
     const { msg } = await cajaYAccionAlaVista(page, quien, { celular });
     check(`${quien}: la acción de ahora reemplaza a "Sellar la lista" y es "Probar ahora"`, TEXTO.probar.test(msg.boton), `el botón dice "${msg.boton}"`);
@@ -1000,12 +1003,12 @@ async function seguirSinSelloDeVerdad(page, ctx, completo, quien) {
   if (delMundo) return delMundo.sinSello(page, ctx, completo, quien, { honesto, diceSinSello: DICE_SIN_SELLO });
   const { etiqueta, tema } = ctx;
   await pulsar(page, ctx, REAL.lista, "seguir sin sello (para seguir de verdad)");
-  const confirma = await page.waitFor(`/Seguir igual|Continue anyway/.test(document.getElementById('btn-freeze').textContent)`, 10000);
+  const confirma = await page.waitFor("document.querySelector('#red-estado [data-i=redConfirmaSi]')", 10000);
   check(`${quien} · seguir sin sello: vuelve a pedir confirmar`, confirma.ok);
   if (!confirma.ok) return;
   // La pregunta ignora el toque de los primeros 800 ms (el del botón de antes): se espera un poco más.
   await sleep(1300);
-  await pulsar(page, ctx, REAL.lista, "seguir igual");
+  await page.eval("document.querySelector('#red-estado [data-i=redConfirmaSi]').click(); true");
   const sigue = await page.waitFor(`getComputedStyle(document.getElementById('sec-frozen')).display !== 'none' && getComputedStyle(document.getElementById('wait-box')).display !== 'none'`, 30000);
   check(`${quien} · seguir sin sello: la lista queda cerrada y corre la cuenta`, sigue.ok);
   if (!sigue.ok) return;
@@ -1053,7 +1056,7 @@ async function seguirSinSelloDeVerdad(page, ctx, completo, quien) {
   await quieto(page, 1200, 6000);
   p = JSON.parse(await page.eval(LEER_SIN_SELLO));
   check(`${en2}: la nota dice que no se puede comprobar`, p.notaVisible && DICE_SIN_SELLO.test(p.nota), `"${p.nota}"`);
-  check(`${en2}: el QR dice que no hay sello y no invita a comprobar`, p.qrVisible && honesto(p.qr) && DICE_SIN_SELLO.test(p.qr), p.qrVisible ? `"${p.qr}"` : "el QR no se ve");
+  check(`${en2}: sin sello no hay QR, porque no hay nada que comprobar`, !p.qrVisible, p.qrVisible ? `"${p.qr}"` : "");
   await page.screenshot(join(outDir, `flujo-${etiqueta}-${tema}-12-sin-sello-resultado.png`));
 
   // La pantalla grande del resultado: el pie "Sin sello" no se esconde y el QR no invita a comprobar.
@@ -1087,6 +1090,8 @@ async function costoAlto(browser, vista, tema, completo = false) {
       if (metodo === "simulateTransaction") return { cuerpo: fixture("rpc-simulate-sello-restaurar.json") };
       return metodo === "sendTransaction" ? "fallar" : "seguir";
     }),
+    // Hasta el resultado, con una sola persona: con dos salen en lista, sin la placa pintada, y el QR faltaría también con sello.
+    completo ? 1 : 2,
   );
   try {
     // Sin apretar nada: con la cuenta y la lista a la vista la app mira la red sola y lo dice enseguida.
@@ -1105,15 +1110,16 @@ async function costoAlto(browser, vista, tema, completo = false) {
     await sleep(600);
     ({ msg } = await cajaYAccionAlaVista(page, `${etiqueta} ${tema} · seguir sin sello`, ctx));
     check(`${etiqueta} ${tema} · seguir sin sello: pide confirmar`, TEXTO.confirma.test(msg.texto), `"${msg.texto.slice(0, 90)}"`);
-    check(`${etiqueta} ${tema} · seguir sin sello: la acción pasa a ser "Seguir igual", con "Esperar a la red" aparte`, TEXTO.seguirIgual.test(msg.boton) && msg.botones.length === 1 && TEXTO.esperar.test(msg.botones[0]), `${msg.boton} / ${msg.botones.join(", ")}`);
+    check(`${etiqueta} ${tema} · seguir sin sello: la acción es "Esperar", con "Seguir igual" aparte`, TEXTO.esperar.test(msg.boton) && msg.botones.length === 1 && TEXTO.seguirIgual.test(msg.botones[0]), `${msg.boton} / ${msg.botones.join(", ")}`);
     check(`${etiqueta} ${tema} · seguir sin sello: nada de "verificable" ni de XLM`, !/verific|XLM/i.test(msg.texto + msg.boton + msg.botones.join(" ")), msg.texto.slice(0, 80));
     check(`${etiqueta} ${tema} · seguir sin sello: todavía no se siguió`, !msg.sellada);
     await page.screenshot(join(outDir, `flujo-${etiqueta}-${tema}-8-seguir-sin-sello.png`));
-    // "Esperar a la red" vuelve a mirar y no sigue. Vuelve a mirar la testnet de verdad: si justo esa vez no contesta,
+    // "Esperar" vuelve a mirar y no sigue. Vuelve a mirar la testnet de verdad: si justo esa vez no contesta,
     // la app reintenta sola a los 15 s, y por eso el tope alcanza para dos vueltas.
-    await page.eval("[...document.querySelectorAll('#red-estado button')].find((b) => /Esperar a la red|Wait for the network/.test(b.textContent)).click(); true");
+    await sleep(1000);
+    await page.eval("document.getElementById('btn-freeze').click(); true");
     const volvio = await page.waitFor(`/Seguir sin sello|Continue without a seal/.test(document.getElementById('btn-freeze').textContent) && !/Sin sello, nadie|Without a seal, nobody/.test(document.getElementById('red-estado').textContent)`, 75000);
-    check(`${etiqueta} ${tema} · seguir sin sello: "Esperar a la red" vuelve a la frase del caso y no sigue`, volvio.ok);
+    check(`${etiqueta} ${tema} · seguir sin sello: "Esperar" vuelve a la frase del caso y no sigue`, volvio.ok);
     // Y si de verdad se sigue: nada de lo que se lee dice "sellada" ni invita a comprobar (protocolo §8).
     if (volvio.ok) await seguirSinSelloDeVerdad(page, ctx, completo, `${etiqueta} ${tema}`);
   } finally {

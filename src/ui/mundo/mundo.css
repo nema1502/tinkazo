@@ -290,6 +290,21 @@ body[data-mundo-vivo] main #sec-participants .mu-hoja > :is(.mu-tecla, .mu-cuant
   .mu-pantalla { display: none; }
 }
 @media (max-width: 359px) { .mu-premio { width: 74px; } }
+/* La caja de la red en el celular más angosto: el texto usa todo el ancho y el botón va en un renglón, para tapar menos a la gente. */
+@media (max-width: 699px) { .mu-hoja .red-estado .red-frase:has(.mini) .red-ico { display: none; } }
+/* En el más angosto usa también el ancho de al lado, el de cuánta gente hay: así el botón no baja y se ve a la gente. */
+@media (max-width: 359px) { body[data-mundo-vivo] main #sec-participants #momento-mesa#momento-mesa .red-estado:has(.red-frase .mini, [data-i="selloNoAhora"], [data-i="redConfirmaSi"]) { margin-left: -102px; } }
+@media (max-width: 359px) { .mu-hoja .red-estado .red-ico { display: none; } .mu-hoja .red-estado .red-sub { margin-top: 6px; } :is(.mu-hoja, #_#_) .red-estado .red-sub .mini { width: 100%; padding-inline: 6px; } }
+/* Con el zoom al doble, al lado de la gente la caja quedaba de una palabra por renglón y llegaba hasta el título: arriba de la tecla usa todo el ancho. */
+@media (max-width: 259px) { body[data-mundo-vivo] main #sec-participants #momento-mesa#momento-mesa :is(.txstatus, .red-estado):not(:empty) { margin-left: -102px; } }
+/* En el celular, No sortear ahora y Seguir sin sello van uno al lado del otro, con el texto en dos renglones: apilados, la caja tapaba a la gente. */
+@media (min-width: 260px) and (max-width: 699px) { .mu-hoja .red-estado .red-sub:has([data-i="selloNoAhora"] + .mini) { align-items: stretch; } :is(.mu-hoja, #_#_) .red-estado .red-sub:has([data-i="selloNoAhora"] + .mini) .mini { flex: 1 1 0; width: auto; min-width: 0; padding-inline: 6px; white-space: normal; line-height: 1.15; } }
+/* En un celular corto, con algo que falló arriba de la tecla cede Cambiar juego, que sigue en el nombre del juego y sus flechas: la caja le llegaba
+   a la cara a la gente. Con sus botones, su pregunta o Ver detalle, también el nombre del evento, que vuelve con la caja cerrada. */
+@media (max-width: 699px) and (max-height: 660px) {
+  .mu-hoja:has(#red-estado > *, #tecla > .txstatus.bad) :is(.mu-abajo) { display: none; }
+  .mu-hoja:has(#red-estado :is([data-i="selloNoAhora"], [data-i="redConfirmaSi"]), #red-estado + .txdetalle) .ea-lugar { display: none; }
+}
 /* En uno acostado con la letra agrandada los modos van en la fila de la cabecera: con el nombre escrito, el botón de Prueba tapaba el último. */
 @media (max-width: 359px), (max-width: 699px) and (max-height: 480px) { body[data-mundo-vivo][data-mundo][data-vista][data-tab] header .wm-text { display: none; } }
 /* Pantallas bajas: el mundo cede, la gente y la tecla no. */

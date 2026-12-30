@@ -25,7 +25,7 @@ const h = vi.hoisted(() => ({
   previos: [] as unknown[],
   sellarSinDuplicar: null as null | ((inicial: { round: number; ts: number }, o: unknown, previo: unknown) => Promise<unknown>),
   chequeo: vi.fn(),
-  /** Lo que hace Volver a intentar el sello. */
+  /** Lo que hace Reintentar. */
   otraVez: undefined as undefined | (() => void),
   /** Lo que `leerPendiente` encuentra guardado en el navegador. */
   pendiente: null as null | { intento: unknown; premio: string },
@@ -33,6 +33,8 @@ const h = vi.hoisted(() => ({
 
 const INTENTO = { organizer: "GAAA", listHash: "ab".repeat(32), round: 1000, count: 2, numWinners: 1, meta: "Una pizza", desde: 900 };
 
+// La página está conectada: que internet se corte tiene su prueba (`freeze-sin-internet.test.ts`).
+vi.mock("../stellar/como-esta-internet", async (orig) => ({ ...(await orig<typeof import("../stellar/como-esta-internet")>()), comoEstaInternet: async () => "bien" }));
 vi.mock("./anchor", () => ({
   clienteListo: async () => undefined,
   cuentaPatrocinada: async () => true,
@@ -91,6 +93,7 @@ vi.mock("./red", () => ({
   mostrarSinPatrocinio: async () => undefined,
   mostrarSinSaldo: async () => undefined,
   patrocinioDelError: () => null,
+  soltarElToque: () => undefined,
   verLaRedTrasFallar: async () => false,
   verSinSello: (estado: string, otraVez?: () => void) => {
     h.orden.push(`verSinSello:${estado}`);

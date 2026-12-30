@@ -186,6 +186,98 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe("lo que guarda el sorteo ya no se puede bajar", () => {
+  const nueva = vi.fn(async () => true), yaSeDijo = vi.fn();
+  let repone = true;
+  beforeEach(() => {
+    // Con la pantalla del mundo armada, que es la que repone el sorteo al recargar.
+    repone = true;
+    vi.doMock("./quien-repone", () => ({ alRecargarVuelve: () => repone }));
+    vi.doMock("../version-nueva", async (orig) => ({ ...(await orig<typeof import("../version-nueva")>()), hayVersionNueva: nueva, yaSeDijo }));
+    h.drawOnChain.mockReset().mockRejectedValue(new TypeError("Failed to fetch dynamically imported module: /assets/sorteo-seguro.js"));
+    nueva.mockClear().mockResolvedValue(true);
+    yaSeDijo.mockClear();
+  });
+  afterEach(() => {
+    vi.doUnmock("./quien-repone");
+    vi.doUnmock("../version-nueva");
+  });
+
+  it("porque se publicó otra versión: no dice que se guarda solo, ofrece recargar, y lo dice una sola vez", async () => {
+    await sortearHasta("error");
+    expect(grab().textContent).toBe(T.es.grabOtraVersion);
+    // Al recargar falta otro toque, el de Guardar el sorteo: la tecla no promete que sigue sola.
+    expect([boton().textContent, boton().disabled]).toEqual(["Recargar", false]);
+    expect(yaSeDijo).toHaveBeenCalled();
+    // Queda por guardar en Mis sorteos, y al recargar se lo encuentra.
+    expect(h.remember).toHaveBeenCalledWith(expect.objectContaining({ id: "7", porGrabar: true }));
+  });
+
+  it("si nadie lo repone al recargar no lo promete, y lleva a Mis sorteos, donde se termina", async () => {
+    repone = false;
+    await sortearHasta("error");
+    expect(grab().textContent).toBe(T.es.grabDesdeMis);
+    expect([boton().textContent, boton().disabled]).toEqual(["Ir a Mis sorteos", false]);
+    expect(h.remember).toHaveBeenCalledWith(expect.objectContaining({ id: "7", porGrabar: true }));
+  });
+
+  it.each([true, false])("sin internet el botón no recarga, que dejaba la página de error del navegador: lo dice y se queda (%s)", async (vuelve) => {
+    repone = vuelve;
+    const d = await sortearHasta("error"), { cuandoSeVa } = await import("../se-va"), seFue = vi.fn(), dice = boton().textContent;
+    cuandoSeVa(seFue);
+    void d.draw();
+    await vi.waitFor(() => expect(grab().textContent).toBe(`No tenés internet. Cuando vuelva, tocá ${dice} otra vez.`), ESPERA);
+    expect([seFue.mock.calls.length, location.hash, boton().textContent, boton().disabled]).toEqual([0, "", dice, false]);
+    vi.stubGlobal("fetch", async () => new Response(null));
+    // Volvió: la línea dice otra vez lo que falta, y no que no hay internet.
+    await hastaQue(() => expect(grab().textContent).toBe(vuelve ? T.es.grabOtraVersion : T.es.grabDesdeMis));
+    void d.draw();
+    await vi.waitFor(() => expect(seFue).toHaveBeenCalledTimes(1), ESPERA);
+    expect(location.hash).toBe(vuelve ? "" : "#mis-sorteos");
+  });
+
+  it("con premios por salir no ofrece recargar delante de la sala: lo dice con calma, y el botón sale con el último", async () => {
+    const d = await sellar(), { app } = await import("../state");
+    if (app.frozen) app.frozen.numWinners = 2;
+    void d.draw();
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(1), ESPERA);
+    h.fin?.();
+    await vi.waitFor(() => expect(grab().textContent).toBe(T.es.grabFaltaGuardar), ESPERA);
+    expect(app.drawn?.revelados).toBe(1);
+    expect([grab().dataset.grabacion, grab().className, boton().textContent]).toEqual(["en-la-pagina", "txstatus", T.es.drawnDone]);
+    d.siguientePremio();
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(2), ESPERA);
+    h.fin?.();
+    await vi.waitFor(() => expect(grab().textContent).toBe(T.es.grabOtraVersion), ESPERA);
+    expect([boton().textContent, boton().disabled]).toEqual(["Recargar", false]);
+  });
+
+  it("porque se cortó internet: es lo de siempre, se guarda solo", async () => {
+    nueva.mockResolvedValue(false);
+    await sortearHasta("pendiente");
+    expect(grab().textContent).toBe(T.es.grabPendiente);
+    expect(yaSeDijo).not.toHaveBeenCalled();
+  });
+
+  it("con internet andando, la primera vez no promete que se guarda solo: dice que falta, y prueba una vez más", async () => {
+    nueva.mockResolvedValue(false);
+    vi.stubGlobal("fetch", async () => new Response(null));
+    await sortearHasta("pendiente");
+    expect(grab().textContent).toBe(T.es.grabFaltaGuardar);
+    expect([boton().textContent, boton().disabled]).toEqual([T.es.grabReintentar, false]);
+  });
+
+  it("si con internet andando la vuelta de cada minuto tampoco lo baja, el navegador se quedó con el fallo: ofrece recargar", async () => {
+    nueva.mockResolvedValue(false);
+    await sortearHasta("pendiente");
+    vi.stubGlobal("fetch", async () => new Response(null));
+    await hastaQue(() => expect(grab().dataset.grabacion).toBe("error"));
+    expect(grab().textContent).toBe(T.es.grabFaltaRecargar);
+    expect(boton().textContent).toBe("Recargar");
+    expect(yaSeDijo).not.toHaveBeenCalled();
+  });
+});
+
 describe("un sorteo ya grabado por otro", () => {
   it("si leerlo todavía no contesta, queda por guardar con la línea calma, sin error ni otra página", async () => {
     await sortearHasta("pendiente");

@@ -1,6 +1,7 @@
 import { cargaOpcional } from "./carga-opcional";
 import { recargarPagina } from "./se-va";
-import { isStaleChunkError } from "./version-nueva";
+import { EN_EL_MOMENTO } from "./ui/tapa-la-sala";
+import { isStaleChunkError, yaSeDijo } from "./version-nueva";
 
 /**
  * Un corte de un segundo mientras baja la herramienta se resuelve solo, sin aviso y sin que la persona toque nada (issue 999). Le pasa a quien
@@ -65,6 +66,7 @@ function mirarSiSeVa(): void {
 /**
  * Vuelve a cargar la página, si todavía no lo hizo y el sitio contesta: sin señal, quedaría la página de error del navegador. Devuelve `false` si
  * no se pudo. `antes` guarda lo que haga falta, en el momento de irse. `puede` se mira recién ahí: si la persona pasó a otra cosa, no se recarga.
+ * Con un sorteo en marcha, nunca.
  * La dirección queda entera, con su ancla, y no se escribe en ningún lado.
  */
 export async function recargarUnaVez(antes: () => void, puede = (): boolean => true): Promise<boolean> {
@@ -74,7 +76,7 @@ export async function recargarUnaVez(antes: () => void, puede = (): boolean => t
     if (sessionStorage.getItem(YA_SE_CURO)) return false;
     const { ok } = await insistir("/", { method: "HEAD", cache: "no-store", signal: corte.signal }, VECES);
     // Con el aviso a la vista, la persona decide.
-    if (!ok || seVa || !puede() || document.getElementById("aviso-carga")) return false;
+    if (!ok || seVa || !puede() || document.querySelector(`#aviso-carga, [${EN_EL_MOMENTO}]`)) return false;
     // Sin dónde anotarlo, no se recarga: nunca puede dar vueltas.
     sessionStorage.setItem(YA_SE_CURO, "1");
     antes();
@@ -96,7 +98,7 @@ export async function recargarUnaVez(antes: () => void, puede = (): boolean => t
  */
 export async function traerLoDelEnlace<T>(pedir: () => Promise<T>, otraVez = true, enlace = location.hash): Promise<T> {
   const sigue = (): boolean => location.hash === enlace;
-  const abierto = (): boolean => document.querySelector("dialog[open], .modal-back, .ent-velo") !== null;
+  const abierto = (): boolean => document.querySelector(`dialog[open], .modal-back, .ent-velo, [${EN_EL_MOMENTO}]`) !== null;
   const sinNadaEncima = async (): Promise<boolean> => {
     while (sigue() && abierto()) await unSegundo();
     return sigue();
@@ -112,6 +114,8 @@ export async function traerLoDelEnlace<T>(pedir: () => Promise<T>, otraVez = tru
       await unSegundo();
       if (sigue()) return traerLoDelEnlace(pedir, false, enlace);
     } else if ((await sinNadaEncima()) && !(await recargarUnaVez(() => {}, () => sigue() && !abierto())) && (await sinNadaEncima())) {
+      // Un aviso solo: si la cinta de versión nueva estaba, este dice lo mismo.
+      yaSeDijo();
       document.dispatchEvent(new CustomEvent("tinkazo:baja", { detail: Promise.reject(e) }));
     }
     return new Promise(() => {});

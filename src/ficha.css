@@ -1231,6 +1231,10 @@ body[data-ficha="momentos"] .como-panel .como-tarjeta[hidden] { display: none !i
 /* En el mundo la tecla vive en el borde de abajo: el aviso va arriba de ella, y no la tapa. */
 body[data-ventanas][data-mundo-vivo]:not(:has(.modal-back, .ent-velo)) .wallet-notice:not(.arriba) { bottom: 104px; }
 @media (min-width: 1600px) { body[data-ventanas][data-mundo-vivo]:not(:has(.modal-back, .ent-velo)) .wallet-notice:not(.arriba) { bottom: 132px; } }
+/* En el celular, el de la parte que falta va arriba, debajo de la cabecera: sale solo con la lista armada, y abajo tapaba a la gente. */
+@media (max-width: 699px) { body[data-ventanas][data-mundo-vivo]:not(:has(.modal-back, .ent-velo)) .wallet-notice.falta-una-parte:not(.arriba) { top: 58px; bottom: auto; } }
+/* En la tableta y la compu también, en un solo renglón y en el medio del mundo: tapa el nombre del evento, y no el juego ni a nadie. */
+@media (min-width: 700px) { body[data-ventanas][data-mundo-vivo]:not(:has(.modal-back, .ent-velo)) .wallet-notice.falta-una-parte:not(.arriba) { top: calc(64px + var(--cinta-cabecera-alto, 0px) + var(--mu-encima, 0px)); bottom: auto; left: calc(50% + var(--mu-lado, 0px) / 2); flex-direction: row; gap: 14px; max-width: min(600px, calc(100vw - var(--mu-lado, 0px) - 28px)); padding: 7px 8px 10px 16px; } body[data-mundo-vivo] .falta-una-parte .wallet-notice-acciones { flex: none; flex-wrap: nowrap; } }
 
 /* En Mis sorteos con la cara nueva, un evento ocupa el ancho entero (las tarjetas, en src/ui/ventanas/contenido.css). */
 body[data-ventanas][data-vista="app"][data-tab="historial"] main .hist-grupo { grid-column: 1 / -1; grid-template-columns: inherit; gap: 18px; }

@@ -84,6 +84,8 @@ const SALTOS: Readonly<Record<string, readonly (readonly [salto: string, porque:
   "src/ui/participante-arranque.ts": [["recargarPagina", "toque"]],
   "src/ui/premio-esperando.ts": [["irAPagina(direccionDeRecibir(premio.sala, location.href))", "toque"]],
   "src/ui/premios-sin-mandar.ts": [["irAPagina", "toque"]],
+  // Los botones de recargar que primero miran que haya internet.
+  "src/ui/recargar-con-internet.ts": [["recargarPagina", "toque"]],
   "src/ui/stand.ts": [["recargarPagina", "toque"]],
   // Ver la campaña y Ver Tus campañas, los botones de lo que se dice al salir.
   "src/ui/wallet-ui.ts": [["irAPagina(va.direccion)", "toque"], ["recargarPagina", "toque"]],

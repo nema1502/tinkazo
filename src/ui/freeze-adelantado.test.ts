@@ -35,6 +35,7 @@ const h = vi.hoisted(() => ({
   /** La ronda del sorteo y cuántas veces más no llega su número (`fetchRound`). */
   ronda: 0,
   noLlega: 0,
+  internet: "bien" as "bien" | "sin",
 }));
 
 vi.mock("../stellar/config", async (orig) => {
@@ -46,6 +47,7 @@ vi.mock("../stellar/config", async (orig) => {
     },
   };
 });
+vi.mock("../stellar/como-esta-internet", async (orig) => ({ ...(await orig<typeof import("../stellar/como-esta-internet")>()), comoEstaInternet: async () => h.internet }));
 vi.mock("../stellar/cobro-oficial", async (orig) => ({ ...(await orig<typeof import("../stellar/cobro-oficial")>()), cobroPorUso: () => h.cobro, redPrincipalConPollar: () => h.cobro }));
 vi.mock("./cuenta-lista-flujo", () => ({ faltaEnLaMemoria: () => h.falta, cuentaListaParaGrabar: (...a: unknown[]) => h.gate(...a) }));
 vi.mock("./sin-sorteos", () => ({ accesoParaSortear: (...a: unknown[]) => h.acceso(...a) }));
@@ -198,6 +200,7 @@ beforeEach(() => {
   h.drawOnChain.mockReset().mockReturnValue(new Promise(() => undefined));
   h.ronda = 0;
   h.noLlega = 0;
+  h.internet = "bien";
   h.fetchRound.mockReset().mockImplementation(async (r: number) => {
     if (r === h.ronda && h.noLlega > 0) {
       h.noLlega--;
@@ -275,6 +278,25 @@ describe("el sorteo adelantado en el modo Oficial: las preguntas van con la grab
     // Lo vuelve a pedir solo y, cuando llega, el show sale con el mismo ganador.
     await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(1), { timeout: 12000, interval: 100 });
     expect(h.fetchRound.mock.calls.filter(([r]) => r === ronda)).toHaveLength(2);
+  }, 30000);
+});
+
+describe("sin internet con la espera en grande", () => {
+  it("la espera lo dice a los pocos segundos, sin botón, en lugar de Ya casi", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+    h.red = "testnet";
+    h.internet = "sin";
+    h.fetchRound.mockReset().mockReturnValue(new Promise(() => undefined));
+    const { t } = await montar();
+    // Los pedidos no contestan: sin esto, los doce intentos dejaban Ya casi más de veinte segundos.
+    await vi.waitFor(async () => {
+      await vi.advanceTimersByTimeAsync(500);
+      expect(document.querySelector(".espera .cortina-t")?.textContent).toBe(t("numeroSinInternetSolo"));
+    }, { timeout: 15000, interval: 50 });
+    // Son varios renglones en el lugar de uno: más chica, para que entre con el QR (`styles.css`).
+    expect(document.querySelector(".espera > .espera-sigue > p.cortina-t.larga")).not.toBeNull();
+    expect(accionDeLaEspera()).toBeNull();
+    expect(h.juego).not.toHaveBeenCalled();
   }, 30000);
 });
 

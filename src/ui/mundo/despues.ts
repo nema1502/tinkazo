@@ -309,14 +309,14 @@ export function montarDespues(op: {
     }
     // Se tocó Guardar, por ejemplo, y ahora ahí dice Otro sorteo: un Enter de más no lo empieza.
     if (enLaTecla && sigue.hasAttribute("data-otro")) enfocarElPrimeroQueSeVe(LAS_DEL_MUNDO);
-    // Lo que hay que saber de este sorteo, en una línea: es un ejemplo, o quedó sin sello.
+    // Lo que hay que saber de este sorteo, en una línea: es un ejemplo, o quedó sin sello. Mientras la caja de la red lo está contando, no se repite.
     // Sin cuenta, la franja de la página queda detrás del lugar (mundo.css la saca): lo que decía se lee acá, y para entrar está el
     // botón de la cabecera.
     // Otro sorteo saca a quienes ya ganaron: en el celular la nota de siempre está en Tu gente, cerrada, y acá solo bajaba la cuenta.
     // Si se sortea de nuevo el premio de quien no estaba, dice eso, corto: los nombres están al lado, en Volvió. Al recargar la nota de la
     // página no vuelve: ahí lo dice esta, también en la compu.
     const enSuNota = $("again-note")?.style.display === "block", armando = !sellado && !op.stand && !(enSuNota && enLaCompu()), reemplaza = armando && vuelven.length > 0 && aQuienesSeReemplaza(parseNames())?.quienes.length;
-    const sin = reemplaza ? avisoDelReemplazo(reemplaza) : armando && enSuNota ? t("againSinTip") : faltaComprobar() ? tx("comprobandoLoVisto") : op.stand ? (sellado ? op.stand.nota() : "") : l.clase === "demo" || l.clase === "ensayo" ? t("ensBanda") : losQueYaSalieron(l) || (sellado && sinSelloAhora(app.frozen) ? t("redSinSelloEtiqueta") : ya ? avisoDeLaMesa() : sinCuentaElegido() ? t("sinCuentaLinea") : "");
+    const sin = reemplaza ? avisoDelReemplazo(reemplaza) : armando && enSuNota ? t("againSinTip") : faltaComprobar() ? tx("comprobandoLoVisto") : op.stand ? (sellado ? op.stand.nota() : "") : l.clase === "demo" || l.clase === "ensayo" ? t("ensBanda") : losQueYaSalieron(l) || ((ya || !seOfrece($("red-estado"))) && sinSelloAhora(app.frozen) ? t("redSinSelloEtiqueta") : ya ? avisoDeLaMesa() : sinCuentaElegido() ? t("sinCuentaLinea") : "");
     if (nota.textContent !== sin) {
       nota.textContent = sin;
       nota.toggleAttribute("data-sin-cuenta", sin === t("sinCuentaLinea"));

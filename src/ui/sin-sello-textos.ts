@@ -8,10 +8,10 @@ import { estaSellado, type ConClave } from "../sorteo-clave";
  * herramienta pero nadie atestigua en la cadena que se cerró antes de que existiera el
  * número. Ese sorteo no se puede comprobar, y la regla del protocolo es que lo que no
  * está anclado nunca se presenta como verificable. Por eso cada texto que dice que la lista está
- * cerrada o invita a comprobar tiene su versión sin sello, que lo dice con todas las letras (desde el
+ * cerrada tiene su versión sin sello, que lo dice con todas las letras (desde el
  * 16 de diciembre de 2026 la de siempre dice cerrada y no sellada): el título de la sección, la línea bajo
- * la cuenta, la espera en grande, la lista de la sala, y el QR del resultado en la página
- * y en grande. Hasta el 26 de octubre de 2026 solo cambiaban el botón y la nota del
+ * la cuenta, la espera en grande y la lista de la sala. El resultado lo dice una vez, y no lleva ni QR ni Comprobar: no hay
+ * nada que comprobar. Hasta el 26 de octubre de 2026 solo cambiaban el botón y la nota del
  * resultado, y la sala, que es lo que se proyecta, seguía leyendo "sellada: ya nadie la
  * puede cambiar" (revisión visual de la batería de cierre).
  *
@@ -29,10 +29,6 @@ export const TEXTOS_DEL_SELLO = {
   titulo: ["p2", "p2SinSello"],
   /** La línea bajo la cuenta, en la página. */
   lineaDeLaEspera: ["waitLine", "waitLineSinSello"],
-  /** La leyenda del QR del resultado, en la página. */
-  qrDelResultado: ["qrCaption", "qrCaptionSinSello"],
-  /** La leyenda del QR del resultado en grande. */
-  qrEnGrande: ["pantallaQr", "pantallaQrSinSello"],
   /** El título de la lista en la sala. */
   tituloDeLaSala: ["salaTSellada", "salaTCerrada"],
   /** El pie de la lista en la sala. */

@@ -1,0 +1,64 @@
+/* Lo que solo se ve en la herramienta y estaba en styles.css, que la bajan también la portada, las páginas de lectura y el celular de quien
+   mira: la caja de la red, el saldo de prueba y los pasos de Luma. Va antes de herramienta.css (`herramienta-estilos.ts`), con el mismo peso que tenía. */
+/* La red antes de sellar (red.ts): una frase, una acción y el detalle plegado. El color del borde dice cómo está. */
+:where(body[data-vista="app"]) .red-fila { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 12px; }
+:where(body[data-vista="app"]) .red-fila .mini { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; }
+:where(body[data-vista="app"]) .red-fila svg { width: 16px; height: 16px; flex: none; }
+:where(body[data-vista="app"]) .red-estado {
+  margin-top: 12px; padding: 10px 14px; font-size: 16px; font-weight: 700; color: var(--ink);
+  background: var(--field); border: 2px solid var(--ink); border-left-width: 6px; border-left-color: var(--purple);
+}
+:where(body[data-vista="app"]) .red-estado.verde { border-left-color: var(--teal); }
+:where(body[data-vista="app"]) .red-estado.amarillo { border-left-color: var(--yellow); }
+:where(body[data-vista="app"]) .red-estado.rojo { border-left-color: var(--orange); }
+:where(body[data-vista="app"]) .red-estado .red-frase { margin: 0; display: flex; align-items: baseline; gap: 10px; }
+:where(body[data-vista="app"]) .red-estado .red-ico { flex: none; width: 1.4em; text-align: center; font-weight: 800; }
+:where(body[data-vista="app"]) .red-estado .red-sub { margin-top: 10px; gap: 8px; }
+:where(body[data-vista="app"]) .red-estado :is(.red-sub, .fund-addr) .mini { min-height: 48px; }
+/* Sin sello, en la espera: la frase y su botón en un renglón. Con el zoom al doble el botón baja. */
+:where(body[data-vista="app"]) .red-estado .red-frase:has(.mini) { flex-wrap: wrap; align-items: center; }
+:where(body[data-vista="app"]) .red-estado .red-frase:has(.mini) .red-texto { flex: 1 1 110px; min-width: 0; }
+:where(body[data-vista="app"]) .red-estado .red-frase .mini { min-height: 48px; }
+/* Dejar de esperar a internet: un dedo de aire con la tecla grande, que está justo debajo. */
+:where(body[data-vista="app"]) #sello-sin-internet-no { min-height: 48px; margin-bottom: 10px; }
+/* En el celular más angosto, Recargar y seguir y Cerrar entran en un renglón: en dos, el aviso tapaba a toda la gente. */
+@media (max-width: 359px) { body[data-vista="app"] .wallet-notice.falta-una-parte.falta-una-parte button { padding-inline: 9px; } }
+/* El panel del grifo. Aparece cuando la cuenta conectada no tiene con qué
+   pagar la comisión, que es lo primero que le pasa a todo el mundo. */
+:where(body[data-vista="app"]) .fund {
+  display: block; margin: 16px 0 0; padding: 16px 18px;
+  background: var(--card); border: var(--bw) solid var(--ink); box-shadow: var(--sh);
+}
+:where(body[data-vista="app"]) .fund .fund-tag {
+  display: inline-block; background: var(--orange); color: var(--on-accent);
+  border: 2px solid var(--ink); box-shadow: var(--sh-sm);
+  font-family: ui-monospace, Consolas, monospace; font-size: 14px; font-weight: 800;
+  letter-spacing: 0.14em; text-transform: uppercase; padding: 5px 12px; transform: rotate(-1deg);
+}
+:where(body[data-vista="app"]) .fund h3 { font-size: 18px; font-weight: 800; margin: 12px 0 6px; text-wrap: balance; }
+:where(body[data-vista="app"]) .fund p { font-size: 16px; color: var(--ink2); line-height: 1.55; }
+:where(body[data-vista="app"]) :is(.fund, .red-estado) .fund-addr {
+  display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 14px 0 4px;
+}
+:where(body[data-vista="app"]) :is(.fund, .red-estado) .fund-addr code {
+  font-family: ui-monospace, Consolas, monospace; font-size: 14px; font-weight: 700;
+  background: var(--paper); border: 2px solid var(--ink); padding: 8px 12px;
+  overflow-wrap: anywhere; flex: 1 1 260px; min-width: 0;
+}
+/* Luma a la vista y su "?" (src/ui/luma-ayuda.ts, 2 de noviembre de 2026): un origen más, sin el color de la casa ni el de la acción del paso. */
+:where(body[data-vista="app"]) #origenes label.chip.luma-chip, :where(body[data-vista="app"]) #origenes button.chip.luma-q {
+  background: var(--paper); color: var(--ink); transform: none; box-shadow: none;
+}
+:where(body[data-vista="app"]) #origenes button.chip.luma-q {
+  min-width: 44px; padding: 5px 0; font-size: 18px; letter-spacing: 0; font-weight: 900; border-radius: 50%;
+}
+:where(body[data-vista="app"]) #origenes button.chip.luma-q[aria-expanded="true"] { background: var(--yellow); color: #191919; }
+:where(body[data-vista="app"]) .lista-cerrada #origenes label.chip.luma-chip { color: var(--muted); border-style: dashed; cursor: not-allowed; }
+:where(body[data-vista="app"]) .lista-cerrada #origenes button.luma-q, :where(body[data-vista="app"]) .lista-cerrada .luma-ayuda { display: none; }
+:where(body[data-vista="app"]) .luma-ayuda { margin: -4px 0 14px; padding: 12px 16px; background: var(--card); border: 2px dashed var(--ink2); }
+:where(body[data-vista="app"]) .luma-ayuda[hidden] { display: none; }
+:where(body[data-vista="app"]) .luma-t { font-weight: 800; font-size: 16px; margin: 0 0 6px; }
+:where(body[data-vista="app"]) .luma-ayuda ol { margin: 0; padding-left: 22px; font-size: 16px; line-height: 1.45; }
+:where(body[data-vista="app"]) .luma-ayuda li + li { margin-top: 6px; }
+:where(body[data-vista="app"]) .luma-ayuda .note { margin: 8px 0 0; }
+body[data-ensayo="1"] .luma-ayuda, body[data-demo="1"] .luma-ayuda { display: none !important; }

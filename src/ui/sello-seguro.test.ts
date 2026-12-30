@@ -270,6 +270,28 @@ describe("sellarSinDuplicar: el sello no se duplica nunca", () => {
     expect(e.sellosDeLaLista()).toBe(1);
   });
 
+  describe("faltó una parte de la página", () => {
+    const parte = (): TypeError => new TypeError("Failed to fetch dynamically imported module: https://example.org/assets/x.js");
+    const con = (guiones: Guion[]) => {
+      const e = escenario(guiones), avisos: string[] = [];
+      return { e, avisos, sella: () => sellarSinDuplicar(e.inicial(), { ...e.pasos, avisar: (q) => void avisos.push(q) }) };
+    };
+
+    it("prueba una vez más y sale con ese motivo: nunca dice que la red no contestó", async () => {
+      const { e, avisos, sella } = con([1, 2, 3].map(() => ({ entra: "nunca", respuesta: "vuelve", antes: parte() }) as const));
+      await expect(sella()).rejects.toThrow("dynamically imported module");
+      expect(e.pasos.sellar).toHaveBeenCalledTimes(2);
+      expect(avisos).toEqual([]);
+    });
+
+    it("si fue un corte de un segundo y al volver baja, sella", async () => {
+      const { e, avisos, sella } = con([{ entra: "nunca", respuesta: "vuelve", antes: parte() }, { entra: "ya", respuesta: "vuelve" }]);
+      expect((await sella()).raffleId).toBe(500n);
+      expect(avisos).toEqual([]);
+      expect(e.sellosDeLaLista()).toBe(1);
+    });
+  });
+
   it("después de cada corte antes de mandar elige la ronda de nuevo, con el margen entero: no gasta un cambio de ronda en 'quedó cerca'", async () => {
     const e = escenario([
       { entra: "nunca", respuesta: "vuelve", antes: new TypeError("Load failed") },

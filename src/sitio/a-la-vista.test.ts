@@ -97,6 +97,133 @@ describe("la cabecera de Mis sorteos", () => {
   });
 });
 
+describe("la cinta de versión nueva, adentro de la cabecera fija", () => {
+  const cinta = "var(--cinta-cabecera-alto, 0px)";
+  it.each([[CELULAR, "66px"], [COMPU, "78px"]] as const)("baja a lo que sigue, una sola vez, sea la página o un aviso puesto antes", (p, alto) => {
+    for (const hojas of [SITIO, PUBLICADO]) {
+      const margen = cascada(hojas, p);
+      expect(margen(poner('<header class="s-cab"></header><main data-este></main>'), "margin-top")).toBe(cinta);
+      // Un aviso entre la cabecera y la página: baja él, y la página no vuelve a bajar lo mismo.
+      expect(margen(poner('<header class="s-cab"></header><div class="wallet-notice" data-este></div><main></main>'), "margin-top")).toBe(`calc(${alto} + ${cinta} + env(safe-area-inset-top, 0px))`);
+      expect(margen(poner('<header class="s-cab"></header><div class="wallet-notice"></div><main data-este></main>'), "margin-top")).not.toBe(cinta);
+    }
+  });
+});
+
+describe("la caja de la red en la pantalla del mundo", () => {
+  it("no se estira sobre la gente ni pasa por encima del juego, y en el celular más angosto el texto y el botón usan todo su ancho", () => {
+    document.body.dataset.mundoVivo = "";
+    const caja = poner('<main><section id="sec-participants" class="mu-hoja"><div id="momento-mesa"><aside class="red-estado rojo" data-este><p class="red-frase"><span class="red-ico"></span>x</p><div class="row red-sub"><button class="ghost mini">No</button></div></aside></div></section></main>');
+    const hojas = ["src/styles.css", "src/ui/mundo/mundo.css"], ico = caja.querySelector(".red-ico") as Element, no = caja.querySelector("button") as Element;
+    for (const pantalla of [{ ancho: 320, alto: 568 }, CELULAR]) {
+      const de = cascada(hojas, pantalla), angosto = pantalla !== CELULAR;
+      expect([de(caja, "margin-left", "margin"), de(caja, "z-index") ?? ""]).toEqual(["8px 0", ""]);
+      expect([de(ico, "display") === "none", de(no, "width") === "100%"]).toEqual([angosto, angosto]);
+    }
+  });
+
+  it("en el celular, No sortear ahora y Seguir sin sello van uno al lado del otro: apilados tapaban a la gente", () => {
+    document.body.dataset.mundoVivo = "";
+    const seguir = poner('<main><section id="sec-participants" class="mu-hoja"><div id="momento-mesa"><aside class="red-estado rojo"><div class="row red-sub"><button class="ghost mini" data-i="selloNoAhora">No</button><button class="ghost mini" data-i="redAccSinSello" data-este>Seguir</button></div></aside></div></section></main>');
+    for (const pantalla of [{ ancho: 320, alto: 568 }, CELULAR]) {
+      const de = cascada(["src/styles.css", "src/ui/mundo/mundo.css"], pantalla);
+      for (const b of [seguir.previousElementSibling as Element, seguir]) expect([de(b, "width"), de(b, "white-space"), px(de(b, "min-height"))]).toEqual(["auto", "normal", 48]);
+    }
+  });
+
+  it("con el zoom al doble la caja usa todo el ancho, y sus dos botones van uno debajo del otro", () => {
+    document.body.dataset.mundoVivo = "";
+    const caja = poner('<main><section id="sec-participants" class="mu-hoja"><div id="momento-mesa"><aside class="red-estado rojo" data-este><div class="row red-sub"><button class="ghost mini" data-i="selloNoAhora">No</button><button class="ghost mini">Seguir</button></div></aside></div></section></main>');
+    const de = cascada(["src/styles.css", "src/ui/mundo/mundo.css"], { ancho: 206, alto: 392 });
+    expect(px(de(caja, "margin-left"))).toBeLessThan(-90);
+    expect(de(caja.querySelector("button") as Element, "width")).toBe("100%");
+  });
+
+  it("el aviso de la parte que falta va arriba y no encima de la gente, en el celular y en la compu", () => {
+    document.body.dataset.mundoVivo = document.body.dataset.ventanas = "";
+    const aviso = poner('<div class="wallet-notice bad falta-una-parte" data-este><p>x</p><div class="wallet-notice-acciones"></div></div>'), hojas = ["src/styles.css", "src/ficha.css"];
+    expect([cascada(hojas, CELULAR)(aviso, "top"), cascada(hojas, CELULAR)(aviso, "bottom")]).toEqual(["58px", "auto"]);
+    // En la compu, en un renglón y en el medio del mundo: con los botones debajo de la frase llegaba al nombre del juego.
+    for (const pantalla of [COMPU, GRANDE, { ancho: 1920, alto: 1080 }, { ancho: 820, alto: 1180 }]) {
+      const de = cascada(hojas, pantalla);
+      expect([de(aviso, "bottom"), de(aviso, "flex-direction"), de(aviso, "top")?.startsWith("calc(64px +"), de(aviso, "left")?.includes("--mu-lado"), de(aviso.lastElementChild as Element, "flex-wrap")]).toEqual(["auto", "row", true, true, "nowrap"]);
+    }
+  });
+
+  it("sin sello, en la espera, la frase y Reintentar van en un renglón", () => {
+    document.body.dataset.mundoVivo = "";
+    document.body.dataset.vista = "app";
+    const frase = poner('<main><section id="sec-participants" class="mu-hoja"><div id="momento-mesa"><aside class="red-estado amarillo"><p class="red-frase" data-este><span class="red-ico">!</span><span class="red-texto">x</span><button class="ghost mini">Reintentar</button></p></aside></div></section></main>');
+    const ico = frase.firstElementChild as Element, boton = frase.lastElementChild as Element;
+    for (const pantalla of [CELULAR, COMPU]) {
+      const de = cascada(["src/styles.css", "src/avisos-de-la-herramienta.css", "src/ui/mundo/mundo.css"], pantalla);
+      expect([de(frase, "display"), de(frase, "align-items"), px(de(boton, "min-height")), de(ico, "display") === "none"]).toEqual(["flex", "center", 48, pantalla === CELULAR]);
+      expect(de(frase.parentElement as Element, "margin-left")).not.toBe("-102px");
+    }
+    // En el más angosto usa también el ancho de al lado: si no, el botón bajaba y la caja volvía a tapar a la gente.
+    expect(cascada(["src/styles.css", "src/avisos-de-la-herramienta.css", "src/ui/mundo/mundo.css"], { ancho: 320, alto: 568 })(frase.parentElement as Element, "margin-left")).toBe("-102px");
+  });
+
+  it("en el celular más angosto, los dos botones de la parte que falta entran en un renglón", () => {
+    document.body.dataset.ventanas = "dia";
+    document.body.dataset.vista = "app";
+    const b = poner('<div class="wallet-notice bad falta-una-parte"><p>x</p><div class="wallet-notice-acciones"><button class="ghost" data-este>Recargar y seguir</button><button class="ghost">Cerrar</button></div></div>');
+    expect(cascada(["src/styles.css", "src/avisos-de-la-herramienta.css", "src/ui/ventanas/contenido.css"], { ancho: 320, alto: 568 })(b, "padding-inline")).toBe("9px");
+  });
+
+  it("con el sorteo sin guardar, que el sello quedó registrado no se suma encima de quien ganó", () => {
+    document.body.dataset.mundoVivo = document.body.dataset.mundoDespues = document.body.dataset.mundoSalio = "";
+    const sello = poner('<main><section id="sec-participants"><div id="tecla"><p id="seal-status" class="txstatus ok" data-este><a href="#x">Quedó registrado</a></p><p id="grab-estado" class="txstatus bad" data-grabacion="error">Falta guardarlo</p></div></section></main>');
+    const de = cascada(["src/styles.css", "src/ui/mundo/mundo.css", "src/ui/mundo/despues.css"], CELULAR), grab = document.getElementById("grab-estado") as HTMLElement;
+    expect(de(sello, "display")).toBe("none");
+    grab.dataset.grabacion = "guardado";
+    expect(de(sello, "display")).toBe("flex");
+  });
+
+  it("mientras el número no llega, el motivo no se suma encima de la gente: lo dice la tecla, y Quedó registrado espera si hay algo que tocar", () => {
+    document.body.dataset.mundoVivo = document.body.dataset.mundoDespues = "";
+    const sello = poner('<main><section id="sec-participants"><div id="tecla"><p id="seal-status" class="txstatus ok" data-este><a href="#x">Quedó registrado</a></p><p id="draw-status" class="txstatus sr-only" style="display: block">Tarda un poco más.</p></div></section></main>');
+    const linea = document.getElementById("draw-status") as HTMLElement;
+    for (const p of [CELULAR, COMPU, { ancho: 320, alto: 568 }]) {
+      const de = cascada(["src/styles.css", "src/ui/mundo/mundo.css", "src/ui/mundo/despues.css", "src/ui/mundo/despues-chica.css"], p);
+      linea.className = "txstatus sr-only";
+      expect([de(linea, "position"), de(linea, "height"), de(linea, "padding"), de(sello, "display")]).toEqual(["absolute", "1px", "0", "flex"]);
+      linea.className = "txstatus bad";
+      expect([de(linea, "position"), de(sello, "display")]).toEqual([null, "none"]);
+      linea.className = "txstatus";
+      expect(de(sello, "display")).toBe("flex");
+      // Ya se tocó para sortear: la línea se queda a la vista hasta que sale el juego.
+      document.body.dataset.mundoSortea = "";
+      expect(de(sello, "display")).toBe("none");
+      delete document.body.dataset.mundoSortea;
+    }
+  });
+
+  it("en un celular corto, con la caja de la red o algo que falló cede Cambiar juego, y con el toque esperando también el nombre del evento", () => {
+    document.body.dataset.mundoVivo = "";
+    const cambiar = poner('<main><section id="sec-participants"><div class="mu-hoja"><div class="mu-escena"><div class="ea-lugar"></div><div class="mu-nivel"><div class="mu-abajo" data-este></div></div></div><div id="momento-mesa"><div id="tecla"><p id="seal-status" class="txstatus" style="display: none"></p><div id="red-estado" class="red-estado rojo" style="display: block"><p>x</p></div></div></div></div></section></main>');
+    const HOJAS = ["src/styles.css", "src/ui/mundo/mundo.css", "src/evento-ahora/cinta.css"].filter((h) => existsSync(resolve(h)));
+    const corto = cascada(HOJAS, { ancho: 320, alto: 568 }), evento = document.querySelector(".ea-lugar") as Element, caja = document.getElementById("red-estado") as HTMLElement, sello = document.getElementById("seal-status") as HTMLElement;
+    expect([corto(cambiar, "display"), corto(evento, "display")]).toEqual(["none", "flex"]);
+    for (const p of [CELULAR, COMPU]) expect(cascada(HOJAS, p)(cambiar, "display")).not.toBe("none");
+    caja.innerHTML = '<div class="row red-sub"><button data-i="selloNoAhora" class="mini">x</button></div>';
+    expect([corto(cambiar, "display"), corto(evento, "display"), corto(caja, "margin-left")]).toEqual(["none", "none", "-102px"]);
+    // Con Ver detalle debajo también: la caja sube lo que mide él.
+    caja.innerHTML = "<p>x</p>";
+    caja.insertAdjacentHTML("afterend", '<details class="txdetalle"></details>');
+    expect(corto(evento, "display")).toBe("none");
+    caja.nextElementSibling?.remove();
+    expect(corto(evento, "display")).toBe("flex");
+    caja.style.display = "none";
+    caja.replaceChildren();
+    expect([corto(cambiar, "display"), corto(evento, "display")]).not.toContain("none");
+    sello.className = "txstatus bad";
+    sello.textContent = "Falta una parte de la página.";
+    sello.style.display = "block";
+    expect(corto(cambiar, "display")).toBe("none");
+  });
+});
+
 describe("el pie de Mis sorteos", () => {
   it("se lee, y va en el medio", () => {
     document.body.dataset.vista = "app";
