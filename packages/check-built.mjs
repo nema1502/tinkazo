@@ -71,6 +71,17 @@ for (const file of ["index.js", "tinkazo.browser.js"]) {
   await checkExample(built, Object.assign(redDeMentira(), { proof: { decodeProof, encodeFragment } }), contract);
 }
 assert.match(readFileSync(at("sdk", "dist", "tinkazo.d.ts"), "utf8"), /^ {4}review\(options: SealOptions<AppPeople>\): void;$/m);
+/** La entrada de antes de conectar es un archivo solo, sin ninguna escena de los juegos y sin nada que pida la red. */
+async function reviewsOffline() {
+  const code = readFileSync(at("sdk", "dist", "offline.js"), "utf8");
+  assert.doesNotMatch(code, /\bimport\(|\bfetch\(/);
+  const { reviewDraw, listGames, recommendGames } = await import(pathToFileURL(at("sdk", "dist", "offline.js")).href);
+  const good = reviewDraw({ what: "A mug", people: [{ id: "u1", entries: 2 }, { id: "u2" }], winners: 1, codes: true });
+  assert.deepEqual(good, { people: 2, entries: 3, places: 1, order: false, warnings: [], errors: [] });
+  assert.deepEqual(reviewDraw({ what: "A mug", people: ["Ana", "ana"], winners: 1 }).errors, [{ code: "name-repeated", positions: [2] }]);
+  assert.deepEqual(recommendGames({ entries: 20, winners: 1 }).map((g) => g.id).sort(), listGames().filter((g) => !g.hidden).map((g) => g.id).sort());
+}
+await reviewsOffline();
 for (const name of ["sdk", "mcp", "check"]) {
   const pack = JSON.parse(readFileSync(at(name, "package.json"), "utf8"));
   for (const f of pack.files) assert.ok(statSync(at(name, f)), `${name}/${f}`);
@@ -83,7 +94,7 @@ for (const f of readdirSync(at("sdk", "examples")).filter((f) => f.endsWith(".mj
  */
 async function buttonWorks() {
   const files = { "tinkazo-check.js": 5_000, "tinkazo-check-more.js": 180_000 };
-  assert.deepEqual(readdirSync(at("check", "dist")).sort(), Object.keys(files).sort());
+  assert.deepEqual(readdirSync(at("check", "dist")).sort(), [...Object.keys(files), "tinkazo-check.d.ts"].sort());
   for (const [file, most] of Object.entries(files)) {
     const weight = gzipSync(readFileSync(at("check", "dist", file)), { level: 9 }).length;
     console.log(`${file}: ${weight} bytes, up to ${most}`);

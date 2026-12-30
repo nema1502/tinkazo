@@ -241,6 +241,40 @@ export interface Verification {
   readonly sealedAt: Date | undefined;
 }
 
+/** A list turned into codes before sealing. What `seal({ codes: true })` does on its own, for when somebody else seals. */
+export interface PreparedCodes {
+  /** Public input for seal(), with one code per person. They are codes already, so leave `codes: true` out. */
+  readonly people: readonly Person[];
+  /** The list as it is sealed. */
+  readonly lines: readonly string[];
+  /** The fingerprint of the list. Save it apart from the file: `restore()` asks for it. */
+  readonly hashHex: string;
+  /** Private: the same as `sealed.tickets`, in code order. Left out when the list is printed or turned into JSON. */
+  readonly tickets: readonly Ticket[];
+  /** Private CSV. Save it before sealing. It keeps what is sealed for each person: the id if there was one, and then not the name. */
+  exportFile(language: "es" | "en"): string;
+  /** Use only your own saved receipt. Returns a new link with the drawn entries opened. */
+  reveal(receipt: string, options?: { fetch?: typeof fetch }): Promise<string>;
+}
+
+export interface CodeVerification {
+  /** The draw itself, the same as `Tinkazo.verify()`. It can be valid with openings that are not. */
+  readonly verification: Verification;
+  readonly lines: readonly string[];
+  readonly openings: "closed" | "valid" | "invalid" | "unchecked";
+  /** Names only when both the draw and all openings are valid. */
+  readonly winners: readonly Winner[];
+  readonly alternates: readonly Winner[];
+}
+
+export interface CodeTools {
+  prepare(people: AppPeople): PreparedCodes;
+  restore(file: string | Uint8Array, hashHex: string): PreparedCodes;
+  /** Where one person is on the list, counting from zero, or nothing if the ticket does not match. It takes the ones of `sealed.tickets` too. */
+  positions(lines: readonly string[], ticket: Ticket): number[];
+  verify(receipt: string, options?: { fetch?: typeof fetch }): Promise<CodeVerification>;
+}
+
 export interface EarlierDraw {
   readonly id: string;
   readonly what: string;

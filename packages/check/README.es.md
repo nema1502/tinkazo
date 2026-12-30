@@ -41,7 +41,11 @@ Hay una página para probar en [examples/index.html](examples/index.html), con u
 
 El comprobante de un evento con varios sorteos todavía no se comprueba acá. El botón lo dice y ofrece abrirlo en tinkazo.app.
 
-**El enlace lleva todos los nombres de la lista, y queda escrito en tu página.** Quien mire el código de la página los puede leer a todos, no solo a quienes ganaron. Usalo donde esos nombres se puedan ver.
+Para versiones posteriores a la v3 el botón avisa que el formato es más nuevo, no que sea un evento. Ofrece abrir el fragmento en tinkazo.app sin descargar la dirección recibida.
+
+**Por defecto el enlace lleva todos los nombres de la lista, y queda escrito en tu página.** Quien mire el código de la página los puede leer a todos, no solo a quienes ganaron. Usalo donde esos nombres se puedan ver.
+
+Con [códigos](../sdk/README.es.md#adentro-de-tu-app), el enlace deja a la vista todos los códigos, y el nombre y la sal de quienes ya abriste. Para no mostrar ningún nombre, poné el comprobante de antes del sorteo o uno preparado con `codes` y sin abrir. Nunca pongas ahí los papeles ni el archivo. El botón y `tinkazo:checked` dan el nombre de quienes salieron si el enlace lo trae y da su código. Si no, queda el código. El aviso no lleva la lista ni las sales.
 
 Si el comprobante lo escribe otra persona, ponelo con `setAttribute("receipt", enlace)` y no pegando texto en tu HTML.
 

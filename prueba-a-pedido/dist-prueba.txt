@@ -1,0 +1,32 @@
+tinkazo-0.1.0.tgz sha512-SwC5OcGoqFNRI47v6dGg3TlBb14f55tevNO2XAweUIkrzfg7H1cv39Qra0AvERwi756kJnKYwFrBXyj19spegQ==
+tinkazo-check-0.1.0.tgz sha512-xlsZtmtAN0okXLITkswB2TKWtwmofhEE3KWc/AKyawlL1SxSJq+i1TcpyTcXuC7HzdIu48V6vlSpW4gNEcYJQQ==
+/tinkazo/0.1.0/index.js Node, sin dependencias 226366 bytes, gzip: 75714 sha384-aDXYASUaoH55N6GiMnA7kR2OSqV+69XZZqpEbWDZ83tyxDB8yW975jRrTNZ6jhpO
+/tinkazo/0.1.0/tinkazo.browser.js inicial 1316726 bytes, gzip: 280821 sha384-SFMXABsPH1v9Qy9KiQcsHgc8kHRwjM49Av/CH2w+Sm7osz/NNkbC7U3dBskBwy7N
+/tinkazo/0.1.0/offline.js antes de conectar 52414 bytes, gzip: 19748 sha384-efaagqQNRFX+b+kk4CWyTSwSytoyTu1z+aPKlBGF3NAX0kqMFLYYr2GHo0yxAJ9n
+/tinkazo-check/0.1.0/tinkazo-check.js inicial 9740 bytes, gzip: 4348 sha384-bazMgCpkwumo7Sw7GOFK0YS9PmXx/tbw72JnwkuHeTQWW1WA7nqhM4O06/Sy2vpL
+/tinkazo-check/0.1.0/tinkazo-check-more.js diferido 658736 bytes, gzip: 151877 sha384-tE5lxJkebAxN2xVQmCl38ocgyr71zts1A+opjDaiIMD3PhJiH+5XAIqBk4FlSlK5
+[2634:2663:1230/025048.960227:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[2634:2663:1230/025049.072491:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[2634:2663:1230/025049.234236:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[2634:2669:1230/025049.420661:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[2634:2669:1230/025049.420733:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[2634:2669:1230/025049.420742:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[2634:2663:1230/025050.675263:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[2634:2663:1230/025051.038812:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+
+DevTools listening on ws://127.0.0.1:40847/devtools/browser/c6748679-0193-4798-b35e-8594f3c284ee
+[2634:2634:1230/025053.637497:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[2634:2663:1230/025053.637587:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[2634:2634:1230/025053.637612:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[2634:2663:1230/025053.637661:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[2634:2634:1230/025053.655276:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[2634:2634:1230/025053.708288:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[2634:2634:1230/025053.875959:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[2634:2634:1230/025053.958982:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[2634:2663:1230/025053.959355:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[2634:2634:1230/025054.068412:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[2634:2634:1230/025054.068455:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.Properties.GetAll: object_path= /org/freedesktop/UPower/devices/DisplayDevice: org.freedesktop.DBus.Error.ServiceUnknown: The name org.freedesktop.UPower was not provided by any .service files
+[2634:2663:1230/025054.068499:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[2634:2634:1230/025054.216339:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[2634:2663:1230/025054.216437:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[2634:2634:1230/025054.282119:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 

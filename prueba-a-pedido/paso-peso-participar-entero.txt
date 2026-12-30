@@ -1,0 +1,46 @@
+Entrada (participar-*.js): 15,5 KB de 15,8 KB
+Código solo del celular, en todos sus trozos: 28,8 KB de 29,9 KB
+Pantallas de después del sorteo (/assets/despues-DckiWODV.js), que la página pide sola al pintar: 1,4 KB de 1,4 KB
+participar.html con sus textos: 7,4 KB de 8,0 KB
+Hoja de estilos de la campaña: 4,6 KB de 5,0 KB
+Las demás hojas que pide el HTML: 1,9 KB de 2,1 KB
+La gente y los premios dibujados, que bajan después de pintar: 13,8 KB de 23,0 KB
+Los muñecos, que bajan al final: 207,1 KB de 213,0 KB
+
+Trozos del celular:
+  /assets/participar-CP8PzaqO.js  15,5 KB  (42,8 KB sin comprimir)
+  /assets/pagina-2JNMCeqG.js  1,2 KB  (2,5 KB sin comprimir)
+  /assets/enlace-DYIUTID1.js  0,3 KB  (0,5 KB sin comprimir)
+  /assets/formato-CcHaSHQf.js  1,3 KB  (3,2 KB sin comprimir)
+  /assets/camino-comprobante-qy053m8v.js  0,1 KB  (0,1 KB sin comprimir)
+  /assets/modelo-CzgLDMK9.js  2,3 KB  (5,3 KB sin comprimir)
+  /assets/piezas-DbGcf59t.js  0,8 KB  (1,8 KB sin comprimir)
+  /assets/sustituir-CJmJs1QP.js  0,2 KB  (0,2 KB sin comprimir)
+  /assets/memoria-Bsir6Uha.js  0,9 KB  (2,0 KB sin comprimir)
+  /assets/comprobar-abrir-2y52zOfX.js  0,8 KB  (1,4 KB sin comprimir)
+  /assets/campana-COa9dOYU.js  2,3 KB  (5,4 KB sin comprimir)
+  /assets/recibir-t0tVzqPK.js  0,2 KB  (0,3 KB sin comprimir)
+  /assets/persona-bandera-DQeFbbYR.js  0,3 KB  (0,5 KB sin comprimir)
+  /assets/invitada-BCcUAQfo.js  0,5 KB  (0,8 KB sin comprimir)
+  /assets/sesion-Dry2Q-QM.js  2,3 KB  (6,2 KB sin comprimir)
+Después de pintar:
+  /assets/cara-BiAu5Dez.js  3,0 KB
+  /assets/premio-WERyU8jJ.js  1,2 KB
+  /assets/vivos-MRIjFS7a.js  0,4 KB
+  /assets/otra-vez-DVgfWqz1.js  0,5 KB
+  /assets/premios-S8jor2yw.js  6,5 KB
+  /assets/sombra-E2Mixq2e.js  0,3 KB
+  /assets/premio-CPw4fuuP.css  1,5 KB
+  /assets/premios-vivos-DGMnyWtF.css  0,5 KB
+Al final, los muñecos:
+  /assets/estudio-B0FX0AvH.js  1,2 KB
+  /assets/three-CeUKEVRD.js  133,3 KB
+  /assets/ids-3sUoGKau.js  0,3 KB
+  /assets/a-medida-bBLbv8Su.js  1,5 KB
+  /assets/gente-Cs_bXlQN.js  10,5 KB
+  /assets/personas-wuzhP4c6.js  12,7 KB
+  /assets/cabeza-D8k2go3q.js  5,3 KB
+  /assets/pelos-Qi0bBUZC.js  5,7 KB
+  /assets/cuerpo-BItZWHE7.js  1,7 KB
+  /assets/vinilo-D1WtlL56.js  5,8 KB
+  /gente/grupo.webp  29,0 KB

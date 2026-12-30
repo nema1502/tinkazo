@@ -23,7 +23,7 @@ import { canonicalList } from "./protocol/canonical";
 export const TOPE_POR_PERSONA = 10;
 
 /** El sufijo con que el reparto marca cada participación: «Ana Quispe (2/3)». */
-const SUFIJO = /^(.+)\s+\((\d+)\/(\d+)\)$/;
+const SUFIJO = /^(.*\S)\s+\((\d+)\/(\d+)\)$/;
 
 /** Un sufijo leído de una línea: la persona y su lugar entre sus participaciones. */
 interface Sufijo {
