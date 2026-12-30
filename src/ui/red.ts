@@ -1308,7 +1308,7 @@ const enElCaminoDeLaLlave = (): boolean => {
  * Lo que la revisión de la red le dice a la cuenta que sella con su llave: que la red no contesta (o anda lenta). Lo demás que mide
  * es del camino de hoy (el patrocinio, el saldo de la cuenta), y esa caja no es de esta cuenta.
  */
-const loDeLaRedParaLaLlave = (d: Diagnostico): Diagnostico => (d.caso === "rpc-caido" ? d : diagnosticoRoto(new Error("de-la-llave")));
+const loDeLaRedParaLaLlave = (d: Diagnostico): Diagnostico => (d.caso === "rpc-caido" ? d : diagnosticoRoto(null));
 
 let pendiente: ReturnType<typeof setTimeout> | undefined;
 /** Algún llamado de los que se juntaron en el `pendiente` pidió medir aunque lo medido sea reciente: no se pierde. */
