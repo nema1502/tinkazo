@@ -29,6 +29,9 @@
 /* Con un premio distinto por persona: cada una con lo suyo, en el orden en que salieron. */
 .ev-cada-uno { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; font-size: clamp(23px, 6.4vw, 30px); }
 .ev-premio { display: block; margin-top: 2px; color: var(--ink2); font-size: 18px; font-weight: 700; letter-spacing: 0; line-height: 1.25; }
+/* Quienes quedaron de suplentes, aparte y en chico, como en Comprobar. */
+.ev-suplentes { display: block; margin-top: 12px; font-size: 17px; font-weight: 700; letter-spacing: 0; line-height: 1.3; }
+.ev-suplentes strong { font-weight: 900; }
 .ev-sorteo > .ev-sin-decir { font-size: 22px; font-weight: 800; letter-spacing: -.02em; line-height: 1.2; color: var(--ink2); }
 /* Sin nadie dibujado, el texto es lo primero de la tarjeta: no pasa por debajo de la marca de la esquina. */
 .ev-sorteo > .s-ganadores[data-cuantos="0"] ~ .ev-gana { margin-right: 58px; }
@@ -84,6 +87,38 @@
 }
 .s-barra.s-sin-mandar { display: flex; justify-content: center; }
 .s-sin-mandar > button { display: none !important; }
+/* Mientras falte ver algún show, la tecla es esa y Mandar y Copiar quedan al lado: tres botones, como siempre. */
+.s-barra:not(.s-sin-mandar) > #ev-seguir:not([hidden]) ~ a { display: none; }
+/* En una pantalla baja la barra no se queda pegada, salvo con un show por ver: ahí va en chico, y Ver el que sigue no se pierde de vista. */
+@media (max-height: 620px) {
+  .s-barra:not(.s-sin-mandar):has(> #ev-seguir:not([hidden])) { position: sticky; gap: 8px; padding-block: 14px 12px; }
+  .s-barra:has(> #ev-seguir:not([hidden])) > button { min-height: 48px; }
+}
+@media (max-height: 480px) and (min-width: 560px) {
+  .s-barra:not(.s-sin-mandar):has(> #ev-seguir:not([hidden])) { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr); align-items: end; }
+  .s-barra:has(> #ev-seguir:not([hidden])) > #ev-seguir { grid-column: auto; margin: 0; }
+}
+
+/* Un sorteo que todavía no se vio: lo que se lleva quien gane espera en el escenario, y su show queda a un toque. */
+.ev-sorteo[data-por-ver] > .head h2 { color: var(--ink); font-size: clamp(27px, 7.6vw, 36px); font-weight: 900; letter-spacing: -.035em; line-height: 1.08; overflow-wrap: anywhere; }
+/* Sin premio no hay nada que anunciar en grande: queda para el lector de pantalla. */
+.ev-sorteo[data-sin-premio] > .head h2 { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.ev-sorteo[data-por-ver] > .s-ganadores { position: relative; isolation: isolate; margin: 0 0 14px; border: 0; border-radius: 20px; background: radial-gradient(circle at 50% 46%, #7a3bb5, #3d1d63 58%, #2a1745); }
+.ev-sorteo[data-por-ver] .s-rayos { z-index: -1; top: 50%; width: 220%; height: auto; aspect-ratio: 1; margin: 0; translate: -50% -50%; }
+.ev-sorteo[data-por-ver] .s-rayos path { opacity: .22; }
+.ev-sorteo[data-por-ver] .s-alza { animation: s-salta 1.7s ease-in-out infinite; }
+.ev-sorteo[data-por-ver] .s-alza + .s-alza { animation-delay: -.5s; }
+.ev-sorteo[data-por-ver] .s-alza + .s-alza + .s-alza { animation-delay: -1s; }
+/* El show sigue en chico adentro de la tarjeta, con la forma de la pantalla. */
+.ev-hueco { position: relative; width: min(100%, calc(40vh * var(--vista, .5))); margin: 0 auto 14px; border-radius: 20px; aspect-ratio: var(--vista, .5); background: #2a1745; box-shadow: 0 0 0 5px #ffd24d; overflow: hidden; cursor: pointer; }
+.ev-sorteo:has(> .ev-hueco) > .s-ganadores { display: none; }
+/* Mientras un show llega o está en marcha, los otros esperan. El suyo queda a la vista: ahí dice que se prepara, o cuenta. */
+body[data-ev-show] .ev-sorteo:not([data-corre]) :is([data-ver], [data-repeticion]) { visibility: hidden; }
+/* Quién ganó llega con un salto: recién se vio. */
+.ev-sorteo.ev-recien > :is(.s-ganadores, .ev-gana) { animation: ev-llega .7s cubic-bezier(.2, 1.5, .4, 1) both; }
+@keyframes ev-llega { from { transform: scale(.6); opacity: 0; } }
+.ev-gana[tabindex]:focus { outline: 0; }
+@media (prefers-reduced-motion: reduce) { .ev-sorteo :is(.s-alza, .ev-gana, .s-ganadores) { animation: none !important; } }
 /* Una línea que no dice ni bien ni mal, solo cuenta: lleva la i, para que no parezca que algo quedó sin cargar. */
 .ev-noche .check:not(.ok, .pending, .bad)::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3.6' stroke-linecap='round'%3E%3Cpath d='M12 11v8M12 5v.200'/%3E%3C/svg%3E"); }
 /* El sorteo que falta en la noche: su signo va en el cuadro de la línea. Escrito delante de la frase es de la cara de antes (noche.css). */

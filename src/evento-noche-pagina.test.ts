@@ -38,6 +38,8 @@ const h = vi.hoisted(() => ({
   sinRonda: new Set<string>(),
   /** Sin conexión de punta a punta: ni la cadena ni el número público contestaron. */
   sinNada: false,
+  /** De esos sin número público, el contrato sí contestó: su sello se leyó. */
+  conSuSello: false,
   /** Los números que el contrato no tiene: la cadena contesta que no están. */
   noEstan: new Set<string>(),
   /** El premio que quedó sellado, si no es ninguno, y cuántas personas ganan. */
@@ -104,7 +106,7 @@ vi.mock("./protocol/verificacion", async (orig) => {
         semilla: "cd".repeat(32),
         k: 1,
         ganadores: h.sinRonda.has(String(p.id)) ? [] : [0],
-        registro: null,
+        registro: h.conSuSello && s ? { wasm: null, siguiente: null, resultado: null, sello: { id: String(p.id), count: p.names.length, numWinners: h.ganan, meta: h.premio, drawn: true, ...s } } : null,
         fuente: "estado",
         historial: null,
       };
@@ -216,6 +218,7 @@ async function abrirEvento(o: {
   delOtroContrato?: number[];
   noEstan?: number[];
   sinNada?: boolean;
+  conSuSello?: boolean;
   /** Quién dice el enlace que ganó: si no se da, quien sale de verdad. */
   dice?: string;
   /** El premio que dice el enlace y el que quedó sellado, y cuántas personas ganan. */
@@ -234,6 +237,8 @@ async function abrirEvento(o: {
   show?: string;
   /** Con el cuerpo de la cara nueva del sitio. */
   caraNueva?: boolean;
+  /** Los números cuyo show esta persona todavía no vio. Los demás ya los vio, y la página los dice como siempre. */
+  sinVer?: number[];
 }): Promise<void> {
   h.todos = o.todos;
   h.lectura = o.lectura ?? "entera";
@@ -246,10 +251,12 @@ async function abrirEvento(o: {
   h.porque = o.porque ?? "lista-cambiada";
   h.noEstan = new Set((o.noEstan ?? []).map(String));
   h.sinNada = o.sinNada === true;
+  h.conSuSello = o.conSuSello === true;
   h.premio = o.premio ?? "";
   h.ganan = o.ganan ?? 1;
   const ids = o.ids ?? [5];
   for (const id of ids) h.sellos.set(String(id), { organizer: ANA, listHash: huella(id), round: 30_000_000 + id, sealedAt: T0 + (id - 5) * 600 });
+  localStorage.setItem("tinkazo.shows-vistos", JSON.stringify(ids.filter((id) => !o.sinVer?.includes(id)).map((id) => `${30_000_000 + id}:${huella(id)}:${h.ganan}`)));
   const { encodeEvento } = await import("./protocol/evento");
   const sorteo = (id: number) => ({
     show: o.show,
@@ -302,12 +309,11 @@ afterEach(() => {
 });
 
 describe("la página del evento con la noche a la vista", () => {
-  it.each(["1:wheel.0", "1:wheel.1", undefined])("la escena %s no cambia la revisión y solo se ofrece si corresponde", async show => {
+  it.each(["1:wheel.0", "1:wheel.1", undefined])("la escena %s no cambia la revisión, y el que ya se vio se puede ver de nuevo desde Lo que se comprobó", async show => {
     await abrirEvento({ titulo: "Meetup", consulta: "", todos: [raffle(5, 0)], show });
     await vi.waitFor(() => expect(clase()).toBe("verdict ok"), { timeout: 20_000 });
-    // Lo de volver a verlo baja aparte. Sin video en este aparato, va adentro de Lo que se comprobó.
-    if (show) await import("./ui/ofrecer-repeticion");
-    await vi.waitFor(() => expect([...document.querySelectorAll(".ev-sorteo [data-repeticion]")].map((b) => b.textContent)).toEqual(show === "1:wheel.0" ? ["Ver el show"] : []));
+    // Lo de volver a verlo baja aparte. Sin video en este aparato, va adentro de Lo que se comprobó. Si el enlace no dice un juego que sirva, va uno de la casa.
+    await vi.waitFor(() => expect([...document.querySelectorAll(".ev-sorteo > .body > .vd-lugar > [data-repeticion]")].map((b) => b.textContent)).toEqual(["Ver el show"]));
     expect(document.querySelector("#ev-veredicto [data-repeticion]")).toBeNull();
     // Con o sin la repetición, el renglón del comprobante cierra la tarjeta: por ese lugar lo encuentra la cara nueva.
     expect(document.querySelector(".ev-sorteo > .body")?.lastElementChild?.matches(".row:has(a)")).toBe(true);
@@ -324,9 +330,40 @@ describe("la página del evento con la noche a la vista", () => {
       expect(document.querySelector("[data-repeticion]")).toBeNull();
       llega();
       await vi.waitFor(() => expect(document.querySelector(".s-mas > .body [data-repeticion]")?.textContent).toBe("Ver el show"));
-      expect(document.querySelector(".ev-sorteo > .row a")).not.toBeNull();
+      // A la vista queda un solo botón, el de siempre: dos teclas de show juntas, con la de la página, se confunden.
+      expect([...document.querySelectorAll(".ev-sorteo > .row > *")].map((x) => x.textContent)).toEqual(["Ver su comprobante"]);
     } finally {
       vi.doUnmock("./ui/ofrecer-repeticion");
+    }
+  });
+  it.each([["1:wheel.0.1", "wheel"], [undefined, null]])("con suplentes, el show (%s) corona solo a quienes ganaron, y la tarjeta los dice aparte", async (show, juego) => {
+    const pedido = vi.fn(async (..._: unknown[]) => true), gente = ["Ana Quispe", "Beto Mamani", "Nora Choque", "Dani Flores"];
+    vi.doMock("./ui/reproducir-show", () => ({ adelantar: () => undefined, reproducir: pedido }));
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("reduced-motion"), addEventListener: () => undefined, addListener: () => undefined }));
+    try {
+      const premio = "Libros (ganan las primeras 2 personas distintas, la siguiente es suplente)";
+      await abrirEvento({ titulo: "Meetup", consulta: "", todos: [raffle(5, 0)], show, premio, ganan: 3, listas: { 5: gente }, sinVer: [5] });
+      const ver = await vi.waitFor(() => {
+        const b = document.querySelector<HTMLButtonElement>("[data-ver]");
+        if (!b || b.getAttribute("aria-busy")) throw new Error("todavía no está Ver el show");
+        return b;
+      }, { timeout: 20_000 });
+      expect(document.getElementById("ev-lista")?.textContent).not.toMatch(/Ana|Beto|Nora|primeras 2/);
+      ver.click();
+      await vi.waitFor(() => expect(pedido).toHaveBeenCalledOnce(), { timeout: 20_000 });
+      const [visto] = pedido.mock.calls[0]?.[0] as [{ r: Revision; premio: string; plan: { juego: string; puestos: number[] }[]; suplentes: number[] }];
+      expect([visto.r.ganadores, visto.suplentes, visto.premio, visto.plan.flatMap((e) => e.puestos)]).toEqual([[0, 1], [2], "Libros", [0, 1]]);
+      if (juego) expect(visto.plan.map((e) => e.juego)).toEqual([juego]);
+      const gana = await vi.waitFor(() => {
+        const p = document.querySelector(".ev-gana");
+        if (!p) throw new Error("todavía no dice quién ganó");
+        return p;
+      });
+      expect([...gana.querySelectorAll("b")].map((b) => b.textContent)).toEqual(["Ana Quispe, Beto Mamani"]);
+      expect(gana.querySelector(".ev-suplentes")?.textContent).toBe("Suplente Nora Choque");
+      expect(document.querySelector(".ev-sorteo h2")?.textContent).toBe("Libros");
+    } finally {
+      vi.doUnmock("./ui/reproducir-show");
     }
   });
   it("con la cara nueva del sitio también llega al veredicto y dice hasta dónde miró", async () => {
@@ -872,6 +909,26 @@ describe("la tanda de cada sorteo en la página del evento", () => {
     await abrirEvento({ titulo: "Meetup", consulta: "", ids: [5, 6], listas, todos: [raffle(5, 0), raffle(6, 600)] });
     await vi.waitFor(() => expect(tandas()[1]).toContain("Desde la tanda anterior entró Nora Choque. Salió Beto Mamani."), { timeout: 20_000 });
     expect(tandas()[1]).not.toContain("Ana Quispe");
+  });
+
+  it("quién salió desde la tanda anterior delata a quien la ganó: no se dice hasta que se vea ese show, tampoco si ya se vio la de ahora", async () => {
+    const reducido = (q: string) => ({ matches: q.includes("reduced-motion"), addEventListener: () => undefined, addListener: () => undefined });
+    vi.stubGlobal("matchMedia", reducido);
+    const listas = { 5: ["Ana Quispe", "Beto Mamani", "Nora Choque"], 6: ["Beto Mamani", "Nora Choque"] }, todos = [raffle(5, 0), raffle(6, 600)];
+    await abrirEvento({ titulo: "Meetup", consulta: "", ids: [5, 6], listas, todos, sinVer: [5] });
+    await vi.waitFor(() => expect(tandas()[1]).toContain("Tanda 2 de 2 de este evento"), { timeout: 20_000 });
+    expect(document.getElementById("ev-lista")?.textContent).not.toContain("Ana Quispe");
+    vi.resetModules();
+    await abrirEvento({ titulo: "Meetup", consulta: "", ids: [5, 6], listas, todos, sinVer: [6] });
+    await vi.waitFor(() => expect(tandas()[1]).toContain("Desde la tanda anterior salió Ana Quispe."), { timeout: 20_000 });
+  });
+
+  it("tampoco se dice quién salió si del sorteo de antes no se pudo saber quién ganó: su tarjeta no nombra a nadie", async () => {
+    const listas = { 5: ["Ana Quispe", "Beto Mamani", "Nora Choque"], 6: ["Beto Mamani", "Nora Choque"] };
+    await abrirEvento({ titulo: "Meetup", consulta: "", ids: [5, 6], listas, todos: [raffle(5, 0), raffle(6, 600)], sinRonda: [5], conSuSello: true, sinVer: [5] });
+    await vi.waitFor(() => expect(tandas()[1]).toContain("Tanda 2 de 2 de este evento"), { timeout: 20_000 });
+    expect(document.querySelector(".ev-sorteo .ev-gana")?.textContent).toBe(T.es.evSinQuienRed);
+    expect(document.getElementById("ev-lista")?.textContent).not.toContain("Ana Quispe");
   });
 
   it("si solo cambia cuántas participaciones tiene alguien, no dice que es la misma lista", async () => {

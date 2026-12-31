@@ -35,6 +35,7 @@ export const evento: Pagina = ({ t }) => ({
     <div id="ev-noche" role="status" aria-live="polite" hidden></div>
   </section>
   <section class="s-barra ev-acciones">
+    <button class="primary s-tecla" id="ev-seguir" type="button" hidden>${icono("jugar")}<span></span></button>
     <button class="primary s-tecla" id="ev-compartir" type="button" hidden>${icono("mensaje")}${tx(t, "span", "sMandar")}</button>
     <button class="ghost s-boton" id="ev-copiar" type="button" data-i="evCopiar" hidden>${t("evCopiar")}</button>
     ${tx(t, "a", "evSortear", "ghost s-boton", ' href="/"')}

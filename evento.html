@@ -77,6 +77,8 @@
 
   <!-- Compartir manda el enlace de esta página en un toque, y Copiar enlace lo copia para otra app (src/evento-compartir.ts). Nacen escondidos: salen con un evento que se pudo leer. -->
   <section class="row ev-acciones" style="padding: 14px 0 30px">
+    <!-- Mientras falte ver algún sorteo, la tecla de la página es esta: abre su show (src/evento-shows.ts). -->
+    <button class="primary" id="ev-seguir" type="button" hidden></button>
     <button class="primary" id="ev-compartir" type="button" data-i="evCompartir" hidden>Compartir</button>
     <button class="ghost" id="ev-copiar" type="button" data-i="evCopiar" hidden>Copiar enlace</button>
     <a class="ghost" href="/" data-i="evSortear">Sortear con Tinkazo</a>
