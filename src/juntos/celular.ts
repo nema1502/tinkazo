@@ -31,9 +31,12 @@ import { EsAmigoSecreto, NoCoincide, mirarUnaVez, type Leer } from "../ui/espect
 import type { DatosEspectador } from "../ui/espectador-enlace";
 import { conTarjeta, segundosDelJuego } from "../ui/espectador-regla";
 import { loQueSeLleva, mirarElDeOtro, premioDeLugarEn } from "../ui/lugares-de-meta";
-import { lugaresVistos, premiosEnLaEspera } from "../ui/orden-de-premios";
+import { ordenDeMuestra, premiosEnLaEspera, showsVistos } from "../ui/orden-de-premios";
 import { papelPicado } from "../ui/papel-picado";
 import { vieneUnShow } from "../ui/show/enganche";
+import { anotarQueVi, loQueVi } from "../lo-que-vi";
+import { horaDelShow } from "./puente";
+import { cortarLaCuenta, seCuenta, tresDosUno } from "./tres-dos-uno";
 import { crearCaras, type Caras } from "./caras";
 import { leerHoja, listaDe, marcaDeQuitado, pizarraDe, type Donde, type Leida, type Lista, type Pizarra, type Salio, type Show } from "./pizarra";
 import { marcaDe } from "./marca";
@@ -61,8 +64,13 @@ export { dondeDelFragmento } from "./pizarra";
  *   de la red: la sala ya lo mostró y no lo pudo escribir, o acá no se pudo leer. La espera más si ella lo pidió (`Show.p`) o si todavía no
  *   empezó ese show. Y si corre su hora, el celular corre la suya lo mismo (`corregirLaHora`). Quedan dos límites: si su compu se apagó en
  *   pleno juego, o si se frena en los dos segundos de antes de quién gana y el aviso no llega a tiempo, el celular termina el suyo.
+ * - **Quién ganó se descubre en el show, siempre (#955).** De cada sorteo se recuerda qué lugares se vieron ganar en este aparato
+ *   (`lo-que-vi.ts`). Lo que la sala ya mostró y acá no se vio se repasa solo, con los mismos juegos y en el mismo orden (`repasar`), y
+ *   recién ahí se nombra a alguien. Si la sala empieza otro show en el medio, manda la sala, y lo que faltó queda cerrado con Ver el show.
+ *   Si la sala saltó un juego, acá no se corta: corre hasta poco antes de quién gana y eso se ve entero (`noQuedarseAtras`).
  * - **Quien ganó se entera aunque no estuviera mirando.** La pizarra dice quiénes ganaron el último sorteo que mostró la sala: con eso le
- *   alcanza al celular que estuvo apagado, que recargó o que recién entra, sin leer nada más.
+ *   alcanza al celular que estuvo apagado, que recargó o que recién entra, sin leer nada más. Se le dice solo a esa persona, con su cuenta
+ *   de tres (`tres-dos-uno.ts`), y a los demás no se les nombra a nadie.
  * - **No manda nada.** Ni quién es, ni que está mirando, ni nada que la sala tenga que esperar.
  *
  * El número lo trae él mismo y comprueba su firma. El que viene en la pizarra es para cuando no lo puede traer, y se comprueba
@@ -111,9 +119,9 @@ export interface Vestido {
   alVerseElJuego: () => void;
   /**
    * Quiénes ganaron en el último sorteo que mostró la sala, si no es el que se está siguiendo. Cada vez que cambia. `eligioAntes`: quien mira
-   * eligió su nombre antes de que saliera. `tranquila`: no hay ningún sorteo en marcha.
+   * eligió su nombre antes de que saliera. `tranquila`: no hay ningún sorteo en marcha. `sinVer`: los lugares que acá no se vieron ganar.
    */
-  salioAntes: (d: Salio, o: { eligioAntes: boolean; tranquila: boolean }) => void;
+  salioAntes: (d: Salio, o: { eligioAntes: boolean; tranquila: boolean; sinVer: readonly number[] }) => void;
   /** El enlace no abre, y por qué: no se arregla igual. */
   roto: (porque?: PorQueNoAbre) => void;
   /** La noche terminó sin nada que mostrar, y la persona toca seguir. */
@@ -121,10 +129,16 @@ export interface Vestido {
 }
 
 /**
- * Con el show en marcha y la sala ya terminada, si falta más que esto se corta: la sala lo saltó. Cuando la sala muestra quién
- * gana, a su juego todavía le queda el cartel, unos segundos: con menos que eso el celular va a la par, y ve su final.
+ * Con la sala ya en el show que sigue, si al de acá le falta más que esto se corta. A un juego que ya mostró quién gana le queda el
+ * cartel, unos segundos: con menos que eso el celular va a la par, y ve su final.
  */
 const CORTAR_SI_FALTA_MS = 8_000;
+/** Si la sala ya mostró quién gana y acá falta más, el juego corre hasta este rato antes: desde ahí se ve entero. */
+const ANTES_DEL_GOLPE_MS = 4_000;
+/** Lo que deja el resultado que se acaba de ver antes de repasar solo lo que le faltó ver a quien ganó algo ahí. */
+const REPASO_TRAS_MS = 8_000;
+/** Cuánto se espera a quien está escribiendo su nombre antes de empezar el repaso. */
+const TERMINAR_DE_ESCRIBIR_MS = 15_000;
 /** Lo que se espera a la medida del reloj antes de arrancar un show. */
 const ESPERAR_EL_RELOJ_MS = 7_000;
 /**
@@ -210,11 +224,18 @@ interface Sorteo {
   llego: (firma: string) => void;
   /** La sala ya empezó a mostrarlo. */
   salaEmpezo: boolean;
-  /** Cuántos shows de este sorteo ya se ven acá. */
+  /** Cuántos shows de este sorteo ya mostró la sala, hasta donde acá se sabe. */
   vistos: number;
+  /** Los lugares que se vieron ganar en este aparato. Lo mostrado que no está acá no se nombra (`porVer`). */
+  vi: Set<number>;
+  /** Desde cuándo hay algo para repasar, y cuándo terminó el último show que se vio (reloj monótono). */
+  quiereRepasar?: number;
+  vioEn?: number;
+  /** Está repasando, y sigue hasta el último que le falte. */
+  repasando?: boolean;
   /** Cuántos lugares se habían visto cuando la sala sacó juntos los que faltaban. Null si no los sacó juntos. */
   juntosDesde: number | null;
-  /** El último show que arrancó acá. */
+  /** El último show de la sala que arrancó acá. */
   jugado: number;
   /** El último que acá terminó sin show, mientras se espera a que la sala lo muestre, y hasta qué premio llega. */
   sinShow?: Corriendo & { van: number };
@@ -244,6 +265,12 @@ interface Corriendo {
   siguio?: boolean;
   /** Salen varios en el mismo juego: si la sala se frena entre uno y otro, se la espera también ahí. */
   varios?: boolean;
+  /** Repasa algo que la sala ya mostró: va a su propio tiempo. */
+  repaso?: boolean;
+  /** Los lugares que salen en este show. */
+  lugares: readonly number[];
+  /** Su hora se adelantó porque la sala ya lo mostró: ya no sigue la de la sala. */
+  adelantado?: boolean;
   /** Ya está preguntando seguido (`preguntarSeguido`). */
   pregunta?: boolean;
   /** La persona llegó con el juego empezado, o volvió a la página: hay algo que contarle. */
@@ -341,10 +368,14 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
   const yaSalieron = new Set(yo !== null && recuerdo?.salio ? [yo] : []);
   /** El sorteo desde cuya comprobación se fue a buscar en la lista: al encontrarse, se le contesta en qué renglón está. */
   let seBuscaPara = "";
+  /** Acaba de decir quién es: lo que se le contesta lo pidió ella, también con un sorteo ya sellado. */
+  let toco = false;
   const soy = (vestido?.soy ?? cajaDeSoy)(
     noche,
     (n) => {
       yo = n;
+      toco = n !== null;
+      queueMicrotask(() => (toco = false));
       const de = seBuscaPara;
       seBuscaPara = "";
       // Quizás ya había ganado en el sorteo de antes.
@@ -462,7 +493,7 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
   const nombresDeSiempre = (estan: readonly string[]): string[] => {
     const s = mirando, r = s?.resultado, ganaron = (elDeAntes()?.g ?? []).map(([, n]) => nombreDePersona(n)).filter((n) => n !== yo);
     if (s && r && !s.orden && lista?.h !== s.huella) {
-      const suya = nombresALaVista(s.lista), lugares = s.deAUno ? lugaresVistos(s.datos.w, s.vistos, s.datos.z ?? "") : r.winners.map((_, k) => k);
+      const suya = nombresALaVista(s.lista), lugares = mostrados(s).flat();
       ganaron.push(...lugares.flatMap((k) => suya[r.winners[k] ?? -1] ?? []));
     }
     return [...new Set([...estan, ...ganaron])];
@@ -476,8 +507,13 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
     // Sin el número de ese sorteo acá no se puede decir quién ganó, y la sala lo dice.
     return d && (cualEs(d) !== sorteo?.clave || !sorteo.resultado) && !noCoinciden.has(cualEs(d)) ? d : null;
   };
+  /** Los lugares de ese sorteo que acá no se vieron ganar. */
+  const sinVerDe = (d: Salio): number[] => {
+    const vi = loQueVi(d);
+    return d.g.map(([k]) => k).filter((k) => !vi.has(k));
+  };
   /** Lo que se le dijo a quien mira del sorteo de antes: cambia si cambia, y vibra una vez. */
-  let dichoDeAntes = "";
+  let dichoDeAntes = "", yaSeLeConto = "";
   /** Quien mira ya había elegido su nombre cuando nació el número de esa ronda. */
   const eligioAntes = (ronda: number): boolean => {
     const eligio = cuandoEligio(noche);
@@ -494,7 +530,19 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
     if (!van.length) return caras.mio(null);
     // Lo eligió después de que saliera, y ese nombre está en la lista de ahora: puede ser de otra persona.
     const duda = iguales || (!eligioAntes(d.r) && !!lista && conNombres(lista.lista).includes(yo) ? 1 : 0);
-    const premio = loQueSeLleva(d.z ?? "", van.map(([k]) => k)), dicho = `${cualEs(d)} ${yo} ${premio} ${duda}`, anotado = recordado(noche);
+    const premio = loQueSeLleva(d.z ?? "", van.map(([k]) => k)), dicho = `${cualEs(d)} ${yo} ${premio} ${duda}`, anotado = recordado(noche), sinVer = sinVerDe(d);
+    // No lo vio salir, y todavía no lo sabe: con un sorteo en marcha espera, y después es su momento (#955).
+    if (dicho !== dichoDeAntes && dicho !== yaSeLeConto && van.some(([k]) => sinVer.includes(k)) && !(anotado?.salio && anotado.ronda === d.r)) {
+      caras.mio(null);
+      if (seCuenta() || corriendo || !(toco || terminada || pizarra?.x === "e" || (pizarra?.x === "m" && (pizarra.m ?? 0) >= (pizarra.o === 1 ? pizarra.w : 1)))) return;
+      void tresDosUno(capa).then((entera) => {
+        if (!entera || cerrada) return;
+        yaSeLeConto = dicho;
+        papelPicado(d.r, LCOLORS.map((c) => `var(${c})`));
+        decirLoDeAntes();
+      });
+      return;
+    }
     if (dicho !== dichoDeAntes && suyos.length) {
       dichoDeAntes = dicho;
       yaSalieron.add(yo);
@@ -513,7 +561,8 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
   const verLaEspera = (p: Pizarra, cortada: boolean): void => {
     mirando = null;
     const hay = hayDondeBuscarse(p), ganaron = !!elDeAntes()?.g.length && (hay || !lista);
-    caras.espera({ cortada, sinLista: !hay, seSortea: loQueSeSortea(p), orden: isTurnOrder(p.q, p.w, p.z ?? ""), personas: p.q, nombres: cintasDeAhora() });
+    const antes = pizarra?.t;
+    caras.espera({ cortada, sinLista: !hay, huboOtro: !!antes && sinVerDe(antes).length > 0, seSortea: loQueSeSortea(p), orden: isTurnOrder(p.q, p.w, p.z ?? ""), personas: p.q, nombres: cintasDeAhora() });
     // Con un sorteo a medias no se pregunta nada nuevo: queda el saludo de quien ya se encontró, y con la cara del mundo, a mano, Buscarme.
     if (cortada && lista) soy.poner(nombresALaVista(lista.lista));
     soy.soloSaludo(cortada);
@@ -566,7 +615,11 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
     const quien = r.length > 1 ? `${r.slice(0, -1).join(", ")} ${t("jvY")} ${ultimo}` : ultimo;
     return t(`${faltanPremios ? "jvNoEsta" : "jvNoEstaba"}${r.length > 1 ? "n" : ""}`).replace("{quien}", () => quien);
   };
-  /** Lo que salió: lo que la sala ya mostró de este sorteo, y qué sigue. */
+  /** Los shows de este sorteo que la sala ya mostró, cada uno con sus lugares, en el orden en que los mostró. */
+  const mostrados = (s: Sorteo): number[][] => (s.vistos < 1 ? [] : showsVistos(s.datos.w, s.deAUno ? s.vistos : undefined, s.datos.z ?? "", s.juntosDesde ?? undefined));
+  /** Los que acá no se vieron. De quién ganó en ellos no se dice nada. */
+  const porVer = (s: Sorteo): number[][] => mostrados(s).filter((show) => !show.every((k) => s.vi.has(k)));
+  /** Lo que salió: lo que la sala ya mostró de este sorteo y acá se vio, y qué sigue. */
   const verLoQueSalio = (s: Sorteo): void => {
     const r = s.resultado;
     if (!r) return;
@@ -574,15 +627,17 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
     const total = s.deAUno ? s.datos.w : 1;
     const vistos = Math.min(s.vistos, total);
     const faltan = total - vistos;
-    const lugares = s.deAUno ? lugaresVistos(s.datos.w, vistos, s.datos.z ?? "") : r.winners.map((_, k) => k);
+    const cerrados = porVer(s).flat().sort((a, b) => a - b), lugares = mostrados(s).flat().filter((k) => !cerrados.includes(k)).sort((a, b) => a - b);
     if (s.deAUno && app.drawn) app.drawn.revelados = vistos;
-    const falto = terminada ? "" : quienFalto(faltan > 0);
+    // Quién no estaba es quien ganó: con algún lugar sin ver, solo se le dice lo suyo a quien mira.
+    const falto = terminada || (cerrados.length && !meMarcaron()) ? "" : quienFalto(faltan > 0);
     // El reemplazo empieza solo recién cuando quien organiza lo pide. Con el resultado todavía a la vista de la sala, no se promete.
     const loPidieron = !!pizarra?.r && pizarra.x !== "m";
     const nombres = nombresDeGanadores(s.datos, r.winners), enElJuego = paraMostrar(s.datos.n);
     const premioDe = (k: number): string => (s.orden ? "" : (premioDeLugarEn(s.datos.z ?? "", k + 1) ?? ""));
     const nueva = caras.salio({
-      clave: `${s.clave}:${vistos}`,
+      clave: `${s.clave}:${vistos}${cerrados.length ? `:${cerrados.join()}` : ""}`,
+      cerrados: cerrados.map((k) => ({ lugar: k, premio: premioDe(k) })),
       quienes: lugares.map((k) => ({ nombre: nombres[k] ?? "", quien: enElJuego[r.winners[k] ?? -1], premio: premioDe(k) })),
       // Si la sala se recargó a mitad de los premios, los que faltan ya no salen acá.
       sigue: terminada ? t("jvTermino") : faltan <= 0 ? (falto && meMarcaron() ? "" : t(loPidieron ? "jvEmpieza" : "jvOtro")) : pizarra?.x === "c" ? t("espFinFaltanSala") : faltan === 1 ? t("jvFaltaUno") : t("jvFaltan").replace("{n}", String(faltan)),
@@ -606,6 +661,11 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
     if (!nueva) return;
     festejarLoQueSeVe = () => festejar(s, lugares);
     festejarLoQueSeVe();
+    if (cerrados.length) {
+      const nada = (): void => undefined;
+      alTocar = { otraVez: () => void (sorteo === s && !corriendo && !cerrada && repasar(s)), compartir: nada, comprobar: nada };
+      return;
+    }
     if (faltan > 0) return;
     // El comprobante se arma ya: el toque abre la pestaña sin esperar nada, que es cuando el navegador la deja abrir.
     let comprobante = "";
@@ -741,9 +801,11 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
   /** Corta el show que corre, que no llegó a mostrar a nadie: si la sala lo vuelve a anunciar, vuelve a salir. */
   const cortarElShow = (): void => {
     turno++;
+    cortarLaCuenta();
     const c = corriendo;
     corriendo = null;
-    if (c && sorteo) sorteo.jugado = Math.min(sorteo.jugado, c.n - 1);
+    if (sorteo) sorteo.repasando = false;
+    if (c && sorteo && !c.repaso) sorteo.jugado = Math.min(sorteo.jugado, c.n - 1);
     if (c?.show) cerrandose = Promise.resolve(c.show.cancelar());
     setShowJunto(null);
     destapar();
@@ -803,6 +865,7 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
       llego,
       salaEmpezo: false,
       vistos: 0,
+      vi: loQueVi(d),
       juntosDesde: null,
       jugado: 0,
       festejado: 0,
@@ -855,16 +918,113 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
     if (app.drawn && s.juntosDesde !== null) app.drawn.juntosDesde = s.juntosDesde;
   };
 
+  /** Acá se vio quién ganó esos lugares. */
+  const vio = (s: Sorteo, lugares: readonly number[]): void => {
+    if (lugares.every((k) => s.vi.has(k))) return;
+    for (const k of lugares) s.vi.add(k);
+    s.vioEn = performance.now();
+    anotarQueVi(s.datos, lugares);
+  };
+  /** Lo que sigue cuando un show o una cuenta de tres terminó acá: la noche, o lo que quedó si ya se había terminado. */
+  const seguir = (): void => (terminada ? alFinalDeLaNoche() : decidir());
+
+  /**
+   * Repasa lo que la sala ya mostró y acá no se vio: los mismos juegos, con los mismos ganadores y en el mismo orden. Va a su propio tiempo, y
+   * si la sala empieza otro show se corta (`seguirLaPizarra`). Al terminar el último se dice quién ganó.
+   */
+  const repasar = async (s: Sorteo): Promise<void> => {
+    const [lugares] = porVer(s);
+    if (!lugares || !s.resultado) return;
+    s.repasando = true;
+    if (estadio?.style.display === "block") skipGame();
+    cerrarLaComprobacion();
+    const orden = mostrados(s), antes = orden.slice(0, orden.findIndex((x) => x[0] === lugares[0])).flat();
+    const este = ++turno, c: Corriendo = (corriendo = { n: antes.length + 1, show: null, inicio: 0, termina: null, noAntesDe: 0, deFiar: false, delAnterior: null, repaso: true, lugares });
+    // Con lo que salió a la vista no se cambia nada hasta que el juego lo tape.
+    if (caras.el.dataset.cara !== "salio") linea("jvAbriendo");
+    setSoloMirar(true);
+    document.getElementById("st-skip")?.setAttribute("hidden", "");
+    let show: ShowALaPar | null = null;
+    /** Acá el juego no puede salir: lo que faltaba se dice igual, después de contar tres. */
+    const sinJuego = (): void => conSuMomento(s, porVer(s).flat());
+    try {
+      await cerrandose;
+      const { showALaPar } = await bajarElShow();
+      if (este !== turno) return;
+      app.game = s.datos.g;
+      forzarRitmo(s.datos.p);
+      ponerResultado(s);
+      const varios = lugares.length > 1 && !s.orden, todos = s.deAUno && varios;
+      setCadenaEnElShow(varios);
+      setShowJunto(todos ? { ganan: lugares.length, juegan: s.lista.n.length - antes.length } : null);
+      const inicio = horaDelShow(performance.now());
+      c.show = show = showALaPar({
+        personas: s.lista.n.length, premios: s.datos.w, orden: s.orden, resultado: Promise.resolve({ terminaEn: inicio }), deAUno: s.deAUno, premio: s.datos.z ?? "", antes: antes.length,
+        ...(varios ? { todos: true } : {}),
+        ...(antes.every((k) => s.vi.has(k)) ? {} : { sinNombrar: true }),
+      });
+      if (soy.el.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
+      show.jugar({ horario: { inicio }, avisos: { alCoronar: () => corriendo === c && vio(s, lugares) } }, (conShow) => {
+        if (este !== turno) return;
+        corriendo = null;
+        setShowJunto(null);
+        correr();
+        if (!conShow) return sinJuego();
+        vio(s, lugares);
+        seguir();
+      });
+    } catch (e) {
+      console.warn("[tinkazo] el repaso del celular no arrancó", e);
+      show?.cancelar();
+      if (este !== turno) return;
+      corriendo = null;
+      setShowJunto(null);
+      sinJuego();
+    }
+  };
+  /** Lo que no se pudo ver jugar en este aparato, y la sala ya mostró, tampoco aparece de golpe: cuenta tres y se dice. */
+  const conSuMomento = (s: Sorteo, lugares: readonly number[]): void => {
+    if (caras.el.dataset.cara !== "salio") linea("jvAbriendo");
+    void tresDosUno(capa).then((entera) => {
+      if (cerrada || sorteo !== s) return;
+      if (entera) vio(s, lugares);
+      seguir();
+    });
+  };
+  /** Lo que la sala ya mostró. Antes de decir quién ganó, lo que acá no se vio se ve. */
+  const contarLoQueSalio = (s: Sorteo): void => {
+    if (seCuenta() || corriendo) return;
+    const faltan = porVer(s), ultimo = mostrados(s).at(-1), ahora = performance.now();
+    if (faltan.length && ultimo) {
+      const sinVerElUltimo = faltan.includes(ultimo) || faltan.some((x) => x[0] === ultimo[0]);
+      // Acá el juego de la sala corrió y no se pudo ver: no se lo prueba otra vez.
+      if (sinVerElUltimo && s.sinShow && s.sinShow.lugares[0] === ultimo[0]) return conSuMomento(s, faltan.flat());
+      const nombres = yo === null ? [] : nombresALaVista(s.lista), ganoAlgo = yo !== null && !s.orden && faltan.flat().some((k) => nombres[s.resultado?.winners[k] ?? -1] === yo);
+      // Quien ganó algo que no vio no se lo puede perder: con todo afuera, su show sale solo un momento después.
+      const esSuyo = ganoAlgo && (terminada || s.vistos >= (s.deAUno ? s.datos.w : 1)) && ahora - (s.vioEn ?? Number.NEGATIVE_INFINITY) > REPASO_TRAS_MS;
+      if (sinVerElUltimo || esSuyo || s.repasando) {
+        s.quiereRepasar ??= ahora;
+        // Con la página escondida nadie lo vería. Y a quien está escribiendo su nombre se lo deja terminar.
+        if (document.visibilityState !== "hidden" && !(soy.escribiendo() && ahora - s.quiereRepasar < TERMINAR_DE_ESCRIBIR_MS)) return void repasar(s);
+        if (sinVerElUltimo) return linea("jvAbriendo");
+      }
+    }
+    s.repasando = false;
+    ponerResultado(s);
+    verLoQueSalio(s);
+  };
+
   /** El show `n` de este sorteo, que empieza a la hora `hora` (ms de la ronda). */
   const largar = async (s: Sorteo, n: number, hora: number): Promise<void> => {
     const p = pizarra as Pizarra;
+    cortarLaCuenta();
     if (estadio?.style.display === "block") skipGame();
     // El show que empieza no compite con nada: si quedó abierta la comprobación del anterior, se cierra.
     cerrarLaComprobacion();
     const este = ++turno;
     s.jugado = n;
     mirando = null;
-    corriendo = { n, show: null, inicio: 0, termina: null, noAntesDe: 0, deFiar: false, delAnterior: null };
+    corriendo = { n, show: null, inicio: 0, termina: null, noAntesDe: 0, deFiar: false, delAnterior: null, lugares: [] };
     // Empieza el juego: el teclado de quien estaba escribiendo se cierra.
     if (soy.el.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
     // Quien entra con el juego en marcha no pasó por la cuenta: acá se sabe si está en esta lista.
@@ -882,7 +1042,10 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
     const todos = s.deAUno && p.j?.n === n && p.j.f !== undefined && n < s.datos.w;
     if (todos) s.juntosDesde = n - 1;
     const enElShow = todos ? s.datos.w - n + 1 : s.deAUno || s.orden ? 1 : s.datos.w;
-    const comun = { personas: s.lista.n.length, premios: s.datos.w, orden: s.orden, resultado, deAUno: s.deAUno, premio: s.datos.z ?? "", antes: n - 1, ...(enElShow > 1 ? { todos: true } : {}) };
+    const enOrden = ordenDeMuestra(s.datos.w, s.datos.z ?? ""), lugares = !s.deAUno ? enOrden : todos ? enOrden.slice(n - 1) : enOrden.slice(n - 1, n);
+    // Quien entró por el tercer premio no vio ganar a los dos de antes: su tarjeta y su ruleta tampoco dicen quiénes fueron.
+    const sinNombrar = s.deAUno && !enOrden.slice(0, n - 1).every((k) => s.vi.has(k));
+    const comun = { personas: s.lista.n.length, premios: s.datos.w, orden: s.orden, resultado, deAUno: s.deAUno, premio: s.datos.z ?? "", antes: n - 1, ...(enElShow > 1 ? { todos: true } : {}), ...(sinNombrar ? { sinNombrar: true } : {}) };
     const dura = (): number => segundosDelJuego(paceSeconds(p.p), cuenta) * 1000;
     const recien = performance.now() + ANUNCIO_MAX_MS;
     /** Los dos relojes están medidos: el de este celular, y el de la sala cuando escribió su hora. */
@@ -931,7 +1094,7 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
       const inicio = inicioDe(deLaSala);
       // Con la hora escrita y sin poder comprobarla, la sala puede haberlo anunciado recién: el plazo cuenta desde lo más tarde que terminaría.
       const aCiegas = recien + DETRAS_DE_LA_SALA_MS, noAntesDe = deFiar() || inicio === aCiegas ? 0 : aCiegas + dura();
-      const c: Corriendo = { n, show, inicio, termina: inicio + dura(), noAntesDe, dijo: deFiar() ? suShow({ n }) : p.j?.n === n ? p.j : undefined, deFiar: deFiar(), varios: enElShow > 1, delAnterior: estadoDelShow(), llegoTarde: performance.now() - inicio > LLEGO_TARDE_S * 1000 };
+      const c: Corriendo = { n, show, inicio, termina: inicio + dura(), noAntesDe, dijo: deFiar() ? suShow({ n }) : p.j?.n === n ? p.j : undefined, deFiar: deFiar(), varios: enElShow > 1, lugares, delAnterior: estadoDelShow(), llegoTarde: performance.now() - inicio > LLEGO_TARDE_S * 1000 };
       corriendo = c;
       darHora({ terminaEn: inicio });
       show.jugar(
@@ -953,7 +1116,10 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
               if (en && c.llegoTarde && atraso > LLEGO_TARDE_S && !estadoDelShow()?.coronado) tapar("espPonerAlDia");
               else if (!en) destapar();
             },
-            alCoronar: destapar,
+            alCoronar: () => {
+              destapar();
+              if (corriendo === c) vio(s, lugares);
+            },
           },
         },
         (conShow) => {
@@ -965,12 +1131,14 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
           correr();
           // Se vio el cartel: la sala ya lo mostró o va delante. Sin show (menos movimiento, sin motor) el borde es la hora en que su juego termina.
           const van = todos ? s.datos.w : n;
-          if (conShow) s.vistos = Math.max(s.vistos, van);
-          else s.sinShow = { ...c, enElBorde: undefined, pregunta: false, van };
-          decidir();
+          if (conShow) {
+            s.vistos = Math.max(s.vistos, van);
+            vio(s, lugares);
+          } else s.sinShow = { ...c, enElBorde: undefined, pregunta: false, van };
+          seguir();
         },
       );
-      cortarSiLoSalto();
+      noQuedarseAtras();
     } catch (e) {
       console.warn("[tinkazo] el show del celular no arrancó", e);
       show?.cancelar();
@@ -1063,7 +1231,7 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
    */
   const corregirLaHora = (): void => {
     const c = corriendo ?? sorteo?.sinShow, j = c && suShow(c), antes = c?.dijo;
-    if (!c || c.termina === null || !j) return;
+    if (!c || c.termina === null || !j || c.adelantado || c.repaso) return;
     c.dijo = j;
     let corre = 0;
     if (c.deFiar && relojMedido && j.d !== 1) corre = enMonotono(j.t) + DETRAS_DE_LA_SALA_MS - c.inicio;
@@ -1087,15 +1255,30 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
     return !!vestido && !!e && e !== c.delAnterior && (e.falta ?? 1) <= 0 && !(pizarra?.x === "j" && (pizarra.j?.n ?? 0) > c.n);
   };
 
-  /** La sala lo saltó: no tiene sentido seguir mirando un juego que allá ya terminó. */
-  const cortarSiLoSalto = (): void => {
-    const c = corriendo;
-    const s = sorteo;
-    if (!c || !s || c.termina === null || mostradosPorLaSala(s) < c.n) return;
-    // Esperaba a la sala justo antes de quién gana: lo que sigue es lo mejor del juego, y no se corta.
-    if (c.enElBorde !== undefined || yaPasoElFinal(c) || c.termina - performance.now() <= CORTAR_SI_FALTA_MS) return;
-    cortarElShow();
-    s.vistos = Math.max(s.vistos, c.n);
+  /**
+   * La sala ya mostró quién gana en este show, porque lo saltó, y acá falta. No se corta: el juego corre de una hasta poco antes de quién
+   * gana, y eso se ve entero. Solo si la sala ya empezó el show siguiente manda ese, y este queda sin ver.
+   */
+  const noQuedarseAtras = (): void => {
+    const c = corriendo, s = sorteo;
+    if (!c || !s || c.termina === null || c.repaso || !seVeEnLaSala(s, c)) return;
+    const queda = c.termina - performance.now();
+    if (pizarra?.x === "j" && (pizarra.j?.n ?? 0) > c.n) {
+      // Esperaba a la sala justo antes de quién gana: lo que sigue es lo mejor del juego, y no se corta.
+      if (c.enElBorde !== undefined || yaPasoElFinal(c) || queda <= CORTAR_SI_FALTA_MS) return;
+      cortarElShow();
+      s.vistos = Math.max(s.vistos, c.n);
+      return;
+    }
+    if (c.enElBorde !== undefined) return;
+    // Lo que falta de verdad: lo que el juego ya se está poniendo al día no cuenta. Si el juego no lo dice, el cartel son los últimos segundos.
+    const e = estadoDelShow(), falta = e && e !== c.delAnterior && e.falta !== undefined ? (e.falta - (e.atraso ?? 0)) * 1000 : queda - CORTAR_SI_FALTA_MS;
+    const corre = falta - ANTES_DEL_GOLPE_MS;
+    if (corre <= 1_000) return;
+    c.adelantado = true;
+    c.inicio -= corre;
+    c.termina -= corre;
+    ponerElHorario(c.inicio);
   };
 
   /** Entre sorteo y sorteo. Lo que salió queda a la vista hasta el que sigue: quien ganó lo está mostrando. */
@@ -1106,19 +1289,15 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
       s.salaEmpezo = false;
       s.seCorto = true;
     }
-    const mostrados = s ? mostradosPorLaSala(s) : 0;
+    const hasta = s ? mostradosPorLaSala(s) : 0;
     if (corriendo) {
-      if (mostrados >= corriendo.n) return;
+      if (corriendo.repaso || hasta >= corriendo.n) return;
       // La sala soltó la lista o se recargó a mitad del juego: no lo mostró, y acá tampoco.
       cortarElShow();
     }
     if (s && !s.noCoincide) {
-      s.vistos = Math.max(s.vistos, mostrados);
-      if (s.vistos > 0 && s.resultado) {
-        ponerResultado(s);
-        verLoQueSalio(s);
-        return;
-      }
+      s.vistos = Math.max(s.vistos, hasta);
+      if (s.vistos > 0 && s.resultado) return contarLoQueSalio(s);
     }
     verLaEspera(p, p.x === "c");
   };
@@ -1132,7 +1311,7 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
     const d = elDeAntes(), dice = d ? JSON.stringify(d) : contado;
     if (!vestido || !d || dice === contado || cerrada || (pizarra?.l && pizarra.l.h !== lista?.h)) return;
     contado = dice;
-    vestido.salioAntes(d, { eligioAntes: eligioAntes(d.r), tranquila: !corriendo && pizarra?.x === "e" });
+    vestido.salioAntes(d, { eligioAntes: eligioAntes(d.r), tranquila: !corriendo && pizarra?.x === "e", sinVer: sinVerDe(d) });
   }
 
   /** Mira la pizarra y lo que hay acá, y hace lo que falta. Se puede llamar en cualquier momento. */
@@ -1150,7 +1329,7 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
     // El nuevo sale más abajo, a su hora.
     if (cambioElJuego(p)) cortarElShow();
     corregirLaHora();
-    cortarSiLoSalto();
+    noQuedarseAtras();
     if (p.x === "e" || p.x === "c") {
       decidirSinSorteo(p);
       return;
@@ -1186,6 +1365,8 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
       caras.aviso(t("espNoCoincide"));
       return;
     }
+    // Se ponía al día y la sala empezó otro: manda la sala. Lo que faltó ver queda para después.
+    if (corriendo?.repaso && p.x === "j" && p.j && p.j.n > s.vistos) cortarElShow();
     if (corriendo) return;
     // Un show que la sala ya empezó y este celular todavía no.
     if (p.x === "j" && p.j && p.j.n > s.jugado && p.j.n > s.vistos) {
@@ -1219,10 +1400,7 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
       else linea("jvAbriendo");
     }
     else if (!s.resultado) linea("jvAbriendo");
-    else {
-      ponerResultado(s);
-      verLoQueSalio(s);
-    }
+    else contarLoQueSalio(s);
   }
 
   /* ---------------------------------------------------------------- las lecturas */
@@ -1478,12 +1656,23 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
     // El nombre que eligió era para esta noche: no queda en un celular que puede ser prestado.
     olvidarQuienSoy();
     avisoDeRed.hidden = true;
-    cortarElShow();
     enVivo.remove();
+    // Lo que la sala ya mostró se termina de ver acá: su final no depende de nadie más. Lo que no mostró se corta.
+    if (corriendo && sorteo && (corriendo.repaso || mostradosPorLaSala(sorteo) >= corriendo.n)) {
+      sorteo.vistos = Math.max(sorteo.vistos, mostradosPorLaSala(sorteo));
+      return;
+    }
+    if (!seCuenta()) cortarElShow();
+    alFinalDeLaNoche();
+  };
+  /** Con la noche ya terminada: lo que salió a la vista, o que terminó. */
+  function alFinalDeLaNoche(): void {
+    if (cerrada) return;
     if (sorteo && !sorteo.noCoincide && sorteo.vistos > 0 && sorteo.resultado) {
       // Con lo que salió a la vista la música sigue: su botón también, que es lo único que la apaga.
       sonido.hidden = isMuted();
-      verLoQueSalio(sorteo);
+      contarLoQueSalio(sorteo);
+      if (corriendo || seCuenta()) return;
       // Con premios que ya no van a salir acá no están los botones del final. La otra cara la pone en su lugar (`mundo/cara.ts`).
       if (!vestido && sorteo.deAUno && sorteo.vistos < sorteo.datos.w) ponerLaSalida();
       return;
@@ -1494,7 +1683,7 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
     sonido.hidden = true;
     caras.aviso(t("jvTermino"));
     ponerLaSalida();
-  };
+  }
   let despierta = true;
   const tic = window.setInterval(() => {
     const queda = !terminada && (corriendo !== null || performance.now() - cambio < DESPIERTA_MS);
@@ -1504,6 +1693,8 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
       else soltarDespierta("juntos");
     }
     if (document.visibilityState !== "hidden" && !corriendo && (seCorrio() || performance.now() - medido > (relojMedido ? MEDIR_CADA_MS : MEDIR_OTRA_VEZ_MS))) medir();
+    // Terminada la noche ya no se lee nada: lo que quedó por repasar se mira acá.
+    if (terminada && !corriendo && sorteo && !sorteo.noCoincide && sorteo.resultado && porVer(sorteo).length) contarLoQueSalio(sorteo);
     if ((pizarra?.x === "s" || (sorteo?.sinShow && sorteo.jugado > sorteo.vistos)) && !corriendo) decidir();
   }, 250);
   document.addEventListener("visibilitychange", alVolver);

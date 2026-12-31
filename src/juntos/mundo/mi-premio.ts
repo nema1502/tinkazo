@@ -65,8 +65,9 @@ export interface MiPremio {
   quienes: () => ReadonlyMap<string, Clave | null>;
   /** Pone o saca la marca. */
   marcar: (si: boolean) => void;
-  /** Lo suyo, en grande. Con el resultado de alguien de su mismo nombre, quién ganó y a quién preguntarle, sin decirle que es suyo. */
-  abrir: (deTocayo?: LoQueSalio) => void;
+  /** Lo suyo, en grande. Con el resultado de alguien de su mismo nombre, quién ganó y a quién preguntarle, sin decirle que es suyo. `ronda`: lo de ese
+   * sorteo, y no lo último que ganó. */
+  abrir: (deTocayo?: LoQueSalio, ronda?: number) => void;
   /** La cierra. */
   cerrar: () => void;
 }
@@ -83,6 +84,9 @@ export function noSoyYo(corregir: (() => void) | null, antes?: () => void): HTML
   });
   return no;
 }
+
+/** Todos los lugares que la sala mostró, se hayan visto acá o no. */
+const mostrados = (s: LoQueSalio): number[] => [...s.vistos, ...s.cerrados];
 
 /** `lista`: la que tiene la sala ahora, aunque se esté mirando el resultado de una anterior. */
 export function crearMiPremio(capa: HTMLElement, noche: string, o: { elegido: () => string | null; lista: () => readonly string[]; corregir: () => (() => void) | null; mandar: (g: Gano, aviso: HTMLElement) => void; figura: (nombre: string) => HTMLElement }): MiPremio {
@@ -125,11 +129,12 @@ export function crearMiPremio(capa: HTMLElement, noche: string, o: { elegido: ()
     return s.vistos.map((k) => quienGano(s, k)).filter((n) => sinNumero(n) === suyo).at(-1) ?? null;
   };
   const tocayos = (s: LoQueSalio): number => (elTocayo(s) === null ? 0 : dudaDe(s.nombres, o.elegido() ?? ""));
-  const mio = (): Gano | null => {
+  const mio = (ronda?: number): Gano | null => {
     const yo = o.elegido();
     if (yo === null) return null;
     const nombre = nombreDePersona(yo);
     for (const { s, red } of [...vistos].reverse()) {
+      if (ronda !== undefined && s.ronda !== ronda) continue;
       const ks = suyos(s), k = ks.at(-1);
       if (k !== undefined) return { nombre, premio: loQueSeLleva(s.premio, ks), de: { s, k, red }, ronda: s.ronda, get duda() { return duda(s); } };
     }
@@ -143,8 +148,8 @@ export function crearMiPremio(capa: HTMLElement, noche: string, o: { elegido: ()
   const ventana = (): HTMLDialogElement | null => capa.querySelector<HTMLDialogElement>(".vv-premio");
   /** Si lo que dice la ventana abierta sigue siendo así. */
   let vale = (): boolean => true;
-  function abrir(deTocayo?: LoQueSalio): void {
-    const busca = (): Gano | null => (deTocayo ? delTocayo(deTocayo) : mio()), g = busca(), titulo = ts(deTocayo ? "gano" : "ganasteYa");
+  function abrir(deTocayo?: LoQueSalio, ronda?: number): void {
+    const busca = (): Gano | null => (deTocayo ? delTocayo(deTocayo) : mio(ronda)), g = busca(), titulo = ts(deTocayo ? "gano" : "ganasteYa");
     if (!g || ventana()) return;
     // Con otro premio suyo de antes, no alcanza con que tenga alguno: tiene que ser el que está escrito.
     vale = () => busca() !== null && (!!deTocayo || esSuyo(g.ronda, g.nombre));
@@ -180,7 +185,7 @@ export function crearMiPremio(capa: HTMLElement, noche: string, o: { elegido: ()
       const mismo = vistos.findIndex((x) => x.s.ronda === s.ronda), [ya] = mismo < 0 ? [] : vistos.splice(mismo, 1);
       // Lo que se vio acá trae la lista entera, y con ella el personaje de cada quien. De lo que cuenta después la sala, que nombra solo a quienes
       // ganaron, se toma qué lugares siguen valiendo.
-      const queda = ya && ya.s.personas === undefined && s.personas !== undefined ? { ...ya.s, vistos: s.vistos } : s;
+      const queda = ya && ya.s.personas === undefined && s.personas !== undefined ? { ...ya.s, vistos: s.vistos, cerrados: s.cerrados } : s;
       vistos.push({ s: queda, red, era: era ?? ya?.era ?? null });
       // En el orden en que salieron, aunque de uno se haya sabido después: lo último que ganó es lo que se le muestra.
       vistos.sort((a, b) => a.s.ronda - b.s.ronda);
@@ -201,9 +206,9 @@ export function crearMiPremio(capa: HTMLElement, noche: string, o: { elegido: ()
       const dice = [...(p.x === "m" ? [] : marcados), ...v], de = salio?.r ?? vistos.filter((x) => x.s.ronda !== p.d?.r).at(-1)?.s.ronda ?? antes?.ronda;
       if (de !== undefined && salio) {
         const s = vistos.find((x) => x.s.ronda === de)?.s, siguen = new Set(salio.g.map(([k]) => k)), nombran = new Set(salio.g.map(([, n]) => nombreDePersona(n)));
-        for (const k of s?.vistos ?? []) if (s && siguen.has(k)) nombran.add(quienGano(s, k));
+        for (const k of s ? mostrados(s) : []) if (s && siguen.has(k)) nombran.add(quienGano(s, k));
         const habia = noEstan.get(de) ?? [], entero = salio.m >= salio.w && salio.g.length < MAX_SALIERON;
-        const ganaron = [...habia, ...(s?.vistos.map((k) => quienGano(s, k)) ?? []), ...(antes?.salio && antes.ronda === de ? [nombreDePersona(antes.nombre ?? "")] : [])];
+        const ganaron = [...habia, ...(s ? mostrados(s).map((k) => quienGano(s, k)) : []), ...(antes?.salio && antes.ronda === de ? [nombreDePersona(antes.nombre ?? "")] : [])];
         noEstan.set(de, [...new Set([...dice, ...ganaron.filter((n) => !nombran.has(n) && (entero || habia.includes(n)))])]);
       } else if (de !== undefined && dice.length) noEstan.set(de, dice);
       const r = recordado(noche);
@@ -216,12 +221,12 @@ export function crearMiPremio(capa: HTMLElement, noche: string, o: { elegido: ()
     seLoQuitaron: (s) => quitado(s.ronda, nombreDePersona(o.elegido() ?? "")),
     tocayos,
     elDelTocayo: (ronda) => vistos.map(({ s }) => s).filter((s) => (ronda === undefined || s.ronda === ronda) && tocayos(s) > 0).at(-1) ?? null,
-    mio,
+    mio: () => mio(),
     duda,
     quienes: () =>
       (todos ??= new Map(vistos.filter(({ s }) => !s.turnos).flatMap(({ s }) => {
         const gente = quienEsQuien(s.nombres);
-        return s.vistos.map((k): [string, Clave | null] => [quienGano(s, k), gente.clave(s.nombres[s.ganadores[k] ?? -1] ?? "")]);
+        return mostrados(s).map((k): [string, Clave | null] => [quienGano(s, k), gente.clave(s.nombres[s.ganadores[k] ?? -1] ?? "")]);
       }))),
     marcar: (si) => void (marca.hidden = !si),
     abrir,

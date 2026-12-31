@@ -10,7 +10,7 @@ import type { Game } from "../state";
  * los premios del sorteo. Lo demás que importa draw.ts se reemplaza como en cortina-turnos.test.ts.
  */
 
-const h = vi.hoisted(() => ({ pixi: true }));
+const h = vi.hoisted(() => ({ pixi: true, juego: vi.fn((..._a: unknown[]) => undefined), mundo: vi.fn((..._a: unknown[]) => undefined) }));
 // La tarjeta es la del aparato con placa: sin ella la ruleta juega en el mundo dibujado y dice otra regla (gamecard-varios.test.ts).
 vi.mock("../games/webgl", () => ({ hasWebGL: () => true }));
 
@@ -46,9 +46,9 @@ vi.mock("./premios", () => ({ marcarSalio: () => undefined, olvidarSalieron: () 
 vi.mock("./logo-sorteo", () => ({ pintarLogoEnElResultado: () => undefined, quitarLogoDelResultado: () => undefined }));
 // El motor nuevo o el de respaldo, según el caso. El juego nunca termina: la prueba solo lee la tarjeta.
 vi.mock("../games/engine", () => ({ usePixi: () => h.pixi }));
-vi.mock("../games/pixi", () => ({ playPixi: async () => true }));
+vi.mock("../games/pixi", () => ({ playPixi: async (...a: unknown[]) => (h.juego(...a), true) }));
 // El show sin WebGL (`games/mundo/`): acá se mira lo de antes, así que no monta nada.
-vi.mock("../games/mundo", () => ({ mundoShow: async () => undefined }));
+vi.mock("../games/mundo", () => ({ mundoShow: async (...a: unknown[]) => h.mundo(...a) }));
 vi.mock("../games/lore", () => ({ loreFor: () => null }));
 vi.mock("../games/overlay", () => ({ seguirEnPantallaCompleta: () => undefined }));
 vi.mock("../music", () => ({ startMusic: () => undefined, stopMusic: () => undefined }));
@@ -120,6 +120,47 @@ describe("la tarjeta del celular, con la pantalla del mundo", () => {
     showALaPar({ personas: 7, premios: 5, orden: false, resultado: new Promise(() => undefined), deAUno: true, premio: PREMIOS, antes });
     // Salen del último al 1, que es el mayor.
     expect(document.querySelector(".game-card .gc-premio")?.textContent).toBe(`${T.es.premioDeTotal(numero, 5)} ${["Lápiz", "Libro", "Taza"][antes]}`);
+  });
+});
+
+describe("quien no vio ganar a los de antes (#955)", () => {
+  const NOMBRES = ["Ana", "Beto", "Carla", "Dani", "Eva", "Fito", "Gabi"], PREMIOS = "1.er premio: Bici, 2.º premio: Termo, 3.er premio: Taza";
+  const alTercero = async (juego: Game, sinNombrar: boolean): Promise<typeof import("../state")> => {
+    const state = await import("../state"), { showALaPar } = await import("./draw");
+    h.pixi = true;
+    h.juego.mockClear();
+    h.mundo.mockClear();
+    document.querySelector(".game-card")?.remove();
+    state.app.game = juego;
+    state.app.frozen = { names: NOMBRES, listHash: "00".repeat(32), ts: 1, at: "", prize: PREMIOS, round: 777, numWinners: 3 } as never;
+    state.app.drawn = { beacon: BEACON, winners: [2, 0, 4], revelados: 3 } as never;
+    showALaPar({ personas: 7, premios: 3, orden: false, resultado: Promise.resolve({ terminaEn: 0 }), deAUno: true, premio: PREMIOS, antes: 2, ...(sinNombrar ? { sinNombrar } : {}) })
+      .jugar({ horario: { inicio: 0 }, avisos: {} }, () => undefined);
+    await vi.waitFor(() => expect(h.juego.mock.calls.length + h.mundo.mock.calls.length).toBe(1));
+    return state;
+  };
+
+  it("la tarjeta no los nombra, y la ruleta juega sin ellos en vez de mostrarlos apagados con su medalla", async () => {
+    let { lugarDelShow } = await alTercero("wheel", false);
+    // Quien los vio ganar ve la rueda de la sala: todos, con esos dos marcados.
+    expect(document.querySelector(".game-card .gc-ya")?.textContent).toBe(T.es.yaGanaron(["Eva", "Ana"], 0));
+    expect([h.juego.mock.calls[0]?.[1], lugarDelShow()?.anteriores]).toEqual([NOMBRES, [4, 0]]);
+    ({ lugarDelShow } = await alTercero("wheel", true));
+    expect(document.querySelector(".game-card .gc-ya")).toBeNull();
+    expect(document.querySelector(".game-card")?.textContent).not.toMatch(/Eva|Ana/);
+    expect(h.juego.mock.calls[0]?.[1]).toEqual(["Beto", "Carla", "Dani", "Fito", "Gabi"]);
+    // El mismo ganador, por su puesto entre quienes quedan, y nada que diga quiénes faltan.
+    expect([h.juego.mock.calls[0]?.[2], lugarDelShow()]).toEqual([[1], expect.objectContaining({ lugar: 1, anteriores: [], total: 3 })]);
+  });
+
+  it("con menos movimiento va el mundo quieto, y no el juego con sus cámaras", async () => {
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("reduced-motion"), addEventListener: () => undefined, removeEventListener: () => undefined }));
+    try {
+      await alTercero("race", true);
+      expect([h.juego.mock.calls.length, h.mundo.mock.calls[0]?.[0]]).toEqual([0, "race"]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 

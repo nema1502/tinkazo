@@ -160,7 +160,7 @@ export type Sumado = "tarde" | "nombres" | "lugar" | "marca" | "video" | "evento
 /** Qué se sumó, como lo dice la frase de la vigencia en cada idioma. */
 const SUMADO: Record<"es" | "en", Record<Sumado, string>> = {
   es: {
-    tarde: "que quien abre tarde el enlace en vivo vea quién ganó en los dos últimos sorteos",
+    tarde: "que el enlace en vivo, aunque se abra tarde, diga quién ganó en los dos últimos sorteos",
     nombres: "que tu navegador recuerde los nombres completos de los premios",
     lugar: "guardar un evento desde que preparás su pago",
     marca: "Tu marca",
@@ -172,7 +172,7 @@ const SUMADO: Record<"es" | "en", Record<Sumado, string>> = {
     compra: "la compra de sorteos oficiales",
   },
   en: {
-    tarde: "letting anyone who opens the live link late see who won the last two draws",
+    tarde: "having the live link say who won the last two draws, even if opened late",
     nombres: "having your browser remember the full names of the prizes",
     lugar: "keeping an event from the moment you get ready to pay for it",
     marca: "Your brand",
