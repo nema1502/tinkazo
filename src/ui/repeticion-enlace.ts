@@ -44,6 +44,9 @@ export async function enlaceConShow(p: Proof, d: Resultado, base = location.orig
 // No importar el kit y sus leyendas en la lectura. Que esté todo el selector lo cuida la prueba.
 const admitidos: readonly Game[] = ["race", "salar", "sapo", "trompo", "pinata", "wheel", "guajojo", "toborochi", "bolillas"];
 
+/** Los que se pueden elegir cuando el enlace no dice con cuál se vio: los del selector, sin las ediciones de temporada. En este orden, siempre. */
+export const DE_LA_CASA: readonly Game[] = admitidos.filter((j) => j !== "salar");
+
 export function escenas(show: unknown, total: number, personas?: number): Escena[] {
   if (typeof show !== "string" || show.length > EVENTO_PRESUPUESTO_CARACTERES || !show.startsWith("1:")) return [];
   const vistos = new Set<number>();
