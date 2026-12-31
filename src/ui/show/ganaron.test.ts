@@ -136,7 +136,36 @@ describe("dónde va cada quien", () => {
       expect(queda(40, 1366, 768, 10, 18)).toEqual(["18px", true, false]);
       expect(queda(40, 1920, 1080, 10, 16)).toEqual(["16px", true, false]);
     });
-    it("con seis o menos, en el celular, en una pantalla parada y en un orden de turnos queda como estaba", () => {
+    it("en el celular, desde siete en lista, crece solo el nombre hasta 22 px sin esconder a nadie", () => {
+      vi.stubGlobal("innerHeight", 844);
+      for (const [ancho, n, turnos, cabe, nombre] of [[320, 7, false, 22, "22px"], [390, 10, false, 22, "22px"], [412, 10, false, 21, "21px"], [390, 10, false, 18, ""], [390, 6, false, 22, ""], [390, 10, true, 22, ""], [700, 10, false, 22, ""]] as const) {
+        vi.stubGlobal("innerWidth", ancho);
+        const tabla = tablaDeGanadores(ganan(n), { enElMundo: true, turnos });
+        medir(tabla, ancho - 20, 600);
+        const letra = (prop: string): number => parseFloat(tabla.style.getPropertyValue(prop));
+        Object.defineProperty(tabla, "scrollHeight", { get: () => (letra("--l") > 18 || letra("--sg-nombre") > cabe ? 700 : 600) });
+        acomodarLaTabla(tabla);
+        expect(tabla.style.getPropertyValue("--sg-nombre"), `${ancho}, ${n}, ${turnos}`).toBe(nombre);
+        expect(letra("--l")).toBe(18);
+        expect(tabla.classList.contains("sg-hay-mas")).toBe(false);
+      }
+    });
+    it("al volver a los bloques se quita la letra de la lista", () => {
+      vi.stubGlobal("innerWidth", 390);
+      vi.stubGlobal("innerHeight", 844);
+      const tabla = tablaDeGanadores(ganan(8));
+      let ancho = 190;
+      Object.defineProperties(tabla, { clientWidth: { get: () => ancho }, clientHeight: { value: 620 } });
+      acomodarLaTabla(tabla);
+      expect(tabla.classList.contains("sg-en-lista")).toBe(true);
+      expect(tabla.style.getPropertyValue("--sg-nombre")).toBe("22px");
+      ancho = 370;
+      acomodarLaTabla(tabla);
+      expect(tabla.classList.contains("sg-en-lista")).toBe(false);
+      expect(tabla.style.getPropertyValue("--sg-nombre")).toBe("");
+      expect(tabla.style.getPropertyValue("--l")).toBe("17px");
+    });
+    it("con seis o menos, en una pantalla parada y en un orden de turnos la tabla queda como estaba", () => {
       expect(queda(6, 1920, 1080, 30, 60)).toEqual(["30px", false, false]);
       expect(queda(10, 412, 785, 20, 60)).toEqual(["20px", false, false]);
       expect(queda(10, 820, 1180, 32, 60)).toEqual(["32px", false, false]);

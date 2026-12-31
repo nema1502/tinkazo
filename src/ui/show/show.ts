@@ -643,6 +643,7 @@ function festejarTodos(c: Capa, tabla: () => HTMLElement, cuantos: number, junto
     const titulo = arriba ? arriba.offsetTop + arriba.offsetHeight : 0, lista = tabla();
     c.raiz.classList.toggle("sg-con-boton", conSuBoton());
     lista.classList.remove("sg-dos");
+    lista.style.removeProperty("--sg-nombre");
     lista.style.setProperty("--l", `${piso}px`);
     const pide = Math.min(...[false, true].map((apretada) => {
       lista.classList.toggle("sg-apretada", apretada);
