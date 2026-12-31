@@ -215,9 +215,11 @@ body[data-mundo-vivo] main #sec-participants #fund-box.corta button:disabled { b
 .mu-cuantas:active { transform: translateY(7px); box-shadow: 0 1px 0 var(--mu-boton-canto); }
 .mu-suelta { position: fixed; inset: 0; z-index: 70; display: none; place-items: center; background: rgb(23 17 38 / .8); color: #fffaf0; font-size: 54px; font-weight: 900; letter-spacing: -.04em; pointer-events: none; }
 body[data-mundo-vivo] .drop-on .mu-suelta { display: grid; }
-/* Lo que la cuenta tiene para decir ahora (volver a entrar, un sorteo que quedó a medias o sin guardar), a la vista debajo de la cabecera. */
-body[data-mundo-vivo] main #sec-participants :is(#gate, #pendiente, #grab-anterior) { position: fixed; z-index: 7; top: calc(64px + var(--cinta-cabecera-alto, 0px)); left: 12px; right: 12px; margin: 0; }
-/* El del sorteo de antes va debajo de los otros dos, con lo que ellos miden (mundo.ts). */
+/* Lo que la cuenta tiene para decir ahora (volver a entrar, un sorteo que quedó sin guardar), a la vista debajo de la cabecera. */
+body[data-mundo-vivo] main #sec-participants :is(#gate, #grab-anterior) { position: fixed; z-index: 7; top: calc(64px + var(--cinta-cabecera-alto, 0px)); left: 12px; right: 12px; margin: 0; }
+/* Retomarlo se ve como lo que hay para hacer con el sorteo que quedó, sin competir con la tecla. */
+body[data-mundo-vivo] main #sec-participants #pendiente > [data-retomar-pendiente] { background: var(--mu-boton); color: var(--mu-boton-letra); }
+/* El del sorteo de antes va debajo del otro, con lo que él mide (mundo.ts). */
 body[data-mundo-vivo] main #sec-participants #grab-anterior { margin-top: var(--mu-encima, 0px); }
 body[data-mundo-vivo] main #sec-participants :is(.mu-hoja, #_#_#_) { padding-top: var(--mu-bajo, 0px); }
 /* La escena puede no entrar, con los avisos de arriba o con la letra agrandada: la tecla queda pegada abajo, a la vista, y lo demás se
@@ -250,7 +252,7 @@ body[data-mundo-vivo] main #sec-participants .mu-hoja > :is(.mu-tecla, .mu-cuant
   .mu-premio .mu-x { right: 12px; min-width: 38px; font-size: 20px; line-height: 31px; }
   .mu-hueco { width: 70px; height: 70px; border-radius: 19px; }
   .mu-grupo { height: clamp(96px, 23vh, 190px); }
-  body[data-mundo-vivo] main #sec-participants :is(#gate, #pendiente, #grab-anterior) { top: calc(76px + var(--cinta-cabecera-alto, 0px)); left: auto; right: 22px; width: min(470px, calc(100% - 44px)); }
+  body[data-mundo-vivo] main #sec-participants :is(#gate, #grab-anterior) { top: calc(76px + var(--cinta-cabecera-alto, 0px)); left: auto; right: 22px; width: min(470px, calc(100% - 44px)); }
 }
 @media (min-width: 1100px) {
   /* En la compu tu gente está siempre a la vista, a la izquierda, y el mundo ocupa todo lo demás. */

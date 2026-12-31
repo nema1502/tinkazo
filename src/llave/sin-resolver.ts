@@ -186,6 +186,20 @@ export function hayAlgoSinResolver(red: string, huella: string, ahora: number, a
 }
 
 /**
+ * Olvida los sellos guardados de esa lista y esa ronda: el sorteo se sigue desde Mis sorteos (`src/ui/sello-en-duda.ts`, #744), así que ya
+ * se sabe que entró. Los de otra ronda quedan. Nunca lanza.
+ */
+export function olvidarLosDeLaRonda(red: string, huella: string, ronda: number, almacen: LeerYEscribir | null): void {
+  const todos = filas(almacen, claveDelPendiente(red)), quedan = todos.filter((x) => !(x.huella === huella && x.ronda === ronda));
+  if (quedan.length === todos.length) return;
+  try {
+    almacen?.setItem(claveDelPendiente(red), JSON.stringify(quedan));
+  } catch {
+    /* sin almacén no había nada */
+  }
+}
+
+/**
  * Si este aparato guarda una cuenta de sellar de `persona` (la que está adentro) para esa red, sin leerla entera (eso lo hace el
  * módulo, que elige con la misma marca). La de otra persona, o una sin marca, es como ninguna. Nunca lanza.
  */

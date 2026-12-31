@@ -11,6 +11,7 @@ import { enfocarElPrimeroQueSeVe, LAS_DEL_MUNDO } from "../foco-a-la-vista";
 import { secondsToRound } from "../freeze";
 import { CAMBIO_EL_DE_TODOS } from "../juego-por-premio";
 import { faltaPagarPremios, quedanPremios } from "../lo-que-sigue";
+import { enEsteAparato } from "../lo-de-este-aparato";
 import { listaBloqueada, parseNames } from "../participants";
 import { AVISO_SIN_CUENTA, sinCuentaElegido } from "../sin-cuenta";
 import { sinSelloAhora } from "../sin-sello-textos";
@@ -189,8 +190,12 @@ export function montarDespues(op: {
   };
   sigue.addEventListener("click", () => { if (hace) tocar(hace); }, en);
 
-  const devolver = (): HTMLElement | null => $("btn-devolver");
-  /** Lo que va al lado de la tecla: su dibujo, lo que dice y lo que hace. Guardar y Ver a todos dicen lo suyo según cómo va (`queDice`). */
+  /** La lista que esperaba a que termine el sorteo retomado (`../lista-apartada.ts`) va primero, y ahí mismo se deshace ese toque. */
+  const devolver = (): HTMLElement | null => {
+    const armada = $("btn-recuperar");
+    return seOfrece(armada) && (armada.dataset.i === "recuperarArmada" || enEsteAparato()?.seDeshaceLaVuelta()) ? armada : $("btn-devolver");
+  };
+  /** Lo que va al lado de la tecla: su dibujo, lo que dice y lo que hace. Guardar, Ver a todos y volver a una lista dicen lo suyo según cómo va (`queDice`). */
   const alLado: Record<AlLado | "devolver", readonly [ico: string, dice: string, toca: () => void]> = {
     pagar: ["regalo", "plBoton", () => pagos.abrir()],
     verPagos: ["regalo", "pagos", () => pagos.abrir()],
@@ -203,10 +208,10 @@ export function montarDespues(op: {
     otroJuego: ["juego", "ensOtroJuego", op.otroJuego],
     salir: ["cerrar", "ensSalirBanda", () => $("ens-salir")?.click()],
     deNuevo: ["ver", "deNuevo", () => $("btn-replay")?.click()],
-    devolver: ["volver", "devolverALaLista", () => devolver()?.click()],
+    devolver: ["volver", "", () => devolver()?.click()],
   };
   const queDice = (que: keyof typeof alLado, l: Lectura): string =>
-    (que === "otro" && botonDeSortearDeNuevo()) || (que === "guardar" ? l.lanzar.texto : que === "todos" && comoVa() !== null ? (comoVa() as string) : que === "todos" && l.varios ? l.clase === "turnos" ? tx("verElOrden") : ts("verTodos") : tx(alLado[que][1]));
+    (que === "otro" && botonDeSortearDeNuevo()) || (que === "devolver" ? (devolver()?.textContent ?? "") : que === "guardar" ? l.lanzar.texto : que === "todos" && comoVa() !== null ? (comoVa() as string) : que === "todos" && l.varios ? l.clase === "turnos" ? tx("verElOrden") : ts("verTodos") : tx(alLado[que][1]));
   const vuelve = montarQuienVuelve(hoja);
   let ladoPintado = "";
   function pintarElLado(l: Lectura, vuelven: readonly string[]): void {
@@ -329,7 +334,7 @@ export function montarDespues(op: {
   // Lo que cambia solo en los botones y las líneas de la página, con la lista sellada.
   const ojo = new MutationObserver(op.pedir);
   // El QR sale cuando el resultado ya se puede comprobar.
-  for (const id of ["btn-draw", "btn-espera", "btn-again-sin", "btn-proof", "btn-devolver", "qr-box", "grab-estado", "draw-status", "winner-box", "pagos-box"]) {
+  for (const id of ["btn-draw", "btn-espera", "btn-again-sin", "btn-proof", "btn-devolver", "btn-recuperar", "qr-box", "grab-estado", "draw-status", "winner-box", "pagos-box"]) {
     const el = $(id);
     if (el) ojo.observe(el, { attributes: true, attributeFilter: ["disabled", "style", "class", "data-grabacion", "hidden"], childList: true, characterData: true, subtree: id !== "winner-box" });
   }

@@ -63,6 +63,8 @@ export interface OpcionesDeLaVentana {
   /** Entra para usar el cupón que trajo un enlace: sin billetera, que no lo puede usar. */
   cupon?: boolean;
   volverA?: HTMLElement;
+  /** Se cerró sin que entrara nadie. */
+  alQuedarAfuera?: () => void;
   /** Quién renueva: su personaje espera en el medio. */
   quien?: { de: Clave; nombre: string };
   /** Ahora no (solo al renovar). */
@@ -172,6 +174,7 @@ export function abrirVentanaDeEntrar(o: OpcionesDeLaVentana): { cerrar: (entro?:
       if (modo === "renovar" && !entro) o.alSaltear?.();
       // Se cerró sin entrar: quien entre después por otro lado no entra para guardar el sorteo de antes (issue 740).
       if (modo !== "renovar" && !entro) olvidarQueEntraParaElAviso();
+      if (!entro) o.alQuedarAfuera?.();
     },
   });
   return { cerrar: (entro = false) => v.cerrar(entro) };

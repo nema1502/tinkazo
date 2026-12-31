@@ -174,7 +174,7 @@ describe("la lista sellada con la llave", () => {
   it("se anota en Mis sorteos a nombre de la sesión, como todo sello, con su número y su contrato", async () => {
     await sellarConLaLlave();
     expect(h.remember).toHaveBeenCalledTimes(1);
-    expect(h.remember.mock.calls[0]?.[0]).toMatchObject({ organizer: "GSESION", id: "42", contract: "CREAL", listHash: "07".repeat(32), round: 123, names: ["Ana", "Beto"], llave: "CADH6HCP45N4TT2KTW2WXAXAJU63BAK5OHWX6SXUDALWAZTKUQXG23IW" });
+    expect(h.remember.mock.calls[0]?.[0]).toMatchObject({ organizer: "GSESION", id: "42", contract: "CREAL", listHash: "07".repeat(32), round: 123, names: ["Ana", "Beto"], vistos: 0, llave: "CADH6HCP45N4TT2KTW2WXAXAJU63BAK5OHWX6SXUDALWAZTKUQXG23IW" });
     expect(h.recordarPremio).toHaveBeenCalledWith("Una mochila");
     // Lo que baja por primera vez se espera acá, con el tiempo de la prueba: el gancho del final tiene menos.
     await todoQuieto();

@@ -226,7 +226,8 @@ const ES = {
   // Salir en todos (#754): cierra las sesiones de Tinkazo de este modo. No saca ninguna llave, y por eso uno perdido además se saca. Donde la
   // persona sigue con la cuenta de los dólares, sellando o mirando su saldo, no la cierra, y tampoco la cierra sacar ese aparato: va al final.
   llSalirTodos: "Salir en todos",
-  llSalirTodosLinea: "Se cierra tu sesión de {modo}. Si perdiste uno, sacalo. Donde usás la cuenta de Mis dólares, seguís adentro.",
+  llSalirTodosLinea: "Se cierra tu sesión de {modo}.{lista} Si perdiste uno, sacalo. Donde usás la cuenta de Mis dólares, seguís adentro.",
+  llSalirTodosLista: "Se borra la lista que estabas armando acá.",
   llYaNoUso: "Sacar",
   llYaNoUsoTitulo: "Confirmá que ya no lo usás",
   llYaNoUsoLinea: "Elegí tu cuenta de Google. Este aparato no va a sortear más, ni otro con su misma llave. Tus sorteos no cambian. En tus otros aparatos, entrá de nuevo.",
@@ -423,7 +424,8 @@ const EN: Record<keyof typeof ES, string> = {
   llPanelEntrar: "Sign in again to see your devices.",
   llPanelEntrarBoton: "Sign in with Google",
   llSalirTodos: "Sign out everywhere",
-  llSalirTodosLinea: "Your {modo} session closes. If you lost one, remove it. Where you use the My dollars account, you stay signed in.",
+  llSalirTodosLinea: "Your {modo} session closes.{lista} If you lost one, remove it. Where you use the My dollars account, you stay signed in.",
+  llSalirTodosLista: "The list you were making here is erased.",
   llYaNoUso: "Remove",
   llYaNoUsoTitulo: "Confirm you don't use it anymore",
   llYaNoUsoLinea: "Choose your Google account. This device won't run draws anymore, nor will any other with the same key. Your draws don't change. Sign in again on your other devices.",

@@ -591,12 +591,11 @@ describe("el aviso del sorteo de antes", () => {
       disconnect = (): void => undefined;
     });
     await armar(TRES);
-    const pendiente = $("pendiente");
-    const { medir, mira } = vigias.find((v) => v.mira.includes(pendiente))!;
-    expect(mira).toContain($("gate"));
+    const gate = $("gate");
+    const { medir, mira } = vigias.find((v) => v.mira.includes(gate))!;
     medir();
     expect(document.body.style.getPropertyValue("--mu-encima")).toBe("0px");
-    Object.defineProperty(pendiente, "offsetHeight", { configurable: true, get: () => 96 });
+    Object.defineProperty(gate, "offsetHeight", { configurable: true, get: () => 96 });
     medir();
     expect(document.body.style.getPropertyValue("--mu-encima")).toBe("104px");
     expect(document.body.style.getPropertyValue("--mu-bajo")).toBe("0px");
@@ -605,17 +604,38 @@ describe("el aviso del sorteo de antes", () => {
     antes.id = "grab-anterior";
     Object.defineProperty(antes, "offsetHeight", { configurable: true, get: () => 90 });
     antes.getBoundingClientRect = () => ({ bottom: 300 }) as DOMRect;
-    pendiente.after(antes);
+    gate.after(antes);
     await turno();
     expect(mira).toContain(antes);
     medir();
     expect(document.body.style.getPropertyValue("--mu-bajo")).toBe("300px");
     antes.remove();
     const css = readFileSync("src/ui/mundo/mundo.css", "utf8");
-    expect(css.match(/:is\(#gate, #pendiente, #grab-anterior\) \{/g)).toHaveLength(2);
+    expect(css.match(/:is\(#gate, #grab-anterior\) \{/g)).toHaveLength(2);
     expect(css).toContain("#sec-participants #grab-anterior { margin-top: var(--mu-encima, 0px); }");
     expect(css).toContain(":is(.mu-hoja, #_#_#_) { padding-top: var(--mu-bajo, 0px); }");
     expect(css).toContain(".mu-hoja > :is(.mu-tecla, .mu-cuantas, #momento-mesa#momento-mesa) { position: sticky; bottom: 0;");
+  });
+});
+
+describe("el aviso de un sorteo sin terminar", () => {
+  it("va en el lugar del nombre del evento, que sigue ocupando lo suyo, y al desarmar el mundo vuelve al de siempre (#744)", async () => {
+    vi.stubEnv("VITE_NOMBRES", "1");
+    await armar(TRES);
+    const aviso = $("pendiente"), lugar = document.querySelector(".mu-escena > .ea-lugar");
+    expect(lugar).not.toBeNull();
+    expect(aviso.nextElementSibling).toBe(lugar);
+    // A la vista no mueve la escena: se pone encima de un lugar que mide lo mismo.
+    aviso.style.display = "";
+    expect(aviso.matches('.mu-escena > #pendiente:not([style*="none"])')).toBe(true);
+    const suyo = readFileSync("src/ui/sorteo-empezado.css", "utf8");
+    expect(suyo).toContain('#pendiente:not([style*="none"]) + .ea-lugar { visibility: hidden; margin-top: -48px; }');
+    expect(suyo).toMatch(/\.mu-escena > #pendiente \{ width: 100%; max-width: 560px; min-height: 48px; margin: 0; \}/);
+    expect(suyo).not.toMatch(/--mu-(encima|bajo)|position: fixed/);
+    (await import("./mundo")).desmontarMundo();
+    expect(aviso.closest(".ficha-hoja")).toBeNull();
+    expect(aviso.closest("#sec-participants")).not.toBeNull();
+    vi.unstubAllEnvs();
   });
 });
 
@@ -2718,7 +2738,7 @@ describe("lo que el mundo esconde tiene su puerta", () => {
     ancho = px;
     history.replaceState(null, "", "/?traer=archivo#sortear");
     const m = await armar([], false);
-    (await import("../luma-ayuda")).initLumaAyuda();
+    await (await import("../luma-carga")).iniciarLuma();
     const abierto = (id: string): boolean => $(id).hasAttribute("open");
     await turno();
     // El mundo todavía se está armando: abierta ahora, la ventana se cerraría al mudarse.
@@ -2738,7 +2758,7 @@ describe("lo que el mundo esconde tiene su puerta", () => {
   it("si quien llega desde la guía de Luma tocó Entrar mientras la herramienta cargaba, nada se abre encima", async () => {
     history.replaceState(null, "", "/?traer=archivo#sortear");
     const m = await armar([], false);
-    (await import("../luma-ayuda")).initLumaAyuda();
+    await (await import("../luma-carga")).iniciarLuma();
     const entrar = document.createElement("div");
     entrar.className = "in-ventana";
     document.body.append(entrar);
@@ -2757,7 +2777,7 @@ describe("lo que el mundo esconde tiene su puerta", () => {
       sessionStorage.setItem("tinkazo.traer", "1");
       const m = await armar([], false);
       Object.assign(document.body.dataset, en);
-      (await import("../luma-ayuda")).initLumaAyuda();
+      await (await import("../luma-carga")).iniciarLuma();
       m.montarMundo(NADA);
       document.body.dataset.mundoListo = "1";
       await calma();
@@ -2811,7 +2831,7 @@ describe("lo que el mundo esconde tiene su puerta", () => {
       ancho = 390;
       history.replaceState(null, "", "/?traer=archivo#sortear");
       const m = await armar([], false);
-      (await import("../luma-ayuda")).initLumaAyuda();
+      await (await import("../luma-carga")).iniciarLuma();
       m.montarMundo(NADA);
       $(boton).click();
     };
