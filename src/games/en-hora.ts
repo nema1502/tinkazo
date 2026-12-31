@@ -60,6 +60,10 @@ const VERSE_S = 0.25;
 export interface Horario {
   /** El reloj monótono (`performance.now`, ms) en que el juego tiene que estar en su segundo 0. */
   inicio: number;
+  /** No tiene una hora fijada: su segundo 0 es su primer cuadro, y desde ahí sigue el reloj. */
+  desdeQueArranca?: boolean;
+  /** Con `desdeQueArranca`: su segundo 0, si ya se sabe. La tarjeta terminó con la pestaña tapada, y el primer cuadro llega recién al volver. */
+  desdeCuando?(): number | null;
   /** El celular: el juego no pasa de su momento decisivo hasta `soltarElFinal()`. */
   retener?: boolean;
   /** El celular del en vivo: si ya se puede ver a quien gana. Mientras diga que no, el juego espera justo antes. */
@@ -141,8 +145,8 @@ export function ponerElHorario(inicio: number): void {
   else correrElInicio?.(inicio);
 }
 
-/** El horario pedido, sin tomarlo: mientras el show se arma, `ponerElHorario` y `cerrarElShow` siguen valiendo. */
-export const horarioPedido = (): Horario | null => pedido?.horario ?? null;
+/** La hora fijada, sin tomarla: mientras el show se arma, `ponerElHorario` y `cerrarElShow` siguen valiendo. Nada apura al que arranca cuando puede. */
+export const horarioPedido = (): Horario | null => (pedido?.horario.desdeQueArranca ? null : pedido?.horario) ?? null;
 
 /** Lo toma el estadio cuando ya está armado: después ya no está. */
 export function tomarHorario(): { horario: Horario; avisos: Avisos } | null {
@@ -304,6 +308,7 @@ export function relojDelShow(horario: Horario, o: OpcionesDelReloj) {
       };
       if (!estado.arranco) {
         estado.arranco = true;
+        if (horario.desdeQueArranca) inicio = inicio0 = horario.desdeCuando?.() ?? now;
         estado.tardeAlArrancar = (now - inicio) / 1000;
         if (!horario.alcanzar && estado.tardeAlArrancar > TARDE_PARA_ARRANCAR_S) {
           inicio = now;

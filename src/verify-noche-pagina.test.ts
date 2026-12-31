@@ -62,6 +62,8 @@ vi.mock("./stellar/seals", async (orig) => ({
     return h.delContrato;
   },
 }));
+// El show se da por visto: acá se mira lo que la página dice después (`siempre-el-show.test.ts` cuida lo de antes).
+vi.mock("./ui/reproducir-show", () => ({ reproducir: async () => true, adelantar: () => undefined }));
 vi.mock("./ui/compartir", async (orig) => ({ ...(await orig<object>()), abrirSorteo: (d: { logo?: unknown }) => void h.mandados.push(d) }));
 const OFICIAL = contratosOficiales("testnet").find((c) => c.vigente);
 const CONTRATO = OFICIAL?.contractId as string;
@@ -181,7 +183,14 @@ const aHorizon = (): string[] => {
 /** Que los otros sellos ya se pintaron: la sección aparece. */
 const conSellos = (): void => expect(document.getElementById("sec-seals")?.style.display).toBe("block");
 
+/** Lo que cada página dejó para después: la de una prueba no puede escribir sobre la de la que sigue. */
+const pausas: ReturnType<typeof setTimeout>[] = [], deVerdad = globalThis.setTimeout;
 beforeEach(() => {
+  globalThis.setTimeout = ((f: (...a: unknown[]) => void, ms = 0, ...a: unknown[]) => {
+    const id = deVerdad(f, ms, ...a);
+    pausas.push(id);
+    return id;
+  }) as typeof setTimeout;
   vi.resetModules();
   localStorage.clear();
   sessionStorage.clear();
@@ -200,7 +209,10 @@ beforeEach(() => {
   Element.prototype.scrollIntoView = () => undefined;
 });
 
-afterEach(() => {
+afterEach(async () => {
+  await new Promise((r) => deVerdad(r, 40));
+  globalThis.setTimeout = deVerdad;
+  pausas.splice(0).forEach((id) => clearTimeout(id));
   vi.unstubAllGlobals();
   history.replaceState(null, "", "/");
 });
@@ -612,7 +624,7 @@ describe("otro sorteo con la misma lista", () => {
       vi.stubGlobal("fetch", async () => new Response("", { status: 500 }));
       await abrir({ consulta: "?noche=0" });
       await vi.waitFor(() => expect(razon()).toBe("No pudimos mirar si con esta lista se hizo otro sorteo."), { timeout: 20_000 });
-      await vi.waitFor(() => expect(clase()).toBe("verdict ok"));
+      await vi.waitFor(() => expect(clase()).toBe("verdict ok"), { timeout: 20_000 });
       // A la vista: afuera de la sección de los otros sellos, que en la cara nueva está plegada.
       expect(document.getElementById("sec-seals")?.style.display).toBe("none");
       (await import("./idioma")).setLang("en");

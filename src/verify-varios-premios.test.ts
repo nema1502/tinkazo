@@ -10,6 +10,7 @@ import { TEXTOS_SITIO } from "./sitio/textos";
  * Comprobar de verdad (`verify.ts`) con un sorteo de varios premios sin sello: sin contrato, cuántos ganaron lo dice el
  * comprobante (`numWinners`) y, en los de antes, el texto del premio. La página mostraba a una sola persona con los tres premios. Lo único de mentira es la cuenta de la firma, que acá se da por buena.
  */
+const jugar = vi.hoisted(() => vi.fn());
 vi.mock("./protocol/firma", () => ({ prepararFirma: () => undefined, verifyRoundAsync: async () => true }));
 
 const V = JSON.parse(readFileSync(join(process.cwd(), "docs/vectors.json"), "utf8")) as {
@@ -38,36 +39,36 @@ const veredicto = (): (string | null | undefined)[] => [document.getElementById(
 
 beforeEach(() => {
   vi.resetModules();
+  jugar.mockReset().mockResolvedValue(true);
   vi.stubGlobal("CompressionStream", undefined);
   window.matchMedia = ((q: string) =>
     ({ matches: false, media: q, onchange: null, addEventListener: () => undefined, removeEventListener: () => undefined, addListener: () => undefined, removeListener: () => undefined, dispatchEvent: () => false })) as typeof window.matchMedia;
   vi.stubGlobal("fetch", async () => new Response("", { status: 404 }));
 });
 
-const jugar = vi.hoisted(() => vi.fn());
-vi.mock("./ui/reproducir-show", () => ({ reproducir: jugar }));
+vi.mock("./ui/reproducir-show", () => ({ reproducir: jugar, adelantar: () => undefined }));
 
 describe("un sorteo sin sello en Comprobar", () => {
   it.each([
     { names: ["Ana", "Beto"], numWinners: 2, show: "1:race.0:wheel.1" },
     { names: Array.from({ length: 201 }, (_, i) => `Persona ${i}`), numWinners: 1, show: "1:wheel.0" },
-  ])("no ofrece una escena imposible: $show", async datos => {
+  ])("una escena imposible no se muestra, va con otro juego: $show", async datos => {
     await abrir({ ...datos, prize: "Polera" });
     expect(veredicto()).toEqual(["verdict partial", T.es.vVerdictPartial]);
-    expect(document.querySelector("[data-repeticion]")).toBeNull();
+    expect(jugar.mock.calls[0]?.[0]).toMatchObject([{ elegido: true, plan: [{ puestos: Array.from({ length: datos.numWinners }, (_, i) => i) }] }]);
   });
 
   it.each([undefined, "9:race.0", "1:wheel.0", "1:race.0"])("la presentación %s no decide el ganador ni el veredicto", async show => {
-    jugar.mockClear();
     expect(await abrir({ prize: "Una mochila", show })).toEqual([`${salen(1)[0]}: Se lleva: Una mochila`]);
     expect(veredicto()).toEqual(["verdict partial", T.es.vVerdictPartial]);
-    expect(jugar).not.toHaveBeenCalled();
+    // Se vio una vez al abrir, y se puede ver de nuevo.
+    expect(jugar).toHaveBeenCalledTimes(1);
+    expect((jugar.mock.calls[0]?.[0] as { elegido?: boolean }[])[0]?.elegido).toBe(show?.startsWith("1:") ? undefined : true);
     const boton = document.querySelector<HTMLButtonElement>("[data-repeticion]");
-    if (!show?.startsWith("1:")) return expect(boton).toBeNull();
     expect(boton?.textContent).toBe("Ver el show");
     boton!.click();
-    await vi.waitFor(() => expect(jugar).toHaveBeenCalledTimes(1));
-    expect(jugar.mock.calls[0]?.[0]).toMatchObject([{ r: { nombres: V.list, ganadores: V.cases.find(c => c.k === 1)?.winners, firma: V.quicknet.signature }, premio: "Una mochila" }]);
+    await vi.waitFor(() => expect(jugar).toHaveBeenCalledTimes(2));
+    expect(jugar.mock.calls[1]?.[0]).toMatchObject([{ r: { nombres: V.list, ganadores: V.cases.find(c => c.k === 1)?.winners, firma: V.quicknet.signature }, premio: "Una mochila" }]);
   });
   it("con un premio por lugar salen todas las personas que ganaron, cada una con el suyo", async () => {
     const [a, b, c] = salen(3);

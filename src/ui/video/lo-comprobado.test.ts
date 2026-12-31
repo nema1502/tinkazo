@@ -27,6 +27,8 @@ const GENTE = ["Ana Paz", "Beto Ríos", "Nora Choque"], SELLADO = "Una mochila",
 const SELLADO_EN = Math.floor(Date.now() / 1000) - 3600, HUELLA = "5".padStart(64, "0"), CUENTA = "GDHRH6TSWXSO7BJNOSOZPODFNJVCAE3QB7EKCFEAZ5AFZBNE6V27W6VU";
 
 vi.mock("../../video-camino", async (de) => ({ ...(await de<object>()), caminoDelVideo: async () => "codificador" }));
+// El show se da por visto: acá se mira lo que la página ofrece después.
+vi.mock("../reproducir-show", () => ({ reproducir: async () => true, adelantar: () => undefined }));
 vi.mock("./panel", () => ({ montarElVideo: (_p: unknown, posibles: unknown[]) => void (h.videos = posibles) }));
 vi.mock("../pantalla-compartir", async (de) => {
   const real = await de<typeof import("../pantalla-compartir")>();

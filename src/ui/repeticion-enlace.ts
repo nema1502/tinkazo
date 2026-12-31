@@ -1,6 +1,6 @@
 import { proofUrl, type Proof } from "../protocol/proof";
 import { EVENTO_PRESUPUESTO_CARACTERES } from "../protocol/evento";
-import type { Game } from "../state";
+import type { Game, Pace } from "../state";
 
 export { separarShow } from "./separar-show";
 
@@ -23,26 +23,35 @@ export function anotarEscena(d: Resultado, juego: Game, extra: {
 
 // El campo adicional vive solo en la copia de transporte, como los ganadores que añade el evento.
 // Los lectores viejos lo ignoran. La versión es de escena, no del comprobante.
-export async function enlaceConShow(p: Proof, d: Resultado, base = location.origin, decorar = (url: string) => url): Promise<string> {
-  const plan = d.escenas;
+// `ritmo`: cuánto dura el show de la sala. Sin él, quien abre el enlace podría ir adelante de ella: viaja también sin el juego. Normal no se escribe.
+// Una lista grande ya pasa sola del largo que se busca: ahí sacarle esto no la acorta, y se vería otro show.
+export async function enlaceConShow(p: Proof, d: Resultado, base = location.origin, decorar = (url: string) => url, ritmo: Pace = "normal"): Promise<string> {
+  const plan = d.escenas, largo = ritmo === "normal" ? {} : { ritmo };
+  const armar = async (mas: object): Promise<string> => decorar(await proofUrl({ ...p, ...mas }, base));
+  let show = {};
   if (plan) {
     const vistos = new Set(plan.flatMap(e => e.puestos));
     const partes = plan.map(e => [e.juego, ...e.puestos].join("."));
     // Cuando todos ganan el último lugar no tuvo rival ni escena.
     if (vistos.size + 1 === p.names.length && d.winners.length === p.names.length) {
       partes.push("sin." + d.winners.findIndex((_, i) => !vistos.has(i)));
-    } else if (vistos.size !== d.winners.length) return decorar(await proofUrl(p, base));
-    const show = "1:" + partes.join(":");
-    const transporte = { ...p, show };
-    const link = decorar(await proofUrl(transporte, base));
-    if (link.length <= EVENTO_PRESUPUESTO_CARACTERES) return link;
+    }
+    if (partes.length > plan.length || vistos.size === d.winners.length) show = { show: "1:" + partes.join(":") };
   }
-  return decorar(await proofUrl(p, base));
+  const entero = await armar({ ...show, ...largo });
+  if (entero.length <= EVENTO_PRESUPUESTO_CARACTERES) return entero;
+  const solo = await armar({});
+  if (solo.length > EVENTO_PRESUPUESTO_CARACTERES) return entero;
+  const conLargo = await armar(largo);
+  return conLargo.length > EVENTO_PRESUPUESTO_CARACTERES ? solo : conLargo;
 }
 
 // Catálogo estable de la escena 1 (docs/evento.md): quedan escritos en enlaces ya compartidos, así que no se renombran ni se reutilizan.
 // No importar el kit y sus leyendas en la lectura. Que esté todo el selector lo cuida la prueba.
 const admitidos: readonly Game[] = ["race", "salar", "sapo", "trompo", "pinata", "wheel", "guajojo", "toborochi", "bolillas"];
+
+/** Los que se pueden elegir cuando el enlace no dice con cuál se vio: los del selector, sin las ediciones de temporada. En este orden, siempre. */
+export const DE_LA_CASA: readonly Game[] = admitidos.filter((j) => j !== "salar");
 
 export function escenas(show: unknown, total: number, personas?: number): Escena[] {
   if (typeof show !== "string" || show.length > EVENTO_PRESUPUESTO_CARACTERES || !show.startsWith("1:")) return [];

@@ -351,11 +351,11 @@ export function viaDe(search: string): Via {
 }
 
 /** Saca la marca de la dirección: si alguien copia el enlace de la barra, no viaja con él. */
-export function quitarMarca(): void {
+export function quitarMarca(cual = "o"): void {
   try {
     const q = new URLSearchParams(location.search);
-    if (!q.has("o")) return;
-    q.delete("o");
+    if (!q.has(cual)) return;
+    q.delete(cual);
     const s = q.toString();
     history.replaceState(history.state, "", `${location.pathname}${s ? `?${s}` : ""}${location.hash}`);
   } catch {

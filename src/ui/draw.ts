@@ -29,7 +29,7 @@ import { select } from "../protocol/select";
 import { avisarQueTarda, decirEnLaTarjeta } from "./numero-tarda";
 import { apartarEnElToque, seAbreEnVentana, soltarLoApartado } from "../stellar/billeteras/en-el-toque";
 import { hayModoOficial, network, txUrl } from "../stellar/config";
-import { PROOF_VERSION, type Proof, proofUrl } from "../protocol/proof";
+import { PROOF_VERSION, type Proof } from "../protocol/proof";
 import { copiarEnElGesto, enlacesDelReparto, enviadosDe, filaDeAmigo, mandarEnElGesto, marcarEnviado, mensajeDeAmigo, rotuloDelMensaje } from "./amigo-enlaces";
 import { pideProtegerLaCuenta, protegerLaCuenta } from "./proteger-flujo";
 import { ofrecerPasarAOficial, olvidarPasarAOficial } from "./pasar-a-oficial";
@@ -2772,14 +2772,15 @@ function ponerSegundaAccion(status: HTMLElement, segunda: AccionError): void {
 /**
  * El enlace del comprobante de un sorteo sellado. Consulta exactamente este número, contrato y red; no depende de que el
  * historial local lo contenga, y conserva el hash del sello si existe.
+ * Lleva el juego que vio la sala, y `?terminar`: quien organiza lo abre para terminar de grabarlo, y eso va primero (`src/verify.ts`).
  */
 async function enlaceDelComprobante(sello: NonNullable<typeof app.frozen>, beacon: Beacon): Promise<string> {
-  return proofUrl({
+  return enlaceConShow({
     v: PROOF_VERSION, names: sello.names, round: sello.round, sealedAt: sello.ts,
     prize: sello.prize, net: network.name, contract: network.contractId ?? "",
     id: String(numeroEnLaV2(sello)), signature: beacon.signature,
     ...(sello.sealTx ? { stx: sello.sealTx } : {}),
-  });
+  }, (sello === app.frozen && app.drawn) || { winners: [] }, location.origin, (url) => url.replace("#", "?terminar#"), currentPace());
 }
 
 /**
@@ -3108,7 +3109,7 @@ function playGame(
   // El juego que cuenta este resultado (el último, si se ve de nuevo con otro): quien lo mira desde su celular ve el mismo.
   if (app.drawn) {
     app.drawn.juego = game;
-    if (!orden && !extra.espectador && !extra.sinJuego && !skipMotion() && motorNuevo() && !hayEtiquetas()) {
+    if (!orden && !extra.sinJuego && !skipMotion() && motorNuevo() && !hayEtiquetas()) {
       anotarEscena(app.drawn, game, extra);
     }
   }
@@ -5267,7 +5268,7 @@ async function buildProof(names: string[], winners: number[], roundLink: string)
   try {
     // Sin los modos a la vista el enlace queda como siempre, también el de un orden de turnos (`modoDelComprobante`).
     const modo = modoDelComprobante(names, winners.length, f.prize, modesVisible());
-    link = await enlaceConShow(proof, d, location.origin, url => withMode(url, modo));
+    link = await enlaceConShow(proof, d, location.origin, url => withMode(url, modo), currentPace());
   } catch {
     // Sin comprobante, el QR al menos lleva a la ronda del faro.
     link = roundLink;

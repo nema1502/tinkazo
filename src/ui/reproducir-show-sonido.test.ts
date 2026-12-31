@@ -45,12 +45,18 @@ class Anotado extends Original {
   }
 }
 
-async function abrir(ctx: AudioContext, enVivo: boolean) {
+/** `solo`: nadie tocó para verlo, arranca con la página. */
+async function abrir(ctx: AudioContext, solo: boolean) {
   vi.stubGlobal("AudioContext", function () { return ctx; });
   const { reproducir } = await import("./reproducir-show");
-  const fin = reproducir([{ ...sorteo, enVivo }], ctx);
+  const funcion = { alAbrir: () => undefined, alAchicar: () => document.querySelector("main") as HTMLElement, alVolver: () => undefined };
+  const fin = reproducir([sorteo], ctx, undefined, solo ? funcion : null);
   await vi.waitFor(() => expect(motor.pixi).toHaveBeenCalledTimes(1));
-  return { fin, cerrar: () => (document.querySelector(".rep-x") as HTMLElement).click() };
+  return { fin, cerrar: () => {
+    // Con quien ganó a la vista la equis lo cierra de verdad, haya arrancado solo o no.
+    (document.getElementById("race-canvas") as HTMLElement).dataset.corona = "1";
+    (document.querySelector(".rep-x") as HTMLElement).click();
+  } };
 }
 
 beforeEach(() => {

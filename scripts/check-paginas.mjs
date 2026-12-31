@@ -113,6 +113,8 @@ const ENLACE_AMIGO = "r" + Buffer.from(JSON.stringify({
 const HERRAMIENTAS = [
   {
     p: "verificar",
+    // Abrir un sorteo arranca su show (docs/ux.md, principio 12): acá se mira la página de después.
+    consulta: "&instant=1",
     hash: `#${COMPROBANTE}`,
     listo: "!/working/.test(document.getElementById('verdict').className) && document.getElementById('v-steps').textContent.length > 0",
   },

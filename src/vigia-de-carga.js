@@ -55,10 +55,13 @@
     AVISAR_LENTO = 25;
 
   // El tema y el idioma, con las mismas reglas que la página (`tema-forzado.ts` e `initialLang` en `idioma.ts`).
-  const pide = new URLSearchParams(location.search),
+  const hash = location.hash,
+    pide = new URLSearchParams(location.search),
     tema = pide.get("theme"),
     forzado = tema === "light" || tema === "dark";
   if (forzado) raiz.dataset.theme = tema;
+  // Comprobar nace con un telón (`sitio/comprobar.css`). Quien entra sin un sorteo (`#z` o `#r`) no lo ve ni un cuadro.
+  raiz.dataset.trae = hash[1];
   const oscuro = forzado ? tema === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
   let lengua = pide.get("lang");
   const vale = () => /^(es|en|pt)$/.test(lengua);
@@ -76,7 +79,7 @@
   // (`/verificar.html?demo=1`), y ahí lo que hay ya se lee. Las reglas son las de `vaALaHerramienta` (`portada-carga.ts`).
   const directo =
     /\/(index\.html)?$/.test(location.pathname) &&
-    (/^#(sortear|mis-sorteos|ta|como-se-usa(-fin)?|lista|mesa|premios|listo|(espectador|participante|juntos)=.*)$/.test(location.hash) ||
+    (/^#(sortear|mis-sorteos|ta|como-se-usa(-fin)?|lista|mesa|premios|listo|(espectador|participante|juntos)=.*)$/.test(hash) ||
     ["demo", "pose", "instant", "equipos", "stand"].some((k) => pide.has(k)) ||
     /^(turnos|varias|amigo)$/i.test((pide.get("modo") || "").trim()));
   const [PAPEL, TINTA, PANEL] = oscuro ? ["#171126", "#f6efe2", "#221a33"] : ["#fff6e9", "#191919", "#fff"],
@@ -101,11 +104,11 @@ body:not([data-vista]) .app-only,[data-directo] body:not([data-vista]) .portada-
   // hojas de la página, que están más abajo, van primero.
   if (
     herramienta &&
-    ((location.hash && !/^#(portada|juegos|confiar|para-quien|preguntas)$/.test(location.hash)) ||
+    ((hash && !/^#(portada|juegos|confiar|para-quien|preguntas)$/.test(hash)) ||
       [...pide.keys()].some((k) => !/^(lang|theme|o|nocontar|utm_.*|gclid|fbclid)$/.test(k)))
   )
     setTimeout(() =>
-      (herramienta + (despues && directo && !/=/.test(location.hash) ? ` ${despues}` : "")).split(" ").forEach((nombre) => {
+      (herramienta + (despues && directo && !/=/.test(hash) ? ` ${despues}` : "")).split(" ").forEach((nombre) => {
         const l = crear("link");
         const hoja = /\.css$/.test(nombre);
         l.rel = hoja ? "preload" : "modulepreload";

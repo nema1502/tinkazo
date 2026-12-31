@@ -48,6 +48,7 @@ import { pedirEnElArmado, pedirQueViajo, problemasDePedir } from "./src/pedir-ev
 import { BAJAN_CON_LOS_TEXTOS_DE_LA_PAGINA } from "./src/campana/partes-del-celular";
 import { caraNuevaEnElArmado, enLugarDe, paginaConLaCara, problemasDeLaCaraNueva } from "./src/campana/cara/en-el-build";
 import { TEXTOS_DE_LA_NOCHE, TEXTOS_SIN_LA_NOCHE } from "./src/noche-textos";
+import { TEXTOS_EN_MARCHA } from "./src/en-marcha-textos";
 import { TEXTOS_DE_OTRO_SORTEO } from "./src/otro-sorteo-textos";
 import { AL_ARRANCAR, clavesDeOtrasPaginas, DICCIONARIOS_QUE_SE_SUMAN, lasQueLoBajanSinEstar, leerElSitio, loQueCorreConEl, noContados, pideSacadas, SE_RECORTA, sinEsasClaves } from "./src/textos-de-la-herramienta-en-el-build";
 import { conElEntorno, problemasDelSitioNuevo, problemasDeLasTres, sitioNuevoEnElArmado } from "./src/sitio/prendido";
@@ -105,7 +106,7 @@ function textosPorPagina(): Plugin[] {
       const cargar = () => runnerImport<{ T: Record<"es" | "en", Dict> }>(i18n, { configFile: false, logLevel: "silent" });
       const { module } = await (sitioNuevoEnElArmado(entorno) ? conElEntorno(entorno, process.env, cargar) : cargar());
       const extra = await runnerImport<{ TEXTOS_COSTOS: Record<"es" | "en", Dict> }>(textosDeCostos, { configFile: false, logLevel: "silent" });
-      for (const l of ["es", "en"] as const) Object.assign(module.T[l], extra.module.TEXTOS_COSTOS[l], TEXTOS_SIN_LA_NOCHE[l], TEXTOS_DE_OTRO_SORTEO[l]);
+      for (const l of ["es", "en"] as const) Object.assign(module.T[l], extra.module.TEXTOS_COSTOS[l], TEXTOS_SIN_LA_NOCHE[l], TEXTOS_DE_OTRO_SORTEO[l], TEXTOS_EN_MARCHA[l]);
       if (sitioNuevoEnElArmado(entorno)) for (const l of ["es", "en"] as const) Object.assign(module.T[l], TEXTOS_SITIO[l]);
       if (precioDeEmpresaPrendido(entorno)) {
         const nuevos = await runnerImport<typeof import("./src/sitio/precios-nueva-textos")>(resolve(raiz, "src/sitio/precios-nueva-textos.ts"), { configFile: false, logLevel: "silent" });

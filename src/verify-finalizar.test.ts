@@ -233,7 +233,7 @@ describe("Finalizar el sorteo en el comprobante", () => {
 
   it("el veredicto dice lo mismo antes y después de saber si en esta página se puede", async () => {
     // La página, sin comprobante en el enlace, termina de revisar sola: se espera a que lo diga, para que no pise el detalle.
-    const termino = (): void => expect(document.getElementById("verdict-title")?.textContent).not.toBe("Revisando el sorteo");
+    const termino = (): void => expect(document.getElementById("verdict-title")?.textContent).not.toBe("¡Ya empieza!");
     const { ofrecer: sinVarial } = await pendiente();
     await vi.waitFor(termino);
     // El veredicto del pendiente, como lo pinta la página mientras no se sabe.

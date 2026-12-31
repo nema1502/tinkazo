@@ -7,6 +7,7 @@ import "./movimiento";
 import { anunciarVeredicto, decirEstado } from "./lector";
 import { SE_VEN } from "./cuantos-se-ven";
 import { ofrecerPegarOtro } from "./pegar-otro";
+import { laListaCerrada } from "../lista-cerrada";
 import { sinFlecha } from "./textos";
 import { recargarPagina } from "../se-va";
 
@@ -179,6 +180,22 @@ function pintarGanadores(oro: boolean): void {
   }, () => void (lugar.dataset.cuantos = "0"));
 }
 
+/** Quienes esperan a que empiece el show son los de este sorteo. Salen parejo de toda la lista, sin mirar quién ganó. */
+function llenarElPublico(): void {
+  const lineas = laListaCerrada();
+  if (!lineas?.length) return;
+  for (const publico of document.querySelectorAll(".s-publico")) {
+    const lugares = [...publico.children] as HTMLElement[], n = Math.min(lugares.length, lineas.length);
+    for (const de_mas of lugares.splice(n)) de_mas.remove();
+    conFiguras(async (f) => {
+      // El telón ya se ve: su gente es lo primero que baja del 3D, y es la misma que después juega.
+      f.yaSeVio();
+      const de = await f.conLaLista(lineas);
+      lugares.forEach((lugar, i) => f.ponerCara(lugar, de(lineas[Math.floor((i * lineas.length) / n)] ?? ""), 128));
+    });
+  }
+}
+
 /** La lista con su personaje al lado de cada nombre. */
 function vestirLaLista(): void {
   const lista = $("v-names");
@@ -213,6 +230,7 @@ mirar("checks", pintar, { childList: true });
 mirar("v-winners", pintar, { childList: true });
 mirar("v-names", () => {
   vestirLaLista();
+  llenarElPublico();
   pintar();
 }, { childList: true });
 mirar("sec-seals", pintar, { attributes: true, attributeFilter: ["style"] });
