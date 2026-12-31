@@ -106,6 +106,7 @@ const abrir = (d: DatosEspectador, op: OpcionesDeLaVista = {}): boolean =>
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date", "performance"] });
   vi.setSystemTime(NACE - 30_000);
+  localStorage.clear();
   for (const f of [h.fetchRound, h.showALaPar, h.showDelEspectador, h.jugar, h.cancelar, h.actualizar, h.soltar]) f.mockReset();
   h.verifyRoundAsync.mockReset().mockResolvedValue(true);
   h.fetchRound.mockResolvedValue({ round: R, signature: h.firma });
@@ -304,6 +305,9 @@ describe("sin show en el celular (menos movimiento, sin el motor nuevo)", () => 
     await vi.advanceTimersByTimeAsync(fin - performance.now() - 200);
     expect(capa().querySelector(".espectador-ganadores")).toBeNull();
     await vi.advanceTimersByTimeAsync(400);
+    // No aparece de golpe: antes cuenta tres (#955).
+    expect([capa().querySelector(".espectador-ganadores"), capa().querySelector(".jv-tres")?.textContent]).toEqual([null, "3"]);
+    await vi.advanceTimersByTimeAsync(3_000);
     expect(capa().querySelector(".espectador-ganadores")).not.toBeNull();
   });
 

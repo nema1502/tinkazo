@@ -154,7 +154,8 @@ export function crearMundo(donde: HTMLElement, o: OpcionesDelMundo): Mundo {
     return dormida.ven;
   };
 
-  const pantalla = (): Pantalla => pantallaDelMundo(donde.clientWidth || innerWidth, donde.clientHeight || innerHeight);
+  // La de esta capa y no la del estadio: en el celular de quien mira, abajo queda su nombre, y nadie corre detrás de él.
+  const pantalla = (): Pantalla => pantallaDelMundo(capa.clientWidth || innerWidth, capa.clientHeight || innerHeight);
 
   const LETRA_MEDIDA = 20;
   /** El ancho de un texto con la letra de los nombres, en letras. */

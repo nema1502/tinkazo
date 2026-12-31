@@ -5,7 +5,7 @@ import { TOPE_DEL_3D, TOPE_DEL_PLAN } from "../games/tope-del-3d";
 import { hasWebGL } from "../games/webgl";
 import { T, getLang, t } from "../i18n";
 import type { Game } from "../state";
-import { esSoloMirar } from "../solo-mirar";
+import { esSoloMirar, showTranquilo } from "../solo-mirar";
 import { LECTURA_DE_LA_TARJETA_S, lecturaMinimaS } from "../arranque-del-show";
 import { llegarAlJuego, puntosDeEspera } from "./espera-viva/index";
 import { pantallaDelShow } from "./show/enganche";
@@ -148,7 +148,7 @@ function reglaDeLaRueda(game: Game, people: number, prizes: number, orden: boole
  * gente va saliendo. Con el motor anterior, en un orden y en el stand, la que ya tiene.
  */
 function reglaSinRueda(game: Game, prizes: number, orden: boolean, stand: boolean, motorNuevo: boolean): string | undefined {
-  if (game !== "wheel" || orden || stand || !motorNuevo || hasWebGL()) return undefined;
+  if (game !== "wheel" || orden || stand || !motorNuevo || (hasWebGL() && !showTranquilo())) return undefined;
   return prizes > 1 ? "gcWheelMundoMany" : "gcWheelMundo";
 }
 

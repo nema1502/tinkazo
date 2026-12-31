@@ -36,5 +36,9 @@ body .renglon.renglon.renglon .cortina-t { font-size: 18px; letter-spacing: 0; }
 .juntos .espectador-acc button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 .juntos .espectador-acc [aria-busy="true"] { opacity: .6; }
 .jv-sigue { font-size: clamp(18px, 4vw, 24px); font-weight: 800; color: var(--ink2); max-width: 30ch; text-wrap: balance; }
+/* El 3, 2, 1 de quien se entera de algo que no pudo ver en su show. */
+.jv-tres { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; background: #171126; color: #ffd24d; font-size: min(46vh, 60vw); font-weight: 900; line-height: 1; }
+.jv-tres b { animation: jv-entra 300ms cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+.juntos .jv-cerrado { opacity: 0.75; }
 @keyframes jv-entra { from { transform: scale(0.7); opacity: 0; } to { transform: none; opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .jv-mio { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .jv-mio, .jv-tres b { animation: none; } }
