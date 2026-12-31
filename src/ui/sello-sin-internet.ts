@@ -55,7 +55,12 @@ export function vigilarInternet(sigueSolo: () => boolean, mirar: typeof comoEsta
   const sin = (): boolean => sinSalida(como);
   const perdido = (): boolean => como === "sin" || (como === "mudo" && Date.now() - ultimo >= SIN_AVANZAR_MS);
   /** Que nadie conteste no es lo mismo que no tener internet: se dice lo que se sabe. */
-  const queDecir = (): string => (como === "mudo" ? (sigueSolo() ? "selloInternetMudoSolo" : "selloInternetMudo") : sigueSolo() ? "selloSinInternetSolo" : "selloSinInternet");
+  let sesionCerrada = false;
+  const queDecir = (): string => {
+    const sigue = !sesionCerrada && sigueSolo();
+    if (como === "mudo") return sigue ? "selloInternetMudoSolo" : "selloInternetMudo";
+    return sigue ? "selloSinInternetSolo" : "selloSinInternet";
+  };
   const boton = (): HTMLElement | null => document.getElementById(`${ID_DE_LA_LINEA}-no`);
   const linea = (): void => {
     const ya = document.getElementById(ID_DE_LA_LINEA);
@@ -112,6 +117,13 @@ export function vigilarInternet(sigueSolo: () => boolean, mirar: typeof comoEsta
     if (sin() || navigator.onLine === false || Date.now() - ultimo >= QUIETO_MS) void preguntar();
   }, CADA_MIRADA_MS);
   const cambio = (): void => void preguntar();
+  // El sello pendiente sigue siendo de la cuenta anterior. No prometer que se va a retomar al volver la red.
+  const alCambiarSesion = (e: Event): void => {
+    if ((e as CustomEvent<string | null>).detail !== null) return;
+    sesionCerrada = true;
+    if (sin()) linea();
+  };
+  document.addEventListener("tinkazo:sesion", alCambiarSesion);
   addEventListener("online", cambio);
   addEventListener("offline", cambio);
   return {
@@ -146,6 +158,7 @@ export function vigilarInternet(sigueSolo: () => boolean, mirar: typeof comoEsta
       suelta = true;
       como = "bien";
       clearInterval(reloj);
+      document.removeEventListener("tinkazo:sesion", alCambiarSesion);
       removeEventListener("online", cambio);
       removeEventListener("offline", cambio);
       linea();

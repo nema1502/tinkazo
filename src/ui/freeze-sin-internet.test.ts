@@ -622,6 +622,23 @@ describe("internet se corta con el sello de la llave en camino", () => {
     }
   });
 
+  it("si se cierra la sesión mientras espera, deja de prometer que sigue sola antes de que vuelva internet", async () => {
+    const { sello } = await cortado();
+    try {
+      await esperando();
+      expect(linea()).toBe("No tenés internet. Sigo solo apenas vuelva.");
+      h.cuenta = null;
+      document.dispatchEvent(new CustomEvent("tinkazo:sesion", { detail: null }));
+      await vi.waitFor(() => expect(linea()).toBe("No tenés internet."), espera);
+    } finally {
+      vuelve();
+      await sello;
+      h.cuenta = "GAAA";
+    }
+    expect(pedidos).toHaveLength(1);
+    expect(h.sealOnChain).not.toHaveBeenCalled();
+  });
+
   it.each([
     ["se cerró la sesión, la lista se abre: nadie más la iba a abrir, y la tecla quedaba apagada", null, false],
     ["sigue la misma, la lista sigue cerrada hasta saber en qué quedó", "GAAA", true],
