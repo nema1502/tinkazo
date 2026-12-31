@@ -111,9 +111,10 @@ const check = (name, ok, detail = "") => {
 const PASOS = { esperando: "sellada y esperando", ronda: "ronda lista", resultado: "resultado" };
 
 /** Una pestaña al tamaño pedido, con lo que haya que inyectar antes de que cargue. */
-async function abrir(browser, tamano, url, preludio = "") {
+async function abrir(browser, tamano, url, preludio = "", quieto = false) {
   const page = await browser.open("about:blank");
   await page.send("Emulation.setDeviceMetricsOverride", { width: tamano.ancho, height: tamano.alto, deviceScaleFactor: 1, mobile: tamano.celular, screenWidth: tamano.ancho, screenHeight: tamano.alto });
+  if (quieto) await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
   if (preludio) await page.send("Page.addScriptToEvaluateOnNewDocument", { source: preludio });
   await page.send("Page.navigate", { url });
   return page;
@@ -203,11 +204,11 @@ async function paginas(browser, pantalla, tema) {
   const tamano = { nombre, ancho, alto, celular, secundario: reglas.paginas.secundario, principal: reglas.paginas.principal };
   console.log(`\n${nombre} ${ancho}×${alto} · ${tema} · piso ${tamano.secundario}/${tamano.principal}`);
   const presupuesto = { n: MAX_CAPTURAS };
-  for (const [pagina, ruta] of PAGINAS) {
+  for (const [pagina, ruta, quieto] of PAGINAS) {
     if (soloPaginas.length && !soloPaginas.includes(pagina)) continue;
     const [camino, hash] = rutaDe(ruta).split("#");
-    const url = `${base}${camino}?theme=${tema}&lang=es${hash ? `#${hash}` : ""}`;
-    const page = await abrir(browser, tamano, url);
+    const url = `${base}${camino}${camino.includes("?") ? "&" : "?"}theme=${tema}&lang=es${hash ? `#${hash}` : ""}`;
+    const page = await abrir(browser, tamano, url, "", quieto);
     try {
       await page.waitFor("document.readyState === 'complete'", 30_000);
       await sleep(1200);

@@ -19,7 +19,7 @@ import { isSecretSanta } from "./modos/amigo";
 import { isTurnOrder } from "./modos/turnos";
 import { getLang, onLangChange, texto as t, textos } from "./idioma";
 import { contarLaListaCerrada } from "./lista-cerrada";
-import { avatar, motionReduced } from "./state";
+import { avatar, instantMode, motionReduced } from "./state";
 import { HUELLAS_DE_EJEMPLO } from "./ejemplo";
 import { empiezaElCodigo, esCodigo, esElCodigo, tieneCodigos } from "./forma-de-codigo";
 import { QUICKNET, fetchRound, roundTime, roundUrl } from "./protocol/quicknet";
@@ -35,6 +35,7 @@ import { leerRegistroConRespaldo } from "./registro-con-respaldo";
 import { PLAZO_DEL_RELAY_MS, conPlazo } from "./pedido-con-plazo";
 import { preguntarYa, todaviaNo } from "./numero-recien";
 import { callarQuienGano } from "./callar-quien-gano";
+import { anotarQueVioElShow, claveDelShow } from "./shows-vistos";
 import type { ChainHistory, ChainRaffle } from "./stellar/seals";
 import { detalleDeLaRed, rotuloDelModo, rotuloDelVeredicto } from "./verificacion-modo";
 import { codigoDelSello, detalleDelHistorial, detalleSinHistorial, detalleTecnico, porQueDelHistorial, porQueNoCuadra, porQueSinHistorial, queHacer } from "./verificacion-textos";
@@ -871,6 +872,8 @@ function contar(proof: Proof, r: Revision): void {
     if (atestiguado && delHistorial && proof.noche) void cargarNoche(proof, r, null);
     if (r.veredicto === "pendiente" && !seVaAGrabar) void offerToFinish(proof, r).catch(() => undefined);
   }
+  // Quién ganó ya está escrito acá: la página de su evento no se lo vuelve a esconder.
+  if (!instantMode && !document.body.classList.contains("s-callado")) anotarQueVioElShow(claveDelShow(r));
 
   if (r.veredicto === "verde") {
     // Lo que se cerró con la lista puede decir que no es el primer sorteo, aunque el otro no se encuentre.

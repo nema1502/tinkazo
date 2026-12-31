@@ -11,6 +11,7 @@ import { usePixi } from "../games/engine";
 import { conTope, TOPE_DEL_3D } from "../games/tope-del-3d";
 import { modesVisible } from "../modos/bandera";
 import { seCuentaPorPersona } from "../participaciones";
+import { anotarQueVioElShow, claveDelShow } from "../shows-vistos";
 import { crearAtrasCierra, type AtrasCierra } from "./atras-cierra";
 import { iniciarControlesDelEstadio } from "./estadio-controles";
 import { CARD_SECONDS, showGameCard } from "./gamecard";
@@ -37,6 +38,8 @@ export interface SorteoAVer {
   readonly suplentes?: readonly number[];
   /** Arranca con el número recién salido: no es una repetición, y no lo dice. */
   readonly enVivo?: boolean;
+  /** Arranca solo como ese, y su número salió hace rato: dice que es una repetición. */
+  readonly yaPaso?: boolean;
 }
 
 const LLAMA = `<span class="wm-llama" aria-hidden="true"><svg viewBox="-1 -3 24 28"><path d="M2 11h16v7H2zM15 3h4v10h-4zM14 0h8v4h-8zM20-2h2v3h-2zM3 18h2.5v6H3zM8 18h2.5v6H8zM12.500 18H15v6h-2.500zM16 18h2.500v6H16zM0 9h3v4H0z"/></svg></span>`;
@@ -255,7 +258,7 @@ export async function reproducir(sorteos: readonly SorteoAVer[], sonido: AudioCo
     salida.cerrada = true;
     avisar();
   };
-  const enVivo = sorteos.every((s) => s.enVivo), arriba = loDeArriba(cerrar, enVivo), freno = frenarElToqueDeMas();
+  const enVivo = sorteos.every((s) => s.enVivo), arriba = loDeArriba(cerrar, enVivo && !sorteos.some((s) => s.yaPaso)), freno = frenarElToqueDeMas();
   // Antes que la tarjeta y la escena, que con esas teclas saltan o cierran solo lo suyo.
   const conTeclas = (e: KeyboardEvent): void => {
     // Con el foco en la equis, Enter y espacio la aprietan a ella: el clic lo hace el navegador.
@@ -351,5 +354,8 @@ export async function reproducir(sorteos: readonly SorteoAVer[], sonido: AudioCo
     delete body.dataset.showMomento;
     if (conElMundo === undefined) delete body.dataset.mundo;
   }
-  return !salida.cerrada || salida.vio;
+  const vio = !salida.cerrada || salida.vio;
+  // Ya lo sabe: ninguna página de este aparato se lo vuelve a esconder.
+  if (vio) for (const s of sorteos) anotarQueVioElShow(claveDelShow(s.r));
+  return vio;
 }

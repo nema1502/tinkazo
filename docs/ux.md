@@ -702,6 +702,23 @@ Quien mira entra una vez y se queda. El enlace nace con la lista, antes de sorte
 
 En una campaña de empresa, en un Amigo secreto, en la demo, en el ensayo y en el stand no hay enlace del evento.
 
+**La página del evento también es su show** (30 de diciembre de 2026, `src/evento-shows.ts`). Es la que abre quien no estuvo, con todos los sorteos en un solo enlace. Quién ganó cada uno se descubre viendo su show, nunca de golpe en un texto, un dibujo o una lista.
+
+- **El primero que esa persona no vio arranca solo**, apenas se comprueba y sin esperar a los demás. Al terminar, la página baja a su tarjeta, con quien ganó y su premio en alto, y el lector de pantalla lo dice. La tecla de abajo es Ver el que sigue, y nada más arranca sin un toque.
+- **Uno que no se vio tiene su tarjeta viva**: el premio en el escenario, Ver el show y nada más. No dice que falta algo ni pone una cara seria. Sin premio, el título no lo anuncia en grande. Su comprobante, que dice quién ganó, llega con el show. Mientras el show se prepara, su botón lo dice ahí mismo y los otros esperan.
+- **Cerrarlo a la mitad no dice nada.** Su tarjeta y la tecla ofrecen Volver al show, y quién ganó aparece cuando termina. Si la persona ve otro, la tecla pasa a Ver el que sigue, y el que dejó espera en su tarjeta.
+- **Se recuerda en ese aparato** (`src/shows-vistos.ts`), por la ronda, la huella de la lista y cuántos salieron, sin ningún nombre: es lo que decide quién ganó, y no cambia con el enlace. Lo anotan esta página, la de comprobar y cualquier show que se vuelve a ver. Todavía no lo anotan la página en vivo ni el celular de quien estuvo en la sala. Quien ya los vio todos ve el evento entero, con Mandar como tecla y un solo Ver el show arriba, que los pasa seguidos (sin video en ese aparato, va en Lo que se comprobó de cada uno). Ver el video, que nombra a todos, sale recién ahí.
+- **A quien organiza no se le esconde nada** (`src/visto-al-sortear.ts`): ya vio cada show en su pantalla, y lo dice Mis sorteos de ese aparato, también de los de antes. En otro aparato suyo los ve como cualquiera.
+- **Los suplentes no ganaron**: el show corona solo a quienes ganan, según lo sellado, y la tarjeta dice a los suplentes aparte.
+- **Dice que es una repetición**, también el que arranca solo: el sorteo ya terminó.
+- **Lo que lo cuenta de costado también espera** (`callado`, en `src/evento.ts`): quién salió de la lista desde la tanda anterior, a quién se le pagó, y a quién nombra un enlace que no coincide.
+- **Un sorteo que no cuadra se dice como siempre**, sin nombrar a nadie, y no tiene show. Un orden de turnos sale entero, como en la herramienta.
+- **Sin juego en el enlace** se juega uno del selector que ande con esa gente y esos premios. Sale de la huella de la lista: todos los que abren el mismo sorteo ven el mismo, y cambia solo si cambian los juegos del selector.
+- **Si el show no llega**, tampoco con la red colgada, el que arrancó solo se puede pedir con un toque, y si lo tocaron mientras se preparaba ya cuenta como pedido. Si tampoco llega así, su tarjeta cuenta 3, 2, 1 y lo revela: nadie se queda sin saber.
+- **Con menos movimiento** en el aparato no arranca nada solo. La tecla dice Ver el show.
+- **Una sola tecla, y los mismos tres botones.** Mientras falte un show, la barra es Ver el que sigue, Mandar y Copiar enlace. Sortear con Tinkazo vuelve al final. En una pantalla baja la barra va en chico y sigue a la vista.
+- **Lo que falta.** La página de un evento con el contrato nuevo (`src/verify-v3.ts`), que todavía no abre nadie, nombra a quienes ganaron apenas comprueba. Antes de abrirla necesita lo mismo: el show de cada sorteo, sus tarjetas cerradas hasta verlo, y que el título, el mensaje que se manda, el orden y los suplentes esperen también. El recibo no guarda con qué juego se vio cada uno, así que va el de la casa.
+
 ## El resultado y las pantallas sueltas (20 de noviembre de 2026)
 
 Mismo pedido que la espera: menos texto, sin cambiar ningún camino. Los mismos botones hacen lo mismo.
