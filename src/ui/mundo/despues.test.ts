@@ -1347,6 +1347,32 @@ describe("un sorteo que no se sabe reponer", () => {
 });
 
 describe("desde el toque de sortear hasta el juego", () => {
+  it("con cinco premios se puede correr la fila sin abrir nada, aun al repintar, y al volver se respetan los bloqueos ajenos", async () => {
+    guardar({ sello: sello({ numWinners: 5, prize: `${PREMIOS}, 4.º premio: Libro, 5.º premio: Taza` }) });
+    const { app } = await armar();
+    await hasta(() => expect(tecla()).toBe("Ver el juego"));
+    const fila = $("mundo-salieron"), marcha = await import("../sorteo-en-marcha");
+    expect(salieron()).toEqual(["Taza", "Libro", "Termo", "Polera", "Bici"]);
+    expect(fila.hasAttribute("inert")).toBe(false);
+    const primero = fila.firstElementChild!;
+    primero.setAttribute("inert", "");
+    marcha.marcarEnMarcha(app.frozen as object);
+    await hasta(() => expect(document.body.hasAttribute("data-mundo-sortea")).toBe(true));
+    const pintadas = vi.spyOn(fila, "toggleAttribute");
+    for (let i = 0; i < 2; i++) {
+      pintadas.mockClear();
+      document.dispatchEvent(new CustomEvent("tinkazo:paso", { detail: { paso: 2 } }));
+      await hasta(() => expect(pintadas).toHaveBeenCalledWith("inert", true));
+      expect(fila.hasAttribute("inert")).toBe(false);
+      expect(fila.querySelectorAll(":scope > .mu-premio[inert]")).toHaveLength(5);
+      expect(fila.querySelector("button, .mu-salio")).toBeNull();
+    }
+    marcha.soltarLaMarcha(app.frozen as object);
+    await hasta(() => expect(document.body.hasAttribute("data-mundo-sortea")).toBe(false));
+    expect(primero.hasAttribute("inert")).toBe(true);
+    expect(fila.querySelectorAll(":scope > [inert]")).toHaveLength(1);
+  });
+
   it("si el número tarda no se cambia de juego ni se abre ninguna ventana, y al terminar vuelve", async () => {
     guardar({ sello: sello() });
     const { app } = await armar();

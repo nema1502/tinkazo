@@ -80,6 +80,16 @@ describe("con el zoom al 200 % y una falla al sellar", () => {
   });
 });
 
+describe("la caja de la red en el celular (#593)", () => {
+  const mundo = hoja("mundo/mundo.css");
+  it("a 360 el botón cede ancho a la frase sin recortar su texto", () => {
+    const chico = mundo.split("@media (max-width: 420px) {")[1]?.split("\n}")[0] ?? "";
+    const boton = pone(chico, ".mu-hoja #red-estado .red-frase .mini");
+    expect(boton).toContain("white-space: normal");
+    expect(boton).toContain("max-width: 116px");
+  });
+});
+
 describe("con cinco premios, se ven todos y enteros", () => {
   const mundo = hoja("mundo/mundo.css"), premios = readFileSync(join(process.cwd(), "src/ui/mundo/premios.ts"), "utf8");
   it("antes de sellar el premio va en tres renglones, y al cerrar su ventana la repisa vuelve al primero", () => {
@@ -90,6 +100,9 @@ describe("con cinco premios, se ven todos y enteros", () => {
   });
   it("acostado, con un aviso en la espera, los premios al costado se leen enteros en dos renglones, sin cortar palabras", () => {
     const enLaEspera = "body[data-mundo-despues]:not([data-mundo-salio]) .mu-hoja:has(#red-estado > *) .mu-repisa:not(:has(.mu-salio))";
+    const fila = enLaEspera.replace(" .mu-repisa", " .mu-escena > .mu-repisa");
+    expect(pone(mundo, fila)).toContain("scrollbar-width: thin");
+    expect(pone(mundo, ".mu-escena > .mu-repisa")).toContain("overflow: auto hidden");
     const nombre = pone(mundo, `${enLaEspera} .mu-n`);
     for (const regla of ["white-space: normal", "overflow-wrap: normal", "min-width: min-content", "max-width: calc(var(--renglon"]) expect(nombre).toContain(regla);
     // Uno largo, que en otros carteles va con el medio cortado, acá va entero.

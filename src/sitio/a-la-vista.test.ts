@@ -230,7 +230,7 @@ describe("la caja de la red en la pantalla del mundo", () => {
 
   it("acostado, con un aviso de la red la hoja también cede: el nombre del evento, Cambiar juego, Ver detalle y lo de la escena", () => {
     document.body.dataset.mundoVivo = "";
-    document.body.innerHTML = '<main><section id="sec-participants"><div class="mu-hoja"><div class="mu-escena" data-modo="sorteo"><div class="ea-lugar"></div><div class="mu-cortas"></div><div class="mu-repisa"></div><div class="mu-nivel"><div class="mu-abajo"></div></div></div><div id="momento-mesa"><div id="tecla"><p id="seal-status" class="txstatus" style="display: none"></p><div id="red-estado" class="red-estado rojo" style="display: block"><p>x</p></div><details class="txdetalle"></details></div></div></div></section></main>';
+    document.body.innerHTML = '<main><section id="sec-participants"><div class="mu-hoja"><div class="mu-escena" data-modo="sorteo"><div class="ea-lugar"></div><div class="mu-repisa"><button class="mu-premio"></button></div><div class="mu-salen mu-cortas"></div><div class="mu-nivel"><div class="mu-abajo"></div></div></div><div id="momento-mesa"><div id="tecla"><p id="seal-status" class="txstatus" style="display: none"></p><div id="red-estado" class="red-estado rojo" style="display: block"><p>x</p></div><details class="txdetalle"></details></div></div></div></section></main>';
     const tomar = (q: string): Element => document.querySelector(q) as Element;
     const evento = tomar(".ea-lugar"), cortas = tomar(".mu-cortas"), repisa = tomar(".mu-repisa"), cambiar = tomar(".mu-abajo"), detalle = tomar(".txdetalle");
     const caja = tomar("#red-estado") as HTMLElement;
@@ -246,10 +246,19 @@ describe("la caja de la red en la pantalla del mundo", () => {
     // A menos de 700 px de ancho mandan las reglas del celular corto. Con un botón, ceden los dos primeros.
     caja.className = "red-estado amarillo";
     for (const p of ACOSTADOS) expect(mirar(p), `${p.ancho}x${p.alto}`).toEqual([p.ancho >= 700, p.ancho >= 700, false, true, true]);
-    // Y no baja al lugar de Ver detalle, donde tapa a la gente.
-    for (const p of ACOSTADOS) expect(cascada(["src/styles.css", "src/ui/mundo/mundo.css"], p)(caja, "margin-bottom") === "56px", `${p.ancho}x${p.alto}`).toBe(p.ancho >= 700);
+    // Sin el detalle no se reserva su alto: los premios y Cómo salen comparten una fila para dejar lugar a la gente.
+    for (const p of ACOSTADOS) {
+      const de = cascada(["src/styles.css", "src/ui/mundo/mundo.css", "src/ui/mundo/como-salen.css"], p), donde = `${p.ancho}x${p.alto}`;
+      expect(de(caja, "margin", "margin-bottom"), donde).toBe("8px 0");
+      expect(de(tomar(".mu-premio"), "flex-direction"), donde).toBe("row");
+      expect([de(repisa, "align-self"), de(repisa, "width"), de(repisa, "height"), de(repisa, "margin")], donde).toEqual(["flex-start", "40%", "52px", "0 0 -52px"]);
+      expect([de(cortas, "align-self"), de(cortas, "width"), de(cortas, "margin", "margin-block")], donde).toEqual(["flex-end", "59%", "0"]);
+    }
     caja.insertAdjacentHTML("beforeend", '<div class="red-sub"><button class="mini">x</button></div>');
-    for (const p of ACOSTADOS) expect(mirar(p), `${p.ancho}x${p.alto}`).toEqual([false, false, false, true, true]);
+    for (const p of ACOSTADOS) {
+      expect(mirar(p), `${p.ancho}x${p.alto}`).toEqual([false, false, false, true, true]);
+      expect(cascada(["src/styles.css", "src/ui/mundo/mundo.css"], p)(tomar(".mu-premio"), "flex-direction"), `${p.ancho}x${p.alto}`).toBe("column");
+    }
     // Mientras sale el número el lugar de arriba queda: sin él, la flecha del juego se metía debajo de la cabecera. Los premios también:
     // van al costado, sin sacarle alto a la gente. Con quien ya ganó a la vista, donde siempre.
     const DE_COSTADO = ACOSTADOS.filter((p) => p.ancho >= 700), HOJAS = ["src/styles.css", "src/ui/mundo/mundo.css"];
