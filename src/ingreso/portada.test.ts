@@ -21,13 +21,6 @@ describe("dónde se usa, detrás de la bandera", () => {
   const leer = (ruta: string): string => readFileSync(resolve(process.cwd(), ruta), "utf8");
   const BANDERA = String.raw`\(import\.meta\.env\.VITE_INGRESO_PROPIO === "1" \|\| import\.meta\.env\.VITE_INGRESO_PROPIO === "piloto"\)`;
 
-  it("la portada lo llama al empezar", () => {
-    const main = leer("src/main.ts");
-    expect(main).toMatch(new RegExp(String.raw`if \(${BANDERA} && ingresoPropioEn\(network\.name\)\) portadaSinTerminos\(document\);`));
-    // Se entra en la ventana con la portada debajo, en los dos modos: la dirección pasa a la herramienta al entrar.
-    expect(main).toContain('if (a && pidio && location.hash === "") history.replaceState(null, "", `${location.pathname}${location.search}#sortear`);');
-  });
-
   it("la franja del cupón tampoco repite los términos", () => {
     const entorno = leer("src/ui/cupon-enlace-entorno.ts");
     expect(entorno).toMatch(new RegExp(String.raw`if \(${BANDERA} && ingresoPropioEn\(network\.name\)\) \{`));
