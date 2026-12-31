@@ -26,6 +26,7 @@ import { CLAVE_CANJES_SIN_RESPUESTA, TOPE_TOKEN_MS, VENTANA_TOKEN_MS } from "../
 import type { EstadoOficial, OpcionesDeActivar, ResultadoDeActivar } from "../stellar/wallet-pollar";
 import { TRAS_EL_VOTO_MS, VOTO_EN_VUELO_MS } from "../stellar/activacion-intento";
 import { alTeclado } from "./al-teclado";
+import { laUsaOtraPestana } from "./cambiar-de-cuenta";
 import { ocultarCorreo } from "./cuenta-estado";
 import { contarPasoOficial } from "./contadores";
 import {
@@ -2765,6 +2766,7 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     correr("cerrando");
     pintar();
     let vencio = false;
+    let ocupada = false;
     try {
       // Con tope: una red colgada (un portal del wifi) no deja a nadie encerrado en el paso. Si vence, el paso se cierra
       // igual y el cierre de sesión sigue de fondo.
@@ -2772,8 +2774,12 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
       await conTopeSimple(Promise.resolve().then(() => salidas.cerrarSesion(y === "entrar" ? { paraCambiar: true } : undefined)), TOPE_CERRAR_MS);
     } catch (e) {
       vencio = mensaje(e) === "tope";
+      ocupada = laUsaOtraPestana(e);
     }
-    cerrar(false, true);
+    // Si otra pestaña está usando la cuenta no se cerró ninguna sesión: el aviso queda a la vista, sin el paso encima, y el foco vuelve al
+    // botón que abrió el paso, que lo abre otra vez.
+    cerrar(false, !ocupada);
+    if (ocupada) return;
     // Con el cierre todavía en curso no se vuelve a entrar: al terminar borraría la sesión nueva.
     if (y === "entrar" && !vencio) await Promise.resolve(salidas.entrarDeNuevo()).catch(() => undefined);
   }

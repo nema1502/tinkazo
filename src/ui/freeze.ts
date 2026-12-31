@@ -1,6 +1,7 @@
 import { $ } from "../dom";
 import { marcaDeTiempo } from "../stellar/marca-de-tiempo";
 import { T, getLang, onLangChange, t } from "../i18n";
+import { cerrarParaCambiar } from "./cambiar-de-cuenta";
 import { conMarcaDePrueba } from "./bases-de-prueba";
 import { mandarTexto } from "./mandar";
 import {
@@ -22,7 +23,7 @@ import {
 import { campanaDeLaLista, esListaDeCampana, hayCampanaActiva, listaCambiadaDeLaCampana } from "../campana/en-curso";
 import { esLineaDePersona } from "../campana/forma-persona";
 import { ponerPaso } from "../campana/puente";
-import { TEXTOS_SALA_CAMPANA } from "../campana/textos-sala";
+import { TEXTOS_DEL_SELLO } from "../campana/textos-del-sello";
 import { avisarCambioConQr } from "./espectadores-de-la-sala";
 import { ANCLA_ANTES_S, anclaDeLaRondaUnaVez, horaDeLaRonda, medirElReloj, partirDelDesfase } from "../reloj-de-la-ronda";
 import { ahoraEnLaRed, anotarLaHoraDeLaRonda, conocerLaHora, correccionDelReloj, desfaseConocido, laHoraEstaAlDia } from "../stellar/hora-de-la-red";
@@ -643,13 +644,13 @@ function soltarLoPedido(): void {
 
 /**
  * Una lista de campaña de empresa que no se puede sellar como está: la línea de por qué, en la caja de los errores del sello.
- * Usa los textos del panel de quien organiza (`campana/textos-sala.ts`), con la cuenta o la cantidad que corresponde.
+ * Usa los textos del panel de quien organiza (`campana/textos-del-sello.ts`), con la cuenta o la cantidad que corresponde.
  */
 function frenarLaCampana(clave: string, vars: Record<string, string> = {}): void {
   const status = $("seal-status");
   status.style.display = "block";
   status.className = "txstatus bad";
-  let texto = TEXTOS_SALA_CAMPANA[getLang()][clave] ?? "";
+  let texto = TEXTOS_DEL_SELLO[getLang()][clave] ?? "";
   for (const [k, v] of Object.entries(vars)) texto = texto.split(`{${k}}`).join(v);
   status.textContent = texto;
   verError(status);
@@ -1693,7 +1694,8 @@ export async function freeze(opciones: OpcionesDeSellado = {}): Promise<void> {
     // Con el ingreso propio, si la tecla dice otra cosa que Sellar (Dejá tu cuenta lista, los sorteos del mes, Sumar sorteos), su
     // toque hace eso, que es lo que la persona leyó antes de tocar. Nada nuevo aparece al sellar.
     // Con un sello de esta lista en duda, el toque pregunta por él primero (la ruta 9): la tecla tampoco dice otra cosa.
-    if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && !(currentSession() !== null && laListaQuedoSinResolver()) && (laTeclaPerdioLaLlave() || tocarLaTecla(datosDeLaTecla(), getLang() === "en" ? "en" : "es"))) return;
+    // Seguir sin sello se eligió en la caja de la red, que tapaba esa tecla: hace eso.
+    if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && !(currentSession() !== null && laListaQuedoSinResolver()) && !opciones.sinSello && (laTeclaPerdioLaLlave() || tocarLaTecla(datosDeLaTecla(), getLang() === "en" ? "en" : "es"))) return;
     sigue = true;
   } finally {
     // Un toque que esperaba para seguir solo y no llega a sellar ya terminó: no queda en curso hasta que venza su tope.
@@ -1738,10 +1740,10 @@ export async function freeze(opciones: OpcionesDeSellado = {}): Promise<void> {
       }
       // Desde acá cada camino dice lo suyo: la línea de un toque de antes se va.
       lineaDeLaEspera(null, "es");
-      const conLlave = llaveDelSello?.sellarConLlave(opciones as { sinLlave?: boolean }, paginaDelSello()) ?? null;
+      const pagina = paginaDelSello();
+      const conLlave = llaveDelSello?.sellarConLlave(opciones as { sinLlave?: boolean }, pagina) ?? null;
       if (conLlave) {
-        const internet = vigilarInternet(() => false);
-        await conLlave.finally(() => internet.soltar());
+        await seguirConLaLlave(conLlave, opciones, pagina);
         return;
       }
     }
@@ -1781,6 +1783,54 @@ export async function freeze(opciones: OpcionesDeSellado = {}): Promise<void> {
     sellandoYa = false;
     marcarTocoSellar(false);
     if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) anotarSelloEnCurso(false);
+  }
+}
+
+/**
+ * El toque que tomó la llave, hasta el final. Si internet se corta con su sello en camino y no se sabe si entró, la página espera a que
+ * vuelva y pregunta por ESE sello (`soloPreguntar`, la ruta 9): nunca pide otro desbloqueo ni firma otro. No sigue sola si la persona
+ * lo dejó, si pasó lo que vale su toque (`VIDA_DEL_TOQUE_MS`), si la lista cambió o si ya no es la misma sesión: la tecla queda para
+ * tocarla, y ese toque también pregunta primero.
+ */
+async function seguirConLaLlave(toque: Promise<void>, opciones: OpcionesDeSellado, pagina: PaginaDelSello): Promise<void> {
+  const btn = $<HTMLButtonElement>("btn-freeze");
+  const desde = opciones.tocadoEn ?? Date.now();
+  const huella = bytesToHex(listHash(parseNames()));
+  const quien = currentSession()?.address ?? null;
+  const esLaMisma = (): boolean => (currentSession()?.address ?? null) === quien;
+  /** La línea lo promete, y es lo que pasa: hay un sello guardado por el que preguntar, y el toque todavía vale. */
+  const sigueSola = (): boolean => Date.now() - desde < VIDA_DEL_TOQUE_MS && algoDeLaListaSinResolver();
+  for (let conLlave: Promise<void> | null = toque; conLlave; ) {
+    const internet = vigilarInternet(sigueSola);
+    let espera = false;
+    pagina.esperaInternet = async () => (espera = sigueSola() && (await internet.seCorto()));
+    try {
+      await conLlave;
+      // Si mientras se miraba internet entró otra persona, la llave ya le dejó la página: no se espera nada en su nombre.
+      if (!espera || (currentSession() && !esLaMisma())) return;
+      hideTxStatus("seal-status");
+      delete btn.dataset.i;
+      btn.disabled = true;
+      btn.textContent = pasoEnLaTecla = t("selloEsperaInternet");
+      marcarSellado(true);
+      marcarMandandoElSello(true);
+      const vuelta = await internet.cuandoVuelva(desde + VIDA_DEL_TOQUE_MS);
+      pasoEnLaTecla = "";
+      marcarSellado(false);
+      conLlave = vuelta === "volvio" && esLaMisma() && bytesToHex(listHash(parseNames())) === huella ? (llaveDelSello?.sellarConLlave({ soloPreguntar: true }, pagina) ?? null) : null;
+      // Preguntar puede volver a mandar ese mismo sello: hasta saber en qué quedó, el modo no se cambia y salir de la página pide confirmación.
+      if (conLlave) continue;
+      marcarMandandoElSello(false);
+      if (vuelta !== "volvio") llaveDelSello?.yaNoSigueSola();
+      // El sello en duda es de quien lo pidió: a otra persona no le deja la lista cerrada. Sin sesión tampoco: nadie más la iba a abrir.
+      if (!currentSession()) cerrarLista(false);
+      else if (!esLaMisma()) pagina.cerrarLista(algoDeLaListaSinResolver());
+      refreshFreezeLabel();
+      if (vuelta === "lo-dejo") btn.focus({ preventScroll: true });
+    } finally {
+      pasoEnLaTecla = "";
+      internet.soltar();
+    }
   }
 }
 
@@ -1863,7 +1913,7 @@ function laListaQuedoSinResolver(): boolean {
  * Lo mismo que `laListaQuedoSinResolver`, sin volver a numerar la lista: lo usa la pintada de la tecla, que corre mientras la persona
  * escribe y no puede mover el cursor. Nunca lanza.
  */
-function algoDeLaListaSinResolver(): boolean {
+export function algoDeLaListaSinResolver(): boolean {
   if (!(import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba")) return false;
   try {
     let mia: string | null = null;
@@ -2413,10 +2463,11 @@ async function avisarDelPremio(e: unknown, numWinners: number): Promise<void> {
     return;
   }
   const salir = (motivo: string) => (): void => {
-    void cerrarSesion({ paraCambiar: true })
-      .catch(() => undefined)
+    // Si otra pestaña está usando la cuenta, estos botones quedan para probar de nuevo.
+    void cerrarParaCambiar(cerrarSesion).then((seguir) => {
       // Otra cuenta de correo o una billetera propia: la ventana de entrar, con su motivo.
-      .then(() => openPicker({ motivo: t("loginParaSellar"), detalle: t(motivo), volverA: $("btn-freeze"), ...(motivo === "premioMotivoBilletera" ? { paso: "billetera" as const } : {}) }));
+      if (seguir) return openPicker({ motivo: t("loginParaSellar"), detalle: t(motivo), volverA: $("btn-freeze"), ...(motivo === "premioMotivoBilletera" ? { paso: "billetera" as const } : {}) });
+    });
   };
   // Donde no anda ninguna billetera (el celular, por ahora, y el navegador de una app) no se la ofrece: cerraba la sesión para nada.
   const conBilletera = !enNavegadorDeApp(navigator.userAgent) && await import("../stellar/billeteras/catalogo").then((m) => m.seOfrecen(m.aparatoDeAca(), network.name).length > 0).catch(() => false);
@@ -3013,6 +3064,10 @@ async function sellar(opciones: OpcionesDeSellado, alConfirmar?: () => void): Pr
       // Hay un sello de esta lista sin confirmar: este sorteo queda sin sello y no se manda otro (`averiguarElSelloPendiente`).
       anotar({ red: network.name, paso: "sin-sello", accion: "seguir-sin-sello", final: "sin reintento: hay un sello de esta lista sin confirmar" });
       verSinSello("vencio");
+    } else if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && esSesionPropia(currentSession())) {
+      // La sesión propia sella solo con la llave, que pide a la persona: no hay con qué insistir solo, y no se promete. Que va sin sello ya lo
+      // dice la espera: una caja más diría que el sello no entró a tiempo, y no se mandó ninguno.
+      anotar({ red: network.name, paso: "sin-sello", accion: "seguir-sin-sello", final: "sin reintento: esta cuenta sella con su llave" });
     } else seguirIntentandoElSello({ names, hash, round, ts, prize, numWinners, organizer: quien });
   }
 }

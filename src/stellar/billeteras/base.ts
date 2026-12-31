@@ -42,7 +42,7 @@ export abstract class BilleteraPropia implements WalletAdapter {
   /** Está lista en este navegador. Mira sin abrir nada ni pedir permiso. */
   abstract esta(): Promise<boolean>;
   protected abstract pedirCuenta(): Promise<unknown>;
-  protected abstract pedirFirma(xdr: string, passphrase: string, cuenta: string): Promise<unknown>;
+  protected abstract pedirFirma(xdr: string, passphrase: string, cuenta: string, justoAntesDeAbrir?: () => void): Promise<unknown>;
 
   /** La ventana que hay que apartar en el toque, si esta billetera usa una. */
   get enElToque(): EnElToque | undefined {
@@ -96,12 +96,30 @@ export abstract class BilleteraPropia implements WalletAdapter {
     return Promise.resolve(null);
   }
 
-  async signTransaction(xdr: string, opts?: { networkPassphrase?: string; address?: string }): Promise<SignedTx> {
+  async signTransaction(
+    xdr: string,
+    opts?: { networkPassphrase?: string; address?: string; justoAntesDeAbrir?: () => void },
+  ): Promise<SignedTx> {
     const red = opts?.networkPassphrase ?? network.networkPassphrase, cuenta = opts?.address ?? this.address ?? "";
     let firmada: unknown;
+    let frenoActivo = false;
+    let freno: unknown;
+    const hook = opts?.justoAntesDeAbrir;
+    const justo = hook
+      ? () => {
+          try {
+            hook();
+          } catch (e) {
+            frenoActivo = true;
+            freno = e;
+            throw e;
+          }
+        }
+      : undefined;
     try {
-      firmada = await this.pedirFirma(xdr, red, cuenta);
+      firmada = await this.pedirFirma(xdr, red, cuenta, justo);
     } catch (e) {
+      if (frenoActivo) throw freno;
       throw comoError(e);
     }
     if (typeof firmada !== "string" || firmada === "") throw comoError("sin firma");

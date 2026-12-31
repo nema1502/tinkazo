@@ -214,6 +214,18 @@ describe("«No está» con un premio por lugar", () => {
     expect(h.ponerPremio).toHaveBeenLastCalledWith("Bici | Libro");
   });
 
+  it("quien no está y conserva un premio que ya se le pagó sigue entre quienes ya ganaron, y quien perdió lo suyo no (#744)", async () => {
+    sessionStorage.clear();
+    await con([0, 3, 2], TRES);
+    const { app } = await import("../state");
+    if (app.drawn) Object.assign(app.drawn, { pagos: { 0: "pagado" }, ausentes: [1, 2] });
+    const { newDraw } = await import("./draw");
+    const { ganaronYEstan } = await import("./ya-ganaron");
+    newDraw("ausente");
+    expect(h.sellarCon).toHaveBeenCalledWith(["Termo", "Libro"]);
+    expect(ganaronYEstan(CINCO)).toEqual(["Ana"]);
+  });
+
   it("Siguiente premio rearma los campos por lugar con la cantidad nueva, que no avisa con un evento", async () => {
     await con([3, 4, 5], TRES);
     const { newDraw } = await import("./draw");
@@ -230,6 +242,7 @@ describe("«No está» con un premio por lugar", () => {
 });
 
 describe("sin modos a la vista, la lectura por persona es la de la cuenta", () => {
+  const elAviso = (): string => decodeURIComponent(document.querySelector<HTMLAnchorElement>("#btn-whatsapp")?.href ?? "");
   async function sinModos(names: string[], winners: number[]): Promise<void> {
     vi.stubEnv("VITE_MODOS", "0");
     history.replaceState(null, "", "/");
@@ -245,19 +258,14 @@ describe("sin modos a la vista, la lectura por persona es la de la cuenta", () =
       '<a id="btn-whatsapp"></a><a id="btn-email"></a><div id="sin-sello-nota"></div><img id="qr-img"><div id="sec-history"></div>';
   }
 
-  it("una lista hecha toda de marcas que cierran se lee sin marca en las tarjetas, en el mensaje y al compartir", async () => {
+  it("una lista hecha toda de marcas que cierran se lee sin marca en las tarjetas, en el aviso a quien ganó y al compartir", async () => {
     const names = ["Mesa 1 (1/2)", "Mesa 1 (2/2)", "Mesa 2 (1/2)", "Mesa 2 (2/2)"];
     await sinModos(names, [0, 2]);
     const { reveal, shareProof } = await import("./draw");
     reveal(names, [0, 2], { round: 1, randomness: "00", signature: "00" }, "00".repeat(32));
     expect(document.getElementById("winner-cards")?.textContent).toContain("Mesa 1");
     expect(document.getElementById("winner-cards")?.textContent).not.toContain("(1/2)");
-    let copiado = "";
-    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (s: string) => void (copiado = s) } });
-    const { copySummary } = await import("./draw");
-    await copySummary(document.createElement("button"));
-    expect(copiado).toContain("Mesa 1");
-    expect(copiado).not.toContain("(1/2)");
+    await vi.waitFor(() => expect(elAviso()).toContain("Mesa 1 y Mesa 2, tienen que ver"));
     shareProof();
     await vi.waitFor(() => expect(h.abrirSorteo).toHaveBeenCalled());
     expect(h.abrirSorteo.mock.calls[0]?.[0]).toMatchObject({ ganadores: ["Mesa 1", "Mesa 2"] });
@@ -287,14 +295,10 @@ describe("sin modos a la vista, la lectura por persona es la de la cuenta", () =
     const { reveal } = await import("./draw");
     reveal(names, [0, 1], { round: 1, randomness: "00", signature: "00" }, "00".repeat(32));
     expect(document.getElementById("winner-cards")?.textContent).toContain("Grupo 4 (1/2)");
-    let copiado = "";
-    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (s: string) => void (copiado = s) } });
-    const { copySummary } = await import("./draw");
-    await copySummary(document.createElement("button"));
-    expect(copiado).toContain("Grupo 4 (1/2)");
+    await vi.waitFor(() => expect(elAviso()).toContain("Grupo 4 (1/2)"));
   });
 
-  it("quien salió dos veces va una sola vez en el mensaje y en el aviso, con su cuenta", async () => {
+  it("quien salió dos veces va una sola vez en su aviso, y en el mensaje del grupo no va", async () => {
     const names = ["Mesa 1 (1/2)", "Mesa 1 (2/2)", "Mesa 2 (1/2)", "Mesa 2 (2/2)"];
     await sinModos(names, [0, 1]);
     const { reveal, copySummary } = await import("./draw");
@@ -302,15 +306,13 @@ describe("sin modos a la vista, la lectura por persona es la de la cuenta", () =
     let copiado = "";
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (s: string) => void (copiado = s) } });
     await copySummary(document.createElement("button"));
-    expect(copiado).toContain("Mesa 1 (2 veces)");
-    expect(copiado).not.toContain("Mesa 1 y Mesa 1");
-    // Una sola persona nombrada: en singular, como la tarjeta del evento («Ganó Mesa 1 (2 veces)»).
-    expect(copiado).toContain("ganó Mesa 1 (2 veces)");
-    expect(copiado).not.toContain("ganaron");
+    // Lo que se pega en el grupo invita a verlo: no nombra a quien ganó ni dice cuántas veces salió.
+    expect(copiado).toMatch(/^Mirá cómo salió el sorteo de prueba del .+\nhttp/);
+    expect(copiado).not.toContain("Mesa");
     await vi.waitFor(() => {
       const aviso = decodeURIComponent(document.querySelector<HTMLAnchorElement>("#btn-whatsapp")?.href ?? "");
       // Al hablarle a quien ganó va su nombre, sin la cuenta, y de qué sorteo es.
-      expect(aviso).toMatch(/text=Mesa 1, ganaste .+ en el sorteo de prueba del /);
+      expect(aviso).toMatch(/text=Mesa 1, tenés que ver cómo salió el sorteo de prueba del /);
     });
   });
 });
@@ -324,24 +326,22 @@ describe("lo que se comparte después de sellar un reparto con nombres a secas",
     expect(h.abrirSorteo.mock.calls[0]?.[0]).toMatchObject({ personas: 3, total: 5 });
   });
 
-  it("«Copiar el mensaje» nombra a la persona, sin la marca de su línea", async () => {
+  it("la foto nombra a la persona, sin la marca de su línea", async () => {
     await preparar([1]);
-    let copiado = "";
-    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (s: string) => void (copiado = s) } });
-    const { copySummary } = await import("./draw");
-    await copySummary(document.createElement("button"));
-    expect(copiado.split("\n")[0]).toBe("Sorteo de prueba: ganó Ana");
+    const { shareProof } = await import("./draw");
+    shareProof();
+    await vi.waitFor(() => expect(h.abrirSorteo).toHaveBeenCalled());
+    expect(h.abrirSorteo.mock.calls[0]?.[0]).toMatchObject({ ganadores: ["Ana"] });
   });
 
-  it("con sufijos que no cierran, «Copiar el mensaje» deja el nombre de la línea tal cual, como la verificación", async () => {
-    // Falta «Ana (2/3)»: la verificación muestra la lista línea por línea, y el mensaje no puede decir otra cosa.
+  it("con sufijos que no cierran, la foto deja el nombre de la línea tal cual, como la verificación", async () => {
+    // Falta «Ana (2/3)»: la verificación muestra la lista línea por línea, y la foto no puede decir otra cosa.
     const { app } = await import("../state");
     app.drawn = { winners: [0], beacon: { round: 1, randomness: "00", signature: "00" } };
     app.frozen = { names: ["Ana (1/3)", "Ana (3/3)", "Beto", "Carla"], listHash: "00".repeat(32), ts: 1, at: "", prize: "Una pizza", round: 1, raffleId: 1n } as never;
-    let copiado = "";
-    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (s: string) => void (copiado = s) } });
-    const { copySummary } = await import("./draw");
-    await copySummary(document.createElement("button"));
-    expect(copiado.split("\n")[0]).toBe("Sorteo de prueba: ganó Ana (1/3)");
+    const { shareProof } = await import("./draw");
+    shareProof();
+    await vi.waitFor(() => expect(h.abrirSorteo).toHaveBeenCalled());
+    expect(h.abrirSorteo.mock.calls[0]?.[0]).toMatchObject({ ganadores: ["Ana (1/3)"] });
   });
 });

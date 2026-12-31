@@ -164,8 +164,11 @@ if (previo.salida !== 0) {
       if (!listo.ok) return;
 
       const enlace = await cdp.eval("window.__pruebaLlave?.enlace ?? ''");
-      await cdp.send("Page.navigate", { url: enlace });
-      const veredicto = await cdp.waitFor(`(() => { const t = document.getElementById("verdict-title")?.textContent ?? ""; return t && !["mirando", "vencidos"].includes(document.body.dataset.sellos) && !/^(Revisando el sorteo|Checking the draw)$/.test(t.trim()); })()`, hasta(60_000));
+      const directo = new URL(enlace);
+      // El recorrido mira lo que se comprueba, sin el show.
+      directo.searchParams.set("instant", "1");
+      await cdp.send("Page.navigate", { url: directo.href });
+      const veredicto = await cdp.waitFor(`(() => { const t = document.getElementById("verdict-title")?.textContent ?? ""; return t && !["mirando", "vencidos"].includes(document.body.dataset.sellos) && !/^(¡Ya empieza!|Here we go!|Revisando el sorteo|Checking the draw)$/.test(t.trim()); })()`, hasta(60_000));
       await sleep(500);
       const clase = await cdp.eval(`document.getElementById("verdict")?.className ?? ""`);
       const texto = String(await cdp.eval(`document.getElementById("verdict-title")?.textContent ?? ""`)).trim();

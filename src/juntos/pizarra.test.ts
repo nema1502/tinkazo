@@ -6,7 +6,7 @@ vi.mock("../reloj-de-la-ronda", async (orig) => ({ ...(await orig<typeof import(
 
 import { abrir } from "../enlace-corto";
 import { REESCRITURAS_MAX, servicioDeMentira } from "./ayuda-de-pruebas";
-import { crearHoja, dondeDelFragmento, escribirHoja, huellaDeLaLista, leerHoja, listaDe, marcaDeQuitado, pizarraDe } from "./pizarra";
+import { crearHoja, dondeDelFragmento, escribirHoja, huellaDeLaLista, leerHoja, listaDe, marcaDeQuitado, MAX_QUITADOS, pizarraDe, sumarQuitados } from "./pizarra";
 
 /** La pizarra de la noche: una hoja cifrada que la sala reescribe, y lo que el celular acepta leer de ella. */
 const CONTRATO = "CDNWNY26VWXM7ISXJD2OFWDUAPIOAJTR5TMAXFFHWWUHZWGCEWDKYV3A";
@@ -176,11 +176,28 @@ describe("quien ganó y no estaba (#744)", () => {
     expect(pizarraDe({ ...SELLADO, r: Array.from({ length: 40 }, () => "A".repeat(200)) })?.r).toEqual(Array.from({ length: 12 }, () => "A".repeat(80)));
   });
 
+  it("los lugares que conserva quien no está viajan aparte, y uno que no es de ese sorteo no se lee", () => {
+    expect(pizarraDe({ ...SELLADO, w: 2, r: ["Ana"], c: [1, 0, 2, -1, "0"] })?.c).toEqual([1, 0]);
+    for (const c of [undefined, 0, [], [null]]) expect(pizarraDe({ ...SELLADO, c })).not.toHaveProperty("c");
+  });
+
   it("a quién se le quitó un premio viaja sin su nombre, y sirve solo para ese sorteo", () => {
     const f = [marcaDeQuitado(100, "Ana")];
     expect(pizarraDe({ ...SELLADO, f: [...f, "Ana", 7] })?.f).toEqual(f);
     expect(f[0]).toMatch(/^[0-9a-f]{16}$/);
     expect([marcaDeQuitado(101, "Ana"), marcaDeQuitado(100, "Beto")]).not.toContain(f[0]);
     for (const x of [undefined, "a", [], [null]]) expect(pizarraDe({ ...SELLADO, f: x })).not.toHaveProperty("f");
+  });
+});
+
+describe("las marcas de a quién se le quitó un premio", () => {
+  it("con más que el cupo se quedan quietas: mirarlas otra vez da lo mismo, y no se reescribe la pizarra", () => {
+    const marcas = (letra: string, n: number) => Array.from({ length: n }, (_, i) => `${letra}${i}`);
+    for (const [antes, ahora] of [[35, 12], [40, 1], [0, 60], [40, 60], [3, 2]] as const) {
+      const viejas = marcas("a", antes), nuevas = marcas("b", ahora), una = sumarQuitados(viejas, nuevas);
+      expect(una.length).toBe(Math.min(MAX_QUITADOS, antes + ahora));
+      expect(sumarQuitados(una, nuevas)).toEqual(una);
+      expect(una).toEqual(expect.arrayContaining(nuevas.slice(0, MAX_QUITADOS)));
+    }
   });
 });

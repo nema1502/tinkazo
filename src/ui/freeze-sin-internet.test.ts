@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sinIntervalosSueltos } from "./prueba-sin-intervalos";
 import type { Internet } from "../stellar/como-esta-internet";
 
@@ -10,7 +10,7 @@ import type { Internet } from "../stellar/como-esta-internet";
 
 const h = vi.hoisted(() => ({
   names: [] as string[],
-  cuenta: "GAAA",
+  cuenta: "GAAA" as string | null,
   sealOnChain: vi.fn(),
   resolver: vi.fn(),
   internet: "bien" as Internet,
@@ -24,6 +24,9 @@ const h = vi.hoisted(() => ({
   verLaRed: vi.fn(async (_tocadoEn?: number) => false),
   hayCuenta: true,
   recargar: vi.fn(),
+  sellarConLlave: vi.fn(),
+  seguirElMismoToque: vi.fn(),
+  yaNoSigueSola: vi.fn(),
 }));
 
 vi.mock("../stellar/como-esta-internet", async (orig) => ({ ...(await orig<typeof import("../stellar/como-esta-internet")>()), comoEstaInternet: async () => h.internet }));
@@ -53,7 +56,7 @@ vi.mock("./wallet-ui", () => ({
   billeteraEnOtraRed: () => false,
   canAnchor: () => h.hayCuenta,
   claveDeSellar: () => "freeze",
-  currentSession: () => ({ address: h.cuenta }),
+  currentSession: () => (h.cuenta === null ? null : { address: h.cuenta }),
   frenarPorOtraRed: async () => false,
   recargarEnSuLugar: () => h.recargar(),
 }));
@@ -122,6 +125,9 @@ beforeEach(() => {
   h.confirma.mockReset().mockResolvedValue(true);
   h.sealOnChain.mockReset();
   h.sealOnChain.mockResolvedValue({ raffleId: 1n, txHash: "H" });
+  h.sellarConLlave.mockReset();
+  h.seguirElMismoToque.mockReset();
+  h.yaNoSigueSola.mockReset();
   h.resolver.mockReset();
   armarPagina();
   vi.spyOn(performance, "now").mockReturnValue(10_000);
@@ -408,5 +414,250 @@ describe("la página recargada con la lista ya sellada", () => {
   it("con la cuenta ya adentro baja al reponer el sello", async () => {
     await reponer();
     expect(h.bajarAntes).toHaveBeenCalled();
+  });
+});
+
+describe("internet se corta con el sello de la llave en camino", () => {
+  const C_DE_PRUEBA = "CADH6HCP45N4TT2KTW2WXAXAJU63BAK5OHWX6SXUDALWAZTKUQXG23IW";
+
+  /** Deja la página con lo de la llave cargado y un sello guardado de esta lista, como después de un F3-incierto. */
+  async function conLaLlave() {
+    vi.stubEnv("VITE_LLAVE", "prueba");
+    vi.doMock("./llave-sello", () => ({
+      caminoDelBoton: () => false,
+      pintarElBoton: () => undefined,
+      avisarQuePideLaHuella: () => undefined,
+      esperarElToque: () => undefined,
+      seguirElMismoToque: (d: number) => h.seguirElMismoToque(d),
+      sellarConLlave: (o: unknown, p: unknown) => h.sellarConLlave(o, p),
+      yaNoSigueSola: () => h.yaNoSigueSola(),
+    }));
+    const { listHash } = await import("../protocol/canonical");
+    const { bytesToHex } = await import("../protocol/quicknet");
+    const huella = bytesToHex(listHash(h.names));
+    localStorage.setItem("tinkazo.llave.testnet.pendiente", JSON.stringify([{ cuenta: C_DE_PRUEBA, huella, cantidad: 2, ganadores: 1, meta: "Una pizza", ronda: 7, nonce: "1", vence: 100, func: "AAAA", auth: "BBBB", desde: Date.now() }]));
+    const f = await import("./freeze");
+    f.refreshFreezeLabel();
+    for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0));
+    return f;
+  }
+
+  afterEach(() => {
+    vi.doUnmock("./llave-sello");
+    vi.unstubAllEnvs();
+    localStorage.clear();
+  });
+
+  type Pagina = { esperaInternet?: () => Promise<boolean> };
+  /** Los toques que tomó la llave, con lo que se le pidió a cada uno. */
+  let pedidos: Array<Record<string, unknown>> = [];
+
+  /** Toca Sortear, y el sello de la llave queda sin saberse con internet cortado. Desde el segundo pedido contesta `despues`. */
+  async function cortado(despues: () => Promise<void> | null = async () => undefined, opciones: Record<string, unknown> = {}, antesDelCorte: () => void = () => undefined) {
+    pedidos = [];
+    let seCorta: () => void = () => undefined;
+    const corte = new Promise<void>((r) => (seCorta = r));
+    let laPantalla = "sin decidir";
+    h.sellarConLlave.mockImplementation((o: Record<string, unknown>, p: Pagina) => {
+      pedidos.push(o);
+      if (pedidos.length > 1) return despues();
+      return corte.then(async () => void (laPantalla = (await p.esperaInternet?.()) ? "no sale" : "sale"));
+    });
+    const { freeze } = await conLaLlave();
+    const { app } = await import("../state");
+    const sello = freeze(opciones);
+    await vi.waitFor(() => expect(h.sellarConLlave).toHaveBeenCalledTimes(1), espera);
+    antesDelCorte();
+    h.internet = "sin";
+    seCorta();
+    return { sello, app, laPantalla: () => laPantalla };
+  }
+  const esperando = () => vi.waitFor(() => expect(tecla().textContent).toBe("Esperando internet…"), espera);
+  const vuelve = (): void => {
+    h.internet = "bien";
+    dispatchEvent(new Event("online"));
+  };
+
+  it("espera sin la pantalla del fallo encima, y al volver pregunta una vez por ese sello, sin pedir que firme", async () => {
+    let termina: () => void = () => undefined;
+    const { sello, laPantalla } = await cortado(() => new Promise<void>((r) => (termina = r)));
+    await esperando();
+    expect(laPantalla()).toBe("no sale");
+    expect(linea()).toBe("No tenés internet. Sigo solo apenas vuelva.");
+    expect(tecla().disabled).toBe(true);
+    vuelve();
+    await vi.waitFor(() => expect(pedidos).toHaveLength(2), espera);
+    expect(pedidos[1]).toEqual({ soloPreguntar: true });
+    termina();
+    await sello;
+    expect(linea()).toBe("");
+    expect(h.sealOnChain).not.toHaveBeenCalled();
+  });
+
+  it("con internet andando no espera nada: la pantalla del fallo sale como siempre", async () => {
+    let laPantalla: boolean | undefined;
+    // Como la de verdad: primero espera su sello, y recién después pregunta.
+    h.sellarConLlave.mockImplementation(async (_o: unknown, p: Pagina) => {
+      await Promise.resolve();
+      laPantalla = await p.esperaInternet?.();
+    });
+    const { freeze } = await conLaLlave();
+    await freeze();
+    expect(laPantalla).toBe(false);
+    expect(h.sellarConLlave).toHaveBeenCalledTimes(1);
+    expect(tecla().textContent).not.toBe("Esperando internet…");
+  });
+
+  it("sin un sello guardado por el que preguntar no sigue sola, aunque se haya cortado: haría falta otro desbloqueo", async () => {
+    const { sello, laPantalla } = await cortado(undefined, {}, () => localStorage.removeItem("tinkazo.llave.testnet.pendiente"));
+    await sello;
+    expect(laPantalla()).toBe("sale");
+    vuelve();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(h.sellarConLlave).toHaveBeenCalledTimes(1);
+  });
+
+  it("si se deja con No sortear ahora, volver internet no pregunta ni sella", async () => {
+    const { sello, app } = await cortado();
+    await vi.waitFor(() => expect(document.getElementById("sello-sin-internet-no")).not.toBeNull(), espera);
+    document.getElementById("sello-sin-internet-no")?.click();
+    await sello;
+    vuelve();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(pedidos).toHaveLength(1);
+    expect([linea(), tecla().textContent === "Esperando internet…", app.frozen]).toEqual(["", false, null]);
+    expect(h.yaNoSigueSola).toHaveBeenCalledTimes(1);
+  });
+
+  it("pasados los dos minutos del toque no pregunta sola", async () => {
+    const { sello } = await cortado();
+    await esperando();
+    const ahora = Date.now();
+    const reloj = vi.spyOn(Date, "now").mockReturnValue(ahora + 121_000);
+    try {
+      vuelve();
+      await sello;
+    } finally {
+      reloj.mockRestore();
+    }
+    expect(pedidos).toHaveLength(1);
+    expect(linea()).toBe("");
+    // La tecla se queda diciendo que ya no sigue sola: la promesa no se va callada.
+    expect(h.yaNoSigueSola).toHaveBeenCalledTimes(1);
+  });
+
+  it("la línea deja de prometer que sigue sola apenas vence el toque, aunque el sello todavía esté en camino", async () => {
+    let termina: () => void = () => undefined;
+    h.sellarConLlave.mockImplementation(() => new Promise<void>((r) => (termina = r)));
+    const { freeze } = await conLaLlave();
+    const sello = freeze();
+    h.internet = "sin";
+    dispatchEvent(new Event("offline"));
+    await vi.waitFor(() => expect(linea()).toBe("No tenés internet. Sigo solo apenas vuelva."), espera);
+    const ahora = Date.now();
+    const reloj = vi.spyOn(Date, "now").mockReturnValue(ahora + 121_000);
+    try {
+      await vi.waitFor(() => expect(linea()).toBe("No tenés internet."), espera);
+    } finally {
+      reloj.mockRestore();
+    }
+    termina();
+    await sello;
+  });
+
+  it("mientras pregunta sola por ese sello, que puede volver a mandarse, salir de la página pide confirmación", async () => {
+    const frena = (): boolean => !dispatchEvent(new Event("beforeunload", { cancelable: true }));
+    let termina: () => void = () => undefined;
+    const { sello } = await cortado(() => new Promise<void>((r) => (termina = r)));
+    await esperando();
+    expect(frena()).toBe(true);
+    vuelve();
+    await vi.waitFor(() => expect(pedidos).toHaveLength(2), espera);
+    expect(frena()).toBe(true);
+    termina();
+    await sello;
+    expect(frena()).toBe(false);
+    expect(h.yaNoSigueSola).not.toHaveBeenCalled();
+  });
+
+  it("si mientras se miraba internet entró otra persona, no espera nada en nombre de la de antes", async () => {
+    try {
+      h.sellarConLlave.mockImplementation(async (_o: unknown, p: Pagina) => {
+        await Promise.resolve();
+        h.internet = "sin";
+        await p.esperaInternet?.();
+        h.cuenta = "GBBB";
+      });
+      const { freeze } = await conLaLlave();
+      await freeze();
+      expect(h.sellarConLlave).toHaveBeenCalledTimes(1);
+      expect(tecla().textContent).not.toBe("Esperando internet…");
+      expect(document.getElementById("sello-sin-internet-no")).toBeNull();
+    } finally {
+      h.cuenta = "GAAA";
+    }
+  });
+
+  it("un toque que ya venía esperando vence contado desde que la persona tocó", async () => {
+    const { sello, laPantalla } = await cortado(undefined, { tocadoEn: Date.now() - 121_000 });
+    await sello;
+    expect(laPantalla()).toBe("sale");
+    expect(pedidos).toHaveLength(1);
+  });
+
+  it.each([
+    ["la lista cambió", () => void (h.names = ["Ana", "Beto", "Nora"])],
+    ["entró otra persona", () => void (h.cuenta = "GBBB")],
+  ])("si mientras esperaba %s, no pregunta ni sella", async (_que, cambia) => {
+    try {
+      const { sello } = await cortado();
+      await esperando();
+      cambia();
+      vuelve();
+      await sello;
+      expect(pedidos).toHaveLength(1);
+      expect(h.sealOnChain).not.toHaveBeenCalled();
+    } finally {
+      h.cuenta = "GAAA";
+    }
+  });
+
+  it.each([
+    ["se cerró la sesión, la lista se abre: nadie más la iba a abrir, y la tecla quedaba apagada", null, false],
+    ["sigue la misma, la lista sigue cerrada hasta saber en qué quedó", "GAAA", true],
+  ])("si al volver internet %s", async (_que, cuenta, cerrada) => {
+    try {
+      const { sello } = await cortado(() => null, {}, () => void (h.cerrada = true));
+      await esperando();
+      h.cuenta = cuenta;
+      vuelve();
+      await sello;
+      expect(h.cerrada).toBe(cerrada);
+      expect(h.sealOnChain).not.toHaveBeenCalled();
+      // El sello guardado sigue siendo de quien lo pidió.
+      expect(localStorage.getItem("tinkazo.llave.testnet.pendiente")).toContain(C_DE_PRUEBA);
+    } finally {
+      h.cuenta = "GAAA";
+    }
+  });
+
+  it("si otra pestaña ya resolvió ese sello, la llave no toma el pedido y la tecla vuelve a ser de la persona", async () => {
+    const { sello } = await cortado(() => null);
+    await esperando();
+    vuelve();
+    await sello;
+    expect(pedidos).toHaveLength(2);
+    expect(tecla().textContent).not.toBe("Esperando internet…");
+    // El camino de la otra cuenta tampoco lo toma.
+    expect(h.sealOnChain).not.toHaveBeenCalled();
+  });
+
+  it("Seguir sin sello con el sello de la llave en duda no pasa al modo libre: lo toma la llave, que pregunta", async () => {
+    h.sellarConLlave.mockResolvedValue(undefined);
+    const { freeze } = await conLaLlave();
+    const { app } = await import("../state");
+    await freeze({ sinSello: true, saltarChequeo: true, sinLlave: true });
+    expect(h.sellarConLlave).toHaveBeenCalledTimes(1);
+    expect(app.frozen).toBeNull();
   });
 });

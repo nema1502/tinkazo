@@ -12,7 +12,7 @@ import { SAMPLE, app, cantidadDeLaDemo, currentPace, motorNuevo, nombresDeEjempl
 import { soundLabel, toggleSound, unlockAudioOnGesture } from "./sound";
 import { bindParticipants, faltaDecirQuienesYaGanaron, guardarBorrador, loadSample, parseNames, recuperarLaPisada, renderNames, reponerBorrador, setList } from "./ui/participants";
 import { pintarRitmos } from "./ui/duracion";
-import { GAME_BUTTONS, cambiarJuego, copyRules, copyRulesPre, elegirJuego, elegirJuegoSinMas, firmaSola, freeze, premiosElegidos, queHariaElSello, refreshFreezeLabel, refrescarRecomendacion, secondsToRound, setGame, soltarElElegido } from "./ui/freeze";
+import { algoDeLaListaSinResolver, GAME_BUTTONS, cambiarJuego, copyRules, copyRulesPre, elegirJuego, elegirJuegoSinMas, firmaSola, freeze, premiosElegidos, queHariaElSello, refreshFreezeLabel, refrescarRecomendacion, secondsToRound, setGame, soltarElElegido } from "./ui/freeze";
 import { avisarCambioConQr } from "./ui/espectadores-de-la-sala";
 import { faltaResponderLasComas } from "./ui/pregunta-comas";
 import { initSiguiente } from "./ui/siguiente";
@@ -42,7 +42,8 @@ import { skipGame } from "./games/overlay";
 import { precargarConLista, usePixi } from "./games/engine";
 import { hasWebGL } from "./games/webgl";
 import { tomarLoQuePedia } from "./ui/entrar-de-nuevo";
-import { MARCA_INGRESAR, billeteraEnOtraRed, cerrarSesion, currentSession, entrar, estadoDeLaCuenta, initWalletUI, openPicker, pedirEntrar, recargarEnSuLugar } from "./ui/wallet-ui";
+import { cambiarDesdeUnaVentana } from "./ui/cambiar-de-cuenta";
+import { MARCA_INGRESAR, billeteraEnOtraRed, cerrarSesion, currentSession, entrar, estadoDeLaCuenta, initWalletUI, openPicker, otraPestanaFrenaElCambio, pedirEntrar, recargarEnSuLugar } from "./ui/wallet-ui";
 import { losAbreLaCuenta, verUnJuego } from "./ui/ver-un-juego";
 import { initEnsayo, salirDelEnsayo } from "./ui/ensayo";
 import { initStand, salirDelStand } from "./ui/stand";
@@ -332,7 +333,7 @@ if (equiposActivo()) {
 }
 initStand(haySalaGuardada);
 // La red a la vista antes de sellar: "¿La red está bien?" y el aviso cuando algo anda mal.
-iniciarRed({ sellar: (op) => freeze(op), firmaSola });
+iniciarRed({ sellar: (op) => freeze(op), firmaSola, selloEnDuda: algoDeLaListaSinResolver });
 // Lo que le queda a la cuenta con el patrocinio, junto a "Sellar la lista". Sin el servicio configurado no hace nada.
 iniciarCupo();
 // El campo del cupón pertenece a Oficial: al arrancar en Prueba se olvida un pedido que no se llegó a usar.
@@ -361,7 +362,7 @@ async function traerLaCuenta(): Promise<typeof import("./confirmado/arranque")> 
     red: network.name,
     guardar: guardarAntesDeIrse,
     entrar: () => void openPicker(),
-    cambiarDeCuenta: () => void cerrarSesion({ paraCambiar: true }).catch(() => undefined).then(() => (currentSession() ? undefined : openPicker())),
+    cambiarDeCuenta: (alSalir) => void cambiarDesdeUnaVentana({ frena: otraPestanaFrenaElCambio, cerrarSesion, alSalir, entrar: () => void (currentSession() ? undefined : openPicker()) }),
     elegirJuego: () => document.getElementById("mundo-juego")?.click(),
     // Sin la pantalla del mundo no hay dónde elegir los que se ganan: no se nombran.
     ...(import.meta.env.VITE_JUEGOS_DE_PREMIO === "1" && elMundo ? { abrirJuego: (id: string) => verUnJuego(id as Game, { elegir: elegirJuegoSinMas, verConOtro: elegirOtroJuegoParaVer }), sePuedeVer: sePuedeVerConOtro } : {}),

@@ -24,21 +24,33 @@
  *   dar bien, y el mismo con una sola cosa cambiada por vez. Cada cambio tiene que dar rojo por su motivo, y sin
  *   nombrar a ningún ganador. Con la red cortada, amarillo y tampoco nombra a nadie.
  *
- * Testnet se borra entera cada tanto: después de un reinicio el #165 ya
- * no se puede leer y su caso pasa a "no está en la cadena". Cuando eso pase
+ * - Y el camino de todos (V7), sin `?instant=1`: abrir un comprobante es ver su show (docs/ux.md, principio 12). Va sobre el sitio armado con
+ *   las cabeceras de `vercel.json`, espera a que el show corone y falla si no llega, si quién ganó se ve antes o si la política de guiones
+ *   frena algo. Los demás casos abren directo, así que una rotura de ese camino pasaría sin que nadie la vea. V8 es lo mismo con uno sellado
+ *   de verdad y dos premios, cada uno en su juego: lee la cadena antes del show y otra vez cuando corona. V7 no necesita la red de prueba, y
+ *   corre en cada pedido (`.github/workflows/ci.yml`). V8 se corre a mano.
+ *
+ * Testnet se borra entera cada tanto: después de un reinicio el #165 y el #299 ya
+ * no se pueden leer y su caso pasa a "no está en la cadena". Cuando eso pase
  * hay que cambiarlo por un sorteo del contrato nuevo. El evento, igual: se juega otro con `scripts/noche-v3.mjs`.
  *
  * Uso:
  *   pnpm build && pnpm preview &
  *   CDP_PORT=9721 node scripts/check-verificacion.mjs --base http://localhost:4173
  *   node scripts/check-verificacion.mjs --solo V1,E2   # algunos casos
+ *   node scripts/check-verificacion.mjs --solo V7 --dist dist-cara-nueva   # el show, sobre otro armado
+ *
+ * Contra un sitio publicado (`--base https://...`), V7 va sobre él, que ya manda sus cabeceras.
  */
 
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { inflateRawSync } from "node:zlib";
 import { launch, sleep } from "./lib/browser.mjs";
 import { CALLADOS, CAMBIOS } from "./lib/noche-v3/recibo.mjs";
+import { leerVercel } from "./lib/politica-de-guiones.mjs";
 import { emitirJson } from "./lib/resumen.mjs";
+import { servirComoVercel } from "./lib/servidor-vercel.mjs";
 import { EJEMPLO_DE_ANTES } from "../src/ejemplo.ts";
 
 const args = process.argv.slice(2);
@@ -47,6 +59,7 @@ const opt = (k, d) => {
   return i >= 0 && args[i + 1] ? args[i + 1] : d;
 };
 const base = opt("--base", "http://localhost:4173");
+const dist = opt("--dist", "dist");
 const solo = opt("--solo", "")
   .split(",")
   .filter(Boolean);
@@ -95,6 +108,20 @@ const LEGITIMO = {
   id: "165",
 };
 
+/** El #299 de testnet, de verdad, con dos premios: lo selló y lo sorteó una prueba de la herramienta. Su juego se elige acá: uno por premio. */
+const DE_DOS_PREMIOS = {
+  v: 2,
+  names: EJEMPLO,
+  round: 33218961,
+  sealedAt: 1_792_460_217,
+  prize: "Sorteo de comunidad",
+  signature: "9704d691c8a9dfe9d1fbf79772242d2d3182868132b48b7d4d2ec5c22c0ab8ad3f4e6103b7d30637d6cf8d4a67d4d4d0",
+  net: "testnet",
+  contract: CONTRATO_TESTNET,
+  id: "299",
+  show: "1:trompo.1:pinata.0",
+};
+
 /** Sin anclar: la lista de ejemplo con la ronda de los vectores. */
 const LIBRE = { v: 2, names: EJEMPLO, round: RONDA, signature: FIRMA };
 
@@ -108,6 +135,7 @@ const sinAncla = (p) => {
 const GANA_FALSO = ["Prueba Falsa 07"];
 const GANA_165 = ["Ana Vargas"];
 const GANA_LIBRE = ["Ana Vargas"];
+const GANAN_299 = ["Diego Rojas", "Sofía Aguilar"];
 
 const evento = (titulo, sorteos) => frag({ v: 1, kind: "evento", titulo, sorteos });
 
@@ -119,7 +147,7 @@ const RECIBO = JSON.parse(inflateRawSync(Buffer.from(NOCHE.slice(1), "base64url"
 const eventoCon = (cambiar) => {
   const r = structuredClone(RECIBO);
   cambiar(r);
-  return `/verificar.html#${frag(r)}`;
+  return `/verificar.html?instant=1#${frag(r)}`;
 };
 /**
  * Esta noche se jugó con la misma lista que otras de antes. Mientras la red recuerde esas, la página baja a amarillo, y tiene razón. Acá se
@@ -139,10 +167,10 @@ const SIN_LO_DE_ANTES = `(() => {
 const LA_RED = ["*soroban-testnet.stellar.org*", "*rpc.ankr.com*", "*horizon-testnet.stellar.org*"];
 const PREMIOS = RECIBO.batches.reduce((n, b) => n + b.labels.length, 0);
 const DEL_EVENTO = [
-  { que: "la noche de la red de prueba", url: `/verificar.html#${NOCHE}`, espera: "ok", ganadores: PREMIOS },
+  { que: "la noche de la red de prueba", url: `/verificar.html?instant=1#${NOCHE}`, espera: "ok", ganadores: PREMIOS },
   { que: "la misma con solo los hashes: los sobres salen del historial", url: eventoCon((r) => [r.open, r.close, ...r.batches.map((b) => b.seal)].forEach((t) => t && (delete t.envelope, delete t.result))), espera: "ok", ganadores: PREMIOS },
   { que: "la misma sin el final: lo encuentra en la red", url: eventoCon(CALLADOS["el cierre borrado"].cambiar), espera: "ok", ganadores: PREMIOS },
-  { que: "la misma con la red cortada", url: `/verificar.html#${NOCHE}`, bloquear: LA_RED, espera: "partial", ganadores: 0 },
+  { que: "la misma con la red cortada", url: `/verificar.html?instant=1#${NOCHE}`, bloquear: LA_RED, espera: "partial", ganadores: 0 },
   { que: "un contrato ajeno", url: eventoCon((r) => (r.contract = CONTRATO_AJENO)), espera: "bad", ganadores: 0, motivo: "contrato-ajeno" },
   // Un final que no existe corta la revisión. No puede tapar un nombre agregado ni un sorteo que falta.
   { que: "un nombre agregado y un final que no existe", url: eventoCon((r) => (r.list.push("Persona inventada"), (r.close = { hash: "ab".repeat(32) }))), espera: "bad", ganadores: 0, motivo: "lista-cantidad" },
@@ -156,13 +184,13 @@ const CASOS = [
   {
     id: "V1",
     que: "verificar: un contrato ajeno con un sorteo inventado",
-    url: `/verificar.html#${frag(FALSO)}`,
+    url: `/verificar.html?instant=1#${frag(FALSO)}`,
     espera: "bad",
   },
   {
     id: "V2",
     que: "verificar: el #165 de testnet, de verdad",
-    url: `/verificar.html#${frag(LEGITIMO)}`,
+    url: `/verificar.html?instant=1#${frag(LEGITIMO)}`,
     espera: "ok",
     // El comprobante de un sorteo no baja lo de un evento con varios.
     sinArchivo: "verify-v3",
@@ -170,19 +198,19 @@ const CASOS = [
   {
     id: "V3",
     que: "verificar: sin anclar",
-    url: `/verificar.html#${frag(LIBRE)}`,
+    url: `/verificar.html?instant=1#${frag(LIBRE)}`,
     espera: "partial",
   },
   {
     id: "V4",
     que: "verificar: el #165 con otra red",
-    url: `/verificar.html#${frag({ ...LEGITIMO, net: "mainnet" })}`,
+    url: `/verificar.html?instant=1#${frag({ ...LEGITIMO, net: "mainnet" })}`,
     espera: "bad",
   },
   {
     id: "V5",
     que: "verificar: una lista inventada con el número de un sorteo de verdad y la cadena cortada (sin tarjeta de ganador)",
-    url: `/verificar.html#${frag({ ...FALSO, contract: CONTRATO_TESTNET, id: "165" })}`,
+    url: `/verificar.html?instant=1#${frag({ ...FALSO, contract: CONTRATO_TESTNET, id: "165" })}`,
     // Los dos servidores: con uno solo cortado, la página lee del otro.
     bloquear: ["*soroban-testnet.stellar.org*", "*rpc.ankr.com*"],
     espera: "working",
@@ -191,9 +219,24 @@ const CASOS = [
   {
     id: "V6",
     que: "verificar: un sorteo nuevo en el contrato anterior, que sigue abierto",
-    url: `/verificar.html#${frag({ ...FALSO, contract: CONTRATO_ANTERIOR, id: "2" })}`,
+    url: `/verificar.html?instant=1#${frag({ ...FALSO, contract: CONTRATO_ANTERIOR, id: "2" })}`,
     espera: "bad",
     sinTarjeta: true,
+  },
+  {
+    id: "V7",
+    que: "verificar: sin anclar y sin saltear nada: corre su show, y quién ganó sale recién cuando corona",
+    url: `/verificar.html?lang=es#${frag(LIBRE)}`,
+    espera: "partial",
+    show: GANA_LIBRE,
+  },
+  {
+    id: "V8",
+    que: "verificar: el #299 de testnet, de verdad y sin saltear nada: corren sus dos juegos, y quiénes ganaron salen recién con el último",
+    url: `/verificar.html?lang=es#${frag(DE_DOS_PREMIOS)}`,
+    espera: "ok",
+    show: GANAN_299,
+    juegos: 2,
   },
   {
     id: "E1",
@@ -245,7 +288,7 @@ async function veredicto(cdp, pagina) {
   // daba por terminado lo que todavía no había empezado.
   const listo =
     pagina === "verificar"
-      ? `(() => { const t = document.getElementById("${titulo}")?.textContent ?? ""; return t && document.body.dataset.evento !== "mirando" && !["mirando", "vencidos"].includes(document.body.dataset.sellos) && !/^(Revisando el (sorteo|evento)|Checking the (draw|event))$/.test(t.trim()); })()`
+      ? `(() => { const t = document.getElementById("${titulo}")?.textContent ?? ""; return t && document.body.dataset.evento !== "mirando" && !["mirando", "vencidos"].includes(document.body.dataset.sellos) && !/^(¡Ya empieza!|Here we go!|Revisando el (sorteo|evento)|Checking the (draw|event))$/.test(t.trim()); })()`
       : `/\\b(ok|partial|bad)\\b/.test(document.getElementById("${caja}")?.className ?? "")`;
   const r = await cdp.waitFor(listo, 60_000);
   // Un respiro: lo que llega después no cambia el veredicto, pero que se asiente. Los otros sellos ya se esperaron.
@@ -256,8 +299,66 @@ async function veredicto(cdp, pagina) {
   return { estado, texto: texto.trim(), aTiempo: r.ok };
 }
 
+/**
+ * Desde antes del primer cuadro: lo que frena la política, todo lo que la página dijo hasta que coronó su último juego (sin la lista, que
+ * nombra a todos), y si en algún momento dijo que el show no llegó.
+ */
+const MIRA_EL_SHOW = (juegos) => `(() => {
+  let coronados = 0, arriba = false;
+  const m = (window.__show = { politica: [], dijo: new Set(), corono: false, noLlego: false, motor: "" });
+  document.addEventListener("securitypolicyviolation", (e) => m.politica.push(e.effectiveDirective + " " + e.blockedURI), true);
+  const mirar = () => {
+    if (document.getElementById("v-volver")) m.noLlego = true;
+    m.motor = document.getElementById("stadium")?.dataset.motor || m.motor;
+    const corona = document.getElementById("race-canvas")?.dataset.corona !== undefined;
+    if (corona && !arriba) coronados++;
+    arriba = corona;
+    if (coronados >= ${Number(juegos)}) m.corono = true;
+    const pagina = document.querySelector("main");
+    if (m.corono || !pagina) return;
+    const copia = pagina.cloneNode(true);
+    for (const e of copia.querySelectorAll("#v-names, script, svg, canvas")) e.remove();
+    m.dijo.add(document.title + copia.outerHTML);
+  };
+  new MutationObserver(mirar).observe(document, { subtree: true, childList: true, characterData: true, attributes: true });
+})()`;
+/** Lo más que se espera a que corone cada juego: un minuto y poco de show, más lo que baja, en una máquina sin placa de video. */
+const CORONA_EN_MS = 240_000;
+/** Y a que la escena de quien ganó termine y deje ver la página. */
+const SE_CIERRA_EN_MS = 90_000;
+
+/** Mira el show hasta que termina solo. Devuelve lo que estuvo mal. */
+async function verElShow(cdp, ganan, juegos) {
+  const mal = [], t0 = Date.now(), dijo = async () => JSON.parse(await cdp.eval("JSON.stringify({ ...window.__show, dijo: [...window.__show.dijo] })"));
+  await cdp.waitFor("window.__show.corono || window.__show.noLlego", CORONA_EN_MS * juegos);
+  const visto = await dijo(), corona = Math.round((Date.now() - t0) / 1000);
+  if (visto.noLlego) mal.push("dijo que el show no llegó");
+  else if (!visto.corono) mal.push(`el show no coronó en ${(CORONA_EN_MS * juegos) / 1000} s`);
+  if (!visto.dijo.length) mal.push("no se pudo mirar qué decía la página antes");
+  if (visto.dijo.some((d) => ganan.some((g) => d.includes(g)))) mal.push("quién ganó se ve antes de que el show corone");
+  if (visto.corono && !(await cdp.waitFor("document.querySelector('.winner-name') && !document.body.dataset.repitiendo", SE_CIERRA_EN_MS)).ok) mal.push("al terminar el show no sale quién ganó");
+  const { politica, noLlego } = await dijo();
+  if (noLlego && !visto.noLlego) mal.push("al terminar dijo que el show no llegó");
+  if (politica.length) mal.push(`la política frenó ${[...new Set(politica)].join(", ")}`);
+  const quien = await cdp.eval("[...document.querySelectorAll('.winner-name')].map((x) => x.textContent).join(', ')");
+  if (visto.corono && quien !== ganan.join(", ")) mal.push(`dice que ganó ${quien || "nadie"}`);
+  console.log(`     el show: coronó a los ${corona} s, ${visto.motor || "sin motor a la vista"}, y la página dijo ${visto.dijo.length} cosas distintas antes`);
+  return mal;
+}
+
+/** El sitio armado con las cabeceras con que se publica: `vite preview` no las manda. Solo si el caso las necesita. */
+let conCabeceras = null;
+async function baseDelShow() {
+  if (!["localhost", "127.0.0.1"].includes(new URL(base).hostname)) return base;
+  const carpeta = fileURLToPath(new URL(`../${dist}/`, import.meta.url));
+  if (!existsSync(carpeta)) throw new Error(`No hay sitio armado en ${dist}: corré pnpm build antes.`);
+  conCabeceras ??= await servirComoVercel({ dist: carpeta, vercel: leerVercel(fileURLToPath(new URL("../vercel.json", import.meta.url))) });
+  return conCabeceras.base;
+}
+
 const casos = solo.length ? CASOS.filter((c) => solo.includes(c.id)) : CASOS;
-const browser = await launch({ width: 1280, height: 900 });
+// Sin placa de video el show puede ir en el mundo sin WebGL, y acá vale igual: lo que se mira es que llegue y corone.
+const browser = await launch({ width: 1280, height: 900, exige3D: false });
 let fallas = 0;
 const registro = [];
 try {
@@ -269,10 +370,11 @@ try {
       await cdp.send("Network.setBlockedURLs", { urls: c.bloquear });
     }
     if (c.antes) await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: c.antes });
-    await cdp.send("Page.navigate", { url: `${base}${c.url}` });
+    if (c.show) await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: MIRA_EL_SHOW(c.juegos ?? 1) });
+    await cdp.send("Page.navigate", { url: `${c.show ? await baseDelShow() : base}${c.url}` });
     const pagina = c.url.startsWith("/verificar") ? "verificar" : "evento";
+    const problemas = c.show ? await verElShow(cdp, c.show, c.juegos ?? 1) : [];
     const v = await veredicto(cdp, pagina);
-    const problemas = [];
     if (v.estado !== c.espera) problemas.push(`dio ${v.estado}, se esperaba ${c.espera}`);
     // Nunca una tarjeta de ganador (que se comparte sola) en lo que no se pudo atestiguar.
     if (c.sinTarjeta && (await cdp.eval(`getComputedStyle(document.getElementById("sec-result")).display !== "none"`))) {
@@ -296,6 +398,7 @@ try {
   }
 } finally {
   await browser.close();
+  await conCabeceras?.cerrar();
 }
 console.log(fallas ? `\n${fallas} caso(s) no dan lo que tienen que dar.` : "\nTodos los casos dan lo que tienen que dar.");
 emitirJson({ auditor: "check-verificacion", objetivo: "verificar", checks: registro });

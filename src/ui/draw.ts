@@ -29,7 +29,7 @@ import { select } from "../protocol/select";
 import { avisarQueTarda, decirEnLaTarjeta } from "./numero-tarda";
 import { apartarEnElToque, seAbreEnVentana, soltarLoApartado } from "../stellar/billeteras/en-el-toque";
 import { hayModoOficial, network, txUrl } from "../stellar/config";
-import { PROOF_VERSION, type Proof, proofUrl } from "../protocol/proof";
+import { PROOF_VERSION, type Proof } from "../protocol/proof";
 import { copiarEnElGesto, enlacesDelReparto, enviadosDe, filaDeAmigo, mandarEnElGesto, marcarEnviado, mensajeDeAmigo, rotuloDelMensaje } from "./amigo-enlaces";
 import { pideProtegerLaCuenta, protegerLaCuenta } from "./proteger-flujo";
 import { ofrecerPasarAOficial, olvidarPasarAOficial } from "./pasar-a-oficial";
@@ -2772,14 +2772,15 @@ function ponerSegundaAccion(status: HTMLElement, segunda: AccionError): void {
 /**
  * El enlace del comprobante de un sorteo sellado. Consulta exactamente este número, contrato y red; no depende de que el
  * historial local lo contenga, y conserva el hash del sello si existe.
+ * Lleva el juego que vio la sala, y `?terminar`: quien organiza lo abre para terminar de grabarlo, y eso va primero (`src/verify.ts`).
  */
 async function enlaceDelComprobante(sello: NonNullable<typeof app.frozen>, beacon: Beacon): Promise<string> {
-  return proofUrl({
+  return enlaceConShow({
     v: PROOF_VERSION, names: sello.names, round: sello.round, sealedAt: sello.ts,
     prize: sello.prize, net: network.name, contract: network.contractId ?? "",
     id: String(numeroEnLaV2(sello)), signature: beacon.signature,
     ...(sello.sealTx ? { stx: sello.sealTx } : {}),
-  });
+  }, (sello === app.frozen && app.drawn) || { winners: [] }, location.origin, (url) => url.replace("#", "?terminar#"), currentPace());
 }
 
 /**
@@ -3108,7 +3109,7 @@ function playGame(
   // El juego que cuenta este resultado (el último, si se ve de nuevo con otro): quien lo mira desde su celular ve el mismo.
   if (app.drawn) {
     app.drawn.juego = game;
-    if (!orden && !extra.espectador && !extra.sinJuego && !skipMotion() && motorNuevo() && !hayEtiquetas()) {
+    if (!orden && !extra.sinJuego && !skipMotion() && motorNuevo() && !hayEtiquetas()) {
       anotarEscena(app.drawn, game, extra);
     }
   }
@@ -3755,6 +3756,8 @@ export interface LoQueSeDeja {
   readonly drawn: Drawn;
   /** Uno por premio que se sortea de nuevo, en su orden: el primero es el de quien no estaba en el primer premio del sorteo nuevo. */
   readonly faltaron: readonly string[];
+  /** Los lugares de esos premios, desde el 0. Lo que ya se le pagó a quien no estaba no está: sigue siendo suyo. */
+  readonly lugares: readonly number[];
   readonly enlace: string;
 }
 
@@ -4662,13 +4665,13 @@ export function newDraw(modo: "sinGanadores" | "otraLista" | "ausente" | "rechaz
   const lugaresDelAusente = modo === "ausente" ? lugaresPorSortear().map((p) => p + 1) : [];
   if (modo === "ausente" && !lugaresDelAusente.length) return;
   const deCadaUno = lugaresDelAusente.map((p) => elNombre(frozen.names[drawn.winners[p - 1] ?? -1] ?? ""));
-  const ausentes = [...new Set(deCadaUno)], faltaron = deCadaUno.map(etiquetaDe);
+  const ausentes = [...new Set(deCadaUno)], faltaron = deCadaUno.map(etiquetaDe), lugaresDeNuevo = lugaresDelAusente.map((p) => p - 1);
   /** Cuántos premios se sortean de nuevo: nunca más que líneas quedan (`sePuedeMarcar` ya no deja marcar de más). */
   const reemplazos = Math.max(1, Math.min(lugaresDelAusente.length, quedan.length));
-  seVaAReemplazar(faltaron);
-  pantallaDelShow()?.noEstaba(ausentes.length ? { nombres: faltaron, premio: frozen.prize } : null);
+  seVaAReemplazar(faltaron, { frozen, drawn, lugares: lugaresDeNuevo });
+  pantallaDelShow()?.noEstaba(ausentes.length ? { nombres: faltaron, premio: frozen.prize, lugares: lugaresDeNuevo } : null);
   // La pantalla del mundo recuerda qué salió y quién no estaba, por si vuelve (`mundo/noche.ts`). Sin ella nadie escucha.
-  document.dispatchEvent(new CustomEvent<LoQueSeDeja>("tinkazo:se-deja", { detail: { frozen, drawn, faltaron, enlace: sinSelloAhora(frozen) ? "" : cortoLink || proofLink } }));
+  document.dispatchEvent(new CustomEvent<LoQueSeDeja>("tinkazo:se-deja", { detail: { frozen, drawn, faltaron, lugares: lugaresDeNuevo, enlace: sinSelloAhora(frozen) ? "" : cortoLink || proofLink } }));
   const premio = frozen.prize;
   // Cómo se dice quien salió, con la lista sellada y antes de reponer el cuadro: una línea de persona sin nombre dice su lugar
   // en esa lista, y cuando la nota se arma el cuadro ya no la tiene.
@@ -4709,8 +4712,11 @@ export function newDraw(modo: "sinGanadores" | "otraLista" | "ausente" | "rechaz
   // quienes salieron. Un reparto entero, un resultado en duda o el stand no tocan la memoria.
   if (modo === "rechazado") olvidarQuienesGanaron(salieron, sello);
   else if (!vacio && !laMisma) {
-    anotarQuienesGanaron(salieron.filter((n) => !ausentes.includes(n)).map((n): [string, string] => [n, dicha(n)]), sello);
-    if (ausentes.length) olvidarQuienesGanaron(ausentes, sello);
+    // Quien no está y conserva un premio, porque ya se le pagó, ganó igual.
+    const conservan = new Set(drawn.winners.flatMap((i, p) => (lugaresDeNuevo.includes(p) ? [] : elNombre(frozen.names[i] ?? ""))));
+    const sinPremio = ausentes.filter((n) => !conservan.has(n));
+    anotarQuienesGanaron(salieron.filter((n) => !sinPremio.includes(n)).map((n): [string, string] => [n, dicha(n)]), sello);
+    if (sinPremio.length) olvidarQuienesGanaron(sinPremio, sello);
   }
   // La lista sellada se guarda sin quienes ya ganaron: recuperarla no puede devolverle la chance a nadie.
   anterior = conLista || laMisma ? quedan : sinGanadores();
@@ -5267,7 +5273,7 @@ async function buildProof(names: string[], winners: number[], roundLink: string)
   try {
     // Sin los modos a la vista el enlace queda como siempre, también el de un orden de turnos (`modoDelComprobante`).
     const modo = modoDelComprobante(names, winners.length, f.prize, modesVisible());
-    link = await enlaceConShow(proof, d, location.origin, url => withMode(url, modo));
+    link = await enlaceConShow(proof, d, location.origin, url => withMode(url, modo), currentPace());
   } catch {
     // Sin comprobante, el QR al menos lleva a la ronda del faro.
     link = roundLink;
@@ -5481,7 +5487,7 @@ export function shareProof(enVideo?: unknown): void {
   decirDeCompartir("");
   // Copiar el mensaje y mandarlo por correo, que en la página están en Más y en el mundo no se ven (#854).
   const alMostrar = document.body.dataset.mundo
-    ? (dlg: HTMLElement): void => void import("./compartir-mas").then((x) => x.sumarCopiarYCorreo(dlg, mensajeParaCopiar, () => contarCompartido("copy"))).catch(() => undefined)
+    ? (dlg: HTMLElement): void => void import("./compartir-mas").then((x) => x.sumarCopiarYCorreo(dlg, mensajeParaCopiar, contarCompartido)).catch(() => undefined)
     : undefined;
   void import("./compartir")
     .then((m) => {

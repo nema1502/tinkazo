@@ -34,6 +34,7 @@ import { servicioDeSala } from "../sala/cliente";
 import { activeWallet } from "../stellar/wallet-lite";
 import { AVISO_DE_QUIEN_GANO } from "./aviso-de-quien-gano";
 import { avisarQueNoCargo } from "./aviso-no-cargo";
+import { cerrarParaCambiar } from "./cambiar-de-cuenta";
 import { cobraEnEsteCelular } from "./cobro-prestado";
 import { permitirPasoDelPremio } from "./cuenta-lista-flujo";
 import { laCuentaYaSalio } from "./cuenta-tapada";
@@ -422,7 +423,10 @@ function ofrecer(otraVez: () => void, cuenta: string, suya?: LoQueFalta, mirar?:
     fila.append(b, x);
     linea.append(fila);
   }
-  document.body.append(linea);
+  // Con otro aviso a la vista va antes que él: así espera escondida (`cobro.css`) y aparece al cerrarlo.
+  const aviso = document.querySelector("body > .wallet-notice:not([data-cobro], .arriba)");
+  if (aviso) aviso.before(linea);
+  else document.body.append(linea);
 }
 
 /** Saca `premio`, `cobrar` y la clave de la dirección: una recarga ya no vuelve a empezar. */
@@ -504,9 +508,10 @@ export async function cobrarElPremio(sala: string, cuenta: string, clave: string
     if (eligio === "ver" || avisada === cuenta) return verMisDolares();
   };
   /** Con la dirección como estaba, la página recargada vuelve a pedir que entre, y la que entra también se pregunta. */
-  const entrarConOtra = async (): Promise<void> => {
-    await cerrarSesion({ paraCambiar: true }).catch(() => undefined);
-    recargarPagina();
+  const entrarConOtra = async (quedarse: () => void = () => ofrecer(() => void otraVez(), cuenta)): Promise<void> => {
+    if (await cerrarParaCambiar(cerrarSesion)) return recargarPagina();
+    // Otra pestaña está usando la cuenta y el aviso ya lo dice: al cerrarlo queda abajo cómo volver a su premio.
+    quedarse();
   };
   const noLlega = async (porque: "no-llega" | "sin-nombre" = "no-llega"): Promise<void> => {
     const eligio = await ventana([tx(porque)], ["avisar", "ver", "otra"], undefined, avisarle);
@@ -556,13 +561,15 @@ export async function cobrarElPremio(sala: string, cuenta: string, clave: string
         }),
     });
     if (visto !== null) return terminar(visto, comoVa);
-    if (eligio === "otra") return entrarConOtra();
-    ofrecer(() => void otraVez(), cuenta, { falta: tx("faltaCodigo", empresa), dice: tx("verCodigo"), alTocar: () => void otraVez() }, (cambiar) =>
-      esperarQueLoVean(soloElPremio, (como) => {
-        olvidarElPremioQueEspera(sala);
-        cambiar({ falta: tx("visto", empresa), dice: tx("ver"), alTocar: () => void terminar(como, comoVa) });
-      }),
-    );
+    const ofrecerElCodigo = (): void =>
+      ofrecer(() => void otraVez(), cuenta, { falta: tx("faltaCodigo", empresa), dice: tx("verCodigo"), alTocar: () => void otraVez() }, (cambiar) =>
+        esperarQueLoVean(soloElPremio, (como) => {
+          olvidarElPremioQueEspera(sala);
+          cambiar({ falta: tx("visto", empresa), dice: tx("ver"), alTocar: () => void terminar(como, comoVa) });
+        }),
+      );
+    if (eligio === "otra") return entrarConOtra(ofrecerElCodigo);
+    ofrecerElCodigo();
     if (eligio === "ver") return verMisDolares();
   };
   /** Lo último que dice: a dónde va, o por qué no puede cambiarse, sobre sus dólares digitales. */

@@ -126,6 +126,8 @@ export interface Pizarra {
    * lo ignora.
    */
   r?: string[];
+  /** De quienes están en `r`, los lugares que conservan, porque ese premio ya se les pagó. */
+  c?: number[];
   /**
    * El último sorteo que mostró la sala, antes que el de `d`. El celular que estuvo apagado o sin internet justo ahí, que recargó la página o
    * que recién entra se entera de si ganó. Sigue también mientras corre y se muestra el que viene.
@@ -167,6 +169,14 @@ export const MAX_FALTARON = 12;
 export const MAX_SALIERON = 200;
 /** Y cuántos premios quitados se recuerdan, los últimos. */
 export const MAX_QUITADOS = 40;
+/**
+ * Las marcas de antes con las de ahora, hasta el cupo. Las de ahora van al final y en el mismo orden: si en cada mirada se dieran vuelta, con
+ * más que el cupo la sala reescribiría la pizarra sin parar.
+ */
+export const sumarQuitados = (antes: readonly string[], ahora: readonly string[]): string[] => {
+  const nuevas = [...new Set(ahora)].slice(0, MAX_QUITADOS), estan = new Set(nuevas);
+  return [...antes.filter((x) => !estan.has(x)), ...nuevas].slice(-MAX_QUITADOS);
+};
 /** El tope del servicio, en bytes. */
 const MAX_BYTES = 256 * 1024;
 
@@ -179,8 +189,8 @@ const donde = (x: unknown): x is { i: string; k: string } => {
 /** La huella de una lista: la misma que se sella (protocolo §1). */
 export const huellaDeLaLista = (nombres: readonly string[]): string => bytesToHex(listHash([...nombres]));
 
-/** Que a esa persona se le quitó lo que ganó en el sorteo de esa ronda. */
-export const marcaDeQuitado = (ronda: number, nombre: string): string => huellaDeLaLista([String(ronda), nombreDePersona(nombre)]).slice(0, 16);
+/** Que a esa persona se le quitó lo que ganó en el sorteo de esa ronda. Con `lugar`, solo ese premio: otro ya se le pagó y sigue siendo suyo. */
+export const marcaDeQuitado = (ronda: number, nombre: string, lugar?: number): string => huellaDeLaLista([String(ronda), nombreDePersona(nombre), ...(lugar === undefined ? [] : [String(lugar)])]).slice(0, 16);
 
 /** El sorteo sellado que nombra un contenido: su ronda, su red, su contrato y su número. Null si no es de un contrato oficial. */
 function selloDe(v: unknown): NonNullable<Pizarra["d"]> | null {
@@ -225,6 +235,8 @@ export function pizarraDe(v: unknown): Pizarra | null {
     const x = j[k], faltaron = Array.isArray(x) ? x.filter((n): n is string => typeof n === "string" && !!n.trim()).slice(0, MAX_FALTARON).map((n) => n.slice(0, 80)) : [];
     if (faltaron.length) p[k] = faltaron;
   }
+  const conservan = Array.isArray(j.c) ? j.c.filter((k): k is number => entero(k, 0, p.w - 1)).slice(0, MAX_SALIERON) : [];
+  if (conservan.length) p.c = conservan;
   const f = Array.isArray(j.f) ? j.f.filter((x): x is string => typeof x === "string" && /^[0-9a-f]{16}$/.test(x)).slice(-MAX_QUITADOS) : [];
   if (f.length) p.f = f;
   const d = selloDe(j.d), antes = salioDe(j.t);

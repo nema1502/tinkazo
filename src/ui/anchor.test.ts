@@ -2290,6 +2290,101 @@ describe("el sorteo que se frena antes de la firma: después de la última esper
     expect(sign).toHaveBeenCalledTimes(1);
   });
 
+  it("con la billetera propia que firma por el kit: si arranca otro sorteo mientras la billetera espera lo suyo, no se abre", async () => {
+    const frenado = new Error("frenado");
+    const { antesDeFirmar, arranca } = frenaSiArranco(frenado);
+    const abrio = vi.fn();
+    const signTransaction = vi.fn(async (xdr: string, opts?: { networkPassphrase?: string; address?: string; justoAntesDeAbrir?: () => void }) => {
+      for (let i = 0; i < 3; i++) await Promise.resolve();
+      arranca();
+      opts?.justoAntesDeAbrir?.();
+      abrio();
+      return { signedTxXdr: xdr };
+    });
+    h.wallet = { kind: "external", address: DIR, signTransaction };
+    const tx = txSimulada();
+    // Como el SDK: `tx.sign(opts)` usa la billetera que recibe en `opts` (o la del cliente).
+    const sign = vi.fn(async (opts?: { signTransaction?: typeof signTransaction }) => {
+      await (opts?.signTransaction ?? signTransaction)("AAAA", { networkPassphrase: "Test SDF Network ; September 2015" });
+      tx.signed = { hash: () => new Uint8Array(32).fill(2), timeBounds: { maxTime: String(cierre() + 60) } };
+    });
+    h.draw.mockImplementation(async () => Object.assign(tx, { sign }));
+    const { drawOnChain } = await import("./anchor");
+    const error = await drawOnChain(5n, new Uint8Array(96), () => undefined, { antesDeFirmar }).catch((e: unknown) => e);
+    expect(error).toBe(frenado);
+    expect(abrio).not.toHaveBeenCalled();
+    expect(entregado(error)).toBe(false);
+  });
+
+  it("con la billetera propia que firma por el kit: si arranca otro sorteo con su ventana ya abierta y la persona aprueba, se manda y no se le pide otra vez", async () => {
+    const { antesDeFirmar, arranca } = frenaSiArranco(new Error("frenado"));
+    const signTransaction = vi.fn(async (xdr: string, opts?: { justoAntesDeAbrir?: () => void }) => {
+      opts?.justoAntesDeAbrir?.();
+      // La ventana ya está abierta: el sorteo siguiente arranca mientras la persona la mira, y aprueba.
+      await Promise.resolve();
+      arranca();
+      return { signedTxXdr: xdr };
+    });
+    h.wallet = { kind: "external", address: DIR, signTransaction };
+    const tx = txSimulada();
+    const firmar = tx.sign;
+    const sign = vi.fn(async (opts?: { signTransaction?: typeof signTransaction }) => {
+      await (opts?.signTransaction ?? signTransaction)("AAAA");
+      await (firmar as () => Promise<void>)();
+    });
+    h.draw.mockImplementation(async () => Object.assign(tx, { sign }));
+    const { drawOnChain } = await import("./anchor");
+    const r = await drawOnChain(5n, new Uint8Array(96), () => undefined, { antesDeFirmar });
+    expect(r.txHash).toBe(HASH_FIRMADA);
+    expect(signTransaction).toHaveBeenCalledTimes(1);
+    expect(signTransaction.mock.calls[0]?.[1]?.justoAntesDeAbrir).toBeTypeOf("function");
+  });
+
+  it("con la billetera propia que firma por el kit: si la cuenta cambia después de armar el sorteo, firma la que lo armó y no la de ahora", async () => {
+    const laDeAhora = vi.fn();
+    const laQueArmo = vi.fn(async (xdr: string) => ({ signedTxXdr: xdr }));
+    h.wallet = { kind: "external", address: DIR, signTransaction: laQueArmo };
+    const tx = txSimulada();
+    const firmar = tx.sign;
+    const sign = vi.fn(async (opts?: { signTransaction?: typeof laQueArmo }) => {
+      await (opts?.signTransaction ?? laQueArmo)("AAAA");
+      await (firmar as () => Promise<void>)();
+    });
+    h.draw.mockImplementation(async () => {
+      h.wallet = { kind: "external", address: `G${"B".repeat(55)}`, signTransaction: laDeAhora };
+      return Object.assign(tx, { sign, options: { publicKey: DIR } });
+    });
+    const { drawOnChain } = await import("./anchor");
+    const antesDeFirmar = vi.fn();
+    await drawOnChain(5n, new Uint8Array(96), () => undefined, { antesDeFirmar });
+    expect(laDeAhora).not.toHaveBeenCalled();
+    expect(laQueArmo).toHaveBeenCalledTimes(1);
+  });
+
+  it("si la cuenta cambió después de armar y arrancó otro sorteo, tampoco se abre la que lo armó", async () => {
+    const frenado = new Error("frenado");
+    const { antesDeFirmar, arranca } = frenaSiArranco(frenado);
+    const tx = txSimulada();
+    h.wallet = { kind: "external", address: DIR, signTransaction: vi.fn() };
+    h.draw.mockImplementation(async () => {
+      h.wallet = {
+        kind: "external",
+        signTransaction: vi.fn(),
+        // Lo último que se mira antes de firmar es de quién es la billetera: ahí arranca el otro sorteo.
+        get address() {
+          arranca();
+          return `G${"B".repeat(55)}`;
+        },
+      };
+      return Object.assign(tx, { options: { publicKey: DIR } });
+    });
+    const { drawOnChain } = await import("./anchor");
+    const error = await drawOnChain(5n, new Uint8Array(96), () => undefined, { antesDeFirmar }).catch((e: unknown) => e);
+    expect(error).toBe(frenado);
+    expect(tx.sign).not.toHaveBeenCalled();
+    expect(entregado(error)).toBe(false);
+  });
+
   /**
    * Una billetera que tarda en su propia espera (armar lo suyo, leer la red): en ese rato arranca el sorteo siguiente
    * (`arranca`), y recién después mira lo que le pasó quien graba justo antes de abrir, y abre.

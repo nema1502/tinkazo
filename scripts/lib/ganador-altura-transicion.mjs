@@ -291,7 +291,10 @@ export async function auditarTransicion(page, { base, out, juego, vista, relator
     const consulta = await page.context().newPage();
     let informacion;
     try {
-      await consulta.goto(enlace, { timeout: 20000 });
+      // Directo al resultado, como los demás controles: sin esto corre primero su show, y los pasos salen recién cuando termina.
+      const directo = new URL(enlace);
+      directo.searchParams.set('instant', '1');
+      await consulta.goto(directo.href, { timeout: 20000 });
       await consulta.waitForFunction(() => document.querySelector('#v-steps')?.textContent.trim()
         && document.querySelector('#v-names')?.textContent.trim(), undefined, { timeout: 20000, polling: 100 });
       await consulta.locator('#v-buscar').scrollIntoViewIfNeeded();

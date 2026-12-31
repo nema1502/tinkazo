@@ -222,8 +222,9 @@ export function sesionDeGoogle(o: {
         renovarInvitada();
         return { cuenta: hay, nombre: await esperarNombre(m.pollarWallet) };
       }
-      // Una sesión de correo de la herramienta no sirve para este sorteo: se cierra recién ahora que la persona tocó Entrar.
-      await m.pollarWallet.disconnect();
+      // Una sesión de correo de la herramienta no sirve para este sorteo: se cierra recién ahora que la persona tocó Entrar. Si otra
+      // pestaña está sorteando o pagando con ella no se la corta, y `connect` dice abajo que se espere (#718).
+      await m.pollarWallet.cerrarSinCortar();
     }
     // El servicio de cuentas dijo que no acepta pedidos por un rato: no se abre la ventana ni se llama a nadie, y se dice con la
     // verdad. Ni el freno de 30 segundos ni la regla de la segunda falla cuentan esto: no es una falla de Google ni de la cuenta.
@@ -369,7 +370,7 @@ export function sesionDeGoogle(o: {
     },
     salir: async () => {
       const m = await import("../stellar/wallet-pollar");
-      await m.pollarWallet.disconnect();
+      await m.pollarWallet.cerrarSinCortar();
     },
     renovar: renovarInvitada,
   };

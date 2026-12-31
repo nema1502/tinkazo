@@ -334,7 +334,8 @@ export function fotoDe(fuente: HTMLCanvasElement | null): Promise<Fotos | null> 
     try {
       const [{ fotosDeMuestra }, { fotoDeSorteo }] = await Promise.all([import("./foto"), import("./compartir")]);
       const f = fotoDeSorteo(getLang(), { enlace: "", ganadores: [GANA.join(" ")], total: 25, premio: tx("ePremio"), fecha: 1797638400 });
-      return await fotosDeMuestra(f, logo, "https://tinkazo.app");
+      // Sin QR, como la que se ve al compartir y la que se baja.
+      return await fotosDeMuestra(f, logo, "");
     } catch {
       return null;
     }

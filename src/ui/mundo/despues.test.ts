@@ -722,6 +722,16 @@ describe("repetir el sorteo con la misma gente (#854)", () => {
 });
 
 describe("un premio largo en un cartel angosto", () => {
+  it("lleva el nombre entero y cuánto ocupa en dos renglones, sin partir palabras: acostado se lee entero al costado", async () => {
+    const { enDosPartes } = await import("./piezas"), renglon = (x: string): number => Number(enDosPartes("mu-n", x).style.getPropertyValue("--renglon"));
+    expect([renglon("Bicicleta"), renglon("Cena para dos"), renglon("  una canasta navideña ")]).toEqual([9.25, 8, 11]);
+    // En mayúsculas ocupa más.
+    expect(renglon("CANASTA NAVIDEÑA")).toBe(10);
+    const vale = "Vale de compra en la librería por 100 Bs";
+    expect(enDosPartes("mu-n", vale).dataset.entero).toBe(vale);
+    expect(renglon(vale)).toBe(20.25);
+  });
+
   it("lo que se corta es el medio: cuatro vales que solo cambian al final no se leen iguales", async () => {
     const { enDosPartes } = await import("./piezas"), deQue = (premio: string, angosto: boolean): HTMLElement => enDosPartes("mu-de-que", premio, angosto);
     const partes = (premio: string, angosto = true): (string | null)[] => [...deQue(premio, angosto).children].map((x) => x.textContent);
@@ -968,6 +978,59 @@ describe("quien ganó no está y faltan premios", () => {
       document.querySelector<HTMLElement>("#mundo-persona .mu-cerrar")?.click();
     }
     expect(dicen).toEqual([`Termo, 2 de 2. En lugar de ${TERCERO}`, `Bici, 1 de 2. En lugar de ${PRIMERO}`]);
+  });
+
+  it("al recargar, el premio que ya se le había pagado a quien no estaba sigue siendo suyo, y solo el otro se sortea de nuevo", async () => {
+    const { bytesToHex, randomnessOf } = await import("../../protocol/quicknet"), { listHash } = await import("../../protocol/canonical"), { select } = await import("../../protocol/select");
+    // Una lista con alguien anotado dos veces, que con este número gana el primero y el tercero.
+    const dobles = LISTA.flatMap((_, i) => LISTA.map((n) => LISTA.map((x, k) => (k === i ? n : x)))).filter((l) => new Set(l).size < LISTA.length);
+    const salen = (l: string[]): string[] => select(randomnessOf(quicknet.signature), listHash(l), l.length, 3).map((i) => l[i] as string);
+    const names = dobles.find((l) => salen(l)[0] === salen(l)[2]) as string[], [deDos = "", delMedio = ""] = salen(names);
+    const foto = { sello: sello({ names, listHash: bytesToHex(listHash(names)) }), firma: quicknet.signature, drawn: { revelados: 3, ausentes: [2] }, faltaron: [deDos], enlace: "" };
+    const deQuien = async (mas: object): Promise<string[]> => {
+      guardar(null, [{ ...foto, ...mas }]);
+      await armar();
+      await hasta(() => expect(salieron().length).toBeGreaterThan(0));
+      const van = salieron();
+      for (const f of soltar) f();
+      return van;
+    };
+    // Lo guardado antes de anotar los lugares se lee como siempre.
+    expect([await deQuien({}), await deQuien({ lugares: [2] })]).toEqual([[`${delMedio}: Polera`], [`${delMedio}: Polera`, `${deDos}: Bici`]]);
+  });
+
+  it("al recargar, un premio ya pagado no vuelve a Sortear de nuevo, aunque la red no conteste", async () => {
+    const { bytesToHex, randomnessOf } = await import("../../protocol/quicknet"), { listHash } = await import("../../protocol/canonical"), { select } = await import("../../protocol/select"), { Keypair } = await import("@stellar/stellar-sdk"), { activoDePagos } = await import("../../stellar/pagos");
+    const cuentas = LISTA.map(() => Keypair.random().publicKey()), paga = Keypair.random().publicKey(), activo = activoDePagos(network.name), gana = cuentas[select(randomnessOf(quicknet.signature), listHash(cuentas), cuentas.length, 3)[0] as number] as string;
+    vi.stubEnv("VITE_PAGOS", "1");
+    vi.stubEnv("VITE_PAGOS_CUENTAS", paga);
+    try {
+      const { roundTime } = await import("../../protocol/quicknet");
+      vi.stubGlobal("fetch", async (url: string | URL | Request) => {
+        const de = new URL(url instanceof Request ? url.url : url, location.href);
+        if (!de.pathname.startsWith("/accounts/")) throw new TypeError("sin red");
+        return de.pathname.split("/")[2] !== gana ? new Response("{}", { status: 404 }) : new Response(JSON.stringify({ _embedded: { records: [{
+          type: "payment", paging_token: "1", transaction_successful: true, asset_type: "credit_alphanum4", asset_code: activo.code, asset_issuer: activo.issuer, from: paga, to: gana, amount: "50.0000000",
+          transaction_hash: "ab".repeat(32), created_at: new Date((roundTime(quicknet.round) + 60) * 1000).toISOString(), transaction: { successful: true, memo_type: "text", memo: "tk:premio:779:0" },
+        }] } }));
+      });
+      guardar({ sello: sello({ names: cuentas, listHash: bytesToHex(listHash(cuentas)), raffleId: "779", sinCuenta: false }), firma: quicknet.signature, drawn: { revelados: 3, guardado: true, ausentes: [0, 1] } });
+      const porSortear = async (): Promise<number[]> => (await import("../quien-no-esta")).lugaresPorSortear();
+      await armar();
+      await hasta(() => expect(document.querySelector('#pagos-box [data-puesto="0"] .gan-est')?.textContent).toBe("Pagado"));
+      expect(await porSortear()).toEqual([1]);
+      // Queda anotado en la pestaña, sin tocar nada más.
+      await hasta(() => expect(JSON.parse(sessionStorage.getItem(CLAVE) ?? "{}").ahora?.drawn?.pagos).toEqual({ 0: "pagado" }));
+      for (const f of soltar) f();
+      vi.stubGlobal("fetch", () => Promise.reject(new TypeError("sin red")));
+      const { app } = await armar();
+      await hasta(() => expect(app.drawn).not.toBeNull());
+      expect(await porSortear()).toEqual([1]);
+      await hasta(() => expect(document.querySelector('#pagos-box [data-puesto="0"] .gan-est')?.textContent).toMatch(/Sin consulta/i));
+      expect(await porSortear()).toEqual([1]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("si no va a quedar con quién volver a sortear, no se ofrece", async () => {

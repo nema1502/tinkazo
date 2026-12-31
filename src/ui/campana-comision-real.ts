@@ -6,6 +6,7 @@ import { costoDeAntes } from "../stellar/costos-config";
 import { eventoDelBuild } from "../stellar/evento-config";
 import { entornoDelBuild } from "../stellar/venta-piloto";
 import type { DepsDeComision, PedidoDePagoDeComision, ResultadoDelPagoDeComision } from "./campana-comision";
+import { cerrarParaCambiar } from "./cambiar-de-cuenta";
 import { laCuentaYaSalio, tocaronLaCuentaQueSalio } from "./cuenta-tapada";
 
 /**
@@ -87,7 +88,8 @@ export async function cambiarDeCuentaReal(abrir: () => Promise<void>): Promise<v
   const w = activeWallet();
   if (w !== null && submitsItself(w)) {
     const { cerrarSesion } = await import("./wallet-ui");
-    await cerrarSesion({ paraCambiar: true }).catch(() => undefined);
+    // Si otra pestaña está usando la cuenta, el panel sigue como estaba, con sus botones.
+    if (!(await cerrarParaCambiar(cerrarSesion))) return;
   }
   await abrir();
 }

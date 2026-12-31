@@ -55,6 +55,7 @@ import { avatar } from "../avatar";
 import { chipDeCuentaCerrada, crearChip } from "./cuenta-chip";
 import { CUENTA_TAPADA, alTocarLaCuentaQueSalio, laCuentaEstaTapada, mirarSiLaCuentaYaSalio, taparLaCuenta, tocaronLaCuentaQueSalio } from "./cuenta-tapada";
 import { conMundo } from "./espera-viva/eleccion";
+import { LA_USA_OTRA_PESTANA } from "./cambiar-de-cuenta";
 import { claveDelAviso, estadoCuenta } from "./cuenta-abierta";
 import { MARCA_INGRESAR, MARCA_PRACTICAR, type EstadoCuenta } from "./cuenta-estado";
 import { guardarLoQuePedia } from "./entrar-de-nuevo";
@@ -526,16 +527,18 @@ const ESPERA_ENTRE_MIRADAS_MS = 500;
 
 /**
  * El momento del sorteo, con una lista sellada que espera su sorteo también, aunque el ingreso propio no se haya bajado en esta pestaña,
- * o mientras se entra. Con el resultado ya cerrado la página está quieta (`docs/ux.md`, principio 9): la lista sellada que queda en
- * pantalla hasta la siguiente no frena lo que espera, así nada queda esperando sin tope.
+ * o mientras se entra. Con el resultado ya cerrado y todos los lugares a la vista la página está quieta (`docs/ux.md`, principio 9): la
+ * lista sellada que queda en pantalla hasta la siguiente no frena lo que espera. Entre un premio y el que sigue, sí.
  */
-const noEstaQuieta = (): boolean => conectando || sorteandoAhora() || (enElMomento() && !conElResultadoCerrado());
+const noEstaQuieta = (): boolean => conectando || sorteandoAhora() || (enElMomento() && !conTodoALaVista());
 /** La página no suelta todavía la cuenta del proveedor de quien ya salió: no está quieta, o su sorteo no terminó de guardarse (#718). */
 const seQuedaLaDelProveedor = (): boolean => noEstaQuieta() || faltaGuardarLoSuyo();
 /** Algo se está guardando, o espera guardarse un sorteo de la cuenta que tiene la página. El de otra persona no la retiene. */
 const faltaGuardarLoSuyo = (): boolean => hayAlgoPorGuardar(session?.address);
 /** El resultado está puesto y el show ya se cerró, sin otro sello ni otro sorteo en marcha. */
 const conElResultadoCerrado = (): boolean => app.frozen !== null && app.drawn !== null && !sorteandoAhora();
+/** Y no falta mostrar ningún lugar: el sorteo terminó. */
+const conTodoALaVista = (): boolean => conElResultadoCerrado() && momentoDelSorteo() === "libre";
 
 /**
  * Hace `f` con la página quieta (`docs/ux.md`, principio 9): enseguida, o cuando termina el momento del sorteo o la entrada. Oye los
@@ -571,11 +574,14 @@ function cerrarTuCuenta(): void {
   if (document.querySelector(".acct-body")) void conSalida(import("./account"), (m) => m.closeAccount(false), () => undefined);
 }
 
-/** La página se pinta sin la cuenta del proveedor que soltó (#655). */
-function quitarLaCuentaSoltada(cuenta: string | null): void {
+/**
+ * La página se pinta sin la cuenta del proveedor que soltó (#655). Si en otra pestaña nadie tocó Salir, y solo quisieron entrar con otra
+ * cuenta para anotarse, el sorteo que está a la vista queda, como al cambiar de cuenta acá (#718).
+ */
+function quitarLaCuentaSoltada({ cuenta, paraCambiar }: CuentaSoltada): void {
   if (!session || session.address !== cuenta) return;
   session = null;
-  alSalirDeLaCuenta(cuenta);
+  if (!paraCambiar) alSalirDeLaCuenta(cuenta);
   cerrarTuCuenta();
   retomadaParaPagar = null;
   void lite().then((w) => w.setActiveWallet(null), () => undefined);
@@ -612,7 +618,7 @@ function oirQueSeCerroElProveedor(): void {
       void soltada.termina.then(soltar);
       return;
     }
-    quitarLaCuentaSoltada(soltada.cuenta);
+    quitarLaCuentaSoltada(soltada);
   };
   addEventListener("storage", (ev) => {
     if (ev.key === SE_CERRO_EL_PROVEEDOR && ev.newValue !== null) soltar();
@@ -641,7 +647,7 @@ const laPropiaYaSalio = (): boolean => sesionPropiaAdentro() && session !== null
  * con ella, y hasta que ese sorteo quede guardado (`hayAlgoPorGuardar`, con su tope). Con el resultado cerrado, todos los lugares a la
  * vista y nada por guardar, sale: no espera a que se arme la lista siguiente, que puede no llegar nunca.
  */
-const seQuedaLaPropia = (): boolean => (enElMomento() && !(conElResultadoCerrado() && momentoDelSorteo() === "libre")) || faltaGuardarLoSuyo();
+const seQuedaLaPropia = (): boolean => (enElMomento() && !conTodoALaVista()) || faltaGuardarLoSuyo();
 
 /**
  * Alguien ya salió de la cuenta que tiene esta página, la del proveedor o la sesión propia, y la página la conserva solo para terminar lo
@@ -769,7 +775,7 @@ function esperarLaPaginaQuietaParaCumplir(): void {
 function alCumplirElSalirAca(soltada: CuentaSoltada): void {
   void soltada.cierre.then(alCerrarElProveedor);
   if (!session || session.address !== soltada.cuenta) return;
-  cuandoEsteQuieta(() => quitarLaCuentaSoltada(soltada.cuenta));
+  cuandoEsteQuieta(() => quitarLaCuentaSoltada(soltada));
 }
 
 /**
@@ -2830,8 +2836,34 @@ async function afterConnect(
  */
 export const cerrarSesion = (opciones: { paraCambiar?: boolean } = {}): Promise<void> => disconnect(opciones.paraCambiar === true);
 
+/** Lo que se dijo al querer entrar con otra cuenta mientras otra pestaña usaba la de ahora. */
+let avisoDeOtraPestana: HTMLElement | null = null;
+/** Ya cumplió: tocó otra vez, o siguió con su cuenta y empezó un sorteo, que no lo lleva encima. */
+const sacarElAvisoDeOtraPestana = (): void => {
+  avisoDeOtraPestana?.remove();
+  avisoDeOtraPestana = null;
+};
+
+/** La billetera de la página es la cuenta del proveedor: la única que firma y manda por su cuenta. */
+const laDelProveedorEnLaPagina = (): boolean => (liteMod?.activeWallet() as { submitsItself?: unknown } | null | undefined)?.submitsItself === true;
+
+/**
+ * Entrar con otra cuenta mientras otra pestaña está sorteando o pagando con la del proveedor no le borra la sesión guardada (#718). Con
+ * otra billetera o la sesión propia en la página no se borra nada de la otra pestaña. Se sabe en el acto, antes de cerrar nada.
+ */
+export const otraPestanaFrenaElCambio = (): boolean =>
+  (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && cierraElProveedor() && laDelProveedorEnLaPagina() && otraPestanaOcupada();
+
 async function disconnect(paraCambiar = false): Promise<void> {
   if (!paraCambiar) olvidarLoEscrito();
+  // El de un intento anterior ya cumplió: o se vuelve a decir abajo, o la otra pestaña terminó.
+  if (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") sacarElAvisoDeOtraPestana();
+  // Se dice qué hacer y no se cierra nada.
+  if (paraCambiar && (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && otraPestanaFrenaElCambio()) {
+    avisoDeOtraPestana = notice(t("cambiarEsperaOtraPestana"), true, undefined, false);
+    for (const empieza of [AVISO_MOMENTO, AVISO_EN_MARCHA]) document.addEventListener(empieza, sacarElAvisoDeOtraPestana);
+    throw new Error(LA_USA_OTRA_PESTANA);
+  }
   // Salir con el ingreso propio cierra también la cuenta del proveedor de este navegador (#655), con la misma regla que el resto del
   // ingreso propio. Si otra pestaña está sorteando o pagando con ella, primero espera a que termine (`pollar-ocupada.ts`).
   const salirDelProveedor = (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && cierraElProveedor() && !paraCambiar;
@@ -3034,8 +3066,7 @@ const selladaEnReposo = (): boolean => app.frozen !== null && app.drawn === null
  * Los pagos y las firmas los anota la billetera.
  */
 function marcarLaPestanaOcupada(): void {
-  // La billetera que firma y manda por su cuenta es la del proveedor.
-  const delProveedor = (): boolean => (liteMod?.activeWallet() as { submitsItself?: unknown } | null | undefined)?.submitsItself === true || retomadaParaPagar !== null;
+  const delProveedor = (): boolean => laDelProveedorEnLaPagina() || retomadaParaPagar !== null;
   mirarSiEstaOcupada(() => delProveedor() && sorteandoAhora() && !selladaEnReposo());
   // Un Salir anotado que pasó su tope se puede cumplir con la lista sellada en reposo, no en medio del sorteo.
   mirarSiEstaOcupada(() => delProveedor() && selladaEnReposo(), true);

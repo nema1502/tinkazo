@@ -23,7 +23,8 @@ import { tv, type ClaveDelTexto } from "./textos";
  *
  * - Mandar: en el celular, la hoja de compartir del teléfono con el video y el mensaje. En la compu lo baja, abre WhatsApp Web con el
  *   mensaje escrito y dice que falta adjuntarlo.
- * - Si no sale, la foto se manda con un toque.
+ * - Si no sale, el enlace se manda con un toque.
+ * - Con el video de este sorteo ya hecho, la pantalla se abre en él: es lo que acompaña al mensaje, y no cuenta quién ganó hasta el final.
  */
 
 /** Lo más largo que puede ser el enlace para que un teléfono lea su QR en el video. El corto mide unos sesenta. */
@@ -291,6 +292,8 @@ export function montarElVideo(p: PuenteDelVideo, posibles: readonly VideoPosible
     if (como === "listo" && e.como === "listo") {
       reproducir(e.archivo);
       const mandar = accion("primary pco-mandar", "compartir", "mandar", (b) => void alMandar(e.archivo, b));
+      // El mensaje lleva el enlace, que puede tardar más que un video ya hecho: hasta que llega no hay qué mandar.
+      mandar.disabled = !listo;
       const bajar = accion("vd-tono", "descargar", "bajar", (b) => {
         descargar(archivoDe(e.archivo));
         rotular(b, "listo", tv("bajado"));
@@ -304,7 +307,7 @@ export function montarElVideo(p: PuenteDelVideo, posibles: readonly VideoPosible
       acciones.replaceChildren(
         ...(como === "fallo"
           ? hayFoto
-            ? [accion("primary pco-mandar", "imagen", "aLaFoto", mandarLaFoto), accion("vd-tono", "volver", "otraVez", otraVez)]
+            ? [accion("primary pco-mandar", "compartir", "elEnlace", mandarElEnlace), accion("vd-tono", "volver", "otraVez", otraVez)]
             : [accion("primary pco-mandar", "volver", "otraVez", otraVez)]
           : [
               // Sin el enlace todavía no se arma nada: no hay qué dejar andando por atrás.
@@ -343,8 +346,8 @@ export function montarElVideo(p: PuenteDelVideo, posibles: readonly VideoPosible
     vuelve = true;
     p.reabrir();
   };
-  /** La foto sale con este mismo toque. Si todavía se está dibujando, queda a la vista con su Mandar. */
-  const mandarLaFoto = (): void => {
+  /** El enlace sale con este mismo toque. Si la pantalla todavía se está preparando, queda a la vista con su Mandar. */
+  const mandarElEnlace = (): void => {
     mostrar(false);
     const mandar = dlg.querySelector<HTMLButtonElement>("[data-mandar]");
     if (!mandar || mandar.disabled) return;
@@ -382,10 +385,12 @@ export function montarElVideo(p: PuenteDelVideo, posibles: readonly VideoPosible
   // Foto o Video se ve arriba de la foto, y en ese orden se recorre con el teclado y se lee en voz alta.
   caja.insertBefore(que, caja.querySelector(".pco-foto"));
   caja.append(panel);
-  mostrar(p.enVideo);
+  // Con los botones de la foto ya prendidos no se cambia la pantalla debajo del dedo.
+  const yaEsta = f.estado().como === "listo" && esElDeAhora(f.estado()) && caja.querySelector(".pco-foto[aria-busy]") !== null, abreEnVideo = p.enVideo || yaEsta;
+  mostrar(abreEnVideo);
   // Se abrió para el video: el foco va ahí, y no a Cerrar ni al Mandar de la foto, que quedó tapado. Si alguien ya lo movió, no.
   const foco = document.activeElement;
-  if (p.enVideo && (!foco || foco === document.body || foco === dlg || foco.matches("[data-cerrar], .pco-lado *"))) bVideo.focus({ preventScroll: true });
+  if (abreEnVideo && (!foco || foco === document.body || foco === dlg || foco.matches("[data-cerrar], .pco-lado *"))) bVideo.focus({ preventScroll: true });
   void p.listo.then((l) => {
     if (cerrada) return;
     clearTimeout(reloj);

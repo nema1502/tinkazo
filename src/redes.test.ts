@@ -14,6 +14,8 @@ const seals = vi.hoisted(() => ({ sealsOnChain: vi.fn(), sealsOf: vi.fn() }));
 const ejemplos = vi.hoisted(() => new Set<string>());
 vi.mock("./ejemplo", async (de) => ({ ...(await de<object>()), HUELLAS_DE_EJEMPLO: ejemplos }));
 vi.mock("./stellar/seals", async (de) => ({ ...(await de<object>()), ...seals }));
+// El show se da por visto: acá se mira lo que la página dice después (`siempre-el-show.test.ts` cuida lo de antes).
+vi.mock("./ui/reproducir-show", () => ({ reproducir: async () => true, adelantar: () => undefined }));
 vi.mock("./protocol/firma", async () => ({
   prepararFirma: () => undefined, verifyRoundAsync: (await import("./protocol/drand")).verifyRound,
 }));
@@ -69,7 +71,7 @@ it("desde el comprobante con lista se manda, con el mensaje escrito y exclusivam
   expect(main.querySelectorAll("#v-winners .winner-card")).toHaveLength(3);
   elBoton(main)!.click();
   await vi.waitFor(() => expect(main.querySelector(".s-demas-dice")?.textContent).toBe("También quedó copiado"));
-  const [a, b, c] = winners.map(i => i + 1), mensaje = `Salieron los lugares ${a}, ${b} y ${c} de ${V.count}. Miralo acá, sin los nombres: ${enlaceSinNombres()}`;
+  const mensaje = `Mirá cómo salió el sorteo, sin los nombres: ${enlaceSinNombres()}`;
   expect(new URL(String((open.mock.calls as unknown[][])[0]?.[0])).searchParams.get("text")).toBe(mensaje);
   expect(copiado).toEqual([mensaje]);
   for (const n of V.list) expect(mensaje).not.toContain(n);
@@ -115,7 +117,7 @@ it("con un solo lugar no se lee como cuántas personas ganaron, y con muchos van
   setLang("es");
 });
 
-it("los suplentes van aparte, en el mensaje que se manda y en la página del enlace", async () => {
+it("el mensaje no dice qué lugares salieron, y la página del enlace sí, con los suplentes aparte", async () => {
   leer.mockResolvedValue({ ...registro, sello: { ...sello, meta: "Libros (ganan las primeras 2 personas distintas, la siguiente es suplente)" } });
   const abierta = { opener: {} as unknown }, open = vi.fn(() => abierta);
   vi.stubGlobal("open", open);
@@ -124,7 +126,7 @@ it("los suplentes van aparte, en el mensaje que se manda y en la página del enl
   await vi.waitFor(() => expect(elBoton(main)).not.toBeNull(), { timeout: 5000 });
   elBoton(main)!.click();
   await vi.waitFor(() => expect(open).toHaveBeenCalled());
-  expect(new URL(String((open.mock.calls as unknown[][])[0]?.[0])).searchParams.get("text")).toBe(`Salieron los lugares ${uno} y ${dos} de ${V.count}. Suplente: ${tres}. Miralo acá, sin los nombres: ${enlaceSinNombres()}`);
+  expect(new URL(String((open.mock.calls as unknown[][])[0]?.[0])).searchParams.get("text")).toBe(`Mirá cómo salió el sorteo, sin los nombres: ${enlaceSinNombres()}`);
   vi.resetModules();
   const pagina = await abrir(hash, "es", true);
   await vi.waitFor(() => expect(pagina.querySelector("h1")?.textContent?.replaceAll("\u00a0", " ")).toBe(`Salieron los lugares ${uno} y ${dos} de ${V.count}`));

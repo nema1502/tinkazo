@@ -208,4 +208,12 @@ describe("un premio que ya se pagó", () => {
     mirarLosPagos(() => true);
     expect([lugaresPorSortear(), botonDeSortearDeNuevo()]).toEqual([[], ""]);
   });
+
+  it("lo que ya se sabía de ese resultado vale mientras el panel no contesta, como al recargar", () => {
+    salio([0, 1, 2], undefined);
+    marcarQuienNoEsta(0);
+    marcarQuienNoEsta(1);
+    Object.assign(app.drawn as object, { pagos: { 1: "pagado" } });
+    expect([lugaresPorSortear(), sePuedeMarcar(1), loDe(1), botonDeSortearDeNuevo()]).toEqual([[0], false, "Su premio ya se pagó o se está pagando.", "Sortear de nuevo: Bici"]);
+  });
 });

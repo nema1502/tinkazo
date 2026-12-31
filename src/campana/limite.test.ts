@@ -138,10 +138,10 @@ describe("la cuenta que baja", () => {
     expect(otra.entrar.disabled).toBe(false);
   });
 
-  it("la línea de otra pestaña va en los dos idiomas y dice qué hay que esperar, no los segundos en que vuelve el botón", () => {
+  it("la línea de otra pestaña va en los dos idiomas y dice cómo seguir, no los segundos en que vuelve el botón", () => {
     for (const segundos of [15, 1]) {
-      expect(textoDeLimite("es", segundos, true)).toBe("En otra pestaña hay un sorteo o un pago sin terminar. Probá de nuevo cuando termine, o en unos 15 minutos si es una lista sellada que nadie sorteó.");
-      expect(textoDeLimite("en", segundos, true)).toBe("Another tab has an unfinished draw or payment. Try again when it ends, or in about 15 minutes if it is a sealed list nobody drew.");
+      expect(textoDeLimite("es", segundos, true)).toBe("En otra pestaña hay un sorteo o un pago sin terminar. Terminalo ahí y tocá Entrar de nuevo. Si nadie lo va a terminar, cerrá esa pestaña.");
+      expect(textoDeLimite("en", segundos, true)).toBe("Another tab has an unfinished draw or payment. Finish it there, then tap Sign in again. If nobody is going to finish it, close that tab.");
     }
   });
 

@@ -28,6 +28,8 @@ export interface TxArmada {
   readonly simulationData: unknown;
   readonly built?: { fee?: string | number; hash(): ArrayLike<number>; timeBounds?: { maxTime?: string | number } };
   readonly signed?: { hash(): ArrayLike<number>; timeBounds?: { maxTime?: string | number } };
+  /** Con qué se armó: la cuenta que tiene que firmarla. */
+  readonly options?: { publicKey?: string | undefined };
   sign(opts?: unknown): Promise<void>;
 }
 
@@ -173,9 +175,33 @@ const avisarSaturacion = (): void => void import("../stellar/registro-red").then
  * sello, quizás un segundo sello). Ahora un corte se arregla mandando la misma,
  * que la red aplica una sola vez.
  */
-export async function firmarYConfirmar(tx: TxArmada, onStep: OnStep, sinRedMs: number, revisar?: () => void): Promise<{ hash: string; desenlace: Desenlace }> {
+export async function firmarYConfirmar(
+  tx: TxArmada,
+  onStep: OnStep,
+  sinRedMs: number,
+  revisar?: () => void,
+  justoAntesDeAbrir?: () => void,
+): Promise<{ hash: string; desenlace: Desenlace }> {
   try {
-    await tx.sign();
+    if (justoAntesDeAbrir) {
+      // La billetera propia firma por el kit (el SDK llama a `signTransaction`): se le pasa el gancho dentro de sus
+      // esperas, justo antes de abrir la ventana. Si ya aprobó con su ventana abierta, no se vuelve a frenar acá.
+      const { activeWallet } = await import("../stellar/wallet");
+      const wallet = activeWallet();
+      const cuenta = tx.options?.publicKey;
+      if (wallet && (cuenta === undefined || wallet.address === cuenta)) {
+        await tx.sign({
+          signTransaction: (xdr: string, opts?: { networkPassphrase?: string; address?: string }) =>
+            wallet.signTransaction(xdr, { ...opts, justoAntesDeAbrir }),
+        });
+      } else {
+        // La cuenta cambió después de armarla: firma la que la armó, como siempre, y el momento se mira acá, que es lo último que se puede.
+        justoAntesDeAbrir();
+        await tx.sign();
+      }
+    } else {
+      await tx.sign();
+    }
     revisar?.();
   } catch (e) {
     // La persona canceló, la billetera falló o la ronda ya no alcanza: no se mandó nada.

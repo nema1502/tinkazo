@@ -71,3 +71,17 @@ it("si no se abrió lo dice, y otro toque lo vuelve a pedir", async () => {
   });
   await vi.waitFor(() => expect(b?.textContent).toBe("Ver el show"));
 });
+
+it.each([[2, 1], [14, 1], [14, 3], [30, 30], [300, 1], [300, 40], [2000, 12]])("con %i personas y %i premios, un enlace sin juego tiene su show, y siempre el mismo", async (n, k) => {
+  const { elShowDeLaCasa } = await import("./ofrecer-repeticion"), { playableGame } = await import("../state");
+  const uno = { veredicto: "verde", firmaOk: true, firma: "ab", semilla: "cd", nombres: Array.from({ length: n }, (_, i) => `Persona ${i}`), ganadores: Array.from({ length: k }, (_, i) => i) };
+  const juegos = Array.from({ length: 24 }, (_, i) => {
+    const r = { ...uno, huella: `${(i * 0x1234567).toString(16).padStart(8, "0")}${"0".repeat(56)}` } as unknown as Revision, show = elShowDeLaCasa(r, "Termo");
+    expect(show).toMatchObject({ elegido: true, plan: [{ puestos: uno.ganadores }] });
+    expect(elShowDeLaCasa(r, "Termo")).toEqual(show);
+    const juego = show!.plan[0]!.juego;
+    expect(playableGame(juego, n, undefined, uno.ganadores)).toBe(juego);
+    return juego;
+  });
+  expect(new Set(juegos).size).toBeGreaterThan(1);
+});

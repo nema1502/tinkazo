@@ -40,7 +40,7 @@ export interface WalletAdapter {
   networkPassphrase(): Promise<string | null>;
   signTransaction(
     xdr: string,
-    opts?: { networkPassphrase?: string; address?: string },
+    opts?: { networkPassphrase?: string; address?: string; justoAntesDeAbrir?: () => void },
   ): Promise<SignedTx>;
   /** La ventana que hay que apartar en el toque de sellar, si esta billetera se abre en una. */
   readonly enElToque?: EnElToque | undefined;
@@ -135,9 +135,10 @@ class FreighterWallet implements WalletAdapter {
 
   async signTransaction(
     xdr: string,
-    opts?: { networkPassphrase?: string; address?: string },
+    opts?: { networkPassphrase?: string; address?: string; justoAntesDeAbrir?: () => void },
   ): Promise<SignedTx> {
     const passphrase = opts?.networkPassphrase ?? network.networkPassphrase, cuenta = opts?.address ?? this.address;
+    opts?.justoAntesDeAbrir?.();
     const { signedTxXdr, signerAddress, error } = await freighter.signTransaction(xdr, {
       networkPassphrase: passphrase,
       ...(opts?.address ? { address: opts.address } : {}),

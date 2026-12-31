@@ -2183,6 +2183,25 @@ describe("un sorteo que la sala mostró y este celular no vio (#593)", () => {
     expect(texto()).toContain("Tu premio se sorteó de nuevo porque no estabas.");
   });
 
+  it("a quien conserva un premio pagado se le va solo el que se sorteó de nuevo, y se le dice cuál (#744)", async () => {
+    // Con su línea dos veces en la lista, en este sorteo gana los dos premios.
+    const dos = Array.from({ length: 400 }, (_, i) => [...Array.from({ length: i % 7 }, (_x, k) => `Relleno ${i} ${k}`), gano, ...NOMBRES]).find((l) => select(hexToBytes(semilla), listHash(l), l.length, 2).every((i) => l[i] === gano)) as string[];
+    const l = { i: "Lista003", k: L.k, h: huellaDeLaLista(dos) };
+    otras["Lista003"] = { n: dos };
+    const aLaVista: Pizarra = { ...armando(), t: undefined as never, x: "m", w: 2, m: 2, q: dos.length, z: "1.er premio: Bici, 2.º premio: Termo", l, d: { r: T.r, net: T.net, k: T.k, i: T.i } };
+    escribe(aLaVista);
+    abrir();
+    await pasar(3_000);
+    expect([mio(), guardado().lugares]).toEqual(["¡Salió tu nombre!Bici, TermoAcercate a quien organiza.", [0, 1]]);
+    red = false;
+    await pasar(10_000);
+    escribe({ ...armando(), t: { ...T, i: "9", r: T.r + 5, g: [[0, quedan[0] as string]] }, f: [marcaDeQuitado(T.r, gano, 1)] });
+    red = true;
+    await pasar(12_000);
+    expect([mio(), guardado().premio, guardado().lugares]).toEqual(["¡Salió tu nombre!BiciAcercate a quien organiza.", "Bici", [0]]);
+    expect(texto()).toContain("Esto se sorteó de nuevo porque no estabas: Termo. Si tenés dudas, hablá con quien organiza.");
+  });
+
   it("a quien no ganó no se le dice nada, y a quien se corrige el nombre tampoco", async () => {
     soy(quedan[0] as string);
     escribe(armando());

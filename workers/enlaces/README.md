@@ -221,7 +221,7 @@ Para medir el recorrido del organizador sin datos personales: sin nombres y sin 
 | `draw_confirmed`, `draw_failed` | El sorteo anclado queda grabado o no se pudo grabar | `network`; en la falla, `error` (las mismas claves) |
 | `share` | Se copia o se comparte el mensaje, se avisa al ganador o se muestra el QR en grande | `channel`: `copy`, `native`, `whatsapp`, `email`, `qr_big`, `event`; `ref` si el sorteo está anclado (un evento va sin `ref`) |
 | `proof_open` | Se abre un comprobante anclado (con `ref`) o un enlace de evento (sin `ref`) | `via`: `long`, `short`, `qr`, `video` |
-| `proof_verdict` | Termina la verificación de un comprobante anclado | `verdict`: `green`, `yellow`, `red`, `error`; `ref` siempre |
+| `proof_verdict` | Termina la verificación de un comprobante anclado. Sale antes de su show, así que no dice que la persona haya visto quién ganó | `verdict`: `green`, `yellow`, `red`, `error`; `ref` siempre |
 | `proof_trust` | Respuesta opcional después de comprobar, solo si hay un resultado sobre el que opinar: en verde, o en rojo cuando el sorteo se hizo y lo que no cuadra es el comprobante (mientras se espera el sorteo, si no se pudo terminar de comprobar, o si el rojo es de un sorteo que no se hizo o que no existe, la pregunta no aparece). El sitio la manda desde el 16 de diciembre de 2026 | `answer`: `yes`, `no`, `unsure`; `ref` siempre |
 | `reveal_next` | Quien sortea pasa al siguiente en la revelación de a uno | — |
 | `absent_marked` | Quien sortea marca "No está" y se saca a otra persona | — |

@@ -48,8 +48,9 @@ import { pedirEnElArmado, pedirQueViajo, problemasDePedir } from "./src/pedir-ev
 import { BAJAN_CON_LOS_TEXTOS_DE_LA_PAGINA } from "./src/campana/partes-del-celular";
 import { caraNuevaEnElArmado, enLugarDe, paginaConLaCara, problemasDeLaCaraNueva } from "./src/campana/cara/en-el-build";
 import { TEXTOS_DE_LA_NOCHE, TEXTOS_SIN_LA_NOCHE } from "./src/noche-textos";
+import { TEXTOS_EN_MARCHA } from "./src/en-marcha-textos";
 import { TEXTOS_DE_OTRO_SORTEO } from "./src/otro-sorteo-textos";
-import { clavesDeOtrasPaginas, ES_EL_DICCIONARIO, lasQueLoBajanSinEstar, leerElSitio, sinEsasClaves } from "./src/textos-de-la-herramienta-en-el-build";
+import { AL_ARRANCAR, clavesDeOtrasPaginas, DICCIONARIOS_QUE_SE_SUMAN, lasQueLoBajanSinEstar, leerElSitio, loQueCorreConEl, noContados, pideSacadas, SE_RECORTA, sinEsasClaves } from "./src/textos-de-la-herramienta-en-el-build";
 import { conElEntorno, problemasDelSitioNuevo, problemasDeLasTres, sitioNuevoEnElArmado } from "./src/sitio/prendido";
 import { comoSeLeen, TEXTOS_SITIO } from "./src/sitio/textos";
 import { canalDelBlog, conElEnlaceAlBlog, conLasGuias, direccionDelCanal, estaEnIngles, entradasDelArmado, idiomaDelBlog, leerElBlog, mapaConElBlog, paginaDelBlog } from "./src/blog/en-el-build";
@@ -105,7 +106,7 @@ function textosPorPagina(): Plugin[] {
       const cargar = () => runnerImport<{ T: Record<"es" | "en", Dict> }>(i18n, { configFile: false, logLevel: "silent" });
       const { module } = await (sitioNuevoEnElArmado(entorno) ? conElEntorno(entorno, process.env, cargar) : cargar());
       const extra = await runnerImport<{ TEXTOS_COSTOS: Record<"es" | "en", Dict> }>(textosDeCostos, { configFile: false, logLevel: "silent" });
-      for (const l of ["es", "en"] as const) Object.assign(module.T[l], extra.module.TEXTOS_COSTOS[l], TEXTOS_SIN_LA_NOCHE[l], TEXTOS_DE_OTRO_SORTEO[l]);
+      for (const l of ["es", "en"] as const) Object.assign(module.T[l], extra.module.TEXTOS_COSTOS[l], TEXTOS_SIN_LA_NOCHE[l], TEXTOS_DE_OTRO_SORTEO[l], TEXTOS_EN_MARCHA[l]);
       if (sitioNuevoEnElArmado(entorno)) for (const l of ["es", "en"] as const) Object.assign(module.T[l], TEXTOS_SITIO[l]);
       if (precioDeEmpresaPrendido(entorno)) {
         const nuevos = await runnerImport<typeof import("./src/sitio/precios-nueva-textos")>(resolve(raiz, "src/sitio/precios-nueva-textos.ts"), { configFile: false, logLevel: "silent" });
@@ -150,7 +151,7 @@ function textosPorPagina(): Plugin[] {
       if (vistos.has(f) || f === i18n || !f.endsWith(".ts")) continue;
       vistos.add(f);
       const codigo = readFileSync(f, "utf8");
-      for (const m of codigo.matchAll(/^\s*(?:import|export)\s+(?!type\b)(?:[^"';]*?\sfrom\s*)?["'](\.{1,2}\/[^"']+)["']/gm)) {
+      for (const m of codigo.matchAll(AL_ARRANCAR)) {
         const r = resolver(f, m[1] as string);
         if (r) pendientes.push(r);
       }
@@ -1300,20 +1301,36 @@ function listaDeContratos(): Plugin {
 
 /** El diccionario que baja la herramienta, sin los textos que son solo de otras páginas (`src/textos-de-la-herramienta-en-el-build.ts`). */
 function textosDeLaHerramienta(): Plugin {
+  let sitio: ReturnType<typeof leerElSitio> | undefined;
+  let sacadas: Set<string> | undefined;
+  const elSitio = () => (sitio ??= leerElSitio(__dirname));
+  const lasQueSeSacan = () => (sacadas ??= clavesDeOtrasPaginas(elSitio().paginas, elSitio().codigo));
+  const ruta = (id: string): string => rutaNormal(relative(__dirname, id));
   return {
     name: "tinkazo:textos-de-la-herramienta",
     apply: "build",
     enforce: "pre",
     transform: {
-      filter: { id: ES_EL_DICCIONARIO },
-      handler: (codigo) => {
-        const { paginas, codigo: fuentes } = leerElSitio(__dirname);
-        return { code: sinEsasClaves(codigo, clavesDeOtrasPaginas(paginas, fuentes)), map: null };
+      filter: { id: SE_RECORTA },
+      handler: (codigo, id) => ({ code: sinEsasClaves(codigo, lasQueSeSacan(), DICCIONARIOS_QUE_SE_SUMAN[ruta(id)], ruta(id)), map: null }),
+    },
+    transformIndexHtml: {
+      order: "post",
+      handler: (html, ctx) => {
+        const faltan = resolve(ctx.filename) === resolve(__dirname, "index.html") ? pideSacadas(html, lasQueSeSacan()) : [];
+        if (faltan.length) throw new Error(`index.html pide ${faltan.join(", ")}, que el diccionario de la herramienta ya no trae: sumá lo que lo escribe a ESCRIBE_LA_PORTADA, en src/textos-de-la-herramienta-en-el-build.ts.`);
       },
     },
     generateBundle(_salida, bundle) {
-      const faltan = lasQueLoBajanSinEstar(bundle, (id) => rutaNormal(relative(__dirname, id)));
+      const faltan = lasQueLoBajanSinEstar(bundle, ruta);
       if (faltan.length) this.error(`${faltan.join(", ")} ahora baja el diccionario de la herramienta, que va sin los textos que son solo de otras páginas. Sumala a CON_EL_DICCIONARIO, en src/textos-de-la-herramienta-en-el-build.ts.`);
+      const { paginas, codigo } = elSitio();
+      const pide = (f: string): { importa: string[]; baja: string[] } => {
+        const m = this.getModuleInfo(rutaNormal(resolve(__dirname, f)));
+        return { importa: (m?.importedIds ?? []).map(ruta), baja: (m?.dynamicallyImportedIds ?? []).map(ruta) };
+      };
+      const sinContar = noContados(paginas, loQueCorreConEl(paginas, codigo), pide);
+      if (sinContar.length) this.error(`${sinContar.join(", ")} corre con el diccionario de la herramienta y no se miró qué textos nombra: src/textos-de-la-herramienta-en-el-build.ts no encontró el import que lo trae.`);
     },
   };
 }

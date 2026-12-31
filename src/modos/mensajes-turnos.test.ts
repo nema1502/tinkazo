@@ -133,7 +133,7 @@ describe("lo que se comparte", () => {
   it("3 poleras entre 3 personas se sigue compartiendo como siempre: quién ganó, el premio y «Entre 3 personas»", () => {
     const { d } = datos(3, "3 poleras");
     expect(isTurnOrder(d.total, d.ganadores.length, d.premio)).toBe(false);
-    expect(mensajeDeSorteo("es", d)).toMatch(/^Ganaron /);
+    expect(mensajeDeSorteo("es", d)).toBe(`Mirá cómo salió el sorteo\n${ENLACE}`);
     const foto = fotoDeSorteo("es", d);
     expect(foto.titulo).toBe("Ganaron");
     expect(foto.premio).toBe("3 poleras");

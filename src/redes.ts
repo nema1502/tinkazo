@@ -38,8 +38,11 @@ export function queSalio(lugares: readonly number[], total: number): string {
 const queQuedo = (suplentes: readonly number[]): string =>
   suplentes.length ? `${texto(suplentes.length === 1 ? "vSuplente" : "vSuplentes")}: ${suplentes.join(", ")}. ` : "";
 
-/** El enlace sin nombres, para mandar o publicar. Va en el renglón de abajo de la escena (`ui/video/lugar.ts`), después de Ver el video. */
-export function ofrecerRedes(caja: HTMLElement, { contrato, id }: Oficial, salio: { lugares: readonly number[]; suplentes?: readonly number[]; total: number }): void {
+/**
+ * El enlace sin nombres, para mandar o publicar. Va en el renglón de abajo de la escena (`ui/video/lugar.ts`), después de Ver el video.
+ * El mensaje invita y no dice qué lugar salió: eso lo cuenta la página, después de abrirla.
+ */
+export function ofrecerRedes(caja: HTMLElement, { contrato, id }: Oficial): void {
   // Nunca partir de la URL del comprobante: lleva los nombres y puede traer otros datos.
   const enlace = location.origin + "/verificar.html#publico/" + contrato.red + "/" + contrato.contractId + "/" + id;
   const boton = document.createElement("button");
@@ -60,7 +63,7 @@ export function ofrecerRedes(caja: HTMLElement, { contrato, id }: Oficial, salio
   boton.onclick = async () => {
     campo?.remove();
     estado.textContent = "";
-    const { como, copiado } = await mandarUnMensaje(`${queSalio(salio.lugares, salio.total)}. ${queQuedo(salio.suplentes ?? [])}${decir("Miralo acá, sin los nombres:", "See it here, without the names:")} ${enlace}`);
+    const { como, copiado } = await mandarUnMensaje(`${decir("Mirá cómo salió el sorteo, sin los nombres:", "See how the draw turned out, without the names:")} ${enlace}`);
     if (copiado) estado.textContent = decir("También quedó copiado", "It is copied too");
     else if (como === null) {
       estado.textContent = decir("Copiá este enlace", "Copy this link");

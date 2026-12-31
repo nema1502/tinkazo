@@ -30,15 +30,21 @@ export interface Recuerdo {
   duda?: number;
   /** La ronda del sorteo en que salió. */
   ronda?: number;
+  /** De qué lugares es `premio`, desde el 0, y los premios de ese sorteo como se sellaron: si uno se sortea de nuevo, se le va solo ese (#744). */
+  lugares?: number[];
+  sellado?: string;
   /** Las rondas en que ganó alguien de su mismo nombre, y ya lo sabe. */
   dichos?: number[];
 }
+/** Los lugares que ganó alguien en un sorteo, y los premios de ese sorteo como se sellaron. */
+export type SusLugares = Required<Pick<Recuerdo, "lugares" | "sellado">>;
+const lugaresDe = (r: Recuerdo): Partial<SusLugares> => (typeof r.sellado === "string" && Array.isArray(r.lugares) && r.lugares.length && r.lugares.every((k) => Number.isSafeInteger(k) && k >= 0) ? { lugares: r.lugares, sellado: r.sellado } : {});
 
 export function recordado(noche: string): Recuerdo | null {
   try {
     const r = JSON.parse(localStorage.getItem(GUARDADO) ?? "null") as (Recuerdo & { t?: number }) | null;
     if (!r) return null;
-    if (r.noche === noche && typeof r.t === "number" && Date.now() - r.t <= DURA_MS && (r.nombre === null || typeof r.nombre === "string")) return { noche, nombre: r.nombre, ...(r.salio ? { salio: true, premio: typeof r.premio === "string" ? r.premio : "", ...(typeof r.duda === "number" && r.duda > 0 ? { duda: r.duda } : {}), ...(typeof r.ronda === "number" ? { ronda: r.ronda } : {}) } : {}) };
+    if (r.noche === noche && typeof r.t === "number" && Date.now() - r.t <= DURA_MS && (r.nombre === null || typeof r.nombre === "string")) return { noche, nombre: r.nombre, ...(r.salio ? { salio: true, premio: typeof r.premio === "string" ? r.premio : "", ...(typeof r.duda === "number" && r.duda > 0 ? { duda: r.duda } : {}), ...(typeof r.ronda === "number" ? { ronda: r.ronda } : {}), ...lugaresDe(r) } : {}) };
     olvidarQuienSoy();
     return null;
   } catch {
@@ -74,10 +80,10 @@ export function recordar(r: Recuerdo): void {
 }
 
 /** Quien eligió ese nombre ya salió: si después lo sacan de la lista, se le dice eso aunque haya recargado la página. */
-export function anotarQueSalio(noche: string, nombre: string, premio = "", duda = 0, ronda?: number): void {
+export function anotarQueSalio(noche: string, nombre: string, premio = "", duda = 0, ronda?: number, suyos?: SusLugares): void {
   try {
     const r = JSON.parse(localStorage.getItem(GUARDADO) ?? "null") as Recuerdo | null;
-    if (r?.noche === noche && r.nombre === nombre && !(r.salio && r.premio === premio && (r.duda ?? 0) === duda && r.ronda === ronda)) localStorage.setItem(GUARDADO, JSON.stringify({ ...r, salio: true, premio, duda, ronda }));
+    if (r?.noche === noche && r.nombre === nombre && !(r.salio && r.premio === premio && (r.duda ?? 0) === duda && r.ronda === ronda && String(r.lugares) === String(suyos?.lugares))) localStorage.setItem(GUARDADO, JSON.stringify({ ...r, salio: true, premio, duda, ronda, lugares: suyos?.lugares, sellado: suyos?.sellado }));
   } catch {
     /* sin almacenamiento, dura lo que la página */
   }
@@ -106,7 +112,7 @@ export function olvidarQueSalio(noche: string): void {
   const r = recordado(noche);
   if (!r?.salio) return;
   try {
-    const { salio: _, premio: _p, duda: _d, ronda: _r, ...resto } = JSON.parse(localStorage.getItem(GUARDADO) ?? "{}") as Recuerdo;
+    const { salio: _, premio: _p, duda: _d, ronda: _r, lugares: _l, sellado: _s, ...resto } = JSON.parse(localStorage.getItem(GUARDADO) ?? "{}") as Recuerdo;
     localStorage.setItem(GUARDADO, JSON.stringify(resto));
   } catch {
     /* sin almacenamiento, no quedó nada */

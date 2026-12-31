@@ -1212,7 +1212,9 @@ describe("del último al primero con premios distintos (issue #630)", () => {
     const quedan = String(h.unfreeze.mock.calls[0]?.[0]).split("\n");
     for (const n of [N1, N2, N3]) expect(quedan).not.toContain(n);
     // Uno por premio, en el orden de los premios.
-    expect((oyo.mock.calls[0]?.[0] as CustomEvent<{ faltaron: string[] }>).detail.faltaron).toEqual([N1, N3]);
+    expect((oyo.mock.calls[0]?.[0] as CustomEvent<{ faltaron: string[]; lugares: number[] }>).detail).toMatchObject({ faltaron: [N1, N3], lugares: [0, 2] });
+    // Los celulares sacan de lo que salió esos premios, y no todo lo de esas personas.
+    expect((await import("./quien-no-esta")).aQuienesSeReemplaza(quedan)?.lugares).toEqual([0, 2]);
     document.removeEventListener("tinkazo:se-deja", oyo);
   });
 

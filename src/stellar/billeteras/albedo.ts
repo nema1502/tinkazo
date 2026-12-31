@@ -48,8 +48,9 @@ export class Albedo extends BilleteraPropia {
   protected async pedirCuenta(): Promise<unknown> {
     return (await this.#pedir({ intent: "public_key", token: alAzar() })).pubkey;
   }
-  protected async pedirFirma(xdr: string, passphrase: string, cuenta: string): Promise<unknown> {
+  protected async pedirFirma(xdr: string, passphrase: string, cuenta: string, justoAntesDeAbrir?: () => void): Promise<unknown> {
     const red = passphrase === network.networkPassphrase ? (network.name === "mainnet" ? "public" : "testnet") : passphrase;
+    justoAntesDeAbrir?.();
     return (await this.#pedir({ intent: "tx", xdr, network: red, pubkey: cuenta })).signed_envelope_xdr;
   }
 }

@@ -1380,7 +1380,6 @@ export const T: Record<Lang, Dict> = {
     tellWhatsapp: "WhatsApp", tellEmail: "Correo",
     qrCaption: "Comprobalo",
     detalleT: "Para quien quiera el detalle",
-    prPayCripto: "También pensamos aceptar cripto (USDC o XLM) desde una wallet, desde cualquier lugar.",
     nextBody: "Al cerrar la lista, se sella antes de que exista el número que decide, y cualquier cambio posterior se nota. Hoy el costo de la red lo paga Tinkazo y el sitio funciona en modo prueba: guardá el comprobante de tus sorteos, porque sirve para volver a comprobarlos aunque la red de prueba se borre, cosa que pasa cada tanto.",
     footL: "Tinkazo", footR: "Hecho con ♥ en Bolivia",
     builtOn: "Hecho con",
@@ -2713,11 +2712,8 @@ export const T: Record<Lang, Dict> = {
     prP9l: "Igual",
     prTablaNota: "En Bolivia los precios van en bolivianos y en el resto de Latinoamérica, en dólares. Los bolivianos no son una conversión: son el precio de Bolivia.",
     prSponsorNota: "Una marca nunca decide quién gana.",
-    prPayTitle: "Cómo vas a pagar",
-    prPayBody: "Pensamos cobrar como se paga en tu país: con QR o tarjeta, en tu moneda (en Bolivia, con el QR de tu banco, en bolivianos). Hoy no cobramos nada.",
     prNeverTitle: "Lo que nunca vamos a cobrar ni vender",
     prNeverBody: "A quien participa: entrar a un sorteo es gratis, siempre, y por eso no es una apuesta. Una parte de los premios: el premio va del organizador al ganador, sin pasar por Tinkazo. Verificar: cualquiera rehace el sorteo gratis. Y los nombres de tu lista no se venden: ningún servidor nuestro los puede leer.",
-    prPayM1: "QR o tarjeta, en tu moneda",
     prNever1: "Nunca cobramos por entrar a un sorteo.",
     prNever2: "El premio llega entero a quien gana.",
     prNever3: "Comprobar un sorteo es gratis, siempre.",
@@ -3017,7 +3013,6 @@ export const T: Record<Lang, Dict> = {
     vEsperaSinShow: "Quedate, aparece solo.",
     // Lo mismo, con el número todavía lejos: la página sigue esperando, y no manda a nadie a volver después.
     vEsperaLejos: "Sale a las {h}. Si dejás esta página abierta, lo ves apenas salga.",
-    vVerQuien: "Ver quién ganó",
     vSuplente: "Suplente", vSuplentes: "Suplentes", vSuplentesCuantos: "{n} suplentes",
     vVerdictWaiting: "El número todavía no salió",
     vVerdictWaitingDetail: "El número que decide este sorteo sale a las {h}. Volvé a abrir el enlace después.",
@@ -3169,19 +3164,20 @@ export const T: Record<Lang, Dict> = {
     histGrupoT: "Sorteos del {f}", histGrupoCompartir: "Compartir el evento",
     evParte: "Parte {i} de {n}",
     // Los mensajes que salen hacia un chat (src/modos/mensajes.ts): una línea y el enlace en el renglón de abajo.
-    msgGano: "Ganó {w}", msgGanaron: "Ganaron {w}", msgSinSello: "{m}, sin sello",
-    // Adelante de la línea de un sorteo de Prueba. Prueba sola se lee como prueba de que ganó: de prueba dice que es un ensayo.
+    // Invitan a verlo y nunca dicen quién ganó: eso se descubre en el show.
+    msgMira: "Mirá cómo salió {sorteo}", msgMiraEvento: "Mirá cómo salió. {titulo}",
+    // Adelante de un orden de turnos de Prueba. Prueba sola se lee como prueba de que ganó: de prueba dice que es un ensayo.
     msgPrueba: "Sorteo de prueba",
     msgEvSinSello: "sin sello", msgEvAlgunosSin: "{s} sin sello",
     // Un evento que junta sorteos de Prueba y de Oficial: el mensaje dice cuántos, y la página lo marca en cada uno.
     msgEvUnoDePrueba: "1 de prueba", msgEvAlgunosDePrueba: "{k} de prueba", evDetalleOkMezcla: "Los que dicen Sorteo de prueba se hicieron para practicar y se borran cada tanto.",
-    // El aviso a quien ganó dice siempre de qué sorteo es: de la empresa, o del día.
+    // Cada mensaje dice siempre de qué sorteo es: de la empresa, o del día.
     msgDeEmpresa: "de {e}", msgDelDia: "del {f}", msgElSorteo: "el sorteo {de}", msgElSorteoSin: "el sorteo sin sello {de}",
     msgElSorteoPrueba: "el sorteo de prueba {de}",
-    msgTell: "{w}, ganaste {sorteo}", msgTellPremio: "{w}, ganaste en {sorteo}: {premio}", msgTellPremioAdentro: "{w}, ganaste {premio} en {sorteo}",
-    msgTellVarios: "{w}, ganaron {sorteo}", msgTellVariosPremio: "{w}, ganaron en {sorteo}: {premio}",
-    msgTellMuchos: "{cuantos} en {sorteo}", msgTellMuchosPremio: "{cuantos} en {sorteo}: {premio}",
-    cmpElegirFoto: "Elegí la foto para compartir", cmpGrupo: "Resultado completo", cmpMensaje: "Copiar mensaje",
+    msgTell: "{w}, tenés que ver cómo salió {sorteo}", msgTellVarios: "{w}, tienen que ver cómo salió {sorteo}",
+    // La foto que manda quien ganó, desde su celular.
+    msgMiFoto: "Mi foto en {sorteo}",
+    cmpElegirFoto: "Elegí la foto para compartir", cmpGrupo: "Resultado completo",
     cmpSorteo: "Compartir el sorteo", cmpBtn: "Compartir",
     // --- La página del enlace corto, c.html (21 de octubre de 2026).
     cTitulo: "Comprobante de un sorteo en Tinkazo",
@@ -3194,7 +3190,7 @@ export const T: Record<Lang, Dict> = {
     cRotoT: "Este enlace no se puede abrir", cRotoB: "Puede que se haya copiado mal o le falte un pedazo. Pedile a quien te lo mandó que lo comparta de nuevo.",
     cOtraVez: "Probar de nuevo", cPortada: "Ir a la portada",
     // --- La pantalla de compartir (src/ui/pantalla-compartir.ts): la foto, un botón y tres íconos, sin ninguna frase.
-    cmpMandar: "Mandar", cmpCopiarEnlace: "Copiar enlace", cmpHistoria: "Historia", cmpBajarFoto: "Bajar la foto",
+    cmpMandar: "Mandar", cmpMandarEnlace: "Mandar el enlace", cmpCopiarEnlace: "Copiar enlace", cmpHistoria: "Historia", cmpBajarFoto: "Bajar la foto",
     cmpPega: "Pegá la foto", cmpAdjunta: "Adjuntá la foto", cmpBajada: "¡Lista!",
     cmpPreparando: "Preparando la foto", cmpFotoAlt: "Foto: {m}", cmpSinFoto: "La foto no salió",
     cmpFotoAltGana: "Foto: {m}. En el dibujo, su personaje levanta el premio con los dos brazos.",
@@ -3784,6 +3780,7 @@ export const T: Record<Lang, Dict> = {
     cuentaCerradaEnOtra: "Esta cuenta ya se cerró en otra pestaña. Para usarla, terminá lo que quedó en esta y entrá de nuevo.",
     salirEsperaOtraPestana: "Cerraste tu sesión. En otra pestaña hay un sorteo o un pago sin terminar, o un sorteo sin guardar. Tu cuenta se cierra del todo cuando termine. Si nadie lo va a terminar, guardá el sorteo si falta y cerrá esa pestaña.",
     entrarEsperaUnSalir: "En otra pestaña hay un sorteo o un pago sin terminar con la cuenta de antes, o un sorteo sin guardar. Guardalo ahí y probá de nuevo, o esperá a que termine. Si nadie lo sigue, probá en unos 15 minutos.",
+    cambiarEsperaOtraPestana: "En otra pestaña hay un sorteo o un pago. Terminalo o guardalo ahí y probá de nuevo. Si nadie lo va a terminar, cerrala.",
     // Textos del 26 de octubre de 2026
     masResultado: "Más",
     masResultadoSinLista: "Más",
@@ -5033,7 +5030,6 @@ export const T: Record<Lang, Dict> = {
     tellWhatsapp: "WhatsApp", tellEmail: "Email",
     qrCaption: "Check it",
     detalleT: "For those who want the detail",
-    prPayCripto: "We also plan to accept crypto (USDC or XLM) from a wallet, from anywhere.",
     nextBody: "When you close the list, it is sealed before the number that decides exists, and any later change shows up. Today Tinkazo pays the network cost and the site runs in test mode: keep the receipts of your draws, because they let anyone check them again even if the test network gets wiped, which happens from time to time.",
     footL: "Tinkazo", footR: "Made with ♥ in Bolivia",
     builtOn: "Built on",
@@ -6307,11 +6303,8 @@ export const T: Record<Lang, Dict> = {
     prP9l: "Same",
     prTablaNota: "In Bolivia, prices are in bolivianos, and in the rest of Latin America, in dollars. The prices in bolivianos are not converted from dollars: they are Bolivia's own prices.",
     prSponsorNota: "A brand never decides who wins.",
-    prPayTitle: "How you'll pay",
-    prPayBody: "We plan to charge the way people pay in your country: QR or card, in your local currency (in Bolivia, your bank's QR, in bolivianos). Today we charge nothing.",
     prNeverTitle: "What we will never charge for or sell",
     prNeverBody: "Taking part: entering a draw is always free, which is why it isn't gambling. A cut of the prizes: the prize goes from the organizer to the winner, never through Tinkazo. Checking: anyone reruns the draw for free. And the names on your list are never sold: no server of ours can read them.",
-    prPayM1: "QR or card, local currency",
     prNever1: "We never charge to enter a draw.",
     prNever2: "The prize goes in full to whoever wins.",
     prNever3: "Checking a draw is free, always.",
@@ -6601,7 +6594,6 @@ export const T: Record<Lang, Dict> = {
     // The same, when the link has no show: what comes up is who won.
     vEsperaSinShow: "Stay, it shows up by itself.",
     vEsperaLejos: "It comes out at {h}. Keep this page open and you will see it right away.",
-    vVerQuien: "See who won",
     vSuplente: "Alternate", vSuplentes: "Alternates", vSuplentesCuantos: "{n} alternates",
     vVerdictWaiting: "The number isn't out yet",
     vVerdictWaitingDetail: "The number that decides this draw comes out at {h}. Open the link again after that.",
@@ -6747,18 +6739,18 @@ export const T: Record<Lang, Dict> = {
     histGrupoT: "Draws from {f}", histGrupoCompartir: "Share the event",
     evParte: "Part {i} of {n}",
     // The messages that go out to a chat (src/modos/mensajes.ts): one line, and the link on the line below.
-    msgGano: "{w} won", msgGanaron: "{w} won", msgSinSello: "{m}, unsealed draw",
+    // They invite people to watch and never say who won: the show does.
+    msgMira: "See how {sorteo} turned out", msgMiraEvento: "See how it turned out. {titulo}",
     msgPrueba: "Test draw",
     msgEvSinSello: "unsealed", msgEvAlgunosSin: "{s} unsealed",
     // An event with both Test and Official draws: the message says how many, and the page marks each one.
     msgEvUnoDePrueba: "1 of them a test", msgEvAlgunosDePrueba: "{k} of them tests", evDetalleOkMezcla: "The ones marked Test draw were made for practice and get wiped from time to time.",
-    // The note to whoever won always says which draw it was: the company's, or the date's.
+    // Every message says which draw it was: the company's, or the date's.
     msgDeEmpresa: "{e}", msgDelDia: "{f}", msgElSorteo: "the {de} draw", msgElSorteoSin: "the unsealed {de} draw",
     msgElSorteoPrueba: "the {de} test draw",
-    msgTell: "{w}, you won {sorteo}", msgTellPremio: "{w}, you won in {sorteo}: {premio}", msgTellPremioAdentro: "{w}, you won in {sorteo}: {premio}",
-    msgTellVarios: "{w}, you won {sorteo}", msgTellVariosPremio: "{w}, you won in {sorteo}: {premio}",
-    msgTellMuchos: "{cuantos} in {sorteo}", msgTellMuchosPremio: "{cuantos} in {sorteo}: {premio}",
-    cmpElegirFoto: "Choose a photo to share", cmpGrupo: "Full result", cmpMensaje: "Copy message",
+    msgTell: "{w}, you have to see how {sorteo} turned out", msgTellVarios: "{w}, you have to see how {sorteo} turned out",
+    msgMiFoto: "My photo from {sorteo}",
+    cmpElegirFoto: "Choose a photo to share", cmpGrupo: "Full result",
     cmpSorteo: "Share the draw", cmpBtn: "Share",
     // --- The short link page, c.html (21 October 2026).
     cTitulo: "A draw's receipt on Tinkazo",
@@ -6771,7 +6763,7 @@ export const T: Record<Lang, Dict> = {
     cRotoT: "This link can't be opened", cRotoB: "It may have been copied wrong or be missing a piece. Ask whoever sent it to share it again.",
     cOtraVez: "Try again", cPortada: "Go to the home page",
     // --- The share screen (src/ui/pantalla-compartir.ts): the photo, one button and three icons, with no sentences.
-    cmpMandar: "Send", cmpCopiarEnlace: "Copy link", cmpHistoria: "Story", cmpBajarFoto: "Save photo",
+    cmpMandar: "Send", cmpMandarEnlace: "Send the link", cmpCopiarEnlace: "Copy link", cmpHistoria: "Story", cmpBajarFoto: "Save photo",
     cmpPega: "Paste the photo", cmpAdjunta: "Attach the photo", cmpBajada: "Saved!",
     cmpPreparando: "Getting the photo ready", cmpFotoAlt: "Photo: {m}", cmpSinFoto: "The photo didn't come out",
     cmpFotoAltGana: "Photo: {m}. In the drawing, their character lifts the prize with both arms.",
@@ -7345,6 +7337,7 @@ export const T: Record<Lang, Dict> = {
     cuentaCerradaEnOtra: "This account was already closed in another tab. To use it, finish what is left in this one and sign in again.",
     salirEsperaOtraPestana: "You signed out. Another tab has an unfinished draw or payment, or a draw not saved yet. Your account fully closes when it ends. If nobody is going to finish it, save the draw if needed and close that tab.",
     entrarEsperaUnSalir: "Another tab has an unfinished draw or payment with the previous account, or a draw not saved yet. Save it there and try again, or wait for it to end. If nobody goes on with it, try in about 15 minutes.",
+    cambiarEsperaOtraPestana: "Another tab has a draw or a payment. Finish or save it there and try again. If nobody will, close that tab.",
     // Textos del 26 de octubre de 2026
     masResultado: "More",
     masResultadoSinLista: "More",

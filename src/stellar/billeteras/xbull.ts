@@ -71,8 +71,9 @@ export class XBull extends BilleteraPropia {
     const x = extension();
     return (x ? sinError(await x.getAddress()) : await this.#pedir("getAddress", {})).address;
   }
-  protected async pedirFirma(xdr: string, networkPassphrase: string, address: string): Promise<unknown> {
+  protected async pedirFirma(xdr: string, networkPassphrase: string, address: string, justoAntesDeAbrir?: () => void): Promise<unknown> {
     const x = extension(), opts = { networkPassphrase, address };
+    justoAntesDeAbrir?.();
     return (x ? sinError(await x.signTransaction({ xdr, opts })) : await this.#pedir("signTransaction", { xdr, opts })).signedTxXdr;
   }
 }

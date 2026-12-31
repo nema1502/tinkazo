@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { sinIntervalosSueltos } from "./prueba-sin-intervalos";
 
 /**
  * La pantalla completa con el ingreso propio, en `freeze.ts` de verdad (#656): si la llave no toma el toque de Sellar, la sesión propia
@@ -16,6 +17,9 @@ const h = vi.hoisted(() => {
     quien: undefined as string | undefined,
     sesion: { address: "GSESION", label: "Google" } as { address: string; label: string } | null,
     remember: vi.fn(),
+    /** La caja de Seguir sin sello, y lo que insiste solo. */
+    verSinSello: vi.fn(),
+    reintentar: vi.fn(() => ({ fin: new Promise(() => undefined), cancelar: () => undefined, reintentarYa: () => undefined })),
     /** Mis sorteos de quien está adentro. */
     historia: [] as Array<Record<string, unknown>>,
     recordarPremio: vi.fn(),
@@ -124,7 +128,7 @@ vi.mock("./red", () => ({
   mostrarSinSaldo: async () => undefined,
   patrocinioDelError: () => null,
   verLaRedTrasFallar: async () => false,
-  verSinSello: async () => undefined,
+  verSinSello: async (...a: unknown[]) => h.verSinSello(...a),
 }));
 vi.mock("./siguiente", () => ({ actualizarPaso: () => undefined, barraActiva: () => false, verError: () => undefined }));
 vi.mock("./qr", () => ({ precargarQr: async () => undefined }));
@@ -135,7 +139,8 @@ vi.mock("../games/pixi/kit/catalogo", () => ({ JUEGOS: [] }));
 vi.mock("./premios", () => ({ ponerPremio: () => undefined, recordarPremio: (...a: unknown[]) => h.recordarPremio(...a) }));
 vi.mock("./recomendar", () => ({ juegoPorDefecto: () => "race", juegoSiguiente: () => "race", rangoParaLeer: () => [0, 0], rangoVisible: () => [0, 0], recomendar: () => ({ games: [] }) }));
 vi.mock("./gamecard", () => ({ claveNombre: () => "" }));
-vi.mock("./sin-sello", () => ({ reintentarSello: async () => undefined }));
+vi.mock("./espera", () => ({ mostrarEspera: () => false, esperaAbierta: () => false, nacioElNumero: () => undefined, pintarNumerosVistos: () => undefined }));
+vi.mock("./sin-sello", () => ({ reintentarSello: () => h.reintentar() }));
 vi.mock("../logo-guardado", () => ({ logoParaSellar: () => null }));
 vi.mock("./history", () => ({ remember: (...a: unknown[]) => h.remember(...a), renderHistory: () => undefined, historyOf: () => h.historia }));
 vi.mock("./sin-sello-textos", () => ({ claveDelSello: () => "", ponerTextoDelSello: () => undefined, sinSelloAhora: () => false }));
@@ -148,6 +153,9 @@ function armarPagina(): void {
   Element.prototype.scrollIntoView = () => undefined;
 }
 
+// La cuenta regresiva de una lista que quedó cerrada no sigue en la prueba siguiente.
+sinIntervalosSueltos();
+
 const PROPIA = { address: `tk:${"a".repeat(64)}`, label: "Tinkazo" };
 const calma = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
 
@@ -157,6 +165,8 @@ beforeEach(() => {
   h.quien = undefined;
   h.sesion = PROPIA;
   h.remember.mockReset();
+  h.verSinSello.mockReset();
+  h.reintentar.mockReset();
   h.historia = [];
   h.sealOnChain.mockReset();
   h.sealOnChain.mockResolvedValue({ raffleId: 1n, txHash: "H" });
@@ -213,6 +223,26 @@ async function conLaLlaveEnElAparato(): Promise<void> {
 }
 
 const tecla = (): string => document.getElementById("btn-freeze")?.textContent ?? "";
+
+describe("Seguir sin sello con la sesión propia", () => {
+  it.each([
+    ["con su llave", true, 4],
+    ["sin su llave en este aparato, con la tecla diciendo otra cosa", false, null],
+  ])("%s: sigue sin sello y no promete seguir intentando, porque sin la persona no hay con qué firmar", async (_que, conLlave, quedan) => {
+    if (conLlave) await conLaLlaveEnElAparato();
+    h.porLaLlave = false;
+    const { f, hechas } = await preparar({ quedan });
+    // Lo que muestra la lista cerrada, que las demás pruebas de este archivo no miran.
+    for (const id of ["k-entries", "wait-id", "entities", "gamepick", "rules-text", "rules-pre-text"]) document.body.insertAdjacentHTML("beforeend", `<div id="${id}"></div>`);
+    await f.freeze({ sinSello: true, saltarChequeo: true, sinLlave: true });
+    expect((await import("../state")).app.frozen).toMatchObject({ sinSello: true });
+    expect(hechas).toEqual([]);
+    expect(h.sealOnChain).not.toHaveBeenCalled();
+    expect(h.reintentar).not.toHaveBeenCalled();
+    // Ninguna caja dice que el sello no entró a tiempo: no se mandó ninguno, y que va sin sello ya lo dice la pantalla.
+    expect(h.verSinSello).not.toHaveBeenCalled();
+  });
+});
 
 describe("con la cuenta de los dólares de visita (#725)", () => {
   it("la tecla dice que retoma y ningún toque sella, ni con la llave ni con esa cuenta. Al volver, sella como siempre", async () => {

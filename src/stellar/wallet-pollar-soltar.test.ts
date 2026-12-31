@@ -21,7 +21,7 @@ vi.mock("@pollar/core", async (orig) => {
 
 // La billetera de la página se registra en `pollar-guardado.ts` al cargar, solo con el ingreso propio.
 vi.stubEnv("VITE_INGRESO_PROPIO", "1");
-const { pollarWallet, MARCA_DEL_PREMIO, MARCA_DEL_RETIRO, TOPE_SACAR_NAVEGADOR_MS, ESPERA_DEL_CODIGO_MS, cerrarSesionesBorradas, soltarLaQueSeCerro } = await import("./wallet-pollar");
+const { pollarWallet, MARCA_DEL_PREMIO, MARCA_DEL_RETIRO, TOPE_SACAR_NAVEGADOR_MS, ESPERA_DEL_CODIGO_MS, ENTRADA_ESPERA_UN_SALIR, cerrarSesionesBorradas, soltarLaQueSeCerro } = await import("./wallet-pollar");
 const guardado = await import("./pollar-guardado");
 type Billetera = typeof pollarWallet;
 
@@ -173,6 +173,75 @@ describe("soltar la cuenta del proveedor al salir", () => {
     expect(localStorage.getItem(MARCA_DEL_RETIRO)).toBe(hasta);
     expect(localStorage.getItem(`${MARCA_DEL_PREMIO}orden-1`)).toBe(hasta);
     expect(localStorage.getItem("tinkazo.pago-saldo.orden-2")).toBe(hasta);
+  });
+});
+
+describe("cerrar desde la página del celular", () => {
+  const OTRA = "tinkazo.pollar.ocupada.otra";
+  beforeEach(() => void vi.stubEnv("VITE_INGRESO_PROPIO", "1"));
+
+  it.each([["sorteando o pagando", ""], ["con una lista sellada", "reposo:"]])("con otra pestaña %s con la cuenta, no le borra la sesión: la suelta acá, y entrar dice que espere hasta que termine", async (_, tipo) => {
+    const b = await billeteraConLaCuenta(pollarWallet);
+    localStorage.setItem(OTRA, tipo + String(Date.now()));
+    await b.cerrarSinCortar();
+    expect(localStorage.getItem(FILA_DEL_KIT)).toBe(DE_ANA);
+    expect(h.llamadas).not.toContain("logout");
+    expect(b.address).toBeNull();
+    await expect(b.connect()).rejects.toThrow(ENTRADA_ESPERA_UN_SALIR);
+    expect(localStorage.getItem(FILA_DEL_KIT)).toBe(DE_ANA);
+    // La otra terminó: lo guardado se borra y ya se puede entrar.
+    localStorage.removeItem(OTRA);
+    expect(guardado.esperaUnSalir()).toBe(false);
+    expect(localStorage.getItem(FILA_DEL_KIT)).toBeNull();
+    await guardado.cumplirElSalirCuandoSePueda();
+  });
+
+  it("con el cliente ya soltado, como después de anotarse, también la suelta: entrar no devuelve la cuenta de antes", async () => {
+    const b = await billeteraConLaCuenta(pollarWallet);
+    sessionStorage.setItem("tinkazo.cl.inscrito", "de-ana");
+    expect(b.soltarElCliente()).toBe(true);
+    expect(b.address).toBe(P);
+    localStorage.setItem(OTRA, String(Date.now()));
+    await b.cerrarSinCortar();
+    expect(b.address).toBeNull();
+    expect(localStorage.getItem(FILA_DEL_KIT)).toBe(DE_ANA);
+    // La marca de que este navegador se sumó queda para el cierre que viene después.
+    expect(sessionStorage.getItem("tinkazo.cl.inscrito")).toBe("de-ana");
+    await expect(b.connect()).rejects.toThrow(ENTRADA_ESPERA_UN_SALIR);
+    localStorage.removeItem(OTRA);
+    expect(guardado.esperaUnSalir()).toBe(false);
+    await guardado.cumplirElSalirCuandoSePueda();
+  });
+
+  it("sin otra pestaña ocupada, la cierra en el acto como siempre", async () => {
+    const b = await billeteraConLaCuenta(pollarWallet);
+    await b.cerrarSinCortar();
+    expect(h.llamadas).toContain("logout");
+    expect(b.address).toBeNull();
+    expect(guardado.salirPendiente()).toEqual([]);
+    expect(localStorage.getItem(FILA_DEL_KIT)).toBeNull();
+  });
+
+  it("sin otra pestaña ocupada y con el cliente ya soltado, tampoco queda guardada: el Entrar siguiente no la retoma", async () => {
+    const b = await billeteraConLaCuenta(pollarWallet);
+    expect(b.soltarElCliente()).toBe(true);
+    await b.cerrarSinCortar();
+    expect(b.address).toBeNull();
+    expect(localStorage.getItem(FILA_DEL_KIT)).toBeNull();
+    expect(guardado.sesionesQueSeCerraron()).toEqual(["de-ana"]);
+    // Al proveedor se le avisa igual, con un cliente aparte.
+    await vi.waitFor(() => expect(h.llamadas).toContain("logout"));
+  });
+
+  it("la sesión de quien entró en otra pestaña mientras esta cerraba queda", async () => {
+    const b = await billeteraConLaCuenta(pollarWallet);
+    const contesta = logoutQueEspera();
+    const cierra = b.cerrarSinCortar();
+    await vi.waitFor(() => expect(h.llamadas).toContain("logout"));
+    localStorage.setItem(FILA_DEL_KIT, DE_BETO);
+    contesta();
+    await cierra;
+    expect(localStorage.getItem(FILA_DEL_KIT)).toBe(DE_BETO);
   });
 });
 

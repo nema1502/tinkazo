@@ -76,23 +76,23 @@ describe("un evento con sorteos de los dos modos", () => {
   it("con uno de Prueba y uno sin sello, ni la foto ni el mensaje dicen que los dos son de prueba", async () => {
     const sinSello = { ...sorteo(undefined, 2), sinSello: true as const, contract: undefined, id: undefined } as unknown as SorteoDelEvento;
     const r = await prepararEvento("Meetup", [sorteo("testnet"), sinSello], "es", { corto: false, base: "https://tinkazo.app" });
-    expect(r.mensaje).toMatch(/^Meetup: 2 sorteos, 1 de prueba, 1 sin sello$/m);
+    expect(r.mensaje).toMatch(/^Mirá cómo salió\. Meetup: 2 sorteos, 1 de prueba, 1 sin sello$/m);
     expect(r.foto.etiqueta).toBeUndefined();
     expect(r.foto.filas.map((x) => x.etiqueta)).toEqual([T.es.fotoPrueba, T.es.fotoSinSello]);
   }, 30_000);
 
   it("el mensaje dice cuántos son de prueba, y no que lo son todos", async () => {
     const es = await prepararEvento("Meetup", mezcla, "es", { corto: false, base: "https://tinkazo.app" });
-    expect(es.mensaje).toMatch(/^Meetup: 3 sorteos, 1 de prueba$/m);
+    expect(es.mensaje).toMatch(/^Mirá cómo salió\. Meetup: 3 sorteos, 1 de prueba$/m);
     const en = await prepararEvento("Meetup", mezcla, "en", { corto: false, base: "https://tinkazo.app" });
-    expect(en.mensaje).toMatch(/^Meetup: 3 draws, 1 of them a test$/m);
+    expect(en.mensaje).toMatch(/^See how it turned out\. Meetup: 3 draws, 1 of them a test$/m);
     const dos = await prepararEvento("Meetup", [...mezcla, sorteo("testnet", 4)], "en", { corto: false, base: "https://tinkazo.app" });
-    expect(dos.mensaje).toMatch(/^Meetup: 4 draws, 2 of them tests$/m);
+    expect(dos.mensaje).toMatch(/^See how it turned out\. Meetup: 4 draws, 2 of them tests$/m);
   }, 30_000);
 
   it("con el nombre de siempre, que ya dice que son sorteos, también", async () => {
     const r = await prepararEvento("Sorteos del 20 de octubre", mezcla, "es", { corto: false, base: "https://tinkazo.app" });
-    expect(r.mensaje).toMatch(/^Sorteos del 20 de octubre, 1 de prueba$/m);
+    expect(r.mensaje).toMatch(/^Mirá cómo salió\. Sorteos del 20 de octubre, 1 de prueba$/m);
   }, 30_000);
 
   it("en la foto lo dice cada sorteo de prueba, y no el rótulo de todos", () => {
@@ -115,14 +115,14 @@ describe("la foto y el mensaje de un evento de Prueba", () => {
 
   it("el mensaje dice que son sorteos de prueba solo si es de Prueba", () => {
     const base = { titulo: "Meetup", sorteos: 1, enlaces: corto, lineas: ["Polera: Ana"] };
-    expect(mensajeDeEvento("es", { ...base, prueba: true })).toMatch(/^Meetup: 1 sorteo de prueba$/m);
-    expect(mensajeDeEvento("en", { ...base, prueba: true })).toMatch(/^Meetup: 1 test draw$/m);
+    expect(mensajeDeEvento("es", { ...base, prueba: true })).toMatch(/^Mirá cómo salió\. Meetup: 1 sorteo de prueba$/m);
+    expect(mensajeDeEvento("en", { ...base, prueba: true })).toMatch(/^See how it turned out\. Meetup: 1 test draw$/m);
     expect(mensajeDeEvento("es", base)).not.toMatch(/prueba/i);
   });
 
   it("preparar un evento de Prueba con el modo Oficial a la vista pone la marca en foto y mensaje", async () => {
     const r = await prepararEvento("Meetup", [sorteo("testnet")], "es", { corto: false, base: "https://tinkazo.app" });
-    expect(r.mensaje).toMatch(/^Meetup: 1 sorteo de prueba$/m);
+    expect(r.mensaje).toMatch(/^Mirá cómo salió\. Meetup: 1 sorteo de prueba$/m);
     expect(r.foto.etiqueta).toBe(T.es.fotoPrueba as string);
   }, 30_000);
 

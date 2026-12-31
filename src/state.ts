@@ -153,6 +153,11 @@ export interface Drawn {
    * nuevo al final, con otro sello. No cambia este sorteo ni su comprobante.
    */
   ausentes?: number[];
+  /**
+   * Los lugares cuyo premio ya se pagó, o cuyo pago está en camino o en duda (`ui/pagos-resultado.ts`). Quedan con el resultado: al recargar,
+   * o si la red no contesta, un premio pagado no vuelve a sortearse mientras se averigua.
+   */
+  pagos?: Record<number, "pagado" | "en-duda">;
 }
 
 /** Estado de la pantalla principal. Un solo sorteo por carga de página. */
@@ -617,8 +622,9 @@ export const duraPorPremio = (): boolean => !showJunto && !repeticion && (app.fr
 /**
  * Lo que dura un show de `pedido` con esa gente y esos premios. Sin gente todavía (`null`), lo que promete para cualquiera. Es el tiempo
  * del juego que de verdad se juega (`juegoQueSeJuega`): el sapo con más premios de los que entran sale en la ruleta, y dura lo de ella.
+ * `conPlaca`: el de otra pantalla que sí tiene placa de video, aunque este aparato no.
  */
-export function segundosDelShow(p: Pace, pedido: Game, personas: number | null, premios: number): number {
+export function segundosDelShow(p: Pace, pedido: Game, personas: number | null, premios: number, conPlaca = false): number {
   const juego = juegoBase(juegoQueSeJuega(pedido, personas ?? 2, premios));
   // La ruleta con varios premios en un solo show gira una sola vez y suma lo que duran los tinkazos de más
   // (`ruleta-giros.ts`). Los premios del show: los del resultado (uno si la sala los ve de a uno, con
@@ -626,7 +632,7 @@ export function segundosDelShow(p: Pace, pedido: Game, personas: number | null, 
   // juntos (el ensayo, una campaña). El motor anterior gira una vez (con `?motor=clasico` o sin WebGL: si el motor nuevo
   // no arranca por otra cosa, `draw.ts` cae al anterior y esto promete de más), el stand también, y el celular sin la
   // marca de la cadena (`hayCadenaEnElShow`).
-  if (juego === "wheel" && personas !== null && motorNuevo() && !enStand() && cadenaEnElShow && hasWebGL()) {
+  if (juego === "wheel" && personas !== null && motorNuevo() && !enStand() && cadenaEnElShow && (conPlaca || hasWebGL())) {
     const flechas = flechasDeLaRuleta(premios, personas, enStand());
     if (flechas > 1) return segundosRuleta(PACES[p], flechas) + (conCuenta(p) ? CUENTA_SECONDS : 0);
   }

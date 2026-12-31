@@ -139,6 +139,8 @@ body[data-mundo] :is(.sg .sg-qr img, #_#_) { position: absolute; left: 50%; top:
 body[data-mundo] :is(.sg .sg-qr.sg-qr-viene, #_#_#_) { cursor: default; }
 body[data-mundo] :is(.sg .sg-qr-viene, #_#_#_)::before { position: absolute; inset: 0; width: 52%; height: 52%; margin: auto; opacity: .34; }
 .sg-qr-viene > img, .sg-qr-letra { display: none; }
+/* Sin nada que escanear no se invita a comprobarlo. Entre cuántos salió se lee igual. */
+.sg-qr-viene .sg-qr-letra b { visibility: hidden; }
 /* En el celular parado, al costado del premio y sin taparlo. */
 body[data-mundo] :is(.sg.sg-retrato .sg-qr, #_#_) { left: max(12px, env(safe-area-inset-left, 0px)); top: max(12px, env(safe-area-inset-top, 0px)); width: calc(92px * var(--sg-escala)); height: calc(92px * var(--sg-escala)); border-radius: 12px; }
 body[data-mundo] :is(.sg-todos .sg-qr, #_#_) { left: var(--sg-lado); top: max(14px, env(safe-area-inset-top, 0px)); width: var(--sg-lq); height: var(--sg-lq); border-radius: 14px; }

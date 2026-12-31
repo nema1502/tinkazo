@@ -13,7 +13,7 @@ const DE_ANTES = `G${"A".repeat(55)}`;
 const sabido = (o: Partial<Extract<LoDeTuCuenta, { tipo: "sabido" }>> = {}): LoDeTuCuenta => ({ tipo: "sabido", quedan: 8, sigueAbierto: false, regalo: null, aparatos: 1, cuentas: [], ...o });
 
 /** Lo que contesta la llave, una respuesta por pedido: la última se repite. */
-const servicio = vi.hoisted(() => ({ respuestas: [] as unknown[], pedidos: 0, regalo: { aviso: null } as { aviso: string | null; codigo?: string }, regalos: 0, dibujos: [] as string[], confirmar: 0, sesion: false, sacarUno: (): void => undefined, enElMomento: (): boolean => false }));
+const servicio = vi.hoisted(() => ({ respuestas: [] as unknown[], pedidos: 0, regalo: { aviso: null } as { aviso: string | null; codigo?: string }, regalos: 0, dibujos: [] as string[], confirmar: 0, sesion: false, sacarUno: (): void => undefined, salirEnTodos: (): void => undefined, enElMomento: (): boolean => false }));
 vi.mock("../llave/carga", () => ({ cargarLlave: async () => ({ sesionGuardada: () => (servicio.sesion ? {} : null) }) }));
 vi.mock("../ui/llave-sello", () => ({
   accionesSinLista: () => ({}),
@@ -33,8 +33,9 @@ vi.mock("../ui/llave-sello", () => ({
             servicio.confirmar++;
             listo();
           },
-          pintarAparatos: (lugar: HTMLElement, _acciones: unknown, o: { dibujo: (tipo: "celular" | "compu") => string; alCambiar: () => void; enElMomento: () => boolean }) => {
+          pintarAparatos: (lugar: HTMLElement, _acciones: unknown, o: { dibujo: (tipo: "celular" | "compu") => string; alCambiar: () => void; enElMomento: () => boolean; salir: () => void }) => {
             servicio.sacarUno = o.alCambiar;
+            servicio.salirEnTodos = o.salir;
             servicio.enElMomento = o.enElMomento;
             lugar.innerHTML = `<ul><li>${o.dibujo("celular")}</li><li>${o.dibujo("compu")}</li></ul>`;
           },
@@ -494,6 +495,19 @@ describe("este aparato", () => {
     expect(uno(".dlg-h")?.textContent).toBe("Tus aparatos");
     uno(".dlg-pie .login-modo")?.click();
     expect(document.activeElement).toBe(uno("#in-aparatos"));
+  });
+
+  it("Salir en todos sale por el mismo camino del Salir de siempre: cierra Tu cuenta y sale una vez (#754)", async () => {
+    servicio.respuestas = [sabido({ aparatos: 2 })];
+    const salir = vi.fn();
+    await conLaLlaveDeAca();
+    await abrir({ salir });
+    await yaPregunto();
+    uno("#in-aparatos")?.click();
+    await vi.waitFor(() => expect(uno(".in-lista li")).not.toBeNull());
+    servicio.salirEnTodos();
+    expect(salir).toHaveBeenCalledTimes(1);
+    expect(uno(".in-cuenta")).toBeNull();
   });
 
   it("si la lista no abre, el lector lo oye y se puede probar de nuevo ahí mismo", async () => {

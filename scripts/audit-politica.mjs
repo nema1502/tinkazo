@@ -14,7 +14,7 @@
  *   (`?motor=pixi`) y una con el motor anterior, hasta el ganador, con el QR del comprobante y Mostrar en grande;
  * - el QR de Mostrar la lista en grande y la lista que abre en el celular;
  * - la campaña de ejemplo en el celular y la página para armar campañas, con su vista previa en un marco;
- * - la verificación de un sorteo real (el enlace de la portada), hasta el veredicto;
+ * - la verificación de un sorteo real (el enlace de la portada): su show entero, hasta el veredicto;
  * - la escucha, tocando la primera candidata;
  * - con `--solo cuenta`, y solo si se pide: un sorteo entero con la cuenta de prueba (entrar, cargarle saldo, sellar,
  *   esperar el número público, el show y el resultado). Deja un sello en la red de pruebas;
@@ -389,9 +389,11 @@ async function principal() {
       if (comprobante) {
         await recorrer(browser, "verificación de un sorteo real", `${base}${comprobante.replace(/&amp;/g, "&")}`, {
           espera: 1000,
-          pasos: async (page, notas) => {
-            const r = await page.waitFor("document.querySelector('#verdict.ok, #verdict.partial, #verdict.bad')", 90_000);
-            notas.push(r.ok ? `veredicto en ${Math.round(r.elapsed / 1000)} s: ${await page.eval("document.getElementById('verdict').className + ', ' + document.getElementById('verdict-title').textContent")}` : "sin veredicto a la vista en 90 s");
+          pasos: async (page, notas, faltan) => {
+            // Primero corre su show, que dura más de un minuto con lo que baja, y el veredicto se ve recién cuando termina (docs/ux.md, principio 12).
+            const r = await page.waitFor("document.querySelector('#verdict.ok, #verdict.partial, #verdict.bad')", 240_000);
+            if (r.ok) notas.push(`veredicto en ${Math.round(r.elapsed / 1000)} s: ${await page.eval("document.getElementById('verdict').className + ', ' + document.getElementById('verdict-title').textContent")}`);
+            else faltan.push("el veredicto, y con él el show de ese sorteo, en 240 s");
             await sleep(4000);
           },
         });
