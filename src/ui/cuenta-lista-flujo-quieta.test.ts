@@ -264,6 +264,50 @@ describe("con la página quieta se baja y se lee lo que el toque necesita", () =
     vi.useRealTimers();
   });
 
+  it("desde el toque de Sellar el reloj no lee ni pide piezas, y vuelve a leer al soltarlo", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+    conLista(2);
+    const f = await flujo();
+    const { marcarTocoSellar } = await import("./logo-a-tiempo");
+    await conLaPaginaQuieta(f);
+    const pedidos = h.pedidas.length;
+    marcarTocoSellar(true);
+    try {
+      await vi.advanceTimersByTimeAsync(2 * 60_000);
+      expect(h.estado).toHaveBeenCalledTimes(1);
+      expect(h.pedidas).toHaveLength(pedidos);
+      expect(h.abrir).not.toHaveBeenCalled();
+    } finally {
+      marcarTocoSellar(false);
+    }
+    await vi.advanceTimersByTimeAsync(2 * 60_000);
+    expect(h.estado.mock.calls.length).toBeGreaterThan(1);
+  });
+
+  it("el reloj tampoco lee mientras el toque espera la llave para seguir solo", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+    conLista(2);
+    const f = await flujo();
+    const { marcarTocoSellar } = await import("./logo-a-tiempo");
+    const { marcarToqueQueEspera } = await import("./toque-que-espera");
+    await conLaPaginaQuieta(f);
+    await vi.advanceTimersByTimeAsync(39_000);
+    const pedidos = h.pedidas.length;
+    marcarTocoSellar(true);
+    marcarToqueQueEspera(Date.now() + 11_000);
+    marcarTocoSellar(false);
+    try {
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(h.estado).toHaveBeenCalledTimes(1);
+      expect(h.pedidas).toHaveLength(pedidos);
+      expect(h.abrir).not.toHaveBeenCalled();
+    } finally {
+      marcarToqueQueEspera(null);
+    }
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(h.estado).toHaveBeenCalledTimes(2);
+  });
+
   it("sin una lista para sellar no se vuelve a leer: lo de al abrir la herramienta es una sola lectura", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
     conLista(1);
