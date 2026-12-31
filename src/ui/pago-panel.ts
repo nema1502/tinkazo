@@ -344,8 +344,13 @@ function abrirApp(
   if (o.enHoja) app.dataset.ico = "celular";
   app.setAttribute("href", enlace);
   app.textContent = t("pagoAbrirApp");
-  if (!o.celular) return app;
   app.addEventListener("click", () => {
+    // En la compu no sabemos si alguna app tomó el enlace. Ofrecemos el respaldo sin descartar el QR.
+    if (!o.celular) {
+      o.datos.open = true;
+      o.aviso.textContent = t("pagoSinAppAviso");
+      return;
+    }
     if (miradas.has(panel)) return;
     mirarLaApp({ panel, app, datos: o.datos, aviso: o.aviso, enHoja: o.enHoja, enlace, alSinForma: o.alSinForma });
   });
@@ -403,22 +408,23 @@ function qrDelEnlace(enlace: string, sinQr: () => void, conQr: () => void): HTML
       // El alto libre: si la caja resulta más angosta que el QR (`max-width` en `styles.css`), sigue cuadrado en vez de estirarse.
       img.style.height = "auto";
     };
-    void pintarQr(img, enlace, LADO_QR, true, true).then(listo, () => listo(false));
+    // Reservar sitio para Abrir antes de calcular los módulos enteros, nunca achicar la imagen por CSS.
+    const disponible = Math.min(LADO_QR, Math.floor(window.innerHeight * 0.4));
+    void pintarQr(img, enlace, disponible, true, true).then(listo, () => listo(false));
   };
   pedir();
-  // Mientras el panel sigue en la página: con `ResizeObserver` si lo hay (mira la caja), y si no, con el cambio de la ventana.
+  // El alto de la ventana puede cambiar sin que cambie el ancho de la caja, incluso con el QR escondido.
   const alCambiar = (): void => {
     if (!caja.isConnected) return parar();
     pedir();
   };
-  if (typeof ResizeObserver === "function") {
-    const mira = new ResizeObserver(alCambiar);
-    mira.observe(caja);
-    parar = (): void => mira.disconnect();
-  } else {
-    window.addEventListener("resize", alCambiar);
-    parar = (): void => window.removeEventListener("resize", alCambiar);
-  }
+  const mira = typeof ResizeObserver === "function" ? new ResizeObserver(alCambiar) : null;
+  mira?.observe(caja);
+  window.addEventListener("resize", alCambiar);
+  parar = (): void => {
+    mira?.disconnect();
+    window.removeEventListener("resize", alCambiar);
+  };
   return caja;
 }
 
