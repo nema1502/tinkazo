@@ -290,8 +290,12 @@ body[data-mundo-vivo] main #sec-participants .mu-hoja > :is(.mu-tecla, .mu-cuant
   .mu-pantalla { display: none; }
 }
 @media (max-width: 359px) { .mu-premio { width: 74px; } }
-/* La caja de la red en el celular más angosto: el texto usa todo el ancho y el botón va en un renglón, para tapar menos a la gente. */
+/* La caja de la red en el celular angosto: el botón puede ocupar dos renglones para no partir la frase en cinco. */
 @media (max-width: 699px) { .mu-hoja .red-estado .red-frase:has(.mini) .red-ico { display: none; } }
+@media (max-width: 420px) {
+  .mu-hoja .red-estado .red-frase:has(.mini) { gap: 6px; }
+  .mu-hoja #red-estado .red-frase .mini { max-width: 116px; padding: 4px; font-size: 16px; white-space: normal; line-height: 1.15; }
+}
 /* Usa también el ancho de al lado, el de cuánta gente hay: así dice lo mismo en menos renglones y se ve a la gente. */
 @media (max-width: 699px) { body[data-mundo-vivo] main #sec-participants #momento-mesa#momento-mesa .red-estado:not(:empty) { margin-left: -102px; } }
 @media (max-width: 359px) { .mu-hoja .red-estado .red-ico { display: none; } .mu-hoja .red-estado .red-sub { margin-top: 6px; } :is(.mu-hoja, #_#_) .red-estado .red-sub .mini { width: 100%; padding-inline: 6px; } }
@@ -312,8 +316,7 @@ body[data-mundo-vivo] main #sec-participants .mu-hoja > :is(.mu-tecla, .mu-cuant
 @media (max-width: 699px) and (max-height: 480px) { .mu-hoja:has(#red-estado.rojo > *) .mu-escena :is(.mu-repisa:not(.mu-salieron), .mu-cortas) { visibility: hidden; } }
 /* Acostado hay ancho, pero el alto no alcanza: con un aviso que frena (rojo) o que trae botones cede lo de alrededor mientras dure. Con
    uno rojo ceden también los premios y cómo salen, que se abren desde el botón Premios de arriba (`mundo.ts`), y sin ese alto la gente
-   sube y queda a la vista encima de la caja. Uno amarillo que solo avisa puede durar todo el día: cede nada más que Ver detalle, y la
-   caja no baja a ese lugar, porque ahí tapa a la gente.
+   sube y queda a la vista encima de la caja. Uno amarillo que solo avisa puede durar todo el día: cede Ver detalle y se compactan los premios.
    Mientras sale el número el lugar de arriba queda, porque sin él la flecha del juego se mete debajo de los botones de la cabecera, y los
    premios pasan al costado, más chicos: así la gente también queda a la vista. Van delante de su caja para poder correrlos con el dedo.
    Quienes ya ganaron no ceden ni se achican nunca. Ver detalle del rojo, que lleva a pedir ayuda, va dentro de la caja, en el renglón de sus botones. */
@@ -325,15 +328,25 @@ body[data-mundo-vivo] main #sec-participants .mu-hoja > :is(.mu-tecla, .mu-cuant
   body[data-mundo-vivo] main #sec-participants #tecla#tecla > #red-estado.rojo + .txdetalle:not([open]) { position: relative; width: fit-content; margin: -66px 14px 18px auto; padding: 0; background: none; }
   body:not([data-mundo-despues]) .mu-hoja:has(#red-estado.rojo > *, #red-estado button, #tecla > .txstatus.bad, #tecla [data-i="selloNoAhora"]) :is(.mu-abajo, .ea-lugar) { display: none; }
   .mu-hoja:has(#red-estado.rojo > *) .mu-escena :is(.mu-repisa:not(.mu-salieron), .mu-cortas) { display: none; }
-  body[data-mundo-despues]:not([data-mundo-salio]) .mu-hoja:has(#red-estado > *) .mu-escena > .mu-repisa:not(:has(.mu-salio)) { position: relative; z-index: 1; align-self: flex-start; justify-content: safe flex-start; align-items: flex-start; width: 40%; height: 84px; margin: 0 0 -84px; padding: 4px 14px 0; }
+  body[data-mundo-despues]:not([data-mundo-salio]) .mu-hoja:has(#red-estado > *) .mu-escena > .mu-repisa:not(:has(.mu-salio)) { position: relative; z-index: 1; align-self: flex-start; justify-content: safe flex-start; align-items: flex-start; scrollbar-width: thin; width: 40%; height: 84px; margin: 0 0 -84px; padding: 4px 14px 0; }
+  body[data-mundo-despues]:not([data-mundo-salio]) .mu-hoja:has(#red-estado > *) .mu-repisa:not(:has(.mu-salio))::-webkit-scrollbar { display: block; height: 4px; }
   /* Cada nombre se lee entero, en hasta dos renglones y sin cortar palabras (`--renglon`, piezas.ts): los que no entran se corren. */
   body[data-mundo-despues]:not([data-mundo-salio]) .mu-hoja:has(#red-estado > *) .mu-repisa:not(:has(.mu-salio)) > .mu-premio { width: auto; min-width: 72px; padding: 4px 1px 0; container-type: normal; }
   body[data-mundo-despues]:not([data-mundo-salio]) .mu-hoja:has(#red-estado > *) .mu-repisa:not(:has(.mu-salio)) .mu-cosa { width: 36px; height: 36px; }
   body[data-mundo-despues]:not([data-mundo-salio]) .mu-hoja:has(#red-estado > *) .mu-repisa:not(:has(.mu-salio)) .mu-n { --partes: none; display: block; min-width: min-content; max-width: calc(var(--renglon, 14) * .56em + 6px); margin-top: 3px; padding: 1px 3px 2px; font-size: clamp(12px, 340px / var(--renglon, 14), 14px); line-height: 1.15; white-space: normal; overflow-wrap: normal; text-align: center; text-wrap: balance; }
   body[data-mundo-despues]:not([data-mundo-salio]) .mu-hoja:has(#red-estado > *) .mu-repisa:not(:has(.mu-salio)) .mu-partido::before { content: attr(data-entero); }
 }
-@media (max-height: 480px) and (min-width: 700px) and (max-width: 1099px) {
-  body[data-mundo-vivo]:not([data-mundo-despues]) main #sec-participants #tecla > #red-estado:not(.rojo, :has(button)):has(+ .txdetalle) { margin-bottom: 56px; }
+@media (max-height: 480px) and (min-width: 600px) and (max-width: 1099px) {
+  /* El aviso pasivo no reserva lugar para Ver detalle. El dibujo y el nombre comparten fila, también con Cómo salen. */
+  body:not([data-mundo-despues]) .mu-hoja:has(#red-estado:not(.rojo) > *):not(:has(#red-estado button)) .mu-escena {
+    & > .mu-repisa:not(.mu-salieron) { padding-block: 0; }
+    & > .mu-repisa:not(.mu-salieron) > .mu-premio { padding-block: 0; flex-direction: row; width: auto; container-type: normal; }
+    & .mu-repisa:not(.mu-salieron) .mu-premio .mu-x { position: static; }
+    & .mu-repisa:not(.mu-salieron) .mu-premio .mu-n { max-width: 150px; margin-top: 0; font-size: 14px; }
+    & > .mu-repisa:not(.mu-salieron):has(~ .mu-cortas:not([hidden])) { align-self: flex-start; width: 40%; height: 52px; margin: 0 0 -52px; }
+    & > .mu-cortas { align-self: flex-end; width: 59%; margin-block: 0; }
+    & .mu-cortas .mu-sale-dibujo { display: none; }
+  }
 }
 /* En uno acostado con la letra agrandada los modos van en la fila de la cabecera: con el nombre escrito, el botón de Prueba tapaba el último. */
 @media (max-width: 359px), (max-width: 699px) and (max-height: 480px) { body[data-mundo-vivo][data-mundo][data-vista][data-tab] header .wm-text { display: none; } }

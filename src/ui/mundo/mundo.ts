@@ -443,6 +443,7 @@ function armar(op: Acciones): Armado | null {
   };
   deshacer.push(alCambiarLaMarcha(pedir), () => apagarLoQueAbre(false));
 
+  const bloqueadosParaCorrer = new WeakSet<Element>();
   let eran = -1, estabaSellado = despues.sellado();
   const pintar = (): void => {
     const personas = leerPersonas(), n = personas.length, listo = momentoActual() === "mesa";
@@ -464,6 +465,18 @@ function armar(op: Acciones): Armado | null {
     decirJunto();
     juegos.refrescar();
     despues.pintar();
+    // Inert en la fila también frena el desplazamiento con el dedo. Solo mientras se esperan premios, se bloquea cada uno.
+    for (const fila of [repisa, $("mundo-salieron")]) {
+      if (!fila || fila.querySelector(".mu-salio")) continue;
+      const correr = enCamino && fila.hasAttribute("inert") && fila.childElementCount > 3;
+      if (correr) fila.removeAttribute("inert");
+      for (const premio of fila.children) {
+        if (correr && !premio.hasAttribute("inert")) {
+          bloqueadosParaCorrer.add(premio);
+          premio.setAttribute("inert", "");
+        } else if (!correr && bloqueadosParaCorrer.delete(premio)) premio.removeAttribute("inert");
+      }
+    }
     traer.hidden = listo || sellado;
     traer.disabled = !sePuedeCambiar();
     const dice = tx(n === 0 ? "traer" : "otroMas");
