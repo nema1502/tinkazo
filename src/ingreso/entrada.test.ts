@@ -2212,7 +2212,7 @@ describe("quien llega desde la guía de Luma (?traer=archivo) con su sesión gua
     if (sesion) localStorage.setItem("tinkazo.ingreso.sesion.mainnet", JSON.stringify(sesion));
     history.replaceState(null, "", "/?traer=archivo#sortear");
     if (sesion) (await import("../ui/oferta-de-entrada")).anotarLaOferta(new Promise<void>((r) => (retomada = r)));
-    (await import("../ui/luma-ayuda")).initLumaAyuda();
+    await (await import("../ui/luma-carga")).iniciarLuma();
     await (await import("../herramienta-carga")).cargarEstilosDeLaHerramienta().catch(() => undefined);
     await calma();
     return puente();

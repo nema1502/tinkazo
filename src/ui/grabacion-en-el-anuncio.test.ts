@@ -826,6 +826,31 @@ describe("los huecos que quedaban (issue 573, vuelta 3)", () => {
     oido.disconnect();
   });
 
+  it("uno que se siguió y ya estaba guardado tampoco lo dice encima de quien ganó, y al cerrar se oye (#744)", async () => {
+    const d = await sellarEnGrande();
+    Object.assign(h.estado?.app.frozen ?? {}, { yaGuardado: { drawTx: TX } });
+    await arrancarElShow(d);
+    h.fin?.();
+    await vi.waitFor(() => expect(lineaGrande()).not.toBeNull());
+    await vi.waitFor(() => expect(grab().dataset.grabacion).toBe("guardado"));
+    expect(grab().getAttribute("aria-live")).toBe("off");
+    cerrarLaGrande();
+    await vi.waitFor(() => expect(grab().getAttribute("aria-live")).toBe("polite"));
+    expect(grab().textContent).toContain(T.es.grabGuardado);
+  });
+
+  it("uno que se siguió se guarda después de mostrar quién gana: los celulares que miraban de antes no se enteran primero (#744)", async () => {
+    h.drawOnChain.mockResolvedValue({ winners: ESPERADOS, randomness: V.quicknet.randomness, txHash: TX });
+    const d = await sellarEnGrande();
+    Object.assign(h.estado?.app.frozen ?? {}, { seSigue: true });
+    await arrancarElShow(d);
+    await dejarCorrer();
+    await dejarCorrer();
+    expect(h.drawOnChain).not.toHaveBeenCalled();
+    h.fin?.();
+    await vi.waitFor(() => expect(h.drawOnChain).toHaveBeenCalledTimes(1));
+  });
+
   it("con un lector de pantalla, que quedó por guardar tampoco se dice mientras la sala mira", async () => {
     h.drawOnChain.mockRejectedValue(new TypeError("Failed to fetch"));
     const d = await sellarEnGrande();
@@ -2375,7 +2400,7 @@ describe("el aviso del sorteo de antes, de una vez (issue 690)", () => {
         const linea = vi.fn();
         expect(vista.esperarAlAviso(linea)).toBe(true);
         // La página se rearma: el aviso ya no tiene dónde estar, y la cola se olvida.
-        document.getElementById("pendiente")?.remove();
+        document.getElementById("gate")?.remove();
         aviso()?.remove();
         document.dispatchEvent(new CustomEvent("tinkazo:sesion"));
         expect(linea).toHaveBeenCalledTimes(1);

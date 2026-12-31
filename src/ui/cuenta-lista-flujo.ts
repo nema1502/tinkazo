@@ -534,6 +534,7 @@ async function prepararPaso(para: Para, extra: Extra = {}): Promise<Apertura> {
           if (opciones?.paraCambiar !== true) permitirPasoDelPremio(null);
           return ui.cerrarSesion(opciones);
         },
+        preguntaAlSalir: () => ui.preguntaAlSalir(() => permitirPasoDelPremio(null)),
         pasarAPrueba: () => modo.pasarAModo("testnet"),
         practicarEnPrueba: () => modo.practicarEnPrueba(),
         puedePasarAPrueba: () => modo.puedeCambiarDeModo(),

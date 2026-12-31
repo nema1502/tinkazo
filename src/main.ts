@@ -45,7 +45,8 @@ import { MARCA_INGRESAR, billeteraEnOtraRed, cerrarSesion, currentSession, entra
 import { iniciarTerminosAlSellar } from "./ui/terminos-al-sellar";
 import { conectarVitrina, iniciarFicha } from "./ui/ficha";
 import { losAbreLaCuenta, verUnJuego } from "./ui/ver-un-juego";
-import { initLumaAyuda } from "./ui/luma-ayuda";
+import { conQueSeTrae } from "./ui/lo-de-este-aparato";
+import { iniciarLuma } from "./ui/luma-carga";
 import { initEnsayo, salirDelEnsayo } from "./ui/ensayo";
 import { initStand, salirDelStand } from "./ui/stand";
 import { haySalaGuardada, initStandSala } from "./ui/stand-sala";
@@ -314,6 +315,7 @@ iniciarControlesDelEstadio();
 // Tu marca, si hay una, con el cuadro de su logo, y la pieza del estadio (no es parte del sorteo).
 iniciarLaMarcaSiHay();
 iniciarLogoEnElEstadio();
+conQueSeTrae(() => import("./ui/en-este-aparato"));
 bindParticipants();
 montarPremios();
 montarAvisoDePlata();
@@ -432,7 +434,7 @@ if (import.meta.env.VITE_IDENTIDAD === "1" && !/^#(juntos|espectador|participant
 if (/^#(juntos|espectador|participante)=/.test(location.hash)) void precargarElShow();
 // Los términos junto a la tecla, solo para quien no los aceptó al entrar (una sesión de antes), hasta su primer sello en Oficial.
 iniciarTerminosAlSellar(() => !!currentSession());
-initLumaAyuda();
+void iniciarLuma();
 // La demo de la compra con QR (`?compra-demo`): solo en la máquina de quien prueba y con VITE_RAMPA_DEMO=1, con datos
 // inventados y sin red (`ui/compra-demo.ts`). Se baja aparte, y nada se abre hasta tocar una compra de la lista.
 if (params.has("compra-demo")) void import("./ui/compra-demo").then((m) => m.montarDemoDeCompra());

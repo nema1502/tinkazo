@@ -358,7 +358,7 @@ describe("el logo de un sorteo de campaña", () => {
   it("sella con el de la empresa, y Mis sorteos lo anota con su nombre", async () => {
     await conCampana({ logo: LOGO });
     expect(await sellar()).toBe(LOGO);
-    expect(h.anotado.mock.calls[0]?.[0]).toMatchObject({ logo: LOGO, empresa: { nombre: "Alcancía Andina", color: "verde" } });
+    expect(h.anotado.mock.calls[0]?.[0]).toMatchObject({ logo: LOGO, empresa: { nombre: "Alcancía Andina", color: "verde" }, vistos: 0 });
   });
 
   it("sin logo de la empresa no va ninguno, aunque este navegador tenga otro puesto", async () => {
