@@ -3920,7 +3920,7 @@
   .pago-valor-saldo { grid-column: 1 / -1; margin: 0; font-family: inherit; background: none; border: 0; padding: 0; user-select: text; }
   /* Si al lado del QR no entra su texto (ventana angosta o zoom alto), el texto baja debajo del QR. */
   .pago-qr-caja { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
-  .pago-qr { flex: none; max-width: 100%; height: auto; aspect-ratio: 1; background: #fff; border: 2px solid var(--ink); image-rendering: pixelated; }
+  .pago-qr { flex: none; box-sizing: content-box; max-width: 100%; height: auto; aspect-ratio: 1; background: #fff; border: 2px solid var(--ink); image-rendering: pixelated; }
   .pago-qr-ayuda { flex: 1 1 12ch; min-width: 0; line-height: 1.35; }
   /* El QR que no entra con módulos legibles (zoom alto): la caja se queda para seguir midiéndose, sin alto y sin verse, y el
      margen negativo le saca el hueco que le dejaría el espacio entre renglones del panel. */
