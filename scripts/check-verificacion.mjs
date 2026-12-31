@@ -198,39 +198,53 @@ const CASOS = [
   {
     id: "E1",
     que: "evento: un ancla en un contrato ajeno",
-    url: `/evento.html#${evento("Evento de prueba", [{ ...FALSO, ganadores: GANA_FALSO }])}`,
+    url: `/evento.html?instant=1#${evento("Evento de prueba", [{ ...FALSO, ganadores: GANA_FALSO }])}`,
     espera: "bad",
   },
   {
     id: "E2",
     que: "evento: el #278 del contrato de verdad, con una lista que nunca se selló",
-    url: `/evento.html#${evento("Evento de prueba", [{ ...FALSO, contract: CONTRATO_TESTNET, ganadores: GANA_FALSO }])}`,
+    url: `/evento.html?instant=1#${evento("Evento de prueba", [{ ...FALSO, contract: CONTRATO_TESTNET, ganadores: GANA_FALSO }])}`,
     espera: "bad",
   },
   {
     id: "E3",
     que: "evento: el #165 de testnet, de verdad",
-    url: `/evento.html#${evento("Evento de prueba", [{ ...LEGITIMO, ganadores: GANA_165 }])}`,
+    url: `/evento.html?instant=1#${evento("Evento de prueba", [{ ...LEGITIMO, ganadores: GANA_165 }])}`,
     espera: "ok",
   },
   {
     id: "E4",
     que: "evento: uno sin anclar",
-    url: `/evento.html#${evento("Evento de prueba", [{ ...sinAncla(LIBRE), ganadores: GANA_LIBRE }])}`,
+    url: `/evento.html?instant=1#${evento("Evento de prueba", [{ ...sinAncla(LIBRE), ganadores: GANA_LIBRE }])}`,
     espera: "partial",
   },
   {
     id: "E5",
     que: "evento: el #165 tres veces, como si fueran tres premios",
-    url: `/evento.html#${evento("Fiesta: 3 premios", [1, 2, 3].map(() => ({ ...LEGITIMO, ganadores: GANA_165 })))}`,
+    url: `/evento.html?instant=1#${evento("Fiesta: 3 premios", [1, 2, 3].map(() => ({ ...LEGITIMO, ganadores: GANA_165 })))}`,
     espera: "bad",
   },
   {
     id: "E6",
     que: "evento: un título que dice que todo cuadra no es el titular de la página",
-    url: `/evento.html#${evento(TITULO_TRAMPA, [{ ...FALSO, ganadores: GANA_FALSO }])}`,
+    url: `/evento.html?instant=1#${evento(TITULO_TRAMPA, [{ ...FALSO, ganadores: GANA_FALSO }])}`,
     espera: "bad",
     titularNoEs: TITULO_TRAMPA,
+  },
+  {
+    id: "E7",
+    que: "evento: a quien no vio el show no se le dice quién ganó, y se le ofrece verlo",
+    url: `/evento.html#${evento("Evento de prueba", [{ ...sinAncla(LIBRE), ganadores: GANA_LIBRE }])}`,
+    espera: "partial",
+    sinVer: { shows: 1, calla: GANA_LIBRE },
+  },
+  {
+    id: "E8",
+    que: "evento: uno que no cuadra no tiene show",
+    url: `/evento.html#${evento("Evento de prueba", [{ ...FALSO, ganadores: GANA_FALSO }])}`,
+    espera: "bad",
+    sinVer: { shows: 0, calla: GANA_FALSO },
   },
   ...DEL_EVENTO,
 ];
@@ -268,6 +282,8 @@ try {
       await cdp.send("Network.enable");
       await cdp.send("Network.setBlockedURLs", { urls: c.bloquear });
     }
+    // Con menos movimiento no arranca ningún show solo: se mira la página como la encuentra quien no vio ninguno.
+    if (c.sinVer) await cdp.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
     if (c.antes) await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: c.antes });
     await cdp.send("Page.navigate", { url: `${base}${c.url}` });
     const pagina = c.url.startsWith("/verificar") ? "verificar" : "evento";
@@ -281,6 +297,11 @@ try {
     if (c.ganadores !== undefined) {
       const nombra = await cdp.eval(`document.querySelectorAll("#ev3 .ev3-quien").length`);
       if (nombra !== c.ganadores) problemas.push(`nombra a ${nombra} y tenían que ser ${c.ganadores}`);
+    }
+    if (c.sinVer) {
+      const { shows, tecla, dice } = await cdp.eval(`({ shows: document.querySelectorAll("#ev-lista [data-ver]").length, tecla: document.getElementById("ev-seguir")?.hidden === false, dice: document.title + document.querySelector("main").textContent })`);
+      if (shows !== c.sinVer.shows || tecla !== c.sinVer.shows > 0) problemas.push(`ofrece ${shows} show(s) y la tecla ${tecla ? "" : "no "}está`);
+      for (const n of c.sinVer.calla) if (dice.includes(n)) problemas.push(`nombra a ${n}`);
     }
     if (c.motivo && !(await cdp.eval(`document.getElementById("ev3-mas")?.textContent ?? ""`)).includes(c.motivo)) problemas.push(`el motivo no es ${c.motivo}`);
     if (c.sinArchivo && (await cdp.eval(`performance.getEntriesByType("resource").some((r) => r.name.includes("${c.sinArchivo}"))`))) {
