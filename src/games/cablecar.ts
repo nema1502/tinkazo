@@ -1,4 +1,5 @@
 import { T, getLang, t } from "../i18n";
+import { delTeleferico, textoDelTeleferico } from "./cablecar-textos";
 import { beep, beepFor, fanfare, note } from "../sound";
 import { drawAvatar, paceFactor, setGameLength, type Beacon } from "../state";
 import { INK, WINNER_HOLD, chrome, clamp, ease, mount, drawWinnerPlate, flashScreen, winnerNames, winnersLabel } from "./overlay";
@@ -178,15 +179,15 @@ export function cableCar(
   };
 
   function events(): void {
-    once("board", tAll >= 0.05, () => sayNow(t("cTelBoard"), 0.1));
-    once("count", tAll >= 0.9, () => sayNow(T[lang].cTelCount(n, C), 0.15));
+    once("board", tAll >= 0.05, () => sayNow(textoDelTeleferico("cTelBoard"), 0.1));
+    once("count", tAll >= 0.9, () => sayNow(delTeleferico().cTelCount(n, C), 0.15));
     once("go", tAll >= T_BOARD, () => {
-      sayNow(t("cTelGo"), 0.4);
+      sayNow(textoDelTeleferico("cTelGo"), 0.4);
       ding(15, 10);
     });
     for (const p of passes) {
       once(`pass${p.station}`, tAll >= p.t, () => {
-        sayNow(T[lang].cTelPass(p.station), 0.35);
+        sayNow(delTeleferico().cTelPass(p.station), 0.35);
         if (!silent) beep(note(12), 0.14, "triangle", 0.04);
       });
     }
@@ -194,7 +195,7 @@ export function cableCar(
       once(`arrive${s.station}`, tAll >= s.t0, () => {
         ding();
         // Con los que siguen arriba: "¡QUEDAN DOS!" solo si son dos.
-        if (s.last) sayNow(T[lang].cTelLast(left[s.round] as number), 0.8);
+        if (s.last) sayNow(delTeleferico().cTelLast(left[s.round] as number), 0.8);
       });
       once(`off${s.station}`, tAll >= s.tOff, () => {
         const who = rank.slice(left[s.round + 1] as number, left[s.round] as number);
@@ -214,7 +215,7 @@ export function cableCar(
           // día soltara a un ganador, el relator lo cantaría con premio igual.
           const idx = who[0] as number;
           sayNow((winners.includes(idx) ? T[lang].cTelPrize : T[lang].cTelOff)(cortos[idx] ?? ""), 0.9);
-        } else sayNow(T[lang].cTelStop(s.station, who.length, left[s.round + 1] as number), 0.5 + 0.3 * (s.round / Math.max(1, R)));
+        } else sayNow(delTeleferico().cTelStop(s.station, who.length, left[s.round + 1] as number), 0.5 + 0.3 * (s.round / Math.max(1, R)));
         if (!silent) {
           const blips = Math.min(6, who.length);
           for (let i = 0; i < blips; i++) setTimeout(() => beep(note(15 - i), 0.07, "sine", 0.032), i * 70);
@@ -239,7 +240,7 @@ export function cableCar(
         }
       });
       once("cierra", tAll >= puertaB, () => {
-        if (doorCab === winnerCab) sayNow(t("cTelStays"), 0.9);
+        if (doorCab === winnerCab) sayNow(textoDelTeleferico("cTelStays"), 0.9);
         if (!silent) beep(note(5), 0.08, "square", 0.05);
       });
     }
@@ -251,7 +252,7 @@ export function cableCar(
         if (!silent) [14, 12, 10, 8, 6].forEach((d, i) => setTimeout(() => beep(note(d), 0.06, "square", 0.035), i * 45));
       });
       once("agarra", tAll >= mB, () => {
-        sayNow(t("cTelCaught"), 0.95);
+        sayNow(textoDelTeleferico("cTelCaught"), 0.95);
         if (!silent) {
           beep(note(2), 0.12, "square", 0.06);
           beep(note(0), 0.3, "sine", 0.08);
@@ -260,12 +261,12 @@ export function cableCar(
     }
     if (apagon) {
       once("corte", tAll >= corte, () => {
-        sayNow(t("cTelDark"), 0.85);
+        sayNow(textoDelTeleferico("cTelDark"), 0.85);
         // La luz que se va: cuatro notas que caen.
         if (!silent) [12, 9, 6, 3].forEach((d, i) => setTimeout(() => beep(note(d), 0.09, "sawtooth", 0.035), i * 70));
       });
       once("vuelve", tAll >= vuelve, () => {
-        sayNow(t("cTelLight"), 0.8);
+        sayNow(textoDelTeleferico("cTelLight"), 0.8);
         // Un clic por cada vez que prende, al compás del titileo.
         if (!silent) {
           beep(note(10), 0.05, "square", 0.04);
@@ -283,9 +284,9 @@ export function cableCar(
       });
       // El relator la canta si no acaba de hablar; si justo estaba diciendo
       // otra cosa, la ráfaga se ve y se oye igual.
-      once("rafaga", tAll >= rt && tAll < rt + 1.4 && tAll - lastSaid > 0.5, () => sayNow(t("cTelWind"), 0.7));
+      once("rafaga", tAll >= rt && tAll < rt + 1.4 && tAll - lastSaid > 0.5, () => sayNow(textoDelTeleferico("cTelWind"), 0.7));
     }
-    once("climb", tAll >= T_RUN + 0.15, () => sayNow(t("cTelClimb"), 0.9));
+    once("climb", tAll >= T_RUN + 0.15, () => sayNow(textoDelTeleferico("cTelClimb"), 0.9));
     if (tAll >= T_DOCK && !didDock) {
       didDock = true;
       flashK = Math.max(flashK, 0.5);
@@ -302,7 +303,7 @@ export function cableCar(
     // sin que el relator diga algo mientras el convoy sube. Sólo en viaje:
     // "sigue subiendo" con el convoy parado en un andén es mentira.
     const moving = headAt(tAll + 0.05) - headAt(tAll) > 0.002;
-    if (moving && tAll > T_BOARD && tAll < T_RUN && tAll - lastSaid > 2.4) sayNow(t("cTelUp"), 0.4);
+    if (moving && tAll > T_BOARD && tAll < T_RUN && tAll - lastSaid > 2.4) sayNow(textoDelTeleferico("cTelUp"), 0.4);
   }
 
   function sounds(): void {
@@ -628,7 +629,7 @@ export function cableCar(
       if (!onScreen(x, y0, 260 * k)) continue;
       const ty = y0 - 34 * k;
       if (top || base) {
-        const label = top ? t("cTelTop") : t("cTelBase");
+        const label = top ? textoDelTeleferico("cTelTop") : textoDelTeleferico("cTelBase");
         c.font = `900 ${24 * k}px system-ui, sans-serif`;
         const tw = c.measureText(label).width + 26 * k;
         c.fillStyle = INK;
@@ -958,7 +959,7 @@ export function cableCar(
     c.textBaseline = "top";
     c.font = `800 ${14 * k}px system-ui, sans-serif`;
     c.fillStyle = "rgba(246,239,226,0.8)";
-    c.fillText(tAll < T_BOARD ? t("cTelAboard") : t("cTelLeft"), 22 * k, top);
+    c.fillText(tAll < T_BOARD ? textoDelTeleferico("cTelAboard") : textoDelTeleferico("cTelLeft"), 22 * k, top);
     c.font = `900 ${52 * k}px system-ui, sans-serif`;
     c.fillStyle = "#ffc629";
     c.strokeStyle = INK;
@@ -971,7 +972,7 @@ export function cableCar(
     if (tAll >= T_BOARD && tAll < T_RUN) {
       c.font = `800 ${16 * k}px system-ui, sans-serif`;
       c.fillStyle = "rgba(246,239,226,0.85)";
-      c.fillText(T[lang].cTelOf(Math.max(1, at), S), 22 * k, top + 82 * k);
+      c.fillText(delTeleferico().cTelOf(Math.max(1, at), S), 22 * k, top + 82 * k);
     }
     c.textBaseline = "alphabetic";
     c.font = `700 ${12 * k}px ui-monospace, monospace`;

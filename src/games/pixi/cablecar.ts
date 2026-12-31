@@ -1,6 +1,7 @@
 import { LEGIBLE, escalaChipLegible, letraMinima } from "./letra";
 import { Container, Graphics, Sprite, Text, Texture } from "pixi.js";
 import { T, getLang, t } from "../../i18n";
+import { delTeleferico, textoDelTeleferico } from "../cablecar-textos";
 import { musicHold } from "../../music";
 import { paceFactor, setGameLength, type Beacon } from "../../state";
 import { beep, beepFor, fanfare, note } from "../../sound";
@@ -295,7 +296,7 @@ export async function cableCarPixi(names: string[], winners: readonly number[], 
       const tag = new Container();
       const ty = y0 - 34 * k;
       if (top || base) {
-        const label = S.text(t(top ? "cTelTop" : "cTelBase"), { fontSize: 24 * k, fontWeight: "900", fill: INK });
+        const label = S.text(textoDelTeleferico(top ? "cTelTop" : "cTelBase"), { fontSize: 24 * k, fontWeight: "900", fill: INK });
         label.anchor.set(0.5);
         const tw = label.width + 26 * k;
         tag.addChild(new Graphics().rect(-tw / 2 + 4 * k, -14 * k, tw, 36 * k).fill(INK).rect(-tw / 2, -18 * k, tw, 36 * k).fill(top ? YELLOW : 0xf6efe2).stroke({ width: 3 * k, color: INK }), label);
@@ -475,15 +476,15 @@ export async function cableCarPixi(names: string[], winners: readonly number[], 
   };
 
   function events(): void {
-    once("board", tAll >= 0.05, () => sayNow(t("cTelBoard"), 0.1));
-    once("count", tAll >= 0.9, () => sayNow(T[lang].cTelCount(n, C), 0.15));
+    once("board", tAll >= 0.05, () => sayNow(textoDelTeleferico("cTelBoard"), 0.1));
+    once("count", tAll >= 0.9, () => sayNow(delTeleferico().cTelCount(n, C), 0.15));
     once("go", tAll >= T_BOARD, () => {
-      sayNow(t("cTelGo"), 0.4);
+      sayNow(textoDelTeleferico("cTelGo"), 0.4);
       ding(15, 10);
     });
     for (const p of passes) {
       once(`pass${p.station}`, tAll >= p.t, () => {
-        sayNow(T[lang].cTelPass(p.station), 0.35);
+        sayNow(delTeleferico().cTelPass(p.station), 0.35);
         if (!silent) beep(note(12), 0.14, "triangle", 0.04);
       });
     }
@@ -492,7 +493,7 @@ export async function cableCarPixi(names: string[], winners: readonly number[], 
         ding();
         // Con los que siguen arriba, que es lo que dice el contador: decía
         // "¡QUEDAN DOS!" con tres o cuatro (revisión visual, 21 de octubre de 2026).
-        if (s.last) sayNow(T[lang].cTelLast(left[s.round] as number), 0.8);
+        if (s.last) sayNow(delTeleferico().cTelLast(left[s.round] as number), 0.8);
         if (!silent) cam.punch(0.03);
       });
       once(`off${s.station}`, tAll >= s.tOff, () => {
@@ -538,7 +539,7 @@ export async function cableCarPixi(names: string[], winners: readonly number[], 
         }
       });
       once("cierra", tAll >= P.puertaB, () => {
-        if (nombradoSeQueda) sayNow(t("cTelStays"), 0.9);
+        if (nombradoSeQueda) sayNow(textoDelTeleferico("cTelStays"), 0.9);
         if (!silent) {
           beep(note(5), 0.08, "square", 0.05);
           cam.punch(0.05).shake(6 * G.k);
@@ -562,7 +563,7 @@ export async function cableCarPixi(names: string[], winners: readonly number[], 
       // que vuelve en el uno, todo junto.
       once("agarra", tAll >= P.mB, () => {
         musicHold(false);
-        sayNow(t("cTelCaught"), 0.95);
+        sayNow(textoDelTeleferico("cTelCaught"), 0.95);
         if (!silent) {
           beep(note(2), 0.12, "square", 0.06);
           beep(note(0), 0.3, "sine", 0.08);
@@ -583,7 +584,7 @@ export async function cableCarPixi(names: string[], winners: readonly number[], 
       // Se corta la luz y con ella la banda, y el zumbido del cable se apaga
       // con el frenazo.
       once("corte", tAll >= P.corte, () => {
-        sayNow(t("cTelDark"), 0.85);
+        sayNow(textoDelTeleferico("cTelDark"), 0.85);
         if (!silent) {
           musicHold(true);
           [12, 9, 6, 3].forEach((d, i) => setTimeout(() => beep(note(d), 0.09, "sawtooth", 0.035), i * 70));
@@ -601,7 +602,7 @@ export async function cableCarPixi(names: string[], winners: readonly number[], 
       // 300 ms reales, y en "épico" ya no caían con la luz: ahora van en la
       // hora del juego. La banda vuelve cuando la luz se queda.
       once("vuelve", tAll >= P.vuelve, () => {
-        sayNow(t("cTelLight"), 0.8);
+        sayNow(textoDelTeleferico("cTelLight"), 0.8);
         if (!silent) beep(note(10), 0.05, "square", 0.04);
       });
       once("prende", tAll >= P.vuelve + 0.16, () => {
@@ -619,15 +620,15 @@ export async function cableCarPixi(names: string[], winners: readonly number[], 
         beepFor(note(1), 1.3, "sawtooth", 0.028);
         beepFor(note(3), 0.9, "triangle", 0.03);
       });
-      once("rafaga", tAll >= rt && tAll < rt + 1.4 && tAll - lastSaid > 0.5, () => sayNow(t("cTelWind"), 0.7));
+      once("rafaga", tAll >= rt && tAll < rt + 1.4 && tAll - lastSaid > 0.5, () => sayNow(textoDelTeleferico("cTelWind"), 0.7));
     }
     // Rumbo a la última estación quedan los de la bajada que decide: la pregunta es quién llega arriba. Su hora sale
     // del plan (`tPregunta`), que le guarda lugar en el viaje aunque haya diez cabinas.
     if (lastStop && Number.isFinite(P.tPregunta)) {
-      once("who", tAll >= P.tPregunta && tAll < lastStop.t0 - 0.2 && tAll - lastSaid > 0.5, () => sayNow(t("cTelWho"), 0.8));
+      once("who", tAll >= P.tPregunta && tAll < lastStop.t0 - 0.2 && tAll - lastSaid > 0.5, () => sayNow(textoDelTeleferico("cTelWho"), 0.8));
     }
     // A la cumbre sube una sola cabina, con quienes ganan.
-    once("climb", tAll >= T_RUN + 0.15, () => sayNow(t("cTelClimb"), 0.9));
+    once("climb", tAll >= T_RUN + 0.15, () => sayNow(textoDelTeleferico("cTelClimb"), 0.9));
     if (tAll >= T_DOCK && !didDock) {
       didDock = true;
       sayNow(t("cTelDock"), 0.95);
@@ -642,7 +643,7 @@ export async function cableCarPixi(names: string[], winners: readonly number[], 
     // El silencio del foco: la fanfarria y el relator esperan al golpe.
     if (tAll >= T_CROWN && tHold >= FOCO.golpe) crowned();
     const moving = P.headAt(tAll + 0.05) - P.headAt(tAll) > 0.002;
-    if (moving && tAll > T_BOARD && tAll < T_RUN && tAll - lastSaid > 2.4) sayNow(t("cTelUp"), 0.4);
+    if (moving && tAll > T_BOARD && tAll < T_RUN && tAll - lastSaid > 2.4) sayNow(textoDelTeleferico("cTelUp"), 0.4);
   }
 
   function sounds(): void {
@@ -1668,14 +1669,14 @@ export async function cableCarPixi(names: string[], winners: readonly number[], 
 
     // Los contadores.
     const m = tAll < T_BOARD ? P.pax.reduce((a, _, cab) => a + P.aboard(cab, tAll).length, 0) : P.leftAt(tAll);
-    hudLabel.text = tAll < T_BOARD ? t("cTelAboard") : t("cTelLeft");
+    hudLabel.text = tAll < T_BOARD ? textoDelTeleferico("cTelAboard") : textoDelTeleferico("cTelLeft");
     hudNum.text = String(m);
     hudDe.text = `${t("marcadorDe")} ${names.length}`;
     hudDe.position.set(hudNum.x + hudNum.width + 10 * S.u(), hudNum.y + (hudNum.height - hudDe.height) * 0.62);
     const at = Math.min(NS, Math.floor(P.headAt(tAll) + 0.02));
     pintarMarcas(hudMarcas, { total: names.length, quedan: m, k: S.u(), w: S.sw(), y: 0 });
     if (v3) hudGrupo.alpha = 1 - ease.outCubic(clamp((tAll - T_CROWN) / 0.3, 0, 1));
-    hudStation.text = tAll >= T_BOARD && tAll < T_RUN ? T[lang].cTelOf(Math.max(1, at), NS) : "";
+    hudStation.text = tAll >= T_BOARD && tAll < T_RUN ? delTeleferico().cTelOf(Math.max(1, at), NS) : "";
     // El 3D dibuja el mundo y las cabinas con lo que el 2D acaba de decidir. Quién gana lo sabe recién en el golpe.
     v3?.frame({
       ...entradaBase(S, tAll),

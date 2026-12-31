@@ -57,7 +57,7 @@ describe("mandar el detalle a Tinkazo", () => {
   });
 
   it("los textos nuevos existen en los dos idiomas, sin signos que no van", async () => {
-    const { T } = await import("../i18n");
+    const { T } = await import("../i18n"), { textosDeRearmar } = await import("./rebuild-textos");
     const claves = [
       "errMandar",
       "errAsunto",
@@ -74,10 +74,10 @@ describe("mandar el detalle a Tinkazo", () => {
     // Punto y coma, comillas angulares, punto medio, rayas y flechas.
     const prohibidos = /[;\u00ab\u00bb\u00b7\u2014\u2013\u2190-\u21ff\u27f0-\u27ff\u2900-\u297f\u2b00-\u2bff]/;
     for (const l of ["es", "en"] as const) {
-      const L = T[l];
+      const L = { ...T[l], ...textosDeRearmar(l) };
       // Los que dependen de un número salen con los casos que se ven.
       const textos: [string, unknown][] = [
-        ...claves.map((clave): [string, unknown] => [clave, L[clave]]),
+        ...claves.map((clave): [string, unknown] => [clave, (L as Record<string, unknown>)[clave]]),
         ...[1, 2, 3, 4, 11, 12, 13, 21, 22, 23].map((k): [string, unknown] => [`prizeSugerencias(${k})`, L.prizeSugerencias(k)]),
         ...[[1, 3], [4, 1], [4, 3]].map(([n, m]): [string, unknown] => [`histRebuildCount(${n}, ${m})`, L.histRebuildCount(n ?? 0, m ?? 0)]),
       ];

@@ -68,7 +68,7 @@ import type { FormasDeEntrar, Mandos, Salio, VentanaDeEntrar } from "../ingreso/
 import { AVISO_SIN_CUENTA, elegirSinCuenta, salirDeSinCuenta, sinCuentaElegido } from "./sin-cuenta";
 import { anunciarFranja, pintarFranja } from "./sin-cuenta-franja";
 import { esDeRed } from "../stellar/errores";
-import { CLASE_NO_CARGO, avisarQueNoCargo, soltarElCicloDeLaCuenta } from "./aviso-no-cargo";
+import { CLASE_APARTE, CLASE_NO_CARGO, avisarQueNoCargo, quitarLoQueNoFrena, soltarElCicloDeLaCuenta } from "./aviso-no-cargo";
 import { esLaVentanaDeGoogleDeUnaCampana } from "./campana-ventana";
 import { avisarError } from "../errores/aviso";
 import { yaEntrasteSeVe } from "./ya-entraste-visible";
@@ -1064,7 +1064,8 @@ function recargarDesdeLaCinta(): void {
  */
 export function avisarQueFaltaUnaParte(otraVez: (() => void) | null = null): boolean {
   if (/^#(espectador|participante|juntos)=/.test(location.hash) || document.getElementById("aviso-carga")) return false;
-  if (momentoDelSorteo() !== "libre" || app.drawn || esperaALaRed() || document.querySelector(`${AVISO}:is(.bad, .listo)`)) return false;
+  if (momentoDelSorteo() !== "libre" || app.drawn || esperaALaRed() || document.querySelector(`${AVISO}:is(.bad, .listo):not(.${CLASE_APARTE})`)) return false;
+  quitarLoQueNoFrena();
   volverAOfrecerRecargar = otraVez;
   // Corto: con más, en un celular tapaba a toda la gente. Que la lista sigue ya lo dice el botón.
   avisoDeRecargar(t("parteNoBajo"));

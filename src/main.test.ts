@@ -55,6 +55,13 @@ describe("Sumar eventos desde la página de precios", () => {
   });
 });
 
+describe("¿Cómo se usa?, si todavía no bajó", () => {
+  it("no se abre ni avisa si el sorteo empezó mientras bajaba, y si falla dice que es la ayuda", () => {
+    const main = readFileSync(new URL("./main.ts", import.meta.url), "utf8").replace(/\s+/g, " ");
+    expect(main).toContain("const empezo = empezoMientrasBajaba(enPlenoSorteo, () => hayShow(false)); ocupadoMientras(document.getElementById(\"btn-como\"), conSalida(bajarLaAyuda(), (m) => (empezo() ? undefined : m.abrirTutorial(desde)), () => (empezo() ? undefined : avisarQueNoCargo(undefined, textosDeListaPegada().noAbrioAyuda))))");
+  });
+});
+
 describe("el juego que sigue baja antes del sello", () => {
   it("con la lista, al elegirlo y también cuando cambian los premios, que le pasan el turno a otro", () => {
     const main = readFileSync(new URL("./main.ts", import.meta.url), "utf8");

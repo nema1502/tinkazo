@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-  buildList, columnToText, decodeText, detectSource, dropListHeader, filterChoices, filterRows, fixCase, igualesQuitados, looksTabular,
-  mailNotes, maskEmail, nameKey, parseTable, presets, quitarNumeracion, suggestFilter,
-} from "./csv";
+import { columnToText, decodeText, dropListHeader, igualesQuitados, looksTabular, nameKey, parseTable, quitarNumeracion } from "./csv";
+import { buildList, detectSource, filterChoices, filterRows, fixCase, mailNotes, maskEmail, presets, suggestFilter } from "./quienes-entran";
 import { canonicalList } from "../protocol/canonical";
 
 /** Lo que exporta Luma: la primera columna es el identificador, no el nombre. */

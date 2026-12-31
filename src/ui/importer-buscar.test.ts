@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from "vitest";
 import { type Table } from "./csv";
-import { initialState, openImporter } from "./importer";
+import { openImporter } from "./importer";
+import { initialState } from "./quienes-entran";
 
 /**
  * El buscador de la ventana de importar busca por palabras, como todos los demás: el nombre y el apellido sin el segundo
@@ -62,4 +63,23 @@ describe("la ventana de importar busca por palabras", () => {
     buscar("ana");
     expect(buscar("")).toHaveLength(nombres.length);
   });
+});
+
+describe("quién queda afuera", () => {
+  const afuera = (): string => document.querySelector(".imp-out")?.textContent ?? "";
+  const planilla = { ...tabla, rows: [["Ana Quispe"], ["Beto Rojas"], ["Total: 2"]], aparte: new Map([[2, "frase"]]) } as unknown as Table;
+
+  it("el total de una planilla no es alguien que no pasó un filtro, ni se dice que entran todas las filas", () => {
+    document.body.replaceChildren();
+    openImporter(initialState(planilla, "lista.csv"), () => undefined);
+    expect(document.querySelector(".imp-aparte b")?.textContent).toBe("Dejamos 1 aparte");
+    expect(afuera()).toBe("");
+    expect((document.querySelector(".imp-out") as HTMLElement).hidden).toBe(true);
+    // A quien se desmarca sí se lo cuenta, y solo a esa persona.
+    (document.querySelector('.imp-rows input[data-row="0"]') as HTMLInputElement).click();
+    expect(afuera()).toContain("Queda afuera 1:");
+    expect((document.querySelector(".imp-out") as HTMLElement).hidden).toBe(false);
+  });
+
+  it("sin nada aparte se sigue diciendo que entran todas", () => expect(afuera()).toBe("Entran todas las filas del archivo."));
 });

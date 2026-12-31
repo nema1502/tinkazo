@@ -708,6 +708,14 @@ describe("con el ingreso propio en Oficial", () => {
     vi.doMock("../ingreso/entrada", fabricaDeEntrada);
   });
 
+  it("el aviso de la lista o de la ayuda, que no frena nada, no esconde que falta una parte", async () => {
+    const p = await sinLaVentana(noBaja, contesta);
+    (await import("./aviso-no-cargo")).avisarQueNoCargo(undefined, "No se pudo abrir tu lista.");
+    expect(p.ui.avisarQueFaltaUnaParte()).toBe(true);
+    expect(p.avisos()).toEqual(["Falta una parte de la página."]);
+    vi.doMock("../ingreso/entrada", fabricaDeEntrada);
+  });
+
   it("con un enlace en vivo, que se cura solo, o con el aviso de la carga a la vista, no suma otro aviso", async () => {
     const p = await sinLaVentana(noBaja, contesta), antes = location.href, aviso = document.createElement("div");
     aviso.id = "aviso-carga";

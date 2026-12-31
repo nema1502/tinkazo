@@ -274,11 +274,12 @@ export function recolectar(raiz) {
   const textos = [];
   const empuja = (t) => textoValido(t.texto) && textos.push({ juego: null, tarjeta: false, tecnico: false, ensayoStand: false, clave: "", ...t });
 
+  const tecnicas = existsSync(join(raiz, "src", "games", "lore.ts")) ? clavesTecnicas(readFileSync(join(raiz, "src", "games", "lore.ts"), "utf8")) : new Set();
+
   // 1. El diccionario del sitio, en los dos idiomas.
   const i18n = join(raiz, "src", "i18n.ts");
   if (existsSync(i18n)) {
     const src = readFileSync(i18n, "utf8");
-    const tecnicas = existsSync(join(raiz, "src", "games", "lore.ts")) ? clavesTecnicas(readFileSync(join(raiz, "src", "games", "lore.ts"), "utf8")) : new Set();
     const ini = src.indexOf("export const T:");
     const fin = src.indexOf(FIN_DICCIONARIOS);
     for (const lit of literalesDe(src)) {
@@ -303,21 +304,26 @@ export function recolectar(raiz) {
   // 2. Los textos dentro del código del juego y de las pantallas del ensayo y el stand.
   for (const ruta of [...archivosTs(raiz, "src/games"), ...archivosTs(raiz, "src/ui"), "src/ensayo-modo.ts", "src/stand-modo.ts"]) {
     if (!existsSync(join(raiz, ruta))) continue;
-    if (ruta === "src/games/lore.ts") continue; // las claves; el texto está en i18n
+    if (ruta === "src/games/lore.ts") continue; // las claves; el texto está en lore-textos.ts
     const juego = juegoDeArchivo(ruta);
     const esJuego = ruta.startsWith("src/games/");
+    // Las tarjetas salen después del show, y las técnicas no salen: valen las mismas reglas que en el diccionario.
+    const esTarjeta = ruta === "src/games/lore-textos.ts";
     const src = readFileSync(join(raiz, ruta), "utf8");
     for (const lit of literalesDe(src)) {
       // El mensaje de un error de programación no lo lee nadie del público.
       if (/(?:Error|assert[A-Za-z]*|console\.[a-z]+)\(\s*$/.test(src.slice(Math.max(0, lit.desde - 40), lit.desde))) continue;
+      const clave = claveAntesDe(src, lit.desde);
       empuja({
         archivo: ruta,
         idioma: idiomaDeBloque(src, lit.desde, lit.texto),
-        clave: claveAntesDe(src, lit.desde),
+        clave,
         linea: lit.linea,
         texto: lit.texto,
         // Lo común de los juegos (cámara, nombres, andamiaje) cuenta como juego sin dueño: se mira con `todos`.
-        juego: esJuego ? (juego ?? "comun") : null,
+        juego: esTarjeta ? juegoDeClave(clave) : esJuego ? (juego ?? "comun") : null,
+        tarjeta: esTarjeta,
+        tecnico: esTarjeta && tecnicas.has(clave),
         ensayoStand: esArchivoDeEnsayoOStand(ruta),
       });
     }

@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { T } from "../i18n";
 import { leerElBlog, paginaDelBlog, type Entrada, type Idioma } from "./en-el-build";
+import { leerLista } from "../ui/lista-pegada";
 
 /** Las guías de la fiesta, de los premios y de la carrera dicen lo que la herramienta hace de verdad, y en el momento en que sirve. */
 const RAIZ = process.cwd();
@@ -73,9 +74,13 @@ describe.each(["es", "en"] as const)("las guías de la fiesta (%s)", (i) => {
     expect(texto(relato?.querySelector("[data-copiar]"))).not.toContain(otra);
   });
 
-  it("WhatsApp promete el aviso por el título solo con la lista numerada, y pide borrarlo siempre", () => {
-    const titulo = [...guia("whatsapp", i).querySelectorAll("#prueba li")].map(texto).find((t) => t.includes(es ? "Un título arriba" : "A title on top"));
-    expect(titulo).toContain(es ? "Borralo antes de sortear. Si la lista tiene números, Tinkazo también te avisa." : "Delete it before you draw. If the list has numbers, Tinkazo also tells you.");
+  it("WhatsApp dice qué pasa con el título y con los mensajes copiados juntos, y es lo que pasa", () => {
+    const tarjeta = (h3: string): string | undefined => [...guia("whatsapp", i).querySelectorAll("#prueba li")].map(texto).find((t) => t.includes(h3));
+    expect(tarjeta(es ? "Un título arriba" : "A title on top")).toContain(es ? "Tinkazo aparta los que reconoce. Mirá que no haya quedado en Tu gente antes de sortear." : "Tinkazo sets aside the ones it recognizes. Check that it is not among Your people before you draw.");
+    expect(tarjeta(es ? "Muchos mensajes" : "Many messages")).toContain(es ? "Tinkazo busca los nombres y te los muestra antes de sumarlos." : "Tinkazo looks for the names and shows them to you before adding them.");
+    const marcados = (pegado: string): (string | undefined)[] | undefined => ((t) => t?.rows.filter((_, n) => !t.aparte?.has(n)).map((r) => r[0]))(leerLista(pegado).tabla);
+    expect(marcados("Lista para el sorteo\nAna Paz\nHugo Luna\nInés Roca")).toEqual(["Ana Paz", "Hugo Luna", "Inés Roca"]);
+    expect(marcados("[10:21, 24/12/2026] Ana: Sorteo\n1. Ana\n2. Hugo\n[10:25, 24/12/2026] Inés: Sorteo\n1. Ana\n2. Hugo\n3. Inés")).toEqual(["Ana", "Hugo", "Inés"]);
   });
 });
 

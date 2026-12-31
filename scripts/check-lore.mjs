@@ -40,7 +40,8 @@ const sinComprobar = [];
 const FUERA_DEL_SELECTOR = new Set(SALIERON);
 
 const lore = await readFile("src/games/lore.ts", "utf8");
-const i18n = await readFile("src/i18n.ts", "utf8");
+/** Los textos de las tarjetas bajan con ellas, y los de los juegos del kit están en el diccionario. */
+const diccionarios = [await readFile("src/games/lore-textos.ts", "utf8"), await readFile("src/i18n.ts", "utf8")];
 
 /** Las entradas de `LORE`, sacadas del archivo tal como están escritas. */
 const cards = tarjetasDeTextos(lore, await readFile("src/games/pixi/kit/catalogo.ts", "utf8").catch(() => ""));
@@ -93,13 +94,17 @@ if (cards.length === 0) {
 }
 
 // Los dos diccionarios, para poder comprobar cada idioma por separado.
-const enAt = i18n.indexOf("  en: {");
-if (enAt < 0) {
-  console.error("No encontré el diccionario en inglés en src/i18n.ts.");
-  process.exit(2);
+let es = "";
+let en = "";
+for (const texto of diccionarios) {
+  const enAt = texto.indexOf("  en: {");
+  if (enAt < 0) {
+    console.error("No encontré la parte en inglés en src/i18n.ts o en src/games/lore-textos.ts.");
+    process.exit(2);
+  }
+  es += texto.slice(0, enAt);
+  en += texto.slice(enAt);
 }
-const es = i18n.slice(0, enAt);
-const en = i18n.slice(enAt);
 
 console.log(`\nComprobando ${cards.length} tarjetas de historia\n`);
 

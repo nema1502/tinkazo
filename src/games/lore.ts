@@ -1,5 +1,7 @@
+import { T } from "../i18n";
 import type { Beacon, Game } from "../state";
 import { juegoBase } from "./ediciones";
+import { TEXTOS_DE_LORE } from "./lore-textos";
 import { entradaDe } from "./pixi/kit/catalogo";
 
 /**
@@ -21,6 +23,10 @@ import { entradaDe } from "./pixi/kit/catalogo";
  * misma ronda muestra siempre la misma, y un organizador que sortea cada
  * semana va viendo distintas.
  */
+
+// Se suman al diccionario al bajar: la tarjeta se pide con `t`, como cualquier otro texto.
+Object.assign(T.es, TEXTOS_DE_LORE.es);
+Object.assign(T.en, TEXTOS_DE_LORE.en);
 
 export interface Lore {
   /** Clave de la pregunta que pica la curiosidad. */
@@ -45,7 +51,7 @@ export interface Lore {
 /**
  * Las tarjetas, por juego. Las de `any` salen con cualquiera.
  *
- * Cada texto vive en `src/i18n.ts` bajo la clave que dice acá. El comentario
+ * Cada texto vive en `lore-textos.ts` (los del kit, en `src/i18n.ts`) bajo la clave que dice acá. El comentario
  * de cada entrada anota la cita textual que se verificó en la fuente.
  */
 export const LORE: Record<string, Lore[]> = {

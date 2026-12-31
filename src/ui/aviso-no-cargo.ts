@@ -17,6 +17,9 @@ export const CLASE_TARDA = "cl-tarda";
 /** Los avisos que solo existen con `VITE_CUENTA_AL_SORTEO` (sigue cargando, ya cargó): solo se quitan entre sí. */
 export const CLASE_CUENTA = "cl-cuenta";
 export const CLASE_LISTO = "cl-listo";
+/** El de algo que no frena el sorteo (la lista que se pegó, la ayuda): se va al sellar, y no queda encima de la espera. */
+export const CLASE_APARTE = "cl-aparte";
+export const quitarLoQueNoFrena = (): void => document.querySelectorAll(`.${CLASE_APARTE}`).forEach((el) => el.remove());
 
 /**
  * El ciclo del sello con la cuenta: cada toque en Sellar abre un intento, y cerrar sesión o cambiar de cuenta suelta el
@@ -97,10 +100,11 @@ function volverACargar(recargar: () => void = recargarPagina): HTMLButtonElement
 
 /**
  * Una parte que no frena nada no bajó (`mundo/volver-a-cargar.ts`): lo dice sin interrumpir a quien está armando su lista. Si ya hay un
- * aviso de no cargó, que ofrece lo mismo y es de algo que sí frena, queda ese y devuelve `null`.
+ * aviso de no cargó, que ofrece lo mismo y es de algo que sí frena, queda ese y devuelve `null`. El de algo que no frena le deja el lugar.
  */
 export function avisarQueFaltaUnaParte(dice: string, recargar?: () => void): HTMLElement | null {
-  if (document.querySelector(`.${CLASE_NO_CARGO}`)) return null;
+  if (document.querySelector(`.${CLASE_NO_CARGO}:not(.${CLASE_APARTE})`)) return null;
+  quitarLoQueNoFrena();
   const el = document.createElement("div");
   el.className = `wallet-notice bad ${CLASE_NO_CARGO}`;
   el.setAttribute("role", "status");
@@ -112,17 +116,18 @@ export function avisarQueFaltaUnaParte(dice: string, recargar?: () => void): HTM
 /**
  * El paso de la cuenta (o lo que necesita) no se pudo bajar. Como siempre, reemplaza a cualquier otro aviso de no cargó
  * (de la campaña, el cupo, los sorteos o el paso: nunca hay dos iguales), y además a los de tardanza y de listo, que ya
- * no dicen nada cierto.
+ * no dicen nada cierto. `dice`: lo que no bajó no es de la cuenta (la lista que se pegó, la ayuda), y se dice qué fue: no frena nada,
+ * así que solo reemplaza a otro igual, y el que sí frena sigue debajo.
  */
-export function avisarQueNoCargo(recargar?: () => void): void {
+export function avisarQueNoCargo(recargar?: () => void, dice?: string): void {
   if (typeof document === "undefined" || !document.body) return;
-  for (const el of Array.from(document.querySelectorAll(`.${CLASE_NO_CARGO}, .${CLASE_LISTO}`))) el.remove();
+  for (const el of Array.from(document.querySelectorAll(dice ? `.${CLASE_APARTE}` : `.${CLASE_NO_CARGO}, .${CLASE_LISTO}`))) el.remove();
   const el = document.createElement("div");
-  el.className = `wallet-notice bad ${CLASE_NO_CARGO}`;
+  el.className = `wallet-notice bad ${CLASE_NO_CARGO}${dice ? ` ${CLASE_APARTE}` : ""}`;
   el.setAttribute("role", "alert");
-  conCerrar(el, t("clNoCargo"), [volverACargar(recargar)]);
+  conCerrar(el, dice ?? t("clNoCargo"), [volverACargar(recargar)]);
   colgarElAviso(el);
-  avisarError("clNoCargo", "cuenta", undefined, el.querySelector("p") ?? el);
+  if (!dice) avisarError("clNoCargo", "cuenta", undefined, el.querySelector("p") ?? el);
 }
 
 /**

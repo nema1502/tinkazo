@@ -182,8 +182,6 @@ export interface Dict {
   prizeLugarPh: string;
   /** El nombre accesible del grupo de sugerencias, con el lugar del campo que tiene el foco. */
   prizeSugerencias: (k: number) => string;
-  /** Rearmar: cuántos nombres tiene la lista traída (`n`) y cuántos tenía el sorteo (`m`), con el singular cuando es uno. */
-  histRebuildCount: (n: number, m: number) => string;
   /** El resumen de junto a Sellar y la barra, con varios premios escritos: cuántos son ("3 premios"), en vez de nombrar uno solo. */
   prizeCuantos: (n: number) => string;
   /** El nombre con su cuenta cuando una persona sale más de una vez: "Ana (2 veces)". */
@@ -297,24 +295,15 @@ export interface Dict {
   cQuiDone: (n: string, k: number) => string;
   /** La frase de "uy, casi" del susto: por número, sin azar, para que la sala no dependa del sorteo de frases. */
   cQuiAlmost: (i: number) => string;
-  cOruDuel: (a: string, b: string) => string;
-  cOruBlock: (k: number, of: number) => string;
-  cOruFrat: (art: string, name: string, dance: string) => string;
   cOruGo: (n: number, f: number) => string;
   cOruFratStay: (k: number, art: string, name: string, prizes: number) => string;
-  cOruOnly: (art: string, name: string) => string;
   cOruMemStay: (k: number, ns: string[]) => string;
   cOruMemMany: (k: number, c: number, art: string, name: string) => string;
   cOruMemPrize: (k: number, c: number, prizes: number) => string;
   cOruFake: (art: string, name: string) => string;
   cOruFakeOne: (n: string) => string;
-  cOruFakeNo: (plural: boolean) => string;
   cOruScare: (n: string, prenda: string) => string;
-  cOruTrip: (n: string) => string;
   cOruFall: (n: string, prenda: string) => string;
-  cOruDanza: (d: string) => string;
-  cOruFratTitle: (art: string, name: string) => string;
-  cOruRosterSub: (dance: string, c: number) => string;
   /** La llegada nombra a la fraternidad: "nuestra fraternidad llegó hasta el Socavón" (sección 7.8). */
   cOruArriveFrat: (art: string, name: string) => string;
   cLuzCount: (n: number) => string;
@@ -335,25 +324,17 @@ export interface Dict {
   cChoDuo: (a: string, b: string) => string;
   /** Con dos desde el principio: nadie salió, así que no "quedan". */
   cChoPair: (a: string, b: string) => string;
-  cTelCount: (n: number, cabs: number) => string;
-  cTelPass: (k: number) => string;
-  cTelStop: (k: number, off: number, left: number) => string;
   cTelGrupo: (k: number, g: { nombre: string; articulo: string }, off: number, left: number) => string;
-  cTelWho: string[];
-  /** Al llegar a la última estación, con los que siguen arriba: "¡QUEDAN DOS!" solo si son dos. */
-  cTelLast: (left: number) => string;
   cTelOff: (n: string) => string;
   /** Los que se bajan juntos en la última estación: hasta tres nombres, y los demás como "N más". */
   cTelOffN: (ns: string[], more: number) => string;
   /** El último que se baja, cuando también ganó: con varios premios. */
   cTelPrize: (n: string) => string;
-  cTelOf: (k: number, of: number) => string;
   cTelDoor: (n: string) => string;
   cTelSlip: (n: string) => string;
   rules: (p: RulesParams) => string;
   /** Las bases antes de sellar: sin huella, sin fechas y sin número, que todavía no existen. */
   rulesPre: (p: RulesPreParams) => string;
-  cTomCount: (n: number) => string;
   cTomBall: (num: string) => string;
   cTomFake: (num: string) => string;
   cLedgerClose: (n: string) => string;
@@ -379,33 +360,7 @@ export interface Dict {
   cCuelaAnon: string[];
   /** En la recta final la tribuna grita por una, sorteada entre todas. */
   cHinchada: (n: string) => string;
-  csvHas: (col: string, n: number) => string;
-  csvIs: (col: string, v: string, n: number) => string;
-  impShape: (rows: number, cols: number) => string;
-  impCameAt: (hhmm: string) => string;
-  impWas: (raw: string) => string;
-  impOut: (n: number) => string;
-  impOutNoShow: (n: number) => string;
-  impOutPending: (n: number) => string;
-  impOutInvited: (n: number) => string;
-  impOutDeclined: (n: number) => string;
-  impOutWaitlist: (n: number) => string;
-  impOutStatus: (n: number, st: string) => string;
-  impOutHand: (n: number) => string;
-  impOutOther: (n: number) => string;
-  impFixCase: (n: number) => string;
-  impFixCaseEx: (a: string, b: string) => string;
-  impDupes: (n: number) => string;
-  impCount: (a: number, b: number) => string;
-  impHand: (n: number) => string;
-  impUse: (n: number) => string;
-  impSummary: (luma: boolean, n: number, total: number, mode: string, hand: number) => string;
-  impGrpCame: (n: number) => string;
-  impGrpNoCame: (n: number) => string;
-  impGrpApproved: (n: number) => string;
-  impGrpRest: (n: number) => string;
-  impGrpIn: (n: number) => string;
-  impGrpOut: (n: number) => string;
+  impSummary: (de: "luma" | "archivo" | "pegado", n: number, total: number, mode: string, hand: number) => string;
   /** Un archivo sin nombres; con `file` vacío, texto pegado. */
   impNoNames: (file: string) => string;
   impNotText: (file: string) => string;
@@ -430,7 +385,6 @@ export interface Dict {
   premioPublico: (que: "correo" | "numero" | "direccion" | "nombre") => string;
   /** Dos nombres que parecen la misma persona escrita distinto. */
   pegParecidos: (a: string, b: string) => string;
-  impSkipped: (n: number, lines: string) => string;
   impSkippedShort: (n: number) => string;
   /** Trompo: la rival del mano a mano se queda sin cuerda y cae. */
   cTroBoth: (todos: boolean) => string;
@@ -451,7 +405,6 @@ export interface Dict {
   cWheelTick: string[];
   cWheelWhere: string[];
   /** El aguayo: sale el tercero del nudo y queda el mano a mano. */
-  cPasTwo: (n: string) => string;
   /** Debajo de "Sellar la lista": cuántas personas, cuántos ganan y qué se sortea (vacío: sin premio; `null`: no se nombra, como en el ensayo). `participaciones`, cuando no es una por persona. Con equipos (`equipos`), cuenta equipos; sin el parámetro, la palabra la pone la lista del cuadro. */
   sellarResumen: (n: number, ganan: number, premio: string | null, participaciones?: number, equipos?: boolean) => string;
   /**
@@ -495,11 +448,11 @@ export interface Dict {
  * exactamente igual, que es la misma promesa que hace el resto del producto.
  */
 let pickRng: (() => number) | null = null;
-const pick = (xs: string[]): string => xs[Math.floor((pickRng ?? Math.random)() * xs.length)] ?? "";
+export const pick = (xs: string[]): string => xs[Math.floor((pickRng ?? Math.random)() * xs.length)] ?? "";
 /** Sin tildes, para mirar cómo suena el principio de un nombre. */
 const llano = (s: string): string => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 /** "y" se vuelve "e" delante del sonido i ("Jorge e Isabel", "Ana e Hilda"), pero no delante de "hie" ni "hia". */
-const yE = (next: string): string => (/^h?i(?![aeiou])/i.test(llano(next)) ? "e" : "y");
+export const yE = (next: string): string => (/^h?i(?![aeiou])/i.test(llano(next)) ? "e" : "y");
 /** "A", "A y B", "A, B e Isabel": names joined for the narrator. */
 const joinList = (ns: string[], and: string): string => {
   if (ns.length <= 1) return ns[0] ?? "";
@@ -566,20 +519,6 @@ export const T: Record<Lang, Dict> = {
     // Arriba de la lista, solo si algún contrato tiene más sorteos de los que se leen.
     histTruncated: "Mostramos los sorteos más recientes. Hay sorteos más viejos que no entran en esta lista.",
     histRebuild: "rearmar comprobante",
-    histRebuildTitle: "Rearmá el comprobante",
-    histRebuildNote:
-      "Los nombres nunca se publicaron. Solo quedó un código de la lista. " +
-      "Pegá la lista de ese sorteo o elegí el archivo y, si es la misma, el código coincide y el comprobante vuelve a salir.",
-    histRebuildLabel: "La lista de ese sorteo",
-    histRebuildFile: "Elegir el archivo",
-    histRebuildFileBad: "No pudimos leer ese archivo.",
-    histRebuildFail: "No pudimos rearmar el comprobante. Probá de nuevo.",
-    histRebuildGo: "Rearmar",
-    histRebuildOk: "Listo:",
-    histRebuildBad: "Esa no es la lista que se selló.",
-    histRebuildCount: (n, m) => `Esa lista tiene ${n === 1 ? "1 nombre" : `${n} nombres`} y ese sorteo tenía ${m}.`,
-    histRebuildNoSe: "No pudimos comprobar si esta es la lista que se selló. Probá pegando los nombres como quedaron al sellar.",
-    histRebuildBuscando: "Buscando la lista que se selló…",
     histWinnerAt: "nº {n} de la lista",
     histCsv: "Descargar como CSV",
     histClear: "Borrar de este navegador",
@@ -653,65 +592,10 @@ export const T: Record<Lang, Dict> = {
     entrarTerminos: 'Al entrar aceptás los <a href="/terminos.html" target="_blank" rel="noopener">términos<span class="sr-only"> (en otra pestaña)</span></a>.',
     sellarTerminos: 'Al sellar aceptás los <a href="/terminos.html" target="_blank" rel="noopener">términos<span class="sr-only"> (en otra pestaña)</span></a>.',
     frozenOk: "Lista cerrada ✓",
-    csvHas: (col, n) => `Con algo en la columna ${col} (${n})`,
-    csvIs: (col, v, n) => `${col}: ${v} (${n})`,
-    impLuma: "Export de Luma",
-    impFile: "Tu archivo",
-    impShape: (r, c) => `${r} ${r === 1 ? "fila" : "filas"}, ${c} columnas`,
     impClose: "Cerrar",
-    impNameCol: "Los nombres están en",
-    impWho: "¿Quiénes entran?",
-    impCame: "Los que vinieron",
-    impCameSub: "su QR se escaneó en la puerta (check-in)",
-    impApproved: "Los aprobados",
-    impApprovedSub: "inscritos aprobados, hayan venido o no",
-    impAll: "Todos",
-    impAllSub: "cada inscrito del archivo, aprobado o no",
-    // Un archivo sin estado de inscripción (una hoja de cálculo de nombres) no tiene aprobados.
-    impAllSubFile: "cada fila del archivo",
-    impOther: "Otro filtro",
-    impPriv: "El archivo no sale de tu navegador. Al sorteo entran solo los nombres. Los correos se miran acá, para distinguir a dos personas que se llaman igual, y no se guardan.",
-    impSearch: "Buscar un nombre",
-    impAllOn: "Marcar todos",
-    impAllOff: "Ninguno",
-    impCameAt: (h) => (h ? `vino ${h}` : "vino"),
-    impNoShow: "no vino",
-    impStApproved: "aprobado",
-    impStPending: "pendiente",
-    impStInvited: "invitado",
-    impStDeclined: "rechazado",
-    impStWaitlist: "en espera",
-    impRepeated: "repetido",
-    impWas: (raw) => `antes: ${raw}`,
-    impEmpty: "Ningún nombre coincide. Probá solo con el apellido.",
-    impNoneOut: "Entran todas las filas del archivo.",
-    impOut: (n) => (n === 1 ? "Queda afuera 1:" : `Quedan afuera ${n}:`),
-    impOutNoShow: (n) => (n === 1 ? "1 inscrito que no vino" : `${n} inscritos que no vinieron`),
-    impOutPending: (n) => (n === 1 ? "1 pendiente de aprobación" : `${n} pendientes de aprobación`),
-    impOutInvited: (n) => (n === 1 ? "1 invitado que no se inscribió" : `${n} invitados que no se inscribieron`),
-    impOutDeclined: (n) => (n === 1 ? "1 rechazado" : `${n} rechazados`),
-    impOutWaitlist: (n) => (n === 1 ? "1 en lista de espera" : `${n} en lista de espera`),
-    impOutStatus: (n, st) => `${n} con el estado ${st}`,
-    impOutHand: (n) => (n === 1 ? "1 que vino, desmarcado a mano" : `${n} que vinieron, desmarcados a mano`),
-    impOutOther: (n) => (n === 1 ? "1 que no pasa el filtro" : `${n} que no pasan el filtro`),
-    impFixCase: (n) => (n === 1 ? "Arreglar las mayúsculas de 1 nombre" : `Arreglar las mayúsculas de ${n} nombres`),
-    impFixCaseEx: (a, b) => `${a} queda como ${b}`,
-    impDupes: (n) => (n === 1 ? "Un nombre aparece más de una vez." : `${n} nombres aparecen más de una vez.`),
-    impDupesOne: "Es la misma persona: entra una vez",
-    impDupesNum: "Son personas distintas: numerarlas",
-    impCount: (a, b) => `${a} de ${b} marcados`,
-    impHand: (n) => (n === 1 ? "1 cambio a mano" : `${n} cambios a mano`),
-    impUse: (n) => (n === 1 ? "Usar este nombre" : `Usar estos ${n} nombres`),
-    impNeed: "Marcá al menos dos.",
     impEdit: "Editar selección",
-    impGrpCame: (n) => `Vinieron: ${n}`,
-    impGrpNoCame: (n) => `No vinieron: ${n}`,
-    impGrpApproved: (n) => `Aprobados: ${n}`,
-    impGrpRest: (n) => `El resto: ${n}`,
-    impGrpIn: (n) => `Pasan el filtro: ${n}`,
-    impGrpOut: (n) => `No lo pasan: ${n}`,
-    impSummary: (luma, n, total, mode, hand) =>
-      `${luma ? "De Luma" : "Del archivo"}: ${n} de ${total}` +
+    impSummary: (de, n, total, mode, hand) =>
+      `${{ luma: "De Luma", archivo: "Del archivo", pegado: "De lo que pegaste" }[de]}: ${n} de ${total}` +
       (mode === "came" ? ", los que vinieron" : mode === "approved" ? ", los aprobados" : mode === "other" ? ", con un filtro" : "") +
       (hand ? ` (${hand === 1 ? "1 cambio" : `${hand} cambios`} a mano)` : ""),
     // Cuando el archivo no viene limpio (QA, 16 de octubre de 2026).
@@ -730,24 +614,15 @@ export const T: Record<Lang, Dict> = {
     pegSiVarios: "Sí, los {n}",
     pegNo: "No",
     pegDistintos: (nombre, r) => `${nombre} está en ${r} renglones: entra una vez.`,
-    pegVariasComas: (ej) => `Entra solo ${ej}. Poné un nombre por renglón.`,
+    pegVariasComas: (ej) => `Entra solo ${ej}.`,
     pegCortas: (n, cuales) => (n === 1 ? `${cuales} no entra: es muy corto.` : `${cuales} no entran: son muy cortos.`),
     pegTrasComa: "Entra solo lo de antes de la coma.",
     pegCeros: "Cambiar a {n}",
-    impColumna: "Columna {n}",
-    impJuntas: "Columnas {a} y {b} juntas",
-    impJuntar: "¿La columna {n} es parte del nombre?",
-    impFaltaJuntar: "Falta responder por la columna {n}.",
     premioPublico: (que) => `Todos van a ver ${{ correo: "ese correo", numero: "ese número", direccion: "esa dirección", nombre: "ese nombre" }[que]}.`,
     pegParecidos: (a, b) => `${a} y ${b} parecen la misma persona.`,
-    impSkipped: (n, lines) => (n === 1 ? `No se pudo leer 1 fila (línea ${lines}): quedó afuera.` : `No se pudieron leer ${n} filas (líneas ${lines}): quedaron afuera.`),
-    impSkippedHint: "Suele ser una coma sin comillas. Corregila en el archivo y subilo de nuevo, o agregá ese nombre a mano.",
     impSkippedShort: (n) => (n === 1 ? "1 fila no se pudo leer" : `${n} filas no se pudieron leer`),
-    impPasted: "Lo que pegaste",
     // El borrador de la pestaña (21 de octubre de 2026): volvió de Google o se recargó.
     borradorRepuesto: "Recuperamos la lista que tenías en esta pestaña.",
-    impMailSame: "mismo correo",
-    impMailOther: "otro correo",
     sample: "Cargar ejemplo", freeze: "Sellar la lista", draw: "Ver el juego", winners: "Ganan",
     // El contador de Cuántos ganan (src/ui/ganadores.ts): menos, más, atajos y el aviso del tope.
     winnersMenos: "Restar uno", winnersMas: "Sumar uno",
@@ -770,13 +645,6 @@ export const T: Record<Lang, Dict> = {
     cWheelStays: ["¡SE QUEDA!", "¡NO SE MUEVE!", "¡AHÍ QUEDÓ!"],
     cWheelRound: "NÚMERO PÚBLICO N.º",
     cWheelSeed: "EL NÚMERO ESTÁ EN EL BORDE",
-    cTelBoard: ["¡Suban, suban, que se va!", "¡Todos a bordo!", "¡Se llenan las cabinas!"],
-    cTelCount: (n, cabs) => (cabs > 1 ? `¡${n} pasajeros en ${cabs} cabinas!` : `¡${n} pasajero, una cabina!`),
-    cTelGo: ["¡ARRANCA EL TELEFÉRICO!", "¡Para arriba!", "¡Se despega del piso!"],
-    cTelPass: (k) => pick([`¡Pasa de largo por la ${k}!`, `¡En la ${k} no se baja nadie!`, `¡La ${k}, de largo!`]),
-    cTelUp: ["¡Sigue subiendo!", "¡Más arriba todavía!", "¡Qué vista!"],
-    cTelLast: (left) =>
-      left <= 2 ? pick(["¡QUEDAN DOS!", "¡Última estación!"]) : pick(["¡Última estación!", "¡Acá bajan de a uno!", `¡Última estación! Quedan ${left}`]),
     cTelOff: (n) => pick([`¡Se baja ${n}!`, `¡${n} se queda en el andén!`, `¡Hasta acá llegó ${n}!`]),
     cTelOffN: (ns, more) => {
       const todos = more > 0 ? [...ns, `${more} más`] : ns;
@@ -784,33 +652,11 @@ export const T: Record<Lang, Dict> = {
     },
     // En una ronda del stand nadie se lleva un premio: quien se baja y también sale queda entre los que salen.
     cTelPrize: (n) => enStand() ? pick([`¡Se baja ${n}, y queda entre los que salen!`, `¡${n} se baja, pero también sale!`]) : pick([`¡Se baja ${n}, y con premio!`, `¡${n} se baja con premio!`]),
-    cTelClimb: ["¡Sube solita!", "¡Ya casi llega!", "¡Ya se ve la cumbre!"],
     cTelDock: ["¡LLEGÓ ARRIBA!", "¡TOCÓ LA CUMBRE!", "¡SE ABRE LA PUERTA!"],
-    cTelLeft: "QUEDAN",
-    cTelAboard: "SUBIERON",
-    cTelOf: (k, of) => `ESTACIÓN ${k} DE ${of}`,
-    cTelTop: "CUMBRE",
-    cTelBase: "BASE",
     cTelDoor: (n) => pick([`¡Se abre la puerta de ${n}!`, `¿Se baja ${n}?`, `¡${n} está en la puerta!`]),
-    cTelStays: ["¡NO! ¡SE QUEDA!", "¡Se cierra la puerta!", "¡Falsa alarma!"],
     cTelSlip: (n) => pick([`¡SE SUELTA LA DE ${n}!`, `¡${n} se va cable abajo!`, `¡Resbala la cabina de ${n}!`]),
-    cTelCaught: ["¡LA PINZA AGUANTA!", "¡NO! ¡LA AGARRÓ!", "¡Se salvó la cabina!"],
-    cTelDark: ["¡SE CORTÓ LA LUZ!", "¡APAGÓN! ¡Se paró en el aire!", "¡Se quedó a oscuras!"],
-    cTelLight: ["¡VOLVIÓ LA LUZ!", "¡Arranca de nuevo!", "¡Hay luz! ¡Sigue!"],
-    cTelWind: ["¡RÁFAGA DE VIENTO!", "¡Viento, viento! ¡Agárrense!", "¡Cómo se balancea!"],
-    cTomDrop: ["¡Adentro todas las bolas!", "¡Cada uno con su número!", "¡Se llena la tómbola!"],
-    cTomCount: (n) => (n === 1 ? "¡Una bola, una sola!" : `¡${n} bolas, una por cabeza!`),
-    cTomSpin1: ["¡Primera vuelta!", "¡Gira la tómbola!", "¡A mezclar!"],
-    cTomSpin2: ["¡Otra vuelta!", "¡Más fuerte!", "¡Que se mezclen bien!"],
-    cTomSpin3: ["¡LA ÚLTIMA VUELTA!", "¡A TODA MÁQUINA!", "¡Nadie la toca!"],
-    cTomStop: ["Se frena…", "Silencio…", "Ya casi…"],
     cTomDoor: ["¡SE ABRE LA PUERTA!", "¡Sale una!", "¡Ahí viene!"],
     cTomBall: (num) => pick([`¡La número ${num}!`, `¡Salió la ${num}!`, `¡Es la ${num}!`]),
-    cTomRoll: ["¡Baja, baja!", "¡Viene rodando!", "¡No se detiene!"],
-    cTomAlmost: ["¡Casi, casi!", "¡Se tambalea!", "¿Cae o no cae?"],
-    cTomNum: "N.º",
-    cTomBalls: "BOLAS",
-    cTomWho: "¿CUÁL ES TU BOLA?",
     // --- Trompo. El juego de patio: el ruedo de tiza, los choques y el mano a mano.
     cTroThrow: ["¡Tiren los trompos!", "¡A la cancha!", "¡Con fuerza, que bailen!"],
     cTroCount: (n) => (n === 2 ? "¡Dos trompos, mano a mano!" : `¡${n} trompos bailando!`),
@@ -925,10 +771,6 @@ export const T: Record<Lang, Dict> = {
     cSapNext: (k) => enStand() ? `¡Va la persona ${k}!` : `¡Va el premio ${k}!`,
     cSapTally: (k, of) => enStand() ? `Persona ${k} de ${of}` : `Premio ${k} de ${of}`,
     cSapAlmost: "¡Casi!",
-    // --- La Entrada (Carnaval de Oruro): el desfile por fraternidades hasta el Socavón.
-    cOruLast: ["¡Ya se ve el Socavón!", "¡La recta final de la entrada!", "¡Al Socavón!"],
-    cOruDuel: (a, b) => pick([`¡Contrapunto entre ${a} ${yE(b)} ${b}!`, `¡${a} ${yE(b)} ${b}, cara a cara!`]),
-    cOruBlock: (k, of) => `CUADRA ${k} DE ${of}`,
     // --- Luz roja, luz verde. El juego de patio, con el Faro que mira.
     cLuzIntro: ["¡Todos a la línea!", "¡A sus puestos!", "¡Frente al Faro!"],
     cLuzCount: (n) => (n === 2 ? "¡Dos corredores frente al Faro!" : `¡${n} corredores frente al Faro!`),
@@ -994,9 +836,7 @@ export const T: Record<Lang, Dict> = {
     //     pozo, y en Tinkazo nadie pone nada (docs/juegos/pasanaku.md).
     gamePasanaku: "Aguayo",
     gameTeleferico: "Teleférico",
-    cTelStop: (k, off, left) => (off === 1 ? `¡Estación ${k}! Se baja uno, quedan ${left}` : `¡Estación ${k}! Se bajan ${off}, quedan ${left}`),
     cTelGrupo: (k, g, off, left) => `¡Estación ${k}! Se bajan ${g.articulo} ${g.nombre} (${off}). Quedan ${left}`,
-    cTelWho: ["¿Quién llega arriba?", "¿Quién se baja?"],
     teleLinea0: "Roja",
     teleLinea1: "Amarilla",
     teleLinea2: "Verde",
@@ -1015,14 +855,10 @@ export const T: Record<Lang, Dict> = {
     gamePinata: "Piñata",
     gameOruro: "La Entrada",
     // La Entrada: la sala aplaude con la banda, cada fraternidad se presenta y se queda entera.
-    cOruClap: ["¡Aplaudan al ritmo de la banda!", "¡Palmas con la banda!", "¡Todos a aplaudir con la banda!"],
-    cOruClapHud: "¡APLAUDAN!",
-    cOruFrat: (art, name, dance) => pick([`¡Entran ${art} ${name}, bailando ${dance}!`, `¡Pasan ${art} ${name}, bailando ${dance}!`, `¡Llegan ${art} ${name}, bailando ${dance}!`]),
     cOruGo: (n, f) => (n === 1 ? "¡Un bailarín: arranca el recorrido!" : n === 2 ? "¡Dos bailarines: arranca el recorrido!" : f > 1 ? `¡${n} bailarines en ${f} fraternidades: arranca el recorrido!` : `¡${n} bailarines: arranca el recorrido!`),
     cOruFratStay: (k, art, name, prizes) => enStand()
       ? `¡Cuadra ${k}! Se quedan ${art} ${name}${prizes === 1 ? ", uno entre los que salen" : prizes > 1 ? `, ${prizes} entre los que salen` : ""}`
       : `¡Cuadra ${k}! Se quedan ${art} ${name}${prizes === 1 ? ", con un premio" : prizes > 1 ? `, con ${prizes} premios` : ""}`,
-    cOruOnly: (art, name) => pick([`¡Solo quedan ${art} ${name}!`, `¡${art.charAt(0).toUpperCase()}${art.slice(1)} ${name}, la última fraternidad!`]),
     cOruMemStay: (k, ns) => (ns.length === 1 ? `¡Cuadra ${k}! Se queda ${ns[0]}` : `¡Cuadra ${k}! Se quedan ${joinList(ns, "y")}`),
     cOruMemMany: (k, c, art, name) => `¡Cuadra ${k}! Se quedan ${c} de ${art} ${name}`,
     cOruMemPrize: (k, c, prizes) => enStand()
@@ -1030,67 +866,23 @@ export const T: Record<Lang, Dict> = {
       : (c === 1 ? `¡Cuadra ${k}! Se queda uno, con premio` : prizes === 1 ? `¡Cuadra ${k}! Se quedan ${c}, uno con premio` : `¡Cuadra ${k}! Se quedan ${c}, ${prizes} con premio`),
     cOruFake: (art, name) => `¿Se quedan ${art} ${name}?`,
     cOruFakeOne: (n) => `¿Se queda ${n}?`,
-    cOruFakeNo: (plural) => (plural ? pick(["¡No! ¡Siguen bailando!", "¡Nada! ¡Siguen!"]) : pick(["¡No! ¡Sigue bailando!", "¡Nada! ¡Sigue!"])),
-    cOruFreeze: ["¡Se calló la banda!", "¡Silencio! ¡Quietos!", "¡Se cortó la banda!"],
-    cOruFreezeBack: ["¡Sigue la banda!", "¡Vuelve la banda!", "¡Y sigue la entrada!"],
     cOruScare: (n, prenda) => (prenda === "sombrero" ? `¡Casi se le vuela el sombrero a ${n}!` : prenda === "montera" ? `¡Casi se le cae la montera a ${n}!` : `¡Casi se le cae la máscara a ${n}!`),
-    cOruTrip: (n) => pick([`¡Trastabilla ${n}!`, `¡Uy, ${n}!`, `¡${n} casi se cae!`]),
     cOruFall: (n, prenda) => {
       const que = prenda === "sombrero" ? "se le voló el sombrero" : prenda === "montera" ? "se le cayó la montera" : "se le cayó la máscara";
       return n ? `¡A ${n} ${que}!` : `¡${que.charAt(0).toUpperCase()}${que.slice(1)}!`;
     },
-    cOruDanza: (d) => ({ diablada: "Diablada", morenada: "Morenada", caporales: "Caporales", tinkus: "Tinkus", llamerada: "Llamerada" })[d] ?? d,
-    cOruFratTitle: (art, name) => `${art} ${name}`,
-    cOruRosterSub: (dance, c) => `${dance}, ${c} ${c === 1 ? "bailarín" : "bailarines"}`,
     cOruArriveFrat: (art, name) => {
       const Art = `${art.charAt(0).toUpperCase()}${art.slice(1)}`;
       return pick([`¡${Art} ${name} llegaron al Socavón!`, `¡${Art} ${name}, hasta el Socavón!`, `¡Campanas para ${art} ${name}: llegaron al Socavón!`]);
     },
     gameLuz: "Luz roja, luz verde",
     gameCho: "Chovena",
-    cPasSpread: ["¡Se tiende el aguayo!", "¡Aguayo al piso!", "¡A ver ese aguayo!"],
-    cPasDrop: ["¡Cada uno pone su bulto!", "¡Todos al aguayo!", "¡Adentro los bultos!"],
-    cPasWeave: ["¡Hilo con hilo!", "¡Todos con todos!", "¡Se teje la trama!"],
-    cPasCinch: ["¡Se aprieta el nudo!", "¡Primer apretón!", "¡Ahí va apretando!"],
-    cPasCinch2: ["¡Segundo apretón!", "¡Quedan menos!", "¡Se cierra más!"],
-    cPasCinch3: ["¡Último apretón!", "¡Ya quedan poquitos!", "¡No entra nadie más!"],
     cPasOut: (n) => pick([`¡Se cae el bulto de ${n}!`, `¡${n} se queda afuera!`, `¡Sale ${n}!`]),
     cPrizeOut: (ns) => (enStand()
       ? (ns.length === 1 ? pick([`¡${ns[0]} se va, pero también sale!`, `¡${ns[0]} cae, y queda entre los que salen!`]) : `¡${joinList(ns, "y")} se van, pero también salen!`)
       : ns.length === 1 ? pick([`¡${ns[0]} se va con premio!`, `¡${ns[0]} sale, pero con premio!`]) : `¡${joinList(ns, "y")} se van con premio!`),
-    cPasKnot: ["¡SE ATA EL NUDO!", "¡A AMARRAR EL AGUAYO!", "¡ACÁ QUEDA!"],
-    cPasPot: "EN EL AGUAYO",
-    cPasCinchLbl: "APRETÓN",
     loreTitle: "DE PASO",
     leyendaTitulo: "¿De dónde viene este juego?", leyendaFuente: "Fuente", marcadorQuedan: "QUEDAN", marcadorQueda: "QUEDA", marcadorFaltan: "FALTAN", marcadorDe: "DE",
-    loreTinkazoQ: "¿Por qué se llama Tinkazo?",
-    loreTinkazoA: "El Diccionario de americanismos trae dos: tinkazo, en Bolivia, es un presentimiento. Y tincazo es el golpe que se da haciendo resbalar con fuerza un dedo sobre el pulgar. Este sorteo es las dos cosas.",
-    loreDrandQ: "¿De dónde sale el número?",
-    loreDrandA: "De drand quicknet: la red de organizaciones de la League of Entropy, que firma un número nuevo cada tres segundos. La firma pesa 48 bytes y se comprueba sin conocer ninguna ronda anterior.",
-    loreAnchorQ: "¿Por qué los rombos?",
-    loreAnchorA: "Son anchors. En Stellar, un anchor es la entrada y la salida entre la red y el sistema financiero tradicional: por ahí entra y sale el dinero de siempre.",
-    loreHopsQ: "¿Cuántos saltos puede dar un pago?",
-    loreHopsA: "En un path payment de Stellar el camino lleva como máximo cinco activos intermedios. Así lo fija el protocolo. Nuestro paquete dio veinte saltos porque es un show, no un pago.",
-    loreHaltQ: "¿Alguna vez no cerró?",
-    loreHaltA: "El 15 de mayo de 2019, a la 1:14 de la tarde, hora del Pacífico, la red Stellar dejó de cerrar libros durante 67 minutos: no pudo llegar a consenso. La fundación lo contó después en un informe.",
-    loreCloseQ: "¿Cada cuánto cierra un libro?",
-    loreCloseA: "Cerca de cinco segundos. Desde el Protocolo 23, activo desde el 3 de septiembre de 2025, los validadores pueden ajustar ese tiempo sin una actualización nueva.",
-    loreApthapiQ: "¿Qué es un apthapi?",
-    loreApthapiA: "Es la costumbre de los pueblos del occidente boliviano de compartir la comida entre familiares, amigos o toda una comunidad. Se tienden aguayos en el piso, cada quien pone lo que trajo y comen todos.",
-    loreSorobanQ: "¿De dónde viene el nombre Soroban?",
-    loreSorobanA: "El soroban es el ábaco japonés más chico y más simple: nació en el siglo XIV, se usa todavía y se concentra en lo esencial, que hace bien. Stellar cuenta que se inspiró en él para fijar un estándar de contratos inteligentes.",
-    loreAirdropQ: "¿Qué pasó con dos mil millones de XLM?",
-    loreAirdropA: "En 2019 Stellar iba a regalar dos mil millones de XLM a los usuarios de Keybase. Lo cortaron en diciembre con trescientos millones entregados: no daban abasto con las cuentas falsas.",
-    loreStroopQ: "¿Cuánto cuesta mover esto?",
-    loreStroopA: "Como mínimo, cien stroops por operación: la cienmilésima parte de un XLM. Un stroop es la diezmillonésima parte de un lumen, la moneda de la red. El stroop es al lumen lo que el centavo es al dólar. Un contrato paga además lo que usa y lo que guarda, por eso en Tinkazo sellar cuesta más que un pago simple.",
-    lorePasanakuQ: "¿Qué es un aguayo?",
-    lorePasanakuA: "El Diccionario de americanismos lo define como una pieza rectangular de lana de colores que las mujeres usan para llevar a los niños o cargar algunas cosas. En Bolivia se amarra a la espalda con todo adentro, y eso es el juego: la tela se cierra y el bulto que queda se va en el nudo.",
-    loreTelefericoQ: "¿Por qué cada cabina tiene un color?",
-    loreTelefericoA: "Porque así se llaman las líneas de Mi Teleférico, que une La Paz con El Alto: Roja, Amarilla, Verde, Azul y seis más. Son diez líneas y 1.396 cabinas de diez pasajeros, la red de teleféricos urbanos más grande del mundo según la empresa que la construyó.",
-    loreTrustlineQ: "¿Por qué los hilos?",
-    loreTrustlineA: "Son trustlines. En Stellar, aceptar el activo de alguien es un acto explícito que inmoviliza medio XLM de reserva. Los hilos del aguayo hacen lo mismo con los bultos: cada uno queda atado a sus vecinos, uno por uno, y así se teje la red.",
-    loreAguayoQ: "¿De dónde viene la palabra aguayo?",
-    loreAguayoA: "El diccionario de las academias le da una etimología linda: viene de wawa, que en aimara y en quechua quiere decir niño. La tela se llama por lo que se lleva adentro.",
     soundOn: "Sonido: sí",
     paceLabel: "Duración", paceFast: "Rápida", paceNormal: "Normal", paceEpic: "Épica",
     gameLabel: "Juego", gameRace: "Carrera de llamas", gameStellar: "Constelación Stellar",
@@ -1098,8 +890,6 @@ export const T: Record<Lang, Dict> = {
     gameTrueque: "El Trueque", jgTruequeN: "El Trueque",
     gcTrueque: "Un producto pasa de puesto en puesto. Gana a quien le llega.",
     gcTruequeMany: "Cada premio es un encargo que cambia de mano.",
-    loreTruequeQ: "¿Dónde se sigue haciendo el trueque?",
-    loreTruequeA: "En Pongo K'asa, cada sábado en el kilómetro 94 de la carretera Cochabamba–Oruro, y en Confital los martes, la gente cambia papa, chuño (papa deshidratada) y otros productos. Una nota de Opinión lo llama práctica ancestral: el chhalaku.",
     trFeria: "¡Se abre la feria!",
     trAcepta: "Cada puesto acepta un producto y da otro a cambio",
     trLeyenda: "Arriba lo que acepta, abajo lo que da",
@@ -2482,31 +2272,17 @@ export const T: Record<Lang, Dict> = {
     jgTomN: "Tómbola",
     jgTroN: "Trompo",
     jgTroB: "El juego de patio: cada uno tira su trompo al ruedo de tiza, bailan, chocan y se sacan, hasta el mano a mano. Gana el último que sigue bailando. Hasta catorce.",
-    loreTrompoQ: "¿Trompo o peonza?",
-    loreTrompoA: "El Diccionario de americanismos registra la palabra trompos, en plural, en Bolivia, Costa Rica y Uruguay, como el juego de niños que se practica con peonzas.",
     jgTotN: "Balsas de totora",
-    loreTotoraQ: "¿De qué están hechas las balsas?",
-    loreTotoraA: "De totora. El Diccionario de americanismos la describe como una planta de tallo erecto de hasta tres metros que se usa para techos, paredes y embarcaciones, y la registra en Bolivia. En el Titicaca se atan haces de totora y sale una balsa.",
     jgPinN: "Piñata",
     jgPinB: "La piñata de siete picos colgada en el patio, con papel picado. Adentro hay un dulce para cada quien, menos uno: en su lugar hay una estrella. Con cada palo, cada quien ataja su dulce. Cuando se abre, la estrella baja a las manos de quien gana. Hasta doscientas.",
-    loreSapoQ: "¿Las ranas traen la lluvia?",
-    loreSapoA: "En la Isla de la Luna, en el lado boliviano del lago Titicaca, cuentan que sí. Cuando falta agua hacen música y bailes para que las ranas canten y atraigan la lluvia.",
-    lorePinataQ: "¿De dónde sale la piñata?",
-    lorePinataA: "Según el INAH de México, la piñata se popularizó en Acolman hace más de cuatro siglos. Allí, en la segunda mitad del siglo XVI, los frailes agustinos instauraron las misas de aguinaldo que después se volvieron las posadas. La original era una olla de barro con siete picos.",
     jgLuzN: "Luz roja, luz verde",
-    loreLuzQ: "¿Por qué un faro?",
-    loreLuzA: "drand se presenta como un faro de aleatoriedad distribuido: números al azar verificables, impredecibles y sin sesgo. Lo sostiene la League of Entropy, y de una de sus rondas sale cada sorteo de Tinkazo.",
     jgChoN: "Chovena",
     jgChoB: "El baile chiquitano de Santa Cruz: la rueda gira tomada de la mano y, cuando se corta la música, el que trastabilla se suelta y sale. La sala aplaude al ritmo y se congela con el corte. Mejor de doce a ochenta.",
-    loreChoQ: "¿Qué es la chovena?",
-    loreChoA: "Un baile de origen chiquitano, de Santa Cruz, en dos por cuatro: las parejas, tomadas de la mano, forman círculos y filas. Se baila en las fiestas religiosas y en carnaval.",
     jgOruN: "La Entrada",
     jgOruB: "El Carnaval de Oruro, por fraternidades: cada grupo de la lista baila lo suyo (Diablada, Morenada, Caporales, Tinkus o Llamerada) y pasa frente al palco con el nombre de cada uno. En cada cuadra se queda una fraternidad entera, y en la última se quedan de a varios hasta el contrapunto frente al Socavón. Hasta doscientas.",
     jgSapoN: "Sapo",
     jgSapoB: "Cada persona es una ranita que canta para que llueva. Doce cantan asomadas a los agujeros de la mesa, y las demás, desde la fuente del patio. Las argollas pegan en la madera, bailan en un borde y se van. La última argolla salta de cabeza en cabeza. La ranita que se la queda de corona canta, y llueve para todas. Hasta cuarenta, con hasta doce ganadores.",
     jgQuienN: "De pie",
-    loreOruroQ: "¿Cuánta gente baila en Oruro?",
-    loreOruroA: "Más de 28.000 bailarines y 10.000 músicos, en unos cincuenta conjuntos, según la UNESCO, que lo declaró patrimonio en 2001. La entrada recorre cuatro kilómetros y dura veinte horas sin parar.",
     jgRocketsN: "Carrera de cohetes",
     jgRuleT: "La regla de todos",
     jgRuleB: "Ningún juego elige. Reciben el ganador ya fijado y lo cuentan. Por eso la misma ronda del faro dibuja siempre la misma carrera, con el mismo juego y la misma duración: el azar de la animación sale del número del faro, no del reloj. Y si hay varios premios, el juego los anuncia a todos: mostrar uno de tres sería mentir sobre lo que acaba de pasar.",
@@ -3242,9 +3018,7 @@ export const T: Record<Lang, Dict> = {
     cSapMissBy: (n) => pick([`¡Se agachó la de ${n}!`, `¡Pasó cerca de la de ${n}!`]),
     cWheelTick: ["¡Escuchen la flecha!", "¡Tic, tic, tic!", "¡Cada clic más lento!"],
     cWheelWhere: ["¿Dónde para?", "¿En quién se queda?", "¿A quién le toca?"],
-    cPasTwo: (n) => pick([`¡Sale ${n}! ¡Quedan dos!`, `¡Afuera ${n}! ¡Mano a mano!`, `¡Se cae ${n}! ¡Quedan dos!`]),
     // Tómbola: la bola cae al vaso (responde al "¿Cae o no cae?").
-    cTomIn: ["¡ADENTRO!", "¡AL VASO!", "¡CAYÓ!"],
     // UX 19-oct: panel
     acctClose: "Cerrar",
     acctCopy: "Copiar",
@@ -3324,60 +3098,12 @@ export const T: Record<Lang, Dict> = {
     saldoActivarNoCoincide: "No pudimos comprobar este paso, así que tu cuenta no lo aprobó y no se hizo nada.",
     saldoMonto: "{n} dólares digitales",
     saldoMandarBtn: "Mandar mis dólares digitales",
-    saldoMandarA: "A dónde",
-    saldoMandarPegar: "Pegar dirección",
-    saldoMandarNota: "Pegar nota",
-    saldoMandarSinNota: "Sin nota",
-    saldoMandarNotaAyuda: "Si la app que recibe te dio una nota o memo, pegala acá.",
-    saldoMandarNotaMala: "Esa nota no sirve para mandar. Revisala en la otra app.",
-    saldoMandarCuanto: "Cuánto",
-    saldoMandarTodo: "Todo",
-    saldoMandarMitad: "La mitad",
     saldoMandarMenos: "Un dólar menos",
     saldoMandarMas: "Un dólar más",
-    saldoMandarResumen: "Vas a mandar {n} dólares digitales a {corta}.",
-    saldoMandarOk: "Mandar",
-    saldoMandarMirando: "Mirando esa cuenta…",
-    saldoMandarNoRecibe: "La dirección que pegaste no puede recibir dólares digitales. No mandamos nada.",
-    saldoMandarListo: "Listo: mandaste {n} dólares digitales.",
-    saldoMandarEnCurso: "Se está mandando. No lo mandes de nuevo.",
     // Un premio que lleva la sala de la campaña (issue 584).
-    saldoMandarOtra: "Usar otra dirección",
-    saldoMandarLaDejada: "Usar la cuenta que dejó",
-    saldoMandarDescartar: "Descartar esta cuenta",
-    saldoMandarDescartada: "Listo, esa cuenta ya no está. Pedile que toque de nuevo Recibir mi premio en su celular.",
-    saldoMandarCambio: "Cambió la cuenta donde recibe su premio y no mandamos nada. Mirala de nuevo antes de mandar.",
-    saldoMandarNoEsLaSuya: "Esta no es la cuenta que dejó desde su celular.",
-    saldoMandarMirarDeNuevo: "Mirar de nuevo",
-    saldoMandarPedile: "Su cuenta todavía no puede recibir. Pedile que en Tus dólares digitales toque Preparar mi cuenta, y después tocá Mirar de nuevo.",
-    saldoMandarEsTuya: "La cuenta que dejó es la tuya, la que manda. Pedile que toque de nuevo Recibir mi premio en su celular, con su cuenta.",
-    saldoMandarYaSalio: "Este premio ya se mandó. No lo mandes de nuevo.",
-    saldoMandarDeOtro: "Ese pago ya es el de otro premio. De este no mandamos nada. Probá de nuevo.",
-    saldoMandarSinSala: "Se cortó la conexión y no mandamos nada. Probá de nuevo.",
     saldoMandarServicio: "El servicio se está poniendo al día y no mandamos nada. Probá de nuevo en unos minutos. Si sigue igual, escribinos a hola@tinkazo.app.",
-    saldoMandarReloj: "La hora de este aparato está mal y no mandamos nada. Ponela en automático y probá de nuevo.",
-    saldoMandarPrevio: "Ya mandaste {n} a {corta} el {cuando}. ¿Era este premio?",
-    saldoMandarPrevioMuchos: "Esta cuenta tiene muchos movimientos y no pudimos mirarlos todos. ¿Ya mandaste este premio?",
-    saldoMandarPrevioSi: "Sí, ya lo mandé",
-    saldoMandarPrevioNo: "No, mandar el premio",
-    saldoMandarPrevioListo: "Listo. Este premio quedó como mandado y no salió nada más de tu cuenta.",
     saldoMandarNoSalio: "No se pudo mandar. Tus dólares digitales siguen en tu cuenta.",
     saldoMandarNoCoincide: "No pudimos comprobar el envío, así que no mandamos nada.",
-    saldoRetiroSale: "Sale de tu cuenta",
-    saldoRetiroCosto: "Costo del retiro",
-    saldoEnvioCosto: "Costo de mandarlo",
-    saldoMandarOtroCosto: "Todavía no se mandó. El costo bajó a {c}. Tocá Mandar otra vez.",
-    saldoRetiroLlega: "Llega",
-    saldoRetiroResumen: "Llegan {m} a {corta}. Sale {n} y el costo es {c}.",
-    saldoRetiroListo: "Listo: retiraste {n}. Llegan {m} a {corta}.",
-    saldoRetiroNoAlcanza: "Cada retiro cuesta {c} dólares digitales. Todavía no te alcanza.",
-    saldoRetiroMinimo: "Necesitás al menos {m} dólares digitales: llega 1 y el costo es {c}.",
-    saldoRetiroNoDisponible: "Retirar no está disponible en este momento. Tus dólares digitales siguen en tu cuenta.",
-    saldoMandarPremioDe: "Premio de {nombre}",
-    saldoMandarFaltaPremio: "Te faltan {n} dólares digitales para mandar este premio. No mandamos nada.",
-    saldoMandarPremioChico: "Este premio es menor a 1 dólar digital, lo menos que se puede mandar. No mandamos nada.",
-    saldoMandarOcupado: "Hay otro envío en camino. Esperá unos minutos y probá de nuevo.",
-    saldoMandarFaltaCodigo: "Falta el código de quien ganó. Cerrá esta ventana y escribilo.",
     saldoActivandoEspera: "Se está activando. Puede tardar un poco.",
     saldoNoMandesTitulo: "No mandes dinero a esta cuenta",
     saldoNoPuedeApp: "Por ahora no puede recibir dólares digitales. Volvé a mirar más adelante.",
@@ -3428,52 +3154,13 @@ export const T: Record<Lang, Dict> = {
     tiendaCanjes: "Lo que ya canjeaste",
     canjeLink: "Canjear en el stand, para quien organiza",
     canjeTitle: "Canjear monedas",
-    canjeLead: "Para quien atiende el stand: pegá o escaneá la cuenta, elegí qué se lleva y marcá el canje.",
-    canjeToken: "Tu código de organización",
-    canjeTokenAyuda: "Lo tiene quien atiende el stand. Se guarda solo en esta pestaña.",
-    canjeCuenta: "Cuenta del equipo",
-    canjeCuentaPh: "Pegá la cuenta o escaneá su código",
-    canjeEscanear: "Escanear",
-    canjeMirando: "Mirando la cuenta…",
-    canjeSinCuenta: "Esa no parece una cuenta de Tinkazo.",
-    canjeSaldo: "Tiene {n} monedas.",
-    canjeElegir: "Qué se lleva",
-    canjeBoton: "Canjear: {nombre}",
-    canjeBotonVacio: "Canjear",
-    canjeHecho: "Listo: {nombre}. Le quedan {n} monedas.",
-    canjeRepetido: "Ese canje ya estaba hecho. No se descontó otra vez.",
-    canjeFalta: "Le faltan {n} monedas.",
-    canjeTokenMal: "Ese código no es de quien organiza.",
-    canjeApagado: "Los canjes todavía no están prendidos.",
     canjeError: "No se pudo canjear ahora. Probá de nuevo.",
     canjeCamara: "No se pudo abrir la cámara. Pegá la cuenta.",
-    canjeNuevo: "Otro canje",
     planBtn: "Plan del equipo, 5 USDC",
     planTitle: "Plan del equipo",
-    planLead: "5 USDC por 30 días.",
-    planIncluye: "Qué incluye",
-    planI1: "30 días de plan en tu cuenta.",
     planISorteos: "50 sorteos propios por 30 días.",
-    planI2: "50 monedas de regalo, una sola vez.",
-    planPronto: "Próximamente: el nombre del equipo en el show.",
     planPaga: "Pagá 5 USDC a esta cuenta, con esta nota",
-    planCuenta: "Cuenta de planes",
-    planNota: "Nota (obligatoria)",
-    planMonto: "Monto: 5 USDC",
-    planNotaAyuda: "La nota liga el pago a tu cuenta de Tinkazo. Si falta o está mal escrita, no podemos activar el plan.",
-    planQr: "Escaneá con tu billetera de Stellar: ya trae la cuenta, el monto y la nota.",
-    planQrAlt: "Código QR para pagar el plan",
-    planCopiarTodo: "Copiar los datos del pago",
-    planTexto: "Pagá 5 USDC a {cuenta} con la nota {nota}",
-    planYaPague: "Ya pagué",
-    planBuscando: "Buscando tu pago…",
-    planActivo: "Tu plan del equipo está activo hasta el {fecha}.",
-    planGracias: "Sumaste {n} monedas de regalo.",
-    planSinPago: "Todavía no vemos tu pago. Puede tardar unos minutos: probá de nuevo.",
-    planYa: "Ese pago ya se usó.",
     planError: "No pudimos mirar tu pago ahora. Probá de nuevo en unos minutos.",
-    planApagado: "El plan todavía no está disponible.",
-    planVerPago: "Ver el pago",
     planVence: "Tu plan del equipo vence el {fecha}.",
     planSorteos: "Sorteos propios con el plan: {n}",
     planRenovar: "Renovar el plan, 5 USDC",
@@ -3556,7 +3243,8 @@ export const T: Record<Lang, Dict> = {
     momOpPegar: "Pegar",
     momOpPegarL: "De WhatsApp",
     momOpArchivo: "Un archivo",
-    momOpArchivoL: "Un nombre por renglón",
+    momOpArchivoL: "Excel, CSV o texto",
+    momCuadroVacio: "Escribí o pegá los nombres",
     momOpLumaL: "Los inscritos",
     momOpLumaD: "2 pasos",
     // Los premios: cómo se sortea, el texto de ayuda del renglón, la tecla sin nombres y la línea de Deshacer.
@@ -4254,20 +3942,6 @@ export const T: Record<Lang, Dict> = {
     // Above the list, only when some contract has more draws than are read.
     histTruncated: "We're showing the most recent draws. Some older draws don't fit in this list.",
     histRebuild: "rebuild receipt",
-    histRebuildTitle: "Rebuild the receipt",
-    histRebuildNote:
-      "The names were never published. Only a code for the list was kept. " +
-      "Paste that draw's list or choose the file and, if it is the same one, the code matches and the receipt comes back.",
-    histRebuildLabel: "That draw's list",
-    histRebuildFile: "Choose the file",
-    histRebuildFileBad: "We couldn't read that file.",
-    histRebuildFail: "We couldn't rebuild the receipt. Try again.",
-    histRebuildGo: "Rebuild",
-    histRebuildOk: "Done:",
-    histRebuildBad: "That is not the list that was sealed.",
-    histRebuildCount: (n, m) => `That list has ${n === 1 ? "1 name" : `${n} names`} and that draw had ${m}.`,
-    histRebuildNoSe: "We could not check if this is the list that was sealed. Try pasting the names as they were when you sealed.",
-    histRebuildBuscando: "Looking for the list that was sealed...",
     histWinnerAt: "#{n} on the list",
     histCsv: "Download as CSV",
     histClear: "Clear from this browser",
@@ -4339,64 +4013,10 @@ export const T: Record<Lang, Dict> = {
     entrarTerminos: 'By signing in you accept the <a href="/terminos.html" target="_blank" rel="noopener">terms<span class="sr-only"> (in a new tab)</span></a>.',
     sellarTerminos: 'By sealing you accept the <a href="/terminos.html" target="_blank" rel="noopener">terms<span class="sr-only"> (in a new tab)</span></a>.',
     frozenOk: "List closed",
-    csvHas: (col, n) => `Something in the ${col} column (${n})`,
-    csvIs: (col, v, n) => `${col}: ${v} (${n})`,
-    impLuma: "Luma export",
-    impFile: "Your file",
-    impShape: (r, c) => `${r} ${r === 1 ? "row" : "rows"}, ${c} columns`,
     impClose: "Close",
-    impNameCol: "Names are in",
-    impWho: "Who gets in?",
-    impCame: "Those who came",
-    impCameSub: "their QR was scanned at the door (check-in)",
-    impApproved: "Approved",
-    impApprovedSub: "approved sign-ups, whether they came or not",
-    impAll: "Everyone",
-    impAllSub: "every sign-up in the file, approved or not",
-    impAllSubFile: "every row in the file",
-    impOther: "Another filter",
-    impPriv: "The file never leaves your browser. Only names go into the draw. Emails are used right here to tell apart two people with the same name, and they are not stored.",
-    impSearch: "Search for a name",
-    impAllOn: "Select all",
-    impAllOff: "None",
-    impCameAt: (h) => (h ? `came ${h}` : "came"),
-    impNoShow: "didn't come",
-    impStApproved: "approved",
-    impStPending: "pending",
-    impStInvited: "invited",
-    impStDeclined: "declined",
-    impStWaitlist: "waitlist",
-    impRepeated: "repeated",
-    impWas: (raw) => `before: ${raw}`,
-    impEmpty: "No name matches. Try just the last name.",
-    impNoneOut: "Every row in the file gets in.",
-    impOut: (n) => `${n} left out:`,
-    impOutNoShow: (n) => (n === 1 ? "1 who signed up but didn't come" : `${n} who signed up but didn't come`),
-    impOutPending: (n) => `${n} pending approval`,
-    impOutInvited: (n) => (n === 1 ? "1 invited who didn't sign up" : `${n} invited who didn't sign up`),
-    impOutDeclined: (n) => `${n} declined`,
-    impOutWaitlist: (n) => `${n} on the waitlist`,
-    impOutStatus: (n, st) => `${n} with the status ${st}`,
-    impOutHand: (n) => (n === 1 ? "1 who came, removed by hand" : `${n} who came, removed by hand`),
-    impOutOther: (n) => `${n} not passing the filter`,
-    impFixCase: (n) => (n === 1 ? "Fix the capitalization of 1 name" : `Fix the capitalization of ${n} names`),
-    impFixCaseEx: (a, b) => `${a} becomes ${b}`,
-    impDupes: (n) => (n === 1 ? "One name shows up more than once." : `${n} names show up more than once.`),
-    impDupesOne: "Same person: counts once",
-    impDupesNum: "Different people: number them",
-    impCount: (a, b) => `${a} of ${b} selected`,
-    impHand: (n) => (n === 1 ? "1 change by hand" : `${n} changes by hand`),
-    impUse: (n) => (n === 1 ? "Use this name" : `Use these ${n} names`),
-    impNeed: "Select at least two.",
     impEdit: "Edit selection",
-    impGrpCame: (n) => `Came: ${n}`,
-    impGrpNoCame: (n) => `Didn't come: ${n}`,
-    impGrpApproved: (n) => `Approved: ${n}`,
-    impGrpRest: (n) => `The rest: ${n}`,
-    impGrpIn: (n) => `Pass the filter: ${n}`,
-    impGrpOut: (n) => `Don't pass: ${n}`,
-    impSummary: (luma, n, total, mode, hand) =>
-      `${luma ? "From Luma" : "From the file"}: ${n} of ${total}` +
+    impSummary: (de, n, total, mode, hand) =>
+      `${{ luma: "From Luma", archivo: "From the file", pegado: "From what you pasted" }[de]}: ${n} of ${total}` +
       (mode === "came" ? ", those who came" : mode === "approved" ? ", the approved ones" : mode === "other" ? ", with a filter" : "") +
       (hand ? ` (${hand === 1 ? "1 change" : `${hand} changes`} by hand)` : ""),
     impNoNames: (f) => (f ? `The file ${f} has no names: the list was left as it was.` : "What you pasted has no names: the list was left as it was."),
@@ -4414,24 +4034,15 @@ export const T: Record<Lang, Dict> = {
     pegSiVarios: "Yes, all {n}",
     pegNo: "No",
     pegDistintos: (nombre, r) => `${nombre} is on ${r} lines: counts once.`,
-    pegVariasComas: (ej) => `Only ${ej} goes in. One name per line.`,
+    pegVariasComas: (ej) => `Only ${ej} goes in.`,
     pegCortas: (n, cuales) => (n === 1 ? `${cuales} is too short to go in.` : `${cuales} are too short to go in.`),
     pegTrasComa: "Only what comes before the comma goes in.",
     pegCeros: "Change to {n}",
-    impColumna: "Column {n}",
-    impJuntas: "Columns {a} and {b} together",
-    impJuntar: "Is column {n} part of the name?",
-    impFaltaJuntar: "Answer about column {n} first.",
     premioPublico: (que) => `Everyone will see that ${{ correo: "email", numero: "number", direccion: "address", nombre: "name" }[que]}.`,
     pegParecidos: (a, b) => `${a} and ${b} look like the same person.`,
-    impSkipped: (n, lines) => (n === 1 ? `1 row couldn't be read (line ${lines}) and was left out.` : `${n} rows couldn't be read (lines ${lines}) and were left out.`),
-    impSkippedHint: "It's usually a comma without quotes. Fix it in the file and upload it again, or add that name by hand.",
     impSkippedShort: (n) => (n === 1 ? "1 row couldn't be read" : `${n} rows couldn't be read`),
-    impPasted: "What you pasted",
     // The tab's draft (Oct 21, 2026): back from Google, or reloaded.
     borradorRepuesto: "We brought back the list you had in this tab.",
-    impMailSame: "same email",
-    impMailOther: "different email",
     sample: "Load sample", freeze: "Seal the list", draw: "Watch the game", winners: "winners",
     winnersMenos: "Decrease by one", winnersMas: "Increase by one",
     winnersAtajos: "Shortcuts for how many win", winnersAtajo3: "3 winners", winnersAtajo5: "5 winners", winnersAtajo10: "10 winners", winnersTope: "Up to {n} winners per draw.",
@@ -4449,13 +4060,6 @@ export const T: Record<Lang, Dict> = {
     cWheelStays: ["IT STAYS!", "IT WON'T BUDGE!", "THAT'S WHERE IT STOPS!"],
     cWheelRound: "PUBLIC NUMBER NO.",
     cWheelSeed: "THE NUMBER IS ON THE RIM",
-    cTelBoard: ["All aboard!", "Hop in, hop in, it's leaving!", "The cabins are filling up!"],
-    cTelCount: (n, cabs) => (cabs > 1 ? `${n} riders in ${cabs} cabins!` : `${n} rider, one cabin!`),
-    cTelGo: ["THE CABLE CAR IS OFF!", "Up we go!", "Off the ground!"],
-    cTelPass: (k) => pick([`Straight through station ${k}!`, `Nobody gets off at ${k}!`, `Station ${k}, no stop!`]),
-    cTelUp: ["Still climbing!", "Higher still!", "What a view!"],
-    cTelLast: (left) =>
-      left <= 2 ? pick(["TWO LEFT!", "Last station!"]) : pick(["Last station!", "One by one, here!", `Last station! ${left} left`]),
     cTelOff: (n) => pick([`${n} gets off!`, `${n} stays on the platform!`, `End of the line for ${n}!`]),
     cTelOffN: (ns, more) => {
       const all = more > 0 ? [...ns, `${more} more`] : ns;
@@ -4463,33 +4067,11 @@ export const T: Record<Lang, Dict> = {
     },
     // In a booth round nobody takes a prize: whoever gets off and is also picked stays among those picked.
     cTelPrize: (n) => enStand() ? pick([`${n} gets off, and is picked too!`, `${n} steps off, but is picked too!`]) : pick([`${n} gets off, with a prize!`, `${n} steps off with a prize!`]),
-    cTelClimb: ["Climbing alone!", "Almost there!", "Nobody breathe!"],
     cTelDock: ["IT MADE THE TOP!", "TOP OF THE LINE!", "DOORS OPENING!"],
-    cTelLeft: "LEFT",
-    cTelAboard: "ABOARD",
-    cTelOf: (k, of) => `STATION ${k} OF ${of}`,
-    cTelTop: "TOP",
-    cTelBase: "BASE",
     cTelDoor: (n) => pick([`${n}'s door is opening!`, `Is ${n} getting off?`, `${n} is at the door!`]),
-    cTelStays: ["NO! STAYING ON!", "The door closes!", "False alarm!"],
     cTelSlip: (n) => pick([`${n}'S CABIN SLIPS!`, `${n} is sliding down the cable!`, `${n}'s cabin is slipping!`]),
-    cTelCaught: ["THE GRIP HOLDS!", "NO! IT CAUGHT IT!", "The cabin is saved!"],
-    cTelDark: ["THE POWER'S OUT!", "BLACKOUT! Stuck in the air!", "Lights out!"],
-    cTelLight: ["POWER'S BACK!", "Moving again!", "Lights on! Here we go!"],
-    cTelWind: ["GUST OF WIND!", "Wind, wind! Hold on tight!", "Look at them swing!"],
-    cTomDrop: ["In go all the balls!", "Everyone gets a number!", "The drum is filling up!"],
-    cTomCount: (n) => (n === 1 ? "One ball, just one!" : `${n} balls, one each!`),
-    cTomSpin1: ["First spin!", "Round it goes!", "Mix it up!"],
-    cTomSpin2: ["Another spin!", "Harder!", "Mix them well!"],
-    cTomSpin3: ["LAST SPIN!", "FULL SPEED!", "Hands off!"],
-    cTomStop: ["It's slowing…", "Quiet, people…", "Almost…"],
     cTomDoor: ["THE DOOR OPENS!", "One's coming out!", "Here it comes!"],
     cTomBall: (num) => pick([`Number ${num}!`, `Out comes ${num}!`, `It's ${num}!`]),
-    cTomRoll: ["Down it goes!", "Rolling, rolling!", "It won't stop!"],
-    cTomAlmost: ["Almost, almost!", "It's wobbling!", "In or out?"],
-    cTomNum: "No.",
-    cTomBalls: "BALLS",
-    cTomWho: "WHICH BALL IS YOURS?",
     cTroThrow: ["Throw the tops!", "Into the ring!", "Hard, make them dance!"],
     cTroCount: (n) => (n === 2 ? "Two tops, head to head!" : `${n} tops spinning!`),
     cTroDance: "Keep dancing!",
@@ -4599,8 +4181,6 @@ export const T: Record<Lang, Dict> = {
     cSapNext: (k) => enStand() ? `Here comes person ${k}!` : `Prize ${k}, here it goes!`,
     cSapTally: (k, of) => enStand() ? `Person ${k} of ${of}` : `Prize ${k} of ${of}`,
     cSapAlmost: "Almost!",
-    cOruLast: ["The Socavón is in sight!", "The final stretch of the entrada!", "On to the Socavón!"],
-    cOruDuel: (a, b) => pick([`A face-off between ${a} and ${b}!`, `${a} and ${b}, face to face!`]),
     cLuzIntro: ["Everyone to the line!", "Take your places!", "Face the Lighthouse!"],
     cLuzCount: (n) => (n === 2 ? "Two runners face the Lighthouse!" : `${n} runners face the Lighthouse!`),
     cLuzGreen: ["Green light!", "Green, run!", "Go, go!"],
@@ -4631,7 +4211,6 @@ export const T: Record<Lang, Dict> = {
     cChoDuoAnon: "Two left!",
     cChoFinal: ["Last round!", "Faster!", "Now or never!"],
     cChoOutT: "OUT",
-    cOruBlock: (k, of) => `BLOCK ${k} OF ${of}`,
     cConstNear: (n) => pick([`It nearly touched ${n}!`, `It just grazed ${n}!`, `Whoa, ${n}!`]),
     cPasClose: (n) => pick([`${n} almost fell out!`, `${n} on the edge!`, `${n} hangs on!`]),
     cLedgerClose: (n) => pick([`It nearly swept ${n}!`, `Whoa, ${n} shook!`, `${n} almost got wiped!`]),
@@ -4662,9 +4241,7 @@ export const T: Record<Lang, Dict> = {
     cTabla: "STANDINGS",
     gamePasanaku: "Aguayo",
     gameTeleferico: "Cable car",
-    cTelStop: (k, off, left) => (off === 1 ? `Station ${k}! One gets off, ${left} left` : `Station ${k}! ${off} get off, ${left} left`),
     cTelGrupo: (k, g, off, left) => `Station ${k}! The ${g.nombre} get off (${off}). ${left} left`,
-    cTelWho: ["Who makes it to the top?", "Who gets off?"],
     teleLinea0: "Red",
     teleLinea1: "Yellow",
     teleLinea2: "Green",
@@ -4683,14 +4260,10 @@ export const T: Record<Lang, Dict> = {
     gamePinata: "Piñata",
     gameOruro: "La Entrada",
     // La Entrada: the room claps with the band, every group passes by and stays behind whole.
-    cOruClap: ["Clap along with the band!", "Clap to the band's beat!", "Everyone, clap with the band!"],
-    cOruClapHud: "CLAP!",
-    cOruFrat: (_art, name, dance) => pick([`Here come the ${name}, dancing ${dance}!`, `The ${name} pass by, dancing ${dance}!`, `In come the ${name}, dancing ${dance}!`]),
     cOruGo: (n, f) => (n === 1 ? "One dancer: the parade sets off!" : n === 2 ? "Two dancers: the parade sets off!" : f > 1 ? `${n} dancers in ${f} crews: the parade sets off!` : `${n} dancers: the parade sets off!`),
     cOruFratStay: (k, _art, name, prizes) => enStand()
       ? `Block ${k}! The ${name} stay behind${prizes === 1 ? ", one of them picked" : prizes > 1 ? `, ${prizes} of them picked` : ""}`
       : `Block ${k}! The ${name} stay behind${prizes === 1 ? ", with a prize" : prizes > 1 ? `, with ${prizes} prizes` : ""}`,
-    cOruOnly: (_art, name) => pick([`Only the ${name} are left!`, `The ${name}, the last crew!`]),
     cOruMemStay: (k, ns) => (ns.length === 1 ? `Block ${k}! ${ns[0]} stays` : `Block ${k}! ${joinList(ns, "and")} stay`),
     cOruMemMany: (k, c, _art, name) => `Block ${k}! ${c} of the ${name} stay`,
     cOruMemPrize: (k, c, prizes) => enStand()
@@ -4698,64 +4271,20 @@ export const T: Record<Lang, Dict> = {
       : (c === 1 ? `Block ${k}! One stays, with a prize` : prizes === 1 ? `Block ${k}! ${c} stay, one with a prize` : `Block ${k}! ${c} stay, ${prizes} with prizes`),
     cOruFake: (_art, name) => `Are the ${name} staying?`,
     cOruFakeOne: (n) => `Is ${n} staying?`,
-    cOruFakeNo: (plural) => (plural ? pick(["No! They keep dancing!", "Nope! On they go!"]) : pick(["No! Still dancing!", "Nope! Still in!"])),
-    cOruFreeze: ["The band went quiet!", "Silence! Freeze!", "The band stopped!"],
-    cOruFreezeBack: ["The band plays on!", "Here comes the band again!", "And the parade goes on!"],
     cOruScare: (n, prenda) => (prenda === "sombrero" ? `${n}'s hat almost flew off!` : prenda === "montera" ? `${n}'s montera almost fell off!` : `${n}'s mask almost fell off!`),
-    cOruTrip: (n) => pick([`${n} stumbles!`, `Whoa, ${n}!`, `${n} almost fell!`]),
     cOruFall: (n, prenda) => {
       const what = prenda === "sombrero" ? "hat flew off" : prenda === "montera" ? "montera fell off" : "mask fell off";
       return n ? `${n}'s ${what}!` : `A ${what}!`;
     },
-    cOruDanza: (d) => ({ diablada: "Diablada", morenada: "Morenada", caporales: "Caporales", tinkus: "Tinkus", llamerada: "Llamerada" })[d] ?? d,
-    cOruFratTitle: (_art, name) => `the ${name}`,
-    cOruRosterSub: (dance, c) => `${dance}, ${c} ${c === 1 ? "dancer" : "dancers"}`,
     cOruArriveFrat: (_art, name) => pick([`The ${name} made it to the Socavón!`, `All the way to the Socavón: the ${name}!`, `Bells for the ${name}: they reached the Socavón!`]),
     gameLuz: "Red light, green light",
     gameCho: "Chovena",
-    cPasSpread: ["The cloth goes down!", "Aguayo on the floor!", "Look at that aguayo!"],
-    cPasDrop: ["Everyone puts their bundle in!", "All onto the aguayo!", "In go the bundles!"],
-    cPasWeave: ["Thread by thread!", "Everyone with everyone!", "The weave comes together!"],
-    cPasCinch: ["The knot tightens!", "First pull!", "There it goes, pulling!"],
-    cPasCinch2: ["Second pull!", "Fewer left!", "It's closing in!"],
-    cPasCinch3: ["Last pull!", "Only a few left!", "Nobody else gets in!"],
     cPasOut: (n) => pick([`${n}'s bundle falls off!`, `${n} is left out!`, `Out goes ${n}!`]),
     cPrizeOut: (ns) => (enStand()
       ? (ns.length === 1 ? pick([`${ns[0]} is out, but picked too!`, `${ns[0]} goes out, and is picked too!`]) : `${joinList(ns, "and")} go out, but are picked too!`)
       : ns.length === 1 ? pick([`${ns[0]} goes out with a prize!`, `${ns[0]} is out, but with a prize!`]) : `${joinList(ns, "and")} go out with prizes!`),
-    cPasKnot: ["THE KNOT IS TIED!", "TIE UP THE AGUAYO!", "IT STOPS HERE!"],
-    cPasPot: "ON THE AGUAYO",
-    cPasCinchLbl: "PULL",
     loreTitle: "BY THE WAY",
     leyendaTitulo: "Where does this game come from?", leyendaFuente: "Source", marcadorQuedan: "LEFT", marcadorQueda: "LEFT", marcadorFaltan: "LEFT", marcadorDe: "OF",
-    loreTinkazoQ: "Why is it called Tinkazo?",
-    loreTinkazoA: "The Spanish academies' dictionary of Americanisms has two: in Bolivia a tinkazo is a hunch. Its twin tincazo is the sharp flick you give by sliding a finger hard off your thumb. This draw is both.",
-    loreDrandQ: "Where does the number come from?",
-    loreDrandA: "From drand quicknet: the League of Entropy, a network of organizations that signs a fresh number every three seconds. The signature is 48 bytes and verifies without knowing any previous round.",
-    loreAnchorQ: "Why the diamonds?",
-    loreAnchorA: "They're anchors. On Stellar, an anchor is the on- and off-ramp between the network and traditional financial rails: that's where everyday money comes in and goes out.",
-    loreHopsQ: "How many hops can a payment take?",
-    loreHopsA: "A Stellar path payment carries at most five intermediate assets. That limit is set by the protocol. Our packet took twenty hops because it's a show, not a payment.",
-    loreHaltQ: "Did it ever fail to close?",
-    loreHaltA: "On May 15, 2019, at 1:14 pm Pacific time, the Stellar network stopped closing ledgers for 67 minutes: it could not reach consensus. The foundation later explained it in a post-mortem.",
-    loreCloseQ: "How often does a ledger close?",
-    loreCloseA: "About five seconds. Since Protocol 23, live from September 3, 2025, validators can tune that timing without a new upgrade.",
-    loreApthapiQ: "What is an apthapi?",
-    loreApthapiA: "It is the custom, among the peoples of western Bolivia, of sharing food with family, friends or a whole community. They spread woven aguayos on the ground, everyone adds what they brought, and everyone eats.",
-    loreSorobanQ: "Where does the name Soroban come from?",
-    loreSorobanA: "The soroban is the smallest and simplest Japanese abacus: it dates from the 14th century, is still used today, and sticks to the essentials, which it does well. Stellar says it took inspiration from it to set a standard for smart contracts.",
-    loreAirdropQ: "What happened to two billion XLM?",
-    loreAirdropA: "In 2019 Stellar planned to give away two billion XLM to Keybase users. They killed it that December after three hundred million: they couldn't keep up with the fake accounts.",
-    loreStroopQ: "What does moving this cost?",
-    loreStroopA: "At minimum, one hundred stroops per operation: one hundred-thousandth of an XLM. A stroop is one ten-millionth of a lumen, the network's currency. A stroop is to a lumen what a cent is to a dollar. A contract call also pays for what it uses and stores, which is why sealing in Tinkazo costs more than a simple payment.",
-    lorePasanakuQ: "What is an aguayo?",
-    lorePasanakuA: "The dictionary of Americanisms defines it as a rectangular piece of colored wool that women use to carry children or other things. In Bolivia it is tied on the back with everything inside, and that is the game: the cloth closes and the bundle that is left goes off in the knot.",
-    loreTelefericoQ: "Why does each cabin have a color?",
-    loreTelefericoA: "Because that is how Mi Teleférico, linking La Paz and El Alto, names its lines: Red, Yellow, Green, Blue and six more. Ten lines and 1,396 ten-passenger cabins, the world's biggest urban ropeway network according to the company that built it.",
-    loreTrustlineQ: "Why the threads?",
-    loreTrustlineA: "They are trustlines. On Stellar, accepting someone's asset is an explicit act that locks half an XLM of reserve. The threads of the aguayo do the same with the bundles: each one is tied to its neighbors, one by one, and that is how the net gets woven.",
-    loreAguayoQ: "Where does the word aguayo come from?",
-    loreAguayoA: "The academies' dictionary gives it a lovely etymology: it comes from wawa, which means child in both Aymara and Quechua. The cloth is named after what you carry in it.",
     soundOn: "Sound: on",
     paceLabel: "Length", paceFast: "Short", paceNormal: "Normal", paceEpic: "Epic",
     gameLabel: "Game", gameRace: "Llama race", gameStellar: "Stellar Constellation",
@@ -4763,8 +4292,6 @@ export const T: Record<Lang, Dict> = {
     gameTrueque: "El Trueque", jgTruequeN: "El Trueque",
     gcTrueque: "A product moves from stall to stall. Whoever gets it wins.",
     gcTruequeMany: "Each prize is an order that changes hands.",
-    loreTruequeQ: "Where is trueque still practiced?",
-    loreTruequeA: "At Pongo K'asa, every Saturday at kilometer 94 of the Cochabamba–Oruro highway, and at Confital on Tuesdays, people trade potatoes, chuño (freeze-dried potato) and other products. An Opinión article calls it an ancestral practice: the chhalaku.",
     trFeria: "The fair is open!",
     trAcepta: "Each stall takes one product and gives another in return",
     trLeyenda: "What it takes on top, what it gives below",
@@ -6085,30 +5612,16 @@ export const T: Record<Lang, Dict> = {
     jgTroN: "Spinning tops",
     jgTroB: "The schoolyard game: everyone throws their top into a chalk ring, they spin, clash and knock each other out, down to a head-to-head. The last one still spinning wins. Up to fourteen.",
     jgLuzN: "Red light, green light",
-    loreLuzQ: "Why a lighthouse?",
-    loreLuzA: "drand calls itself a distributed randomness beacon that provides verifiable, unpredictable and unbiased random numbers. The League of Entropy runs it, and every Tinkazo draw is decided by one of its rounds.",
     jgChoN: "Chovena",
     jgChoB: "The Chiquitano dance from Santa Cruz: the ring turns hand in hand and, when the music stops, whoever stumbles lets go and is out. The room claps to the beat and freezes with the cut. Best from twelve to eighty.",
-    loreChoQ: "What is the chovena?",
-    loreChoA: "A dance of Chiquitano origin, from Santa Cruz, in two-four time: couples, holding hands, form circles and rows. It is danced at religious feasts and at carnival.",
-    loreTrompoQ: "Trompo or spinning top?",
-    loreTrompoA: "The Dictionary of Americanisms records the word trompos, in the plural, in Bolivia, Costa Rica and Uruguay, as the children's game played with spinning tops (peonzas).",
     jgTotN: "Reed boats",
-    loreTotoraQ: "What are the boats made of?",
-    loreTotoraA: "Totora reed. The Dictionary of Americanisms describes it as a plant with an upright stem up to three meters tall, used for roofs, walls and boats, and records it in Bolivia. On the Titicaca, bundles of totora are tied together into a boat.",
     jgPinN: "Piñata",
     jgPinB: "The seven-pointed pinata hanging in the courtyard, under papel picado. Inside there is a candy for everyone but one, and a star in its place. With every swing, someone catches their candy. When it opens, the star comes down to the hands of whoever wins. Up to two hundred.",
-    loreSapoQ: "Do frogs bring the rain?",
-    loreSapoA: "On Isla de la Luna, on the Bolivian side of Lake Titicaca, people say they do. When water runs short they play music and dance so the frogs will sing and call the rain.",
-    lorePinataQ: "Where does the piñata come from?",
-    lorePinataA: "According to Mexico's INAH, the piñata became popular in Acolman over four centuries ago. There, in the second half of the 16th century, the Augustinian friars started the Christmas masses that later became the posadas. The original was a clay pot with seven points.",
     jgOruN: "La Entrada",
     jgOruB: "The Oruro Carnival, crew by crew: each crew on the list dances its own dance (Diablada, Morenada, Caporales, Tinkus or Llamerada) and passes the reviewing stand with everyone's name. A whole crew stays behind at every block, and in the last one a few stay at a time, until the face-off in front of the Socavón. Up to two hundred.",
     jgSapoN: "Sapo",
     jgSapoB: "Everyone is a little frog singing for rain. Twelve sing from the holes of the table and the rest from the fountain in the patio. Rings hit the wood, dance on a rim and roll away. The last ring hops from head to head. The frog that keeps it as a crown sings, and it rains for everyone. Up to forty, with up to twelve winners.",
     jgQuienN: "Stand up",
-    loreOruroQ: "How many people dance in Oruro?",
-    loreOruroA: "More than 28,000 dancers and 10,000 musicians, in about fifty crews, according to UNESCO, which proclaimed it heritage in 2001. The entrada covers four kilometers and lasts twenty hours without a break.",
     jgRocketsN: "Rocket race",
     jgRuleT: "The rule they all follow",
     jgRuleB: "No game picks anyone. They receive the winner already set and tell the story. That is why the same beacon round always draws the same race, with the same game and duration: the animation's chance comes from the beacon's number, not from the clock. And when there are several prizes, the game announces them all: showing one of three would lie about what just happened.",
@@ -6814,9 +6327,7 @@ export const T: Record<Lang, Dict> = {
     cSapMissBy: (n) => pick([`${n}'s frog ducked!`, `It went right past ${n}'s frog!`]),
     cWheelTick: ["Hear the clicker!", "Tick, tick, tick!", "Every click slower!"],
     cWheelWhere: ["Where will it stop?", "Who will it land on?", "Whose slice will it be?"],
-    cPasTwo: (n) => pick([`${n} is out! Two left!`, `Out goes ${n}! Head to head!`, `${n} drops! Two left!`]),
     // Tómbola: the ball drops into the cup (answers "In or out?").
-    cTomIn: ["IN!", "IN THE CUP!", "IT'S IN!"],
     // UX 19-oct: panel
     acctClose: "Close",
     acctCopy: "Copy",
@@ -6896,60 +6407,12 @@ export const T: Record<Lang, Dict> = {
     saldoActivarNoCoincide: "We couldn't confirm this step, so your account didn't approve it and nothing was done.",
     saldoMonto: "{n} digital dollars",
     saldoMandarBtn: "Send my digital dollars",
-    saldoMandarA: "To",
-    saldoMandarPegar: "Paste address",
-    saldoMandarNota: "Paste note",
-    saldoMandarSinNota: "No note",
-    saldoMandarNotaAyuda: "If the receiving app gave you a note or memo, paste it here.",
-    saldoMandarNotaMala: "That note can't be used to send. Check it in the other app.",
-    saldoMandarCuanto: "How much",
-    saldoMandarTodo: "All",
-    saldoMandarMitad: "Half",
     saldoMandarMenos: "One dollar less",
     saldoMandarMas: "One dollar more",
-    saldoMandarResumen: "You're going to send {n} digital dollars to {corta}.",
-    saldoMandarOk: "Send",
-    saldoMandarMirando: "Checking that account…",
-    saldoMandarNoRecibe: "The address you pasted can't receive digital dollars. Nothing was sent.",
-    saldoMandarListo: "Done: you sent {n} digital dollars.",
-    saldoMandarEnCurso: "It's being sent. Don't send it again.",
     // A prize kept by the campaign's room (issue 584).
-    saldoMandarOtra: "Use another address",
-    saldoMandarLaDejada: "Use the account they left",
-    saldoMandarDescartar: "Discard this account",
-    saldoMandarDescartada: "Done, that account is gone. Ask them to tap Get my prize on their phone again.",
-    saldoMandarCambio: "The account where they get their prize changed and nothing was sent. Check it again before sending.",
-    saldoMandarNoEsLaSuya: "This is not the account they left from their phone.",
-    saldoMandarMirarDeNuevo: "Check again",
-    saldoMandarPedile: "Their account can't receive yet. Ask them to tap Get my account ready in Your digital dollars, and then tap Check again.",
-    saldoMandarEsTuya: "The account they left is yours, the one sending. Ask them to tap Get my prize again on their phone, with their own account.",
-    saldoMandarYaSalio: "This prize was already sent. Don't send it again.",
-    saldoMandarDeOtro: "That payment already belongs to another prize. Nothing was sent for this one. Try again.",
-    saldoMandarSinSala: "The connection dropped and nothing was sent. Try again.",
     saldoMandarServicio: "The service is being updated and nothing was sent. Try again in a few minutes. If it keeps happening, write to hola@tinkazo.app.",
-    saldoMandarReloj: "The time on this device is wrong and nothing was sent. Set it to automatic and try again.",
-    saldoMandarPrevio: "You already sent {n} to {corta} on {cuando}. Was it this prize?",
-    saldoMandarPrevioMuchos: "This account has many movements and we couldn't check them all. Did you already send this prize?",
-    saldoMandarPrevioSi: "Yes, I already sent it",
-    saldoMandarPrevioNo: "No, send the prize",
-    saldoMandarPrevioListo: "Done. This prize is marked as sent, and nothing else left your account.",
     saldoMandarNoSalio: "It couldn't be sent. Your digital dollars are still in your account.",
     saldoMandarNoCoincide: "We couldn't confirm the transfer, so nothing was sent.",
-    saldoRetiroSale: "Leaves your account",
-    saldoRetiroCosto: "Withdrawal cost",
-    saldoEnvioCosto: "Cost to send it",
-    saldoMandarOtroCosto: "It hasn't been sent yet. The cost went down to {c}. Tap Send again.",
-    saldoRetiroLlega: "Arrives",
-    saldoRetiroResumen: "{m} arrive at {corta}. You send {n} and the cost is {c}.",
-    saldoRetiroListo: "Done: you withdrew {n}. {m} arrive at {corta}.",
-    saldoRetiroNoAlcanza: "Each withdrawal costs {c} digital dollars. You don't have enough yet.",
-    saldoRetiroMinimo: "You need at least {m} digital dollars: 1 arrives and the cost is {c}.",
-    saldoRetiroNoDisponible: "Withdrawing isn't available right now. Your digital dollars are still in your account.",
-    saldoMandarPremioDe: "Prize for {nombre}",
-    saldoMandarFaltaPremio: "You're {n} digital dollars short to send this prize. Nothing was sent.",
-    saldoMandarPremioChico: "This prize is less than 1 digital dollar, the least that can be sent. Nothing was sent.",
-    saldoMandarOcupado: "Another transfer is on its way. Wait a few minutes and try again.",
-    saldoMandarFaltaCodigo: "The winner's code is missing. Close this window and type it.",
     saldoActivandoEspera: "They're being turned on. It can take a little while.",
     saldoNoMandesTitulo: "Don't send money to this account",
     saldoNoPuedeApp: "For now it can't receive digital dollars. Check again later.",
@@ -7000,52 +6463,13 @@ export const T: Record<Lang, Dict> = {
     tiendaCanjes: "What you've already traded",
     canjeLink: "Trade at the stand, for organizers",
     canjeTitle: "Trade coins",
-    canjeLead: "For whoever runs the stand: paste or scan the account, pick what they take, and mark the trade.",
-    canjeToken: "Your organizer code",
-    canjeTokenAyuda: "Whoever runs the stand has it. It's kept only in this tab.",
-    canjeCuenta: "Team account",
-    canjeCuentaPh: "Paste the account or scan its code",
-    canjeEscanear: "Scan",
-    canjeMirando: "Checking the account…",
-    canjeSinCuenta: "That doesn't look like a Tinkazo account.",
-    canjeSaldo: "Has {n} coins.",
-    canjeElegir: "What they take",
-    canjeBoton: "Trade: {nombre}",
-    canjeBotonVacio: "Trade",
-    canjeHecho: "Done: {nombre}. They have {n} coins left.",
-    canjeRepetido: "That trade was already done. Nothing was charged again.",
-    canjeFalta: "They need {n} more coins.",
-    canjeTokenMal: "That code isn't an organizer's.",
-    canjeApagado: "Trades aren't turned on yet.",
     canjeError: "The trade couldn't be done right now. Try again.",
     canjeCamara: "The camera couldn't be opened. Paste the account.",
-    canjeNuevo: "Another trade",
     planBtn: "Team plan, 5 USDC",
     planTitle: "Team plan",
-    planLead: "5 USDC for 30 days.",
-    planIncluye: "What it includes",
-    planI1: "30 days of the plan on your account.",
     planISorteos: "50 draws of your own for 30 days.",
-    planI2: "50 coins as a gift, one time only.",
-    planPronto: "Coming soon: the team name on the show.",
     planPaga: "Pay 5 USDC to this account, with this note",
-    planCuenta: "Plan account",
-    planNota: "Note (required)",
-    planMonto: "Amount: 5 USDC",
-    planNotaAyuda: "The note ties the payment to your Tinkazo account. If it's missing or misspelled, we can't activate the plan.",
-    planQr: "Scan with your Stellar wallet: it already has the account, the amount and the note.",
-    planQrAlt: "QR code to pay for the plan",
-    planCopiarTodo: "Copy the payment details",
-    planTexto: "Pay 5 USDC to {cuenta} with the note {nota}",
-    planYaPague: "I've paid",
-    planBuscando: "Looking for your payment…",
-    planActivo: "Your team plan is active until {fecha}.",
-    planGracias: "You earned {n} coins as a gift.",
-    planSinPago: "We don't see your payment yet. It can take a few minutes: try again.",
-    planYa: "That payment was already used.",
     planError: "We couldn't check your payment right now. Try again in a few minutes.",
-    planApagado: "The plan isn't available yet.",
-    planVerPago: "See the payment",
     planVence: "Your team plan expires on {fecha}.",
     planSorteos: "Draws of your own with the plan: {n}",
     planRenovar: "Renew the plan, 5 USDC",
@@ -7127,7 +6551,8 @@ export const T: Record<Lang, Dict> = {
     momOpPegar: "Paste",
     momOpPegarL: "From WhatsApp",
     momOpArchivo: "A file",
-    momOpArchivoL: "One name per line",
+    momOpArchivoL: "Excel, CSV or text",
+    momCuadroVacio: "Type or paste the names",
     momOpLumaL: "Your guest list",
     momOpLumaD: "2 steps",
     // The prizes: how to draw, the row hint, the button with no names and the Undo line.

@@ -3,7 +3,8 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { Keypair } from "@stellar/stellar-sdk";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { setLang, t } from "../i18n";
+import { setLang } from "../i18n";
+import { textoDelEnvio as t } from "./mandar-usdc-textos";
 import { textos } from "../idioma";
 import { USDC_MAINNET } from "../stellar/pagos";
 import type { CostoDelRetiro } from "../stellar/pagos-regla";
@@ -724,8 +725,8 @@ describe("los textos del retiro", () => {
   ];
   const idiomas = ["es", "en"] as const;
   const delIdioma = (lang: "es" | "en", clave: string): string => {
-    const valor = textos(lang)[clave];
-    return typeof valor === "string" ? valor : "";
+    const valor = t(clave, lang);
+    return valor === clave ? "" : valor;
   };
 
   it("cada clave existe en español y en inglés y no está vacía", () => {

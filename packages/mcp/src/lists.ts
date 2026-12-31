@@ -1,7 +1,9 @@
 import { constants } from "node:fs";
 import { open, realpath, stat } from "node:fs/promises";
 import { basename, extname, isAbsolute, relative, resolve, sep } from "node:path";
-import { cleanName, decodeText, dropListHeader, nameKey, parseTable, presets, quitarNumeracion, statusColumn, type Table } from "../../../src/ui/csv";
+import { cleanName, decodeText, dropListHeader, nameKey, parseTable, quitarNumeracion, type Table } from "../../../src/ui/csv";
+import { LISTA_PREPARADA } from "../../../src/ui/archivo-de-lista";
+import { presets, statusColumn } from "../../../src/ui/quienes-entran";
 import { textoDeExcel } from "../../../src/ui/excel";
 import { stripInvisiblesByLine } from "../../../src/invisibles";
 import { canonicalList } from "../../../src/protocol/canonical";
@@ -30,7 +32,7 @@ const MAX_BYTES = 4 * 1024 * 1024;
  * Cómo empieza el archivo que `open()` deja para el sitio. No se vuelve a leer como lista: con otro archivo y otras filas, la misma
  * gente pasaba por gente nueva, y los nombres que escribió el asistente, por nombres que no sabe.
  */
-export const FOR_THE_SITE = "list-for-tinkazo";
+export const FOR_THE_SITE = LISTA_PREPARADA;
 
 /** La ruta de verdad de un archivo de la carpeta permitida, o un error. No dice si existe algo afuera. */
 export async function insideFolder(folder: string, file: unknown, kinds: readonly string[]): Promise<string> {
@@ -246,8 +248,9 @@ export const inTheFile = (where: Where, positions: readonly number[]): string =>
   `line ${rows(positions.map((p) => where.lines[p - 1] ?? 0))} of the file${where.excel ? ", without counting empty rows" : ""}`;
 
 /**
- * Las personas que sella el sitio cuando se le sube una lista suelta (`loadFile`, en src/ui/participants.ts), o nada si la toma por una
- * tabla y pregunta por la columna. Arregla lo que suele venir mal en un archivo: saca la numeración, el encabezado y lo que no se ve.
+ * Las personas que sella el sitio cuando se le sube la lista que se dejó preparada (`loadFile`, en src/ui/participants.ts), o nada si la
+ * toma por una tabla y pregunta por la columna. La reconoce por el nombre del archivo y no la interpreta: saca la numeración, el encabezado
+ * y lo que no se ve, y un dibujo o un correo al lado de un nombre se quedan.
  */
 export function asTheSiteReads(text: string): string[] | undefined {
   if ((parseTable(text)?.columns.length ?? 0) > 1) return undefined;

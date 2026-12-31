@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { T } from "./i18n";
+import { delTeleferico } from "./games/cablecar-textos";
 import { TEXTOS as TEXTOS_DEL_SHOW } from "./games/amigo-secreto/show";
 import { nameList } from "./i18n";
 import { TEXTOS_VIVO } from "./juntos/mundo/textos";
@@ -99,11 +100,11 @@ describe("diccionario", () => {
     // Las variantes salen al azar: se prueban muchas veces.
     for (let i = 0; i < 60; i++) {
       for (const left of [3, 4, 20]) {
-        expect(T.es.cTelLast(left)).not.toMatch(/dos/i);
-        expect(T.en.cTelLast(left)).not.toMatch(/two/i);
+        expect(delTeleferico("es").cTelLast(left)).not.toMatch(/dos/i);
+        expect(delTeleferico("en").cTelLast(left)).not.toMatch(/two/i);
       }
-      expect(T.es.cTelLast(2)).toMatch(/QUEDAN DOS|Última estación/);
-      expect(T.en.cTelLast(2)).toMatch(/TWO LEFT|Last station/);
+      expect(delTeleferico("es").cTelLast(2)).toMatch(/QUEDAN DOS|Última estación/);
+      expect(delTeleferico("en").cTelLast(2)).toMatch(/TWO LEFT|Last station/);
       // Los que se bajan juntos se nombran todos, y los que no entran se cuentan.
       expect(T.es.cTelOffN(["Ana", "Iván"], 0)).toMatch(/Ana e Iván/);
       expect(T.en.cTelOffN(["Ana", "Bea", "Ciro"], 15)).toMatch(/Ana, Bea, Ciro and 15 more/);

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { canonicalList, listHash } from "../protocol/canonical";
 import { bytesToHex } from "../protocol/drand";
 import { setLang, T } from "../i18n";
+import { textosDeRearmar } from "./rebuild-textos";
 import type { Entry } from "./history";
 import { ARCHIVOS_DE_LISTA } from "./archivo-de-lista";
 import { libroDeExcel } from "./excel-de-prueba";
@@ -94,7 +95,7 @@ describe("Rearmar en pantalla", () => {
     expect(ta).not.toBeNull();
     const label = document.querySelector<HTMLLabelElement>(`label[for="${ta!.id}"]`);
     expect(label).not.toBeNull();
-    expect(label!.textContent).toBe(T.es.histRebuildLabel);
+    expect(label!.textContent).toBe(textosDeRearmar("es").histRebuildLabel);
   });
 
   it("la ventana es un diálogo de verdad que devuelve el foco al botón que la abrió", () => {
@@ -107,7 +108,7 @@ describe("Rearmar en pantalla", () => {
     expect(card.getAttribute("aria-modal")).toBe("true");
     const nombre = card.getAttribute("aria-labelledby");
     expect(nombre).not.toBeNull();
-    expect(document.getElementById(nombre!)?.textContent).toBe(T.es.histRebuildTitle);
+    expect(document.getElementById(nombre!)?.textContent).toBe(textosDeRearmar("es").histRebuildTitle);
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     expect(document.querySelector(".modal-card")).toBeNull();
     expect(document.activeElement).toBe(abridor);
@@ -126,7 +127,7 @@ describe("Rearmar en pantalla", () => {
     abrirRearmado(fila());
     const boton = document.querySelector<HTMLButtonElement>("#rearmar-elegir");
     const input = document.querySelector<HTMLInputElement>("#rearmar-file");
-    expect(boton?.textContent).toBe(T.es.histRebuildFile);
+    expect(boton?.textContent).toBe(textosDeRearmar("es").histRebuildFile);
     expect(boton?.dataset.ico).toBe("archivo");
     expect(input?.type).toBe("file");
     const abrir = vi.spyOn(input!, "click");
@@ -208,7 +209,7 @@ describe("Rearmar en pantalla", () => {
   it("con otra cantidad el aviso es neutro y no dice que se pegó", async () => {
     abrirRearmado(fila());
     elegirArchivo(`${LISTA}\nDiego Rojas`);
-    const esperado = T.es.histRebuildCount(4, 3);
+    const esperado = textosDeRearmar("es").histRebuildCount(4, 3);
     await vi.waitFor(() => {
       expect(document.querySelector<HTMLElement>(".rearmar-out")?.textContent).toBe(esperado);
     });
@@ -227,11 +228,11 @@ describe("Rearmar en pantalla", () => {
     cambios.observe(salida, { attributeFilter: ["role", "aria-live"] });
     boton.focus();
     boton.click();
-    expect(salida.textContent).toBe(T.es.histRebuildBuscando);
+    expect(salida.textContent).toBe(textosDeRearmar("es").histRebuildBuscando);
     expect(document.activeElement).toBe(boton);
     expect(cambios.takeRecords()).toHaveLength(0);
     cambios.disconnect();
-    await vi.waitFor(() => expect(salida.textContent).toBe(T.es.histRebuildCount(0, 3)));
+    await vi.waitFor(() => expect(salida.textContent).toBe(textosDeRearmar("es").histRebuildCount(0, 3)));
     expect(salida.getAttribute("role")).toBe("status");
     expect(document.activeElement).toBe(salida);
   });
@@ -251,7 +252,7 @@ describe("Rearmar en pantalla", () => {
     observador.observe(elegir, { attributes: true });
     elegirArchivo(LISTA);
     await vi.waitFor(() => {
-      expect(document.querySelector<HTMLElement>(".rearmar-out")?.textContent).toContain(T.es.histRebuildOk as string);
+      expect(document.querySelector<HTMLElement>(".rearmar-out")?.textContent).toContain(textosDeRearmar("es").histRebuildOk);
     });
     observador.disconnect();
     expect(boton.disabled).toBe(false);
@@ -268,7 +269,7 @@ describe("Rearmar en pantalla", () => {
     abrirRearmado(fila());
     elegirArchivoIlegible();
     await vi.waitFor(() => {
-      expect(document.querySelector<HTMLElement>(".rearmar-out")?.textContent).toBe(T.es.histRebuildFileBad as string);
+      expect(document.querySelector<HTMLElement>(".rearmar-out")?.textContent).toBe(textosDeRearmar("es").histRebuildFileBad);
     });
     const boton = document.querySelector<HTMLButtonElement>(".modal-card .row button")!;
     const elegir = document.querySelector<HTMLButtonElement>("#rearmar-elegir")!;
@@ -325,7 +326,7 @@ describe("Rearmar en pantalla", () => {
     expect(h.avisarError).toHaveBeenCalledWith("SITIO-01", "rearmar", expect.any(Error), document.querySelector(".rearmar-out"));
     const detalle = document.getElementById("rearmar-out-detalle")!;
     expect(detalle.querySelector("a")?.textContent).toBe(T.es.errMandar as string);
-    expect(document.querySelector<HTMLElement>(".rearmar-out")?.textContent).toBe(T.es.histRebuildFail as string);
+    expect(document.querySelector<HTMLElement>(".rearmar-out")?.textContent).toBe(textosDeRearmar("es").histRebuildFail);
   });
 
   it("si rearmar falla, Ver detalle con Copiar y Mandar a Tinkazo se lleva a la vista cuando aparece", async () => {
@@ -360,7 +361,7 @@ describe("Rearmar en pantalla", () => {
     let consultasDespues = 0;
     const ahora = vi.spyOn(performance, "now").mockImplementation(() => {
       if (cerrada) consultasDespues++;
-      else if (salida?.textContent === T.es.histRebuildBuscando) {
+      else if (salida?.textContent === textosDeRearmar("es").histRebuildBuscando) {
         cerrada = true;
         cancelar?.click();
       }
@@ -378,7 +379,7 @@ describe("Rearmar en pantalla", () => {
         expect(boton.hasAttribute("aria-disabled")).toBe(false);
       });
       expect(document.querySelector(".modal-card")).toBeNull();
-      expect(salida?.textContent).toBe(T.es.histRebuildBuscando as string);
+      expect(salida?.textContent).toBe(textosDeRearmar("es").histRebuildBuscando);
       // Cortó en la vuelta siguiente: no siguió probando formas con la ventana cerrada.
       expect(consultasDespues).toBeLessThanOrEqual(3);
     } finally {
@@ -394,7 +395,7 @@ describe("Rearmar en pantalla", () => {
     const elegir = document.querySelector<HTMLButtonElement>("#rearmar-elegir")!;
     boton.click();
     await vi.waitFor(() => {
-      expect(document.querySelector<HTMLElement>(".rearmar-out")?.textContent).toBe(T.es.histRebuildFail as string);
+      expect(document.querySelector<HTMLElement>(".rearmar-out")?.textContent).toBe(textosDeRearmar("es").histRebuildFail);
     });
     expect(boton.disabled).toBe(false);
     expect(elegir.disabled).toBe(false);
@@ -405,9 +406,9 @@ describe("Rearmar en pantalla", () => {
     elegirArchivo("María Quispe\nJorge Mamani\nAna Vargas");
     await vi.waitFor(() => {
       const salida = document.querySelector<HTMLElement>(".rearmar-out");
-      expect(salida?.textContent).toBe(T.es.histRebuildBad as string);
+      expect(salida?.textContent).toBe(textosDeRearmar("es").histRebuildBad);
     });
-    expect((T.es.histRebuildBad as string).toLowerCase()).not.toContain("huella");
-    expect((T.en.histRebuildBad as string).toLowerCase()).not.toContain("fingerprint");
+    expect((textosDeRearmar("es").histRebuildBad).toLowerCase()).not.toContain("huella");
+    expect((textosDeRearmar("en").histRebuildBad).toLowerCase()).not.toContain("fingerprint");
   });
 });

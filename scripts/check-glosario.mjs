@@ -47,8 +47,12 @@ if (existsSync(i18n)) {
   const enAt = src.indexOf("  en: {");
   fuentes.push({ archivo: "src/i18n.ts", textos: literalesDe(enAt > 0 ? src.slice(0, enAt) : src) });
 }
-// Los rótulos y los datos del viaje al juego (#626): lo anterior a su parte en inglés.
-for (const archivo of ["src/ui/espera-viva/viaje/textos.ts", "src/ui/espera-viva/viaje/datos.ts"]) {
+// Los textos que bajan con su ventana o con su juego, y los del viaje (#626): lo anterior a su parte en inglés.
+const APARTE = [
+  "src/ui/espera-viva/viaje/textos.ts", "src/ui/espera-viva/viaje/datos.ts", "src/ui/importer-textos.ts", "src/ui/lista-pegada-textos.ts",
+  "src/ui/plan-textos.ts", "src/ui/canje-textos.ts", "src/ui/mandar-usdc-textos.ts", "src/games/tombola-textos.ts", "src/games/pasanaku-textos.ts", "src/games/lore-textos.ts", "src/games/cablecar-textos.ts", "src/games/oruro-textos.ts", "src/ui/rebuild-textos.ts",
+];
+for (const archivo of APARTE) {
   const ruta = join(raiz, ...archivo.split("/"));
   if (!existsSync(ruta)) continue;
   const src = readFileSync(ruta, "utf8");

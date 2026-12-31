@@ -96,7 +96,7 @@
         ],
         "en": [
           "wins",
-          "won",
+          "won(?!['’]t)",
           "winner",
           "winners"
         ]

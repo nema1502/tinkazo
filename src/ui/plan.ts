@@ -1,11 +1,12 @@
 import { esc } from "../dom";
-import { getLang, t } from "../i18n";
+import { getLang } from "../i18n";
 import { enlaceDePago, memoDePlan } from "../../workers/cuenta/src/reglas";
 import { network, txUrl } from "../stellar/config";
 import { activarPlan } from "../stellar/cuenta-api";
 import { planDelEquipo, urlDeCuenta } from "../stellar/cuenta-config";
 import { botonPrincipal, abrirDialogo, copiar, lineaDeEstado } from "./dialogo";
 import { con, fechaLarga } from "./monedas-vista";
+import { textoDelPlan as t } from "./plan-textos";
 import { pintarQr } from "./qr";
 import { seAgranda } from "./qr-tocar";
 import { avisarError } from "../errores/aviso";

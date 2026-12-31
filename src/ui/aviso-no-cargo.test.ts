@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from "vitest";
 import {
+  CLASE_APARTE,
   CLASE_CUENTA,
   CLASE_LISTO,
   CLASE_NO_CARGO,
   CLASE_TARDA,
+  avisarQueFaltaUnaParte,
   avisarQueListo,
   avisarQueNoCargo,
   avisarQueTarda,
@@ -137,6 +139,33 @@ describe("el aviso de tardanza de un intento", () => {
     avisarQueTarda(7);
     avisarQueNoCargo();
     expect(tardaSigueA(7)).toBe(false);
+  });
+});
+
+describe("el de algo que no frena el sorteo", () => {
+  const textos = (): string[] => [...document.querySelectorAll(".wallet-notice p")].map((p) => p.textContent ?? "");
+
+  it("no esconde que falta una parte del sorteo: le deja el lugar", () => {
+    avisarQueNoCargo(undefined, "No se pudo abrir tu lista.");
+    expect(avisarQueFaltaUnaParte("Falta una parte.")).not.toBeNull();
+    expect(textos()).toEqual(["Falta una parte."]);
+  });
+
+  it("no borra al que sí frena, y se va sin llevárselo", () => {
+    avisarQueNoCargo();
+    const [frena = ""] = textos();
+    avisarQueNoCargo(undefined, "No se pudo abrir tu lista.");
+    avisarQueNoCargo(undefined, "No se pudo abrir la ayuda.");
+    expect(textos()).toEqual([frena, "No se pudo abrir la ayuda."]);
+    document.querySelector(`.${CLASE_APARTE}`)?.remove();
+    expect(textos()).toEqual([frena]);
+  });
+
+  it("el que sí frena, si llega después, lo reemplaza", () => {
+    avisarQueNoCargo(undefined, "No se pudo abrir tu lista.");
+    avisarQueNoCargo();
+    expect(document.querySelector(`.${CLASE_APARTE}`)).toBeNull();
+    expect(noCargo()).toHaveLength(1);
   });
 });
 

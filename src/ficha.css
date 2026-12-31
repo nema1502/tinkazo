@@ -735,6 +735,8 @@
     border: 0; border-radius: 12px; box-shadow: none; transform: none; font-size: 16px; font-weight: 700; line-height: 1.35; --ico-lado: 20px;
   }
   body[data-vista="app"][data-tab="nuevo"] main #sec-participants :is(#lista-cuidado, #participaciones-aviso, #ya-ganaron, #lista-nueva) > p { flex: 1 1 220px; display: flex; align-items: flex-start; gap: 10px; margin: 0; }
+  /* Se tocó Sortear y falta responder acá: el borde dice dónde. */
+  body[data-vista="app"][data-tab="nuevo"] main #sec-participants #lista-cuidado:focus { outline: 3px solid var(--ink); outline-offset: -3px; }
   /* Una línea pareja, sin una palabra sola abajo. En el celular la respuesta va debajo, a todo el ancho de la línea. */
   body[data-vista="app"][data-tab="nuevo"] main #sec-participants :is(#lista-cuidado, #participaciones-aviso) > p { text-wrap: balance; }
   @media (max-width: 480px) { body[data-vista="app"][data-tab="nuevo"] main #sec-participants :is(#lista-cuidado, #participaciones-aviso) > p { flex-basis: 100%; } }
@@ -943,7 +945,7 @@ body[data-vista="app"][data-tab="nuevo"] main #sec-participants .ficha-hoja[data
    celular la ficha es solo su dibujo. Ahí la línea se lee entera junto a la tecla: cuántos quedan, si este sorteo entra en el evento de hoy
    y si abre otro. El lector sigue oyendo las dos. */
 /* Para empresas, mientras baja su ventana (marca-de-empresa/traer.ts). */
-#mundo-empresas[aria-busy="true"] { opacity: .6; }
+:is(#mundo-empresas, #btn-como)[aria-busy="true"] { opacity: .6; }
 body[data-mundo-vivo] header #mesa-ficha-modo.es-oficial small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 body[data-mundo-vivo][data-vista="app"][data-tab="nuevo"] main #sec-participants .ficha-hoja[data-momento] .tecla-cupo > #cupo-linea[data-corta][data-en-la-ficha] { position: static; width: auto; height: auto; padding: 5px 12px; overflow: visible; clip-path: none; white-space: normal; }
 body[data-mundo-vivo][data-vista="app"][data-tab="nuevo"] main #sec-participants .ficha-hoja[data-momento] .tecla-cupo > #cupo-linea[data-corta][data-en-la-ficha]::before { content: attr(data-corta); }

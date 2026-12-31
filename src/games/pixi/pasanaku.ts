@@ -1,5 +1,6 @@
 import { Container, Graphics, Text } from "pixi.js";
-import { T, getLang, t } from "../../i18n";
+import { T, getLang } from "../../i18n";
+import { quedanDos, textoDeAguayo } from "../pasanaku-textos";
 import { auditaCon, paceFactor, setGameLength, type Beacon } from "../../state";
 import { beep, beepFor, fanfare, note } from "../../sound";
 import { writeStory } from "../drama";
@@ -388,9 +389,9 @@ export async function pasanakuPixi(names: string[], winners: readonly number[], 
 
   function script(dt: number): void {
     const cues: [number, () => void][] = [
-      [0.05, () => say(t("cPasSpread"), 0.1)],
-      [T_DROP + 0.1, () => say(t("cPasDrop"), 0.2)],
-      [T_WEAVE, () => say(t("cPasWeave"), 0.3)],
+      [0.05, () => say(textoDeAguayo("cPasSpread"), 0.1)],
+      [T_DROP + 0.1, () => say(textoDeAguayo("cPasDrop"), 0.2)],
+      [T_WEAVE, () => say(textoDeAguayo("cPasWeave"), 0.3)],
     ];
     for (let i = saidUpTo + 1; i < cues.length; i++) {
       const cue = cues[i] as [number, () => void];
@@ -409,7 +410,7 @@ export async function pasanakuPixi(names: string[], winners: readonly number[], 
       const want = Math.min(PULLS, Math.floor((tAll - T_CINCH) / PULL_DUR) + 1);
       while (pulls < want) {
         pulls++;
-        say(t(pulls === 1 ? "cPasCinch" : pulls === 2 ? "cPasCinch2" : "cPasCinch3"), Math.min(0.75, 0.3 + pulls * 0.15));
+        say(textoDeAguayo(pulls === 1 ? "cPasCinch" : pulls === 2 ? "cPasCinch2" : "cPasCinch3"), Math.min(0.75, 0.3 + pulls * 0.15));
         // Cada apretón un poco más agudo: bajaba de tono mientras subía la tensión.
         beepFor(note((pulls - 1) * 2), PULL_DUR + 0.2, "sawtooth", 0.03);
         cam.punch(0.06).shake(8 * S.u());
@@ -458,7 +459,7 @@ export async function pasanakuPixi(names: string[], winners: readonly number[], 
       }
       if (knotHits >= 1 && !saidKnot) {
         saidKnot = true;
-        say(t("cPasKnot"), 0.9);
+        say(textoDeAguayo("cPasKnot"), 0.9);
       }
       // El mano a mano: sale el tercero, con su nombre, y quedan dos.
       if (tAll >= T_DUEL && !saidDuel && alive().length > 2) {
@@ -467,7 +468,7 @@ export async function pasanakuPixi(names: string[], winners: readonly number[], 
         const prem = [...owed, ...(winners.indexOf(third) > 0 ? [third] : [])];
         owed = [];
         lastOut = tAll;
-        say(prem.length ? T[getLang()].cPrizeOut(prem.map(nm)) : T[getLang()].cPasTwo(nm(third)), 0.95);
+        say(prem.length ? T[getLang()].cPrizeOut(prem.map(nm)) : quedanDos(nm(third)), 0.95);
       }
       // El último sale despedido medio segundo antes del cartel, con su golpe
       // y su nombre. Salía junto con el anterior, 0,15 s antes del cartel, y
@@ -886,7 +887,7 @@ export async function pasanakuPixi(names: string[], winners: readonly number[], 
     // se teje franja por franja mientras van cayendo.
     const put = phase === "spread" ? 0 : Math.min(n, Math.floor(clamp((tAll - T_DROP) / 1.6, 0, 1) * n));
     const enTela = phase === "spread" || phase === "drop" ? put : alive().length;
-    potText.text = `${t("cPasPot")}  ${enTela} / ${n}`;
+    potText.text = `${textoDeAguayo("cPasPot")}  ${enTela} / ${n}`;
     const bw = potText.width + 40 * k, bh = 40 * k;
     potText.position.set(bw / 2, bh / 2);
     swatch.clear().rect(5 * k, 5 * k, bw, bh).fill(INK).rect(0, 0, bw, bh).fill(S.dark ? 0x221a33 : 0xffffff).stroke({ width: 3 * k, color: INK });
@@ -901,7 +902,7 @@ export async function pasanakuPixi(names: string[], winners: readonly number[], 
       for (let px = rx + 6 * k; px < rx + rw - 3 * k; px += 9 * k) swatch.poly([px, yb + rh / 2 - d, px + d, yb + rh / 2, px, yb + rh / 2 + d, px - d, yb + rh / 2]).fill(INK);
     }
     if (tejidas > 0) swatch.rect(rx, ry, rw, tejidas * rh).stroke({ width: 2 * k, color: INK });
-    cinchText.text = phase === "cinch" ? `${t("cPasCinchLbl")} ${pulls}/${PULLS}` : "";
+    cinchText.text = phase === "cinch" ? `${textoDeAguayo("cPasCinchLbl")} ${pulls}/${PULLS}` : "";
     if (phase === "lift") crownUI.at((tAll - T_LIFT) / 1);
   }
 

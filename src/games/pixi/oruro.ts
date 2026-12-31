@@ -2,6 +2,7 @@ import { LEGIBLE, escalaChipLegible, letraMinima } from "./letra";
 import { nombreEnCaja, nivelDeTodos, planNombres, type Formas, type Nivel } from "../nombres";
 import { Container, Graphics, Sprite, type Texture } from "pixi.js";
 import { T, getLang, t } from "../../i18n";
+import { deLaEntrada, textoDeLaEntrada } from "../oruro-textos";
 import { musicHold } from "../../music";
 import { paceFactor, setGameLength, type Beacon } from "../../state";
 import { beep, fanfare, note } from "../../sound";
@@ -647,7 +648,7 @@ export async function oruroPixi(names: string[], winners: readonly number[], bea
     // El bombo de arriba a la derecha: late con la banda, para que la sala aplauda al ritmo.
     drum = new Container();
     drumG = new Graphics();
-    drumText = S.text(t("cOruClapHud"), { fontFamily: MONO, fontSize: Math.max(14, 20 * k), fontWeight: "900", fill: INK });
+    drumText = S.text(textoDeLaEntrada("cOruClapHud"), { fontFamily: MONO, fontSize: Math.max(14, 20 * k), fontWeight: "900", fill: INK });
     drumText.anchor.set(0.5);
     drum.addChild(drumG, drumText);
     pillsLayer = new Container();
@@ -736,7 +737,7 @@ export async function oruroPixi(names: string[], winners: readonly number[], bea
     const ya = anchoCartel.get(clave);
     if (ya !== undefined) return ya;
     const f = P.frats[gi] as Frat;
-    const L = T[getLang()];
+    const L = deLaEntrada();
     const fs = letraMinima(k);
     const a = S.text(L.cOruFratTitle(f.article, f.name).toUpperCase(), { fontSize: fs, fontWeight: "900" });
     const b = S.text(L.cOruRosterSub(L.cOruDanza(f.dance), f.members.length), { fontSize: fs, fontWeight: "700" });
@@ -768,7 +769,7 @@ export async function oruroPixi(names: string[], winners: readonly number[], bea
       // El rótulo "ENTRAN" se fue (13 px en mayúsculas; el título ya dice quién entra): regla de letra.
       const kicker = S.text("", { fontFamily: MONO, fontSize: geo.fs * 0.62, fontWeight: "900", fill: S.dark ? CREAM : INK, letterSpacing: 2 * k });
       kicker.position.set(26 * k, geo.fs * 0.45);
-      const L = T[getLang()];
+      const L = deLaEntrada();
       const title = S.text(L.cOruFratTitle(f.article, f.name).toUpperCase(), { fontSize: geo.fs * 1.2, fontWeight: "900", fill: S.dark ? CREAM : INK });
       title.position.set(26 * k, geo.fs * 1.15);
       const sub = S.text(L.cOruRosterSub(L.cOruDanza(f.dance), f.members.length), { fontSize: geo.fs, fontWeight: "700", fill: S.dark ? CREAM : INK });
@@ -814,7 +815,7 @@ export async function oruroPixi(names: string[], winners: readonly number[], bea
   /* ------------------------------------------------------------- el guion */
   function script(): void {
     const L = T[getLang()];
-    once("clap", tAll >= 0.05, () => say(t("cOruClap"), 0.1));
+    once("clap", tAll >= 0.05, () => say(textoDeLaEntrada("cOruClap"), 0.1));
     // La presentación: cada fraternidad con su anuncio y un toque de la banda.
     P.pres.forEach((p, i) => {
       // El toque de la banda, con cada fraternidad que entra.
@@ -828,7 +829,7 @@ export async function oruroPixi(names: string[], winners: readonly number[], bea
       if (at < p.t1 - 0.35) {
         once(`pres${i}`, tAll >= at, () => {
           const f = P.frats[p.g] as Frat;
-          say(L.cOruFrat(f.article, f.name, L.cOruDanza(f.dance)), 0.15 + 0.1 * (i / Math.max(1, P.pres.length)));
+          say(deLaEntrada().cOruFrat(f.article, f.name, deLaEntrada().cOruDanza(f.dance)), 0.15 + 0.1 * (i / Math.max(1, P.pres.length)));
         });
       }
     });
@@ -869,7 +870,7 @@ export async function oruroPixi(names: string[], winners: readonly number[], bea
       cam.punch(0.05).shake(5 * S.u());
     }
     // Cuando ya no quedan fraternidades enteras.
-    if (P.arches.length > P.fratArches && P.fratArches > 0) once("only", tAll >= lastFratExit + CLOSE_UP + 0.45, () => say(L.cOruOnly(winFrat.article, winFrat.name), 0.6));
+    if (P.arches.length > P.fratArches && P.fratArches > 0) once("only", tAll >= lastFratExit + CLOSE_UP + 0.45, () => say(deLaEntrada().cOruOnly(winFrat.article, winFrat.name), 0.6));
     // El amague de la remontada.
     if (fk) {
       once("fake", tAll >= fk.t0, () => {
@@ -879,7 +880,7 @@ export async function oruroPixi(names: string[], winners: readonly number[], bea
         setTimeout(() => beep(note(4), 0.16, "triangle", 0.04), 120);
       });
       once("fakeNo", tAll >= fk.t1 - 0.12, () => {
-        say(L.cOruFakeNo(fk.ids.length > 1), 0.7);
+        say(deLaEntrada().cOruFakeNo(fk.ids.length > 1), 0.7);
         beep(note(7), 0.12, "triangle", 0.045);
         setTimeout(() => beep(note(12), 0.2, "triangle", 0.045), 90);
       });
@@ -888,14 +889,14 @@ export async function oruroPixi(names: string[], winners: readonly number[], bea
     if (fz) {
       once("freeze", tAll >= fz.t0, () => {
         musicHold(true);
-        say(t("cOruFreeze"), 0.7);
+        say(textoDeLaEntrada("cOruFreeze"), 0.7);
         beep(note(2), 0.08, "square", 0.04);
       });
       // A mitad del silencio, un latido: la sala congelada lo escucha.
       once("freezeMid", tAll >= (fz.t0 + fz.t1) / 2, () => beep(note(0), 0.18, "triangle", 0.04));
       once("freezeBack", tAll >= fz.t1, () => {
         musicHold(false);
-        say(t("cOruFreezeBack"), 0.75);
+        say(textoDeLaEntrada("cOruFreezeBack"), 0.75);
         beep(note(12), 0.25, "triangle", 0.05);
         beep(note(0), 0.2, "square", 0.04);
       });
@@ -912,7 +913,7 @@ export async function oruroPixi(names: string[], winners: readonly number[], bea
     }
     // Camino al Socavón.
     const lastExit = P.arches.length ? (P.arches[P.arches.length - 1] as Arch).tExit : P.T_GO;
-    once("socavonView", tAll >= lastExit + 1.0 && tAll < P.T_SOCAVON - 0.3 && tAll - lastSay > 0.6, () => say(t("cOruLast"), 0.75));
+    once("socavonView", tAll >= lastExit + 1.0 && tAll < P.T_SOCAVON - 0.3 && tAll - lastSay > 0.6, () => say(textoDeLaEntrada("cOruLast"), 0.75));
     // El contrapunto.
     if (riv) {
       once("duel", tAll >= P.T_SOCAVON, () => {
@@ -922,7 +923,7 @@ export async function oruroPixi(names: string[], winners: readonly number[], bea
           d.strike = undefined;
           d.prize = undefined;
         }
-        say(L.cOruDuel(...enOrden(corto(winnerIdx), corto(rivalIdx))), 0.8);
+        say(deLaEntrada().cOruDuel(...enOrden(corto(winnerIdx), corto(rivalIdx))), 0.8);
       });
       P.jumps.forEach((j, i) => {
         once(`jump${i}`, tAll >= j.t, () => {
@@ -933,7 +934,7 @@ export async function oruroPixi(names: string[], winners: readonly number[], bea
           once(`trip${i}`, tAll >= j.t + jumpLen(i) * 0.55, () => {
             beep(note(2), 0.16, "triangle", 0.045);
             setTimeout(() => beep(note(1), 0.12, "triangle", 0.04), 90);
-            if (j.stumble === "big" && !(sc && sc.who === j.who && Math.abs(sc.t - j.t) < 0.01)) say(L.cOruTrip(corto(j.who)), 0.85);
+            if (j.stumble === "big" && !(sc && sc.who === j.who && Math.abs(sc.t - j.t) < 0.01)) say(deLaEntrada().cOruTrip(corto(j.who)), 0.85);
             if (j.stumble === "big") cam.shake(7 * S.u());
           });
         }
@@ -1752,7 +1753,7 @@ export async function oruroPixi(names: string[], winners: readonly number[], bea
     drawDrum(g, bph, frozen);
     drawTags(g, bw, bh + hMarcas);
     const k0 = exitsDone + (phase === "walk" && exitsDone < P.arches.length ? 1 : 0);
-    blockText.text = phase === "walk" && P.arches.length ? T[getLang()].cOruBlock(clamp(k0, 1, P.arches.length), P.arches.length) : "";
+    blockText.text = phase === "walk" && P.arches.length ? deLaEntrada().cOruBlock(clamp(k0, 1, P.arches.length), P.arches.length) : "";
     blockPlate.clear();
     if (blockText.text) {
       const pw = blockText.width + 16 * k, ph = blockText.height + 8 * k;

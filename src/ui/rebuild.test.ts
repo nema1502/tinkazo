@@ -1,12 +1,16 @@
 import { describe, expect, it, vi } from "vitest";
+import { MARCA_DE_ANTES, quitarNumeracion } from "./csv";
 import { motivoTexto, nombresParaMostrar, rearmar } from "./rebuild";
-import { getLang, T } from "../i18n";
+import { textosDeRearmar } from "./rebuild-textos";
+import { comasPorJuntar } from "../comas";
 import { ajustarAlTope, repartir } from "../participaciones";
 import { canonicalList, listHash } from "../protocol/canonical";
 import { bytesToHex } from "../protocol/drand";
 import { decodeProof } from "../protocol/proof";
 import { network } from "../stellar/config";
 import type { Entry } from "./history";
+import { leerLista, separarPersonas } from "./lista-pegada";
+import { buildList, initialState } from "./quienes-entran";
 
 // Rearmar arma la lista de una planilla como la ventana de importar (`importer.ts`). Esa ventana dibuja las caras con
 // `avatar`, de un módulo que lee la dirección de la página al cargarse, y acá no hay página.
@@ -137,6 +141,180 @@ describe("rearmar el comprobante con un archivo elegido", () => {
   });
 });
 
+describe("rearmar con lo que se pegó sin acomodar", () => {
+  const CHAT = "[10:21, 24/12/2026] María Quispe: yo quiero\n[10:22, 24/12/2026] Jorge Mamani: yo\n[10:23, 24/12/2026] Lucía Flores: anotame";
+  it.each([
+    ["los nombres en un renglón", "María Quispe, Jorge Mamani y Lucía Flores"],
+    ["un chat", CHAT],
+    ["el texto de una página", `Leer más\n${LISTA}\nhttps://example.org`],
+    ["lo que se separó con un toque", "María Quispe, Jorge Mamani\nLucía Flores"],
+    ["un texto de una página con el apellido detrás de la coma", "Leer más\nMaría, Quispe\nJorge, Mamani\nLucía Flores"],
+    ["un texto de una página con varias personas en un renglón", "Leer más\nMaría Quispe, Jorge Mamani\nLucía Flores"],
+    ["una persona en cada columna", "María Quispe;Jorge Mamani\nLucía Flores;"],
+    ["el rótulo en el mismo renglón", "Participantes María Quispe, Jorge Mamani\nLucía Flores"],
+    ["un saludo con los nombres al lado", "Buenas, anoten a María Quispe, Jorge Mamani\nLucía Flores"],
+    ["los nombres con su dirección", "\"María Quispe\" <maria@example.org>, Jorge Mamani <jorge@example.org>\nLucía Flores"],
+    ["los apellidos numerados", "1. María, Quispe\n2. Jorge, Mamani\n3. Lucía, Flores"],
+    ["un texto en minúsculas con el arreglo prendido", "Leer más\nmaría quispe\njorge mamani\nlucía flores"],
+  ])("%s coincide con lo sellado, pegado o en un archivo", async (_que, texto) => {
+    expect((await rearmar(fila(), texto, BASE)).ok).toBe(true);
+    expect((await rearmar(fila(), texto, BASE, true)).ok).toBe(true);
+  });
+
+  it.each<[string, string, string[]]>([
+    ["con título y «(yo)», que al pegar se lee dos veces", "Participantes: Ana Paz (yo), Beto Luna, Carla Roca", ["Ana Paz", "Beto Luna", "Carla Roca"]],
+    ["con título y «(yo)», elegida de un archivo", "Participantes: Ana Paz (yo), Beto Luna, Carla Roca", ["Ana Paz (yo)", "Beto Luna", "Carla Roca"]],
+    ["dos con su dato en un renglón, debajo de lo que parecía un encabezado", "Ana Paz, Ventas; Beto Luna, 5to", ["Ana Paz", "Beto Luna"]],
+    ["un renglón con «y» debajo de su título, separado con un toque", "Lista para el sorteo:\nRojas y Beto y Juan", ["Rojas", "Beto", "Juan"]],
+  ])("%s", async (_que, texto, nombres) => {
+    expect((await rearmar(fila({ listHash: bytesToHex(listHash(nombres)), count: nombres.length }), texto, BASE)).ok).toBe(true);
+  });
+
+  it("de unos equipos con su gente se encuentra lo sellado, sean las personas o los equipos", async () => {
+    const texto = "Los Tigres: Ana Paz, Beto Luna\nLos Pumas: Carla Roca, Dani Flores";
+    for (const nombres of [["Ana Paz", "Beto Luna", "Carla Roca", "Dani Flores"], ["Los Tigres", "Los Pumas"]]) {
+      expect((await rearmar(fila({ listHash: bytesToHex(listHash(canonicalList(nombres.join("\n")))), count: nombres.length }), texto, BASE)).ok, nombres.join()).toBe(true);
+    }
+  });
+
+  it("si se sumó lo que había quedado aparte, también la encuentra", async () => {
+    const nombres = [...canonicalList(LISTA), "+591 700 12345"];
+    const r = await rearmar(fila({ listHash: bytesToHex(listHash(nombres)), count: 4 }), `${CHAT}\n[10:24, 24/12/2026] +591 700 12345: yo`, BASE);
+    expect(r.ok).toBe(true);
+    // Con Sumar el teléfono entra él, y la lista de premios sigue aparte.
+    const conPremios = await rearmar(fila({ listHash: bytesToHex(listHash(nombres)), count: 4 }), `${CHAT}\n[10:24, 24/12/2026] +591 700 12345: Premios:\n1. Licuadora\n2. Plancha`, BASE);
+    expect(conPremios.ok).toBe(true);
+  });
+
+  it("si se marcó a mano solo uno de los apartados, o se destildó a alguien, también la encuentra", async () => {
+    const texto = `${CHAT}\n[10:24, 24/12/2026] Dani: ganaron ayer\nAna Paz\nCarla Roca`;
+    const sellada = (nombres: string[]): Entry => fila({ listHash: bytesToHex(listHash(canonicalList(nombres.join("\n")))), count: nombres.length });
+    const propuestos = [...LISTA.split("\n"), "Dani"];
+    expect((await rearmar(sellada([...propuestos, "Ana Paz"]), texto, BASE)).ok).toBe(true);
+    expect((await rearmar(sellada([...propuestos, "Carla Roca"]), texto, BASE)).ok).toBe(true);
+    expect((await rearmar(sellada(propuestos.slice(1)), texto, BASE)).ok).toBe(true);
+  });
+
+  describe("si en la ventana se tocó a alguien y después se respondió por las comas", () => {
+    const sellada = (nombres: string[]): Entry => fila({ listHash: bytesToHex(listHash(nombres)), count: nombres.length });
+    const PREMIOS = "Participantes:\nQuispe, María\nMamani, Jorge\nCarla Roca\nPremios:\nLicuadora\nWayra";
+    it("se marcó a un apartado", async () => {
+      expect([...(leerLista(PREMIOS).tabla?.aparte?.values() ?? [])]).toContain("otraLista");
+      for (const nombres of [
+        ["Quispe María", "Mamani Jorge", "Carla Roca", "Wayra"],
+        ["Quispe", "Mamani", "Carla Roca", "Wayra"],
+        ["Quispe", "María", "Mamani", "Jorge", "Carla Roca", "Wayra"],
+        // Que sí a un renglón y que no al otro.
+        ["Quispe María", "Mamani", "Carla Roca", "Wayra"],
+      ]) expect((await rearmar(sellada(nombres), PREMIOS, BASE)).ok, nombres.join()).toBe(true);
+    });
+    it("se destildó a uno de los propuestos", async () => {
+      for (const nombres of [["Quispe María", "Mamani Jorge"], ["Quispe", "Mamani"], ["Quispe", "María", "Mamani", "Jorge"]]) expect((await rearmar(sellada(nombres), PREMIOS, BASE)).ok, nombres.join()).toBe(true);
+    });
+    it("con el toque que suma a quienes escribieron, aunque sean muchos", async () => {
+      const autores = "Ana Paz,Beto Luna,Dani Flores,Eva Vega,Fito Soria,Gabi Rojas,Hugo Paz,Inés Luna,Juan Roca,Karen Vega,Luis Soria,Mario Rojas".split(",");
+      const texto = [`[10:00, 24/12/2026] ${autores[0]}: Participantes:\n1. Quispe, María\n2. Mamani, Jorge\n3. Choque, Lucía`, ...autores.slice(1).map((a, i) => `[10:${10 + i}, 24/12/2026] ${a}: jajaja`)].join("\n");
+      expect([...(leerLista(texto).tabla?.aparte?.values() ?? [])]).toEqual(autores.map(() => "autor"));
+      expect((await rearmar(sellada(["Quispe María", "Mamani Jorge", "Choque Lucía", ...autores]), texto, BASE)).ok).toBe(true);
+    });
+    describe("con mil personas con coma", () => {
+      const mil = Array.from({ length: 1000 }, (_, i) => ["Mamani", "Quispe", "Choque", "Rojas"][i % 4] + " Q" + [...String(i)].map((c) => "abcdefghij"[Number(c)]).join("") + ", " + ["Ana", "Beto", "Carla", "Dani"][i % 4]);
+      const texto = `Hola a todos, les paso la lista\n${mil.join("\n")}\nhttps://example.org/x`, juntas = mil.map((r) => r.replace(",", ""));
+      it("si es otra lista contesta en segundos, y no dice que es otra sin haberlo probado todo", async () => {
+        const desde = performance.now();
+        expect(await rearmar(sellada(["Otra Persona", ...juntas.slice(1)]), texto, BASE)).toEqual({ ok: false, motivo: "sinComprobar" });
+        expect(performance.now() - desde).toBeLessThan(12_000);
+      });
+      it("si se destildó a una sola se encuentra, con sí y con no a la coma", async () => {
+        for (const n of [0, 997]) for (const nombres of [juntas, mil.map((r) => r.split(",")[0] ?? "")]) expect((await rearmar(sellada(nombres.filter((_, i) => i !== n)), texto, BASE)).ok).toBe(true);
+      });
+    });
+    it("con otra lista sigue diciendo cuántos nombres trae", async () => {
+      expect(await rearmar(fila({ count: 12 }), PREMIOS, BASE)).toMatchObject({ ok: false, motivo: "cantidad" });
+    });
+  });
+
+  it("con muchos apartados también encuentra a los dos que se marcaron", async () => {
+    const texto = `${CHAT}\n[10:24, 24/12/2026] Dani: ganaron ayer\n${"ABCDEFGHIJKL".split("").map((l) => `Ana ${l}${l.toLowerCase()}`).join("\n")}`;
+    const nombres = [...LISTA.split("\n"), "Dani", "Ana Aa", "Ana Cc"];
+    expect((await rearmar(fila({ listHash: bytesToHex(listHash(canonicalList(nombres.join("\n")))), count: nombres.length }), texto, BASE)).ok).toBe(true);
+  });
+
+  describe("lo que se selló desde la ventana, tocando a uno o a dos y respondiendo lo que pregunta el cuadro", () => {
+    const sellada = (nombres: string[]): Entry => fila({ listHash: bytesToHex(listHash(nombres)), count: nombres.length });
+    it.each<[string, string, string[]]>([
+      ["destildada una y separadas las comas", "Lista de la rifa:\nEva, Eva\nMamani, Eva 4\nJuan, María, Eva\nGracias a todos", ["Mamani", "Eva 4", "Juan", "María", "Eva"]],
+      ["con un enlace que nadie marcó", "Hola a todos, les paso la lista\nMaría Choque x2\nJosé y José\nJosé, Carla, María\nRojas, María 3\nhttps://example.org/x", ["José y José", "José", "Carla", "María", "Rojas"]],
+      ["separadas, con quienes ya estaban en su renglón", "Leer más\nAna Paz, Beto Luna, Carla Roca\nAna Paz\nBeto Luna\nDani Soria", ["Ana Paz", "Beto Luna", "Carla Roca"]],
+    ])("%s", async (_que, texto, nombres) => expect((await rearmar(sellada(nombres), texto, BASE)).ok).toBe(true));
+
+    // Cada lista sale de una semilla, y lo que se sella, de las funciones que usan la ventana y el cuadro.
+    it.each(Array.from({ length: 20 }, (_, i) => [i]))("al azar, de la semilla %i: nunca dice que es otra", async (semilla) => {
+      let x = semilla * 7919 + 17;
+      const azar = (n: number): number => (x = (x * 48271) % 2147483647) % n, uno = <T,>(de: readonly T[]): T => de[azar(de.length)] as T;
+      const nombre = (): string => uno(["Ana", "Beto", "Eva", "Juan", "María", "José", "Wayra", "Ana Paz", "Beto Luna", "Mamani", "Rojas", "ana paz", "Inti"]);
+      const renglon = (): string => uno([nombre, nombre, (): string => `${nombre()}, ${nombre()}`, (): string => `${nombre()}, ${nombre()}, ${nombre()}`, (): string => `${nombre()}, ${1 + azar(4)}`, (): string => `${nombre()} y ${nombre()}`, (): string => `${nombre()} ${1 + azar(4)}`])();
+      for (let vez = 0; vez < 12; vez++) {
+        const texto = [uno(["Hola a todos", "Lista para el sorteo:", "Buenas, para el sorteo somos Wayra", "Leer más"]), ...Array.from({ length: 3 + azar(4) }, renglon), uno(["https://example.org/x", "Gracias a todos", ""])].join("\n");
+        const { tabla } = leerLista(texto);
+        if (!tabla) continue;
+        const s = initialState(tabla, ""), nameCol = uno([tabla.suggested, tabla.unida ?? tabla.suggested]), cambian = Array.from({ length: azar(3) }, () => azar(tabla.rows.length));
+        const cuadro = buildList(tabla, nameCol, s.picked.map((si, i) => si !== cambian.includes(i)), { fixCase: uno([true, false]), numberDupes: uno([true, false, false]) }).names.join("\n");
+        const comas = comasPorJuntar(cuadro).renglones, si = new Set(comas.filter(() => azar(2)));
+        for (const sello of [cuadro, comasPorJuntar(cuadro).texto, comasPorJuntar(cuadro, (r) => !si.has(r)).texto, separarPersonas(cuadro), repartir(ajustarAlTope(cuadro)) ?? cuadro]) {
+          const nombres = canonicalList(sello);
+          if (nombres.length) expect((await rearmar(sellada(nombres), texto, BASE)).ok, `${JSON.stringify(texto)} tocando ${cambian.join()}: ${nombres.join(" / ")}`).toBe(true);
+        }
+      }
+    });
+    it("de una planilla donde se destildó a mano, y quedaron tantos como los que fueron, tampoco", async () => {
+      const planilla = "name,email,checked_in_at\nAna Paz,a@example.org,1\nBeto Luna,b@example.org,1\nCarla Roca,c@example.org,\nDani Soria,d@example.org,";
+      expect((await rearmar(sellada(["Ana Paz", "Carla Roca"]), planilla, BASE, true)).ok).toBe(true);
+    });
+  });
+
+  it("un sorteo de antes con una lista de turnos, donde la hora perdía sus primeras cifras, también", async () => {
+    const texto = "10:30 - Ana Paz\n11:00 - Beto Luna\n12:15 - Carla Roca", deEntonces = ["30 - Ana Paz", "00 - Beto Luna", "15 - Carla Roca"], ahora = texto.split("\n");
+    for (const nombres of [deEntonces, ahora]) expect((await rearmar(fila({ listHash: bytesToHex(listHash(canonicalList(nombres.join("\n")))), count: 3 }), texto, BASE)).ok).toBe(true);
+  });
+
+  it("un sorteo de antes que se selló con el título y con los dibujos de cada nombre también, y uno de ahora", async () => {
+    const texto = "*Sorteo del barrio* 🎁\n1. Ana Paz 🎉\n2. Beto Luna ✅\n3. Carla Roca", deEntonces = ["*Sorteo del barrio* 🎁", "Ana Paz 🎉", "Beto Luna ✅", "Carla Roca"], ahora = ["Ana Paz", "Beto Luna ✅", "Carla Roca"];
+    for (const nombres of [deEntonces, ahora]) expect((await rearmar(fila({ listHash: bytesToHex(listHash(canonicalList(nombres.join("\n")))), count: nombres.length }), texto, BASE)).ok).toBe(true);
+  });
+
+  it("un texto en minúsculas que entró tal cual también", async () => {
+    const nombres = ["ana paz", "beto luna"];
+    expect((await rearmar(fila({ listHash: bytesToHex(listHash(nombres)), count: 2 }), "Leer más\nana paz\nbeto luna", BASE)).ok).toBe(true);
+  });
+
+  it("los renglones de nombres con distinta cantidad, separados con un toque, también", async () => {
+    const nombres = ["Ana Paz", "Beto Rojas", "Eva Vega", "Carla", "Dani"];
+    expect((await rearmar(fila({ listHash: bytesToHex(listHash(canonicalList(nombres.join("\n")))), count: 5 }), "Ana Paz, Beto Rojas, Eva Vega\nCarla, Dani", BASE)).ok).toBe(true);
+  });
+});
+
+describe("rearmar con otra lista", () => {
+  it("dice cuántos nombres tiene, también si trae un título y cosas aparte, y enseguida", async () => {
+    const gente = Array.from({ length: 400 }, (_, i) => `Persona ${String.fromCharCode(97 + (i % 26))}${i}`);
+    const texto = ["Lista para el sorteo", "Hola a todos", ...gente, ...Array.from({ length: 7 }, (_, i) => `https://example.org/${i}`), "Gracias"].join("\n");
+    const desde = performance.now(), r = await rearmar(fila({ count: 20 }), texto, BASE);
+    expect(r).toMatchObject({ ok: false, motivo: "cantidad" });
+    expect(performance.now() - desde).toBeLessThan(5000);
+  });
+
+  it("la que se selló sin sacarle las marcas se encuentra igual, con todas o con ninguna", async () => {
+    const texto = "1. Ana Paz ✅\n2. Beto Luna ✅\n3. Carla Roca ✅";
+    for (const nombres of [["Ana Paz", "Beto Luna", "Carla Roca"], ["Ana Paz ✅", "Beto Luna ✅", "Carla Roca ✅"]]) expect((await rearmar(fila({ listHash: bytesToHex(listHash(canonicalList(nombres.join("\n")))) }), texto, BASE)).ok).toBe(true);
+  });
+
+  it("un sorteo de antes donde entró el título con coma también", async () => {
+    for (const nombres of [["Sorteo de Navidad", "Ana Paz", "Beto Luna", "Carla"], ["Ana Paz", "Beto Luna", "Carla"]]) {
+      expect((await rearmar(fila({ listHash: bytesToHex(listHash(canonicalList(nombres.join("\n")))), count: nombres.length }), "Sorteo de Navidad, 24 de diciembre\nAna Paz\nBeto Luna\nCarla", BASE)).ok).toBe(true);
+    }
+  });
+});
+
 describe("rearmar una lista con varias participaciones por persona", () => {
   /** La fila de un sorteo sellado después de tocar Sí, usarlos con ese texto en el cuadro. */
   const selladaConSi = (cuadro: string): Entry => {
@@ -199,7 +377,7 @@ describe("rearmar con la planilla de un evento", () => {
   });
 
   it("con otra lista de la misma cantidad avisa que no es la sellada, sin contar los renglones de la planilla", async () => {
-    const r = await rearmar(selladaCon("Ana Vargas\nDiego Rojas\nLucía Flores"), LUMA, BASE, true);
+    const r = await rearmar(selladaCon("Ana Vargas\nOtra Persona\nLucía Flores"), LUMA, BASE, true);
     expect(r).toEqual({ ok: false, motivo: "huella" });
   });
 
@@ -237,6 +415,13 @@ describe("rearmar con la planilla de un evento", () => {
     expect(mostrado).not.toContain("@");
   });
 
+  it("si cada fila empieza con una hora, tampoco muestra los teléfonos ni los correos", () => {
+    const filas = ["Ana Paz", "Beto Luna", "Carla Roca"].map((n, i) => `1${i}:30,${n},7001234${i},p${i}@example.org`);
+    for (const planilla of [filas.join("\n"), ["Hora,Nombre,Celular,Correo", ...filas].join("\n")]) {
+      expect(nombresParaMostrar(planilla, 3)).toBe("Ana Paz\nBeto Luna\nCarla Roca");
+    }
+  });
+
   it("con una planilla ancha y grande que no es la sellada, cede el hilo y dice que está buscando antes de avisar", async () => {
     const columnas = Array.from({ length: 15 }, (_, c) => `col_${c}`);
     const filas = Array.from({ length: 300 }, (_, i) => [`Persona ${i}`, ...columnas.slice(1).map((_, c) => `v${(i + c) % 3}`)].join(","));
@@ -269,9 +454,9 @@ describe("rearmar con la planilla de un evento", () => {
   });
 
   it("con más repetidos de los que se prueban, no dice que la lista es otra: dice que no se pudo comprobar", async () => {
-    const nombres = ["Ana Vargas", "Beto Rojas", "Carla Flores", "Diego Mamani", "Eva Choque"];
+    const nombres = ["Ana Vargas", "Beto Rojas", "Carla Flores", "Diego Mamani", "Eva Choque", "Fito Soria", "Gabi Vega"];
     const planilla = ["name,email", ...nombres.flatMap((n, i) => [`${n},a${i}@example.org`, `${n},b${i}@example.org`])].join("\n");
-    // En la ventana se dijo que cuatro de los cinco repetidos son personas distintas.
+    // En la ventana se dijo que cuatro de los siete repetidos son personas distintas.
     const sellada = nombres.flatMap((n, i) => (i < 4 ? [n, `${n} (2)`] : [n])).join("\n");
     const r = await rearmar(selladaCon(sellada), planilla, BASE, true);
     expect(r).toEqual({ ok: false, motivo: "sinComprobar" });
@@ -285,6 +470,33 @@ describe("rearmar con la planilla de un evento", () => {
     const r = await rearmar(selladaCon(siete), LUMA, BASE, true);
     // La planilla tiene seis renglones con el encabezado, pero cinco personas.
     expect(r).toEqual({ ok: false, motivo: "cantidad", cuantos: 5 });
+  });
+});
+
+describe("rearmar lo que se pegó con un título, o de un chat (#593)", () => {
+  const de = (nombres: string[]): Entry => fila({ count: nombres.length, listHash: bytesToHex(listHash(nombres)) });
+
+  it.each(["Participantes Wayra, Inti", "Nombres Rifa Solidaria, Navidad", "Participantes Feria Navidad, Stand Central", "Nombre del Barrio, Ana"])("%s: el sorteo de antes, que sacaba ese renglón, se encuentra", async (titulo) => {
+    expect((await rearmar(de(["Ana Quispe", "Luis Mamani", "Rosa Flores"]), `${titulo}\nAna Quispe\nLuis Mamani\nRosa Flores`, BASE)).ok).toBe(true);
+  });
+
+  it.each<[string, (i: number, quien: string) => string]>([
+    ["con guion", (i, q) => `10:${10 + i} - ${q}: yo`], ["entre corchetes", (i, q) => `[10:${10 + i}] ${q}: yo`], ["el de una videollamada", (i, q) => `10:${10 + i}:12 From ${q} to Everyone: yo`],
+  ])("un chat %s que se selló como antes, con la hora cortada, se encuentra", async (_como, renglon) => {
+    const quienes = ["Ana Paz", "Beto Luna", "Carla Roca", "Dani Soria"], chat = quienes.map((q, i) => renglon(i, q)).join("\n");
+    const deAntes = canonicalList(quitarNumeracion(chat, MARCA_DE_ANTES).text);
+    expect(deAntes[0]).toMatch(/^\d\d/);
+    expect((await rearmar(de(deAntes), chat, BASE)).ok).toBe(true);
+  });
+
+  it("una planilla de nombre y cuántas veces con su total se encuentra, sellada con él o sin él", async () => {
+    const planilla = "Nombre, Boletos\nAna Paz, 2\nBeto Luna, 1\nTotal, 3", sinTotal = repartir("Ana Paz, 2\nBeto Luna, 1") ?? "";
+    for (const nombres of [canonicalList(sinTotal), ["Ana Paz", "Beto Luna"], ["Ana Paz", "Beto Luna", "Total"]]) expect((await rearmar(de(nombres), planilla, BASE, true)).ok, nombres.join()).toBe(true);
+  });
+
+  it("si es otra lista, un chat dice cuántas personas tiene, y no cuántos minutos duró", async () => {
+    const chat = Array.from({ length: 30 }, (_, i) => `[10:0${i % 8}, 24/12/2026] Persona ${String.fromCharCode(65 + i % 26)}${i}: yo`).join("\n");
+    for (const n of [28, 20, 5]) expect(await rearmar(de(Array.from({ length: n }, (_, i) => `Otra ${i}`)), chat, BASE), String(n)).toEqual({ ok: false, motivo: "cantidad", cuantos: 30 });
   });
 });
 
@@ -313,14 +525,14 @@ describe("rearmar el comprobante de un sorteo que está en un contrato anterior"
 
 describe("el aviso de cuántos nombres tiene la lista", () => {
   it("dice nombre en singular cuando es uno, en los dos idiomas", () => {
-    expect(T.es.histRebuildCount(1, 3)).toBe("Esa lista tiene 1 nombre y ese sorteo tenía 3.");
-    expect(T.es.histRebuildCount(4, 1)).toBe("Esa lista tiene 4 nombres y ese sorteo tenía 1.");
-    expect(T.en.histRebuildCount(1, 3)).toBe("That list has 1 name and that draw had 3.");
-    expect(T.en.histRebuildCount(4, 1)).toBe("That list has 4 names and that draw had 1.");
+    expect(textosDeRearmar("es").histRebuildCount(1, 3)).toBe("Esa lista tiene 1 nombre y ese sorteo tenía 3.");
+    expect(textosDeRearmar("es").histRebuildCount(4, 1)).toBe("Esa lista tiene 4 nombres y ese sorteo tenía 1.");
+    expect(textosDeRearmar("en").histRebuildCount(1, 3)).toBe("That list has 1 name and that draw had 3.");
+    expect(textosDeRearmar("en").histRebuildCount(4, 1)).toBe("That list has 4 names and that draw had 1.");
   });
 
   it("la pantalla usa ese aviso, y el de no poder comprobar la lista", () => {
-    const L = T[getLang()];
+    const L = textosDeRearmar();
     expect(motivoTexto({ ok: false, motivo: "cantidad", cuantos: 1 }, 3)).toBe(L.histRebuildCount(1, 3));
     expect(motivoTexto({ ok: false, motivo: "sinComprobar" }, 3)).toBe(L.histRebuildNoSe);
     expect(motivoTexto({ ok: false, motivo: "cancelado" }, 3)).toBe("");

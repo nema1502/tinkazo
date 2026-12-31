@@ -8,7 +8,6 @@ import { T } from "../i18n";
  * (los varios premios salen uno tras otro con un solo sello). Sin la bandera, las cuatro tarjetas de siempre.
  */
 vi.mock("../contar", () => ({ contar: () => undefined }));
-vi.mock("./siguiente", () => ({ pasoActual: () => 1 }));
 
 const html = readFileSync("index.html", "utf8");
 
@@ -27,7 +26,7 @@ async function abrir(conBandera: boolean, lang: "es" | "en" = "es"): Promise<voi
   window.matchMedia = ((q: string) => ({ matches: false, media: q, addEventListener: () => undefined, removeEventListener: () => undefined })) as never;
   (await import("../i18n")).setLang(lang);
   const m = await import("./tutorial");
-  m.initTutorial();
+  m.initTutorial(() => 1);
   m.abrirTutorial("button");
 }
 
@@ -63,7 +62,7 @@ describe("C\u00f3mo se usa por momentos", () => {
     window.matchMedia = ((q: string) => ({ matches: false, media: q, addEventListener: () => undefined, removeEventListener: () => undefined })) as never;
     (await import("../i18n")).setLang("es");
     const m = await import("./tutorial");
-    m.initTutorial();
+    m.initTutorial(() => 1);
     m.abrirTutorial("button");
     expect(document.querySelector('.como-tarjeta[aria-current="step"]')?.getAttribute("data-paso")).toBe("2");
   });
@@ -78,7 +77,7 @@ describe("C\u00f3mo se usa por momentos", () => {
     window.matchMedia = ((q: string) => ({ matches: false, media: q, addEventListener: () => undefined, removeEventListener: () => undefined })) as never;
     (await import("../i18n")).setLang("es");
     const m = await import("./tutorial");
-    m.initTutorial();
+    m.initTutorial(() => 1);
     // Las tarjetas ya son tres desde que se arma, aunque nadie lo haya abierto.
     expect(document.getElementById("como-titulo")?.textContent).toBe(T.es.momComoT);
     m.abrirTutorial("button");

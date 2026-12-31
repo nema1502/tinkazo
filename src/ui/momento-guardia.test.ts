@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { T } from "../i18n";
+import "../games/lore";
 import {
   type Aparicion,
   type Guardia,

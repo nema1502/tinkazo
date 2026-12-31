@@ -60,6 +60,10 @@ describe("el grupo vocabulario", () => {
   });
   it("el relator dentro de un juego tampoco dice gana", () => {
     expect(reglasQueFallan(texto("¡Gana quien llegue!", { archivo: "src/games/x.ts", juego: "race" }))).toContain("stand-relator");
+    // «won't» no habla de quien ganó.
+    const enIngles = (t) => reglasQueFallan(texto(t, { archivo: "src/games/x.ts", juego: "race", idioma: "en" }));
+    expect(enIngles("Ana won!")).toContain("stand-relator");
+    expect(enIngles("It won't stop!")).not.toContain("stand-relator");
     expect(reglasQueFallan(texto("Gana quien llegue", { archivo: "src/i18n.ts", clave: "jgRaceB", juego: "race" }))).toEqual([]);
   });
   it("el punto medio, en todo", () => {

@@ -5,8 +5,11 @@
  * Primero van todas las claves en español y después todas en inglés, en el mismo orden.
  */
 
+import { TEXTOS_FRENO } from "./textos-freno";
+
 export const TEXTOS_SALA_CAMPANA: { es: Record<string, string>; en: Record<string, string> } = {
   es: {
+    ...TEXTOS_FRENO.es,
     cpoTitulo: "Campaña de una empresa",
     cpoElegirLinea: "Elegí el archivo de tu campaña.",
     cpoElegir: "Elegir el archivo",
@@ -39,7 +42,6 @@ export const TEXTOS_SALA_CAMPANA: { es: Record<string, string>; en: Record<strin
     cpoAbriendo: "Abriendo…",
     cpoOtroArchivo: "Elegir otro archivo",
     cpoOlvidarAviso: "Si la dejás ahora, los celulares que todavía no recibieron su aviso se quedan sin verlo.",
-    cpoEntraCon: "Entrá con la cuenta que termina en {fin}.",
     cpoOlvidarT: "¿Dejar esta campaña?",
     cpoOlvidarSi: "Sí, dejarla",
     cpoOlvidarGente1: "Hay 1 persona anotada. Si la dejás, se queda sin sorteo.",
@@ -80,7 +82,6 @@ export const TEXTOS_SALA_CAMPANA: { es: Record<string, string>; en: Record<strin
     cpoCerrarLinea: "Nadie más va a poder anotarse.",
     cpoCerrarCon: "Cerrar con {n} personas",
     cpoSeguirAbierta: "Seguir abierta",
-    cpoPocos: "Hacen falta al menos dos personas.",
     cpoCerradaT: "Lista cerrada",
     cpoNoLeyo: "No se pudo leer toda la lista.",
     cpoReabrir: "Volver a abrir la lista",
@@ -100,7 +101,6 @@ export const TEXTOS_SALA_CAMPANA: { es: Record<string, string>; en: Record<strin
     cpoPaseRechazado: "La sala no acepta este panel. Elegí otro archivo.",
     cpoLeyendo: "Leyendo la lista completa…",
     cpoEnElSorteo: "{n} personas en el sorteo. Al sellar, empieza el show en pantalla completa.",
-    cpoPocosPremios: "Hacen falta al menos {n} personas.",
     cpoPocosMas15: "Hacen falta al menos {n} personas. Tocá 15 minutos más para que entren.",
     cpoListaSellada: "El sorteo ya tiene una lista sellada.",
     cpoCambiarCuenta: "Cambiar de cuenta",
@@ -110,7 +110,6 @@ export const TEXTOS_SALA_CAMPANA: { es: Record<string, string>; en: Record<strin
     cpoComprobando: "Comprobando si los celulares ya lo saben…",
     cpoCelularesSellada: "Los celulares ya saben que la lista quedó sellada.",
     cpoTarde: "No llegamos a tiempo. Sellá de nuevo.",
-    cpoListaCambio: "La lista cambió. Volvé a pasarla.",
     cpoGanadorasN: "El sorteo tiene que tener {n} ganadoras, como dice la campaña.",
     cpoGanadoras1: "El sorteo tiene que tener 1 ganadora, como dice la campaña.",
     cpoAvisarCelulares: "Avisar a los celulares",
@@ -126,8 +125,6 @@ export const TEXTOS_SALA_CAMPANA: { es: Record<string, string>; en: Record<strin
     cpoAvisaleATinkazo: "Si alguien no puede recibir, avisale a Tinkazo.",
     cpoVersionDistinta: "Esta página no es la de la campaña. Actualizala.",
     cpoSelloPorConfirmar: "Hay un sello por confirmar. Sellá la lista ya.",
-    cpoSinSelloNo: "Una campaña no sigue sin sello. Sellá la lista de nuevo.",
-    cpoSinCuenta: "Conectá una cuenta en el modo de la campaña para sellar.",
     cpoNoComprobo: "No pudimos comprobar si los celulares ya lo saben.",
     cpoAvisoRoto: "No pudimos avisar a los celulares. Avisale a Tinkazo.",
     cpoCmCargarT: "Cargá {total} dólares digitales",
@@ -358,6 +355,7 @@ export const TEXTOS_SALA_CAMPANA: { es: Record<string, string>; en: Record<strin
     cpoQuitando: "Quitando a una persona. Podés deshacerlo.",
   },
   en: {
+    ...TEXTOS_FRENO.en,
     cpoTitulo: "Company campaign",
     cpoElegirLinea: "Choose your campaign file.",
     cpoElegir: "Choose the file",
@@ -390,7 +388,6 @@ export const TEXTOS_SALA_CAMPANA: { es: Record<string, string>; en: Record<strin
     cpoAbriendo: "Opening…",
     cpoOtroArchivo: "Choose another file",
     cpoOlvidarAviso: "If you leave now, phones that have not received their notice yet will not see it.",
-    cpoEntraCon: "Sign in with the account ending in {fin}.",
     cpoOlvidarT: "Leave this campaign?",
     cpoOlvidarSi: "Yes, leave it",
     cpoOlvidarGente1: "1 person has signed up. If you leave it, they are left without a draw.",
@@ -431,7 +428,6 @@ export const TEXTOS_SALA_CAMPANA: { es: Record<string, string>; en: Record<strin
     cpoCerrarLinea: "Nobody else will be able to sign up.",
     cpoCerrarCon: "Close with {n} people",
     cpoSeguirAbierta: "Keep it open",
-    cpoPocos: "At least two people are needed.",
     cpoCerradaT: "List closed",
     cpoNoLeyo: "Couldn't read the whole list.",
     cpoReabrir: "Reopen the list",
@@ -451,7 +447,6 @@ export const TEXTOS_SALA_CAMPANA: { es: Record<string, string>; en: Record<strin
     cpoPaseRechazado: "The room does not accept this panel. Choose another file.",
     cpoLeyendo: "Reading the full list…",
     cpoEnElSorteo: "{n} people in the draw. Once you seal, the show starts in full screen.",
-    cpoPocosPremios: "At least {n} people are needed.",
     cpoPocosMas15: "At least {n} people are needed. Tap 15 more minutes so more can join.",
     cpoListaSellada: "The draw already has a sealed list.",
     cpoCambiarCuenta: "Switch account",
@@ -461,7 +456,6 @@ export const TEXTOS_SALA_CAMPANA: { es: Record<string, string>; en: Record<strin
     cpoComprobando: "Checking whether the phones already know…",
     cpoCelularesSellada: "Phones now know the list is sealed.",
     cpoTarde: "We didn't make it in time. Seal again.",
-    cpoListaCambio: "The list changed. Put it in again.",
     cpoGanadorasN: "The draw must have {n} winners, as the campaign says.",
     cpoGanadoras1: "The draw must have 1 winner, as the campaign says.",
     cpoAvisarCelulares: "Tell the phones",
@@ -477,8 +471,6 @@ export const TEXTOS_SALA_CAMPANA: { es: Record<string, string>; en: Record<strin
     cpoAvisaleATinkazo: "If someone can't receive, let Tinkazo know.",
     cpoVersionDistinta: "This page isn't the campaign's. Refresh it.",
     cpoSelloPorConfirmar: "A seal is waiting to be confirmed. Seal the list now.",
-    cpoSinSelloNo: "A campaign can't go on without a seal. Seal the list again.",
-    cpoSinCuenta: "Connect an account in the campaign's mode to seal.",
     cpoNoComprobo: "We couldn't check whether the phones already know.",
     cpoAvisoRoto: "We couldn't tell the phones. Let Tinkazo know.",
     cpoCmCargarT: "Load {total} digital dollars",

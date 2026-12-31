@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ImportResult } from "../importer";
+import type { ImportResult } from "../importer-estado";
 
 /**
  * Volver a editar la selección de un archivo importado (Editar selección, `#csv-edit`) con la herramienta por momentos: lo que
@@ -11,9 +11,9 @@ import type { ImportResult } from "../importer";
  * por una de mentira que devuelve la selección que la prueba elige: lo que se mira es qué queda en el cuadro.
  */
 const h = vi.hoisted(() => ({ elegir: null as ((r: ImportResult) => void) | null }));
-vi.mock("../importer", async (orig) => ({
-  ...(await orig<typeof import("../importer")>()),
-  openImporter: (_s: unknown, alElegir: (r: ImportResult) => void) => {
+vi.mock("../importer-estado", async (orig) => ({
+  ...(await orig<typeof import("../importer-estado")>()),
+  abrirVentana: (_s: unknown, alElegir: (r: ImportResult) => void) => {
     h.elegir = alElegir;
   },
 }));
@@ -40,7 +40,8 @@ it("el título de Luma se propone recién al confirmar y se retira al cambiar de
   const alProponer = (e: Event) => propuestas.push((e as CustomEvent<string>).detail);
   document.addEventListener("tinkazo:propuesta-luma", alProponer);
   try {
-    const { detectSource, parseTable } = await import("../csv");
+    const { parseTable } = await import("../csv");
+    const { detectSource } = await import("../quienes-entran");
     const archivo = "name,guest_id,checked_in_at,event_name\nAna,1,10:00,Feria Sur\nBeto,2,10:01,Feria Sur";
     const source = detectSource(parseTable(archivo)!);
     expect(source).toBe("luma");

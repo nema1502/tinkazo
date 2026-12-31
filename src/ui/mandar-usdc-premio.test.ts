@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { Keypair } from "@stellar/stellar-sdk";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { setLang, t } from "../i18n";
-import { textos } from "../idioma";
+import { setLang } from "../i18n";
+import { textoDelEnvio as t } from "./mandar-usdc-textos";
 import { USDC_MAINNET } from "../stellar/pagos";
 import type { CostoDelRetiro } from "../stellar/pagos-regla";
 import type { CuentaMirada, LecturaDeCuenta } from "../stellar/usdc-cuenta";
@@ -631,8 +631,8 @@ describe("los textos del premio puesto", () => {
   };
   const idiomas = ["es", "en"] as const;
   const delIdioma = (lang: "es" | "en", clave: string): string => {
-    const valor = textos(lang)[clave];
-    return typeof valor === "string" ? valor : "";
+    const valor = t(clave, lang);
+    return valor === clave ? "" : valor;
   };
 
   it("todos están en español y en inglés, con el texto acordado", () => {
