@@ -88,6 +88,8 @@ export type ManejadorDePagar = ((fila: FilaPagable, caja: HTMLElement, alTermina
    * panel de la sesión propia antes de volver a ella (`pagos-resultado.ts`). Solo mira, al instante.
    */
   enUso?: (fila: FilaPagable) => boolean;
+  /** Si el pago de una fila salió desde acá, aunque la red todavía no lo muestre o no conteste. */
+  pagado?: (fila: FilaPagable) => boolean;
 };
 
 export interface PanelDeGanadores {
@@ -97,6 +99,8 @@ export interface PanelDeGanadores {
   repasar(): void;
   /** Ese premio ya se pagó, o su pago está en camino o en duda. */
   conPago(puesto: number): boolean;
+  /** Ese premio ya se pagó: lo dice la red, o el pago salió desde acá. */
+  pagado(puesto: number): boolean;
   /** Cómo está cada premio ahora, por puesto. */
   estados(): ReadonlyMap<number, EstadoDeFila>;
 }
@@ -322,9 +326,14 @@ export function montarGanadores(raiz: HTMLElement, op: OpcionesDeGanadores): Pan
     for (const f of filas) pintarFila(f);
   }
 
+  /** Ya se pagó: lo dice la red, o el pago salió desde acá. */
+  function pagado(f: Fila): boolean {
+    const fila = f.estado.tipo === "pagado" ? null : filaPagableDe(f);
+    return f.estado.tipo === "pagado" || (fila !== null && op.pagar?.pagado?.(fila) === true);
+  }
   /** Ya se pagó, o su pago está en camino o en duda. */
   function conPago(f: Fila): boolean {
-    if (f.estado.tipo === "pagado" || f.sinConfirmar) return true;
+    if (pagado(f) || f.sinConfirmar) return true;
     const fila = filaPagableDe(f);
     return fila !== null && op.pagar?.enUso?.(fila) === true;
   }
@@ -391,8 +400,10 @@ export function montarGanadores(raiz: HTMLElement, op: OpcionesDeGanadores): Pan
     } catch {
       lectura = { tipo: "sin-consulta" } as const;
     }
-    f.estado = estadoDelPago(lectura, op.sorteoEn, ahora());
-    f.sinConfirmar = f.estado.tipo !== "pagado" && (await leerSinConfirmar(f));
+    const estado = estadoDelPago(lectura, op.sorteoEn, ahora());
+    // Las dos cosas juntas: mientras se averigua si quedó en duda, la fila no pasa por Pendiente.
+    f.sinConfirmar = estado.tipo !== "pagado" && (await leerSinConfirmar(f));
+    f.estado = estado;
     pintarFila(f);
     pintarCabecera();
     // Quien no está y ya cobró vuelve a la lista: eso se tiene que ver.
@@ -464,6 +475,8 @@ export function montarGanadores(raiz: HTMLElement, op: OpcionesDeGanadores): Pan
           fila,
           f.caja,
           (yaEstaba) => {
+            // Si salió se sabe ya, sin esperar a la red: ese premio no se vuelve a sortear.
+            repasar();
             // Un pago que ya estaba en la red se muestra al instante. Uno que acaba de salir, en unos segundos.
             if (yaEstaba === true) void consultar(f, true);
             else setTimeout(() => void consultar(f, true), 2500);
@@ -492,6 +505,7 @@ export function montarGanadores(raiz: HTMLElement, op: OpcionesDeGanadores): Pan
     actualizar,
     repasar,
     conPago: (puesto) => filas.some((f) => f.g.puesto === puesto && conPago(f)),
+    pagado: (puesto) => filas.some((f) => f.g.puesto === puesto && pagado(f)),
     estados: () => new Map(filas.map((f) => [f.g.puesto, f.estado])),
   };
 }

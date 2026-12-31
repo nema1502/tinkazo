@@ -153,6 +153,11 @@ export interface Drawn {
    * nuevo al final, con otro sello. No cambia este sorteo ni su comprobante.
    */
   ausentes?: number[];
+  /**
+   * Los lugares cuyo premio ya se pagó, o cuyo pago está en camino o en duda (`ui/pagos-resultado.ts`). Quedan con el resultado: al recargar,
+   * o si la red no contesta, un premio pagado no vuelve a sortearse mientras se averigua.
+   */
+  pagos?: Record<number, "pagado" | "en-duda">;
 }
 
 /** Estado de la pantalla principal. Un solo sorteo por carga de página. */

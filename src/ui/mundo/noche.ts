@@ -57,6 +57,8 @@ interface Paso {
   drawn: Drawn;
   /** Quiénes no estaban, uno por premio que se sortea de nuevo (`LoQueSeDeja`). */
   faltaron: readonly string[];
+  /** De qué lugares eran esos premios. Lo guardado antes de anotarlos no los tiene. */
+  lugares?: readonly number[] | undefined;
   enlace: string;
   /** Cómo quedaron la lista y los premios para el reemplazo: si cambiaron, volver los pierde y se pregunta antes. */
   quedo?: number | undefined;
@@ -98,7 +100,7 @@ export function salidasDe(frozen: Frozen, drawn: Drawn | null, vistos = drawn ? 
 
 /** Todo lo del evento: lo que quedó de los sorteos de antes y, si hay un sello, los premios de ahora. `revelado`: su primer resultado ya se vio. */
 export function loQueSale(revelado: boolean): Salida[] {
-  const antes = pila.flatMap((p) => salidasDe(p.frozen, p.drawn).filter((s) => s.quien && !p.faltaron.includes(s.quien.nombre)).map((s) => ({ ...s, anterior: true, enlace: p.enlace })));
+  const antes = pila.flatMap((p) => salidasDe(p.frozen, p.drawn).filter((s) => s.quien && !(p.lugares?.includes(s.lugar) ?? p.faltaron.includes(s.quien.nombre))).map((s) => ({ ...s, anterior: true, enlace: p.enlace })));
   if (!app.frozen) return antes;
   const de = elDeAntes()?.faltaron ?? [];
   return [...antes, ...salidasDe(app.frozen, revelado ? app.drawn : null).map((s) => ({ ...s, enLugarDe: de[s.lugar] ?? de[0] ?? "" }))];
@@ -128,6 +130,7 @@ interface Foto {
   /** El juego de todos los premios que no tienen el suyo. */
   juego?: string;
   faltaron?: readonly string[];
+  lugares?: readonly number[] | undefined;
   /** Lo guardado antes de que se pudieran marcar varios: uno solo. */
   falto?: string;
   enlace?: string;
@@ -182,7 +185,7 @@ export function recordarLaNoche(revelado: boolean): void {
   // Un sorteo de un evento del contrato nuevo no se sabe reponer desde acá. Lo anotado era de otro: al recargar pasaría por el de ahora.
   if (frozen?.v3 || pila.some((p) => p.frozen.v3)) return olvidarLoAnotado();
   const cuenta = deQuienEs();
-  const ahora = [cuenta, frozen?.listHash, frozen?.ts, String(frozen?.raffleId), drawn?.beacon.round, drawn?.revelados, drawn?.guardado, drawn?.ausentes, drawn?.noCoincide, drawn?.drawTx, frozen ? elDeTodos() : laMesa(), pila.length, ultimo?.quedo].join("|");
+  const ahora = [cuenta, frozen?.listHash, frozen?.ts, String(frozen?.raffleId), drawn?.beacon.round, drawn?.revelados, drawn?.guardado, drawn?.ausentes, JSON.stringify(drawn?.pagos), drawn?.noCoincide, drawn?.drawTx, frozen ? elDeTodos() : laMesa(), pila.length, ultimo?.quedo].join("|");
   if (ahora === anotado) return;
   // Con el panel de una campaña por llegar no se repuso nada: lo de antes sigue esperando y no se borra.
   if (!frozen && !pila.length && esDeUnaCampana()) return;
@@ -192,7 +195,7 @@ export function recordarLaNoche(revelado: boolean): void {
     const todo: Guardada = {
       red: network.name,
       ...(cuenta !== undefined ? { cuenta } : {}),
-      pila: pila.map((p) => ({ ...fotoDe(p.frozen, p.drawn), faltaron: p.faltaron, enlace: p.enlace, quedo: p.quedo })),
+      pila: pila.map((p) => ({ ...fotoDe(p.frozen, p.drawn), faltaron: p.faltaron, lugares: p.lugares, enlace: p.enlace, quedo: p.quedo })),
       ahora: frozen ? { ...fotoDe(frozen, drawn), juego: elDeTodos() } : null,
       ...(!frozen ? { mesa: { lista: document.querySelector<HTMLTextAreaElement>("#ta")?.value ?? "", delMayor: leerPremios() } } : {}),
     };
@@ -260,7 +263,7 @@ function contarleALaEscena(): void {
   for (const p of pila) {
     app.frozen = p.frozen;
     app.drawn = p.drawn;
-    pantalla.noEstaba({ nombres: p.faltaron, premio: p.frozen.prize });
+    pantalla.noEstaba({ nombres: p.faltaron, premio: p.frozen.prize, lugares: p.lugares });
   }
   app.frozen = frozen;
   app.drawn = drawn;
@@ -275,7 +278,7 @@ export async function reponerLaNoche(): Promise<boolean> {
   aCiegas = adentro() === null;
   try {
     for (const f of [...g.pila, ...(g.ahora ? [g.ahora] : [])]) if (g.cuenta !== undefined) cuentas.set(`${f.sello.listHash}|${f.sello.ts}`, g.cuenta);
-    const antes = g.pila.map((f) => ({ ...deLaFoto(f), faltaron: f.faltaron ?? (f.falto ? [f.falto] : []), enlace: f.enlace ?? "", quedo: f.quedo }));
+    const antes = g.pila.map((f) => ({ ...deLaFoto(f), faltaron: f.faltaron ?? (f.falto ? [f.falto] : []), lugares: f.lugares, enlace: f.enlace ?? "", quedo: f.quedo }));
     pila = antes.filter((p): p is typeof p & { drawn: Drawn } => p.drawn !== null && p.faltaron.length > 0);
     const { frozen, drawn } = g.ahora ? deLaFoto(g.ahora) : { frozen: null, drawn: null };
     // Solo sobre un cuadro vacío: nunca encima de otra lista.
@@ -443,8 +446,8 @@ export function oirLaNoche(alCambiar: () => void): () => void {
   avisar = alCambiar;
   const oir = (e: Event): void => {
     if (volviendo) return;
-    const { frozen, drawn, faltaron, enlace } = (e as CustomEvent<LoQueSeDeja>).detail;
-    pila = faltaron.length ? [...pila, { frozen, drawn, faltaron, enlace }] : [];
+    const { frozen, drawn, faltaron, lugares, enlace } = (e as CustomEvent<LoQueSeDeja>).detail;
+    pila = faltaron.length ? [...pila, { frozen, drawn, faltaron, lugares, enlace }] : [];
     if (!pantallaDelShow()) sinContarle = true;
     alCambiar();
   };

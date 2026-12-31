@@ -4,6 +4,7 @@ import { cascada } from "../ventanas/cascada-prueba";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { clave } from "../../personajes/clave";
+import { podiosDe } from "../../games/tres/fiesta/pasos";
 import { HUECO_ORO } from "../../personajes/tonos";
 import { acomodarLaTabla, delMedioHaciaAfuera, dePregunta, filasDeLaFoto, pisoDeLaLista, tablaDeGanadores, vestirLaNoche, type Ganador } from "./ganaron";
 import { ponerNoEsta } from "./no-esta-en-la-tabla";
@@ -23,9 +24,13 @@ afterEach(() => {
 });
 
 describe("dónde va cada quien", () => {
-  it("la primera persona va al medio, y las demás hacia afuera", () => {
-    expect(delMedioHaciaAfuera([1, 2, 3, 4, 5])).toEqual([5, 3, 1, 2, 4]);
+  it("la primera persona va al medio, y las demás hacia afuera, del mismo lado que en el podio en 3D", () => {
+    expect(delMedioHaciaAfuera([1, 2, 3, 4, 5])).toEqual([4, 2, 1, 3, 5]);
     expect(delMedioHaciaAfuera([1])).toEqual([1]);
+    for (let n = 2; n <= 8; n++) {
+      const todos = Array.from({ length: n }, (_, k) => k), en3D = podiosDe(n);
+      expect(delMedioHaciaAfuera(todos), `${n}`).toEqual([...todos].sort((a, b) => (en3D[a]?.x ?? 0) - (en3D[b]?.x ?? 0)));
+    }
   });
   it("en la compu seis van en una fila, y en el celular en dos", () => {
     expect(filasDeLaFoto(6, 1290, 520, 110).filas).toBe(1);
@@ -126,6 +131,11 @@ describe("dónde va cada quien", () => {
       expect(queda(40, 1920, 1080, 10, 28)).toEqual(["28px", true, false]);
       expect(queda(300, 1920, 1080, 5, 5)).toEqual(["28px", true, true]);
     });
+    it("si ni con la letra de siempre entran, baja lo justo y no de golpe a la más chica", () => {
+      expect(queda(40, 1920, 1080, 10, 27)).toEqual(["27px", true, false]);
+      expect(queda(40, 1366, 768, 10, 18)).toEqual(["18px", true, false]);
+      expect(queda(40, 1920, 1080, 10, 16)).toEqual(["16px", true, false]);
+    });
     it("con seis o menos, en el celular, en una pantalla parada y en un orden de turnos queda como estaba", () => {
       expect(queda(6, 1920, 1080, 30, 60)).toEqual(["30px", false, false]);
       expect(queda(10, 412, 785, 20, 60)).toEqual(["20px", false, false]);
@@ -164,6 +174,22 @@ describe("dónde va cada quien", () => {
       // Lo mismo que la hoja: `145cqi / var(--largo)`, y el bloque lleva .3em a cada lado.
       for (const li of tabla.children as HTMLCollectionOf<HTMLElement>) expect(((parseFloat(li.style.width) - 0.6 * letra) * 1.45) / largo, caso).toBeGreaterThanOrEqual(letra - 0.5);
     }
+  });
+  it("si una palabra no entra por muy poco, baja apenas la letra y siguen arriba de sus bloques: no se pierde el podio", () => {
+    vi.stubGlobal("innerWidth", 1920);
+    vi.stubGlobal("innerHeight", 1080);
+    const queda = (nombre: string, n = 7): [boolean, number] => {
+      const tabla = tablaDeGanadores(ganan(n).map((g, i) => (i === 3 ? { ...g, nombre } : g)));
+      medir(tabla, 1728, 734);
+      acomodarLaTabla(tabla);
+      const letra = parseFloat(tabla.style.getPropertyValue("--l")), largo = Math.max(...nombre.split(" ").map((p) => p.length));
+      // Y entra de verdad: lo mismo que la hoja, `145cqi / var(--largo)`, con .3em a cada lado.
+      if (!tabla.classList.contains("sg-en-lista")) for (const li of tabla.children as HTMLCollectionOf<HTMLElement>) expect(((parseFloat(li.style.width) - 0.6 * letra) * 1.45) / largo, nombre).toBeGreaterThanOrEqual(letra - 0.5);
+      return [tabla.classList.contains("sg-en-lista"), letra];
+    };
+    expect([queda("Maximiliano Paz"), queda("Maximiliano Paz", 10), queda("Ana Paz")]).toEqual([[false, 37], [false, 37], [false, 39]]);
+    // Una mucho más larga pediría una letra que desde el fondo no se lee: esa va en la lista.
+    expect(queda("Ana Schwarzenbergerova")[0]).toBe(true);
   });
   it("con premios de nombre largo, de a dos ocuparían más: van de a uno, y se nota que hay más abajo", () => {
     vi.stubGlobal("innerWidth", 277);

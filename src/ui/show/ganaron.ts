@@ -158,10 +158,10 @@ export function filasDeLaFoto(n: number, W: number, H: number, letrero: number, 
   return mejor;
 }
 
-/** Del medio hacia afuera: la primera persona al medio. */
+/** Del medio hacia afuera: la primera persona al medio, la segunda a la izquierda y la tercera a la derecha, como en el podio en 3D y en el video. */
 export function delMedioHaciaAfuera<T>(todos: readonly T[]): T[] {
   const salen: T[] = [];
-  todos.forEach((x, i) => (i % 2 ? salen.push(x) : salen.unshift(x)));
+  todos.forEach((x, i) => (i % 2 ? salen.unshift(x) : salen.push(x)));
   return salen;
 }
 
@@ -170,6 +170,9 @@ export function delMedioHaciaAfuera<T>(todos: readonly T[]): T[] {
  * de siempre, desde el fondo de la sala no se leía quién ganó.
  */
 export const pisoDeLaLista = (cuantos: number): number => (innerWidth < 700 ? 18 : Math.max(18, Math.round(innerHeight * (cuantos > 6 && innerWidth > innerHeight ? 0.036 : 0.026))));
+
+/** Una palabra larga que no entra por muy poco va arriba de su bloque con la letra apenas más chica, hasta un 10 %, antes que perder el podio. */
+const laQueEntra = (letra: number, maxima: number): number => (maxima < letra && Math.floor(maxima) >= letra * 0.9 ? Math.floor(maxima) : letra);
 
 /** Acomoda la tabla en su lugar. Devuelve cuánto dura la entrada, si es la primera vez. */
 export function acomodarLaTabla(lista: HTMLOListElement): void {
@@ -185,7 +188,7 @@ export function acomodarLaTabla(lista: HTMLOListElement): void {
     const largo = (de: string): number => Math.max(...([...lista.querySelectorAll(de)] as HTMLElement[]).map((x) => +x.style.getPropertyValue("--largo"))), pide = largo("b, .sg-premio") * (chico ? 8.8 : 11.7);
     // Si son muchos, en las filas que hagan falta para que la letra se lea desde el fondo, también la de un nombre largo, que sale del
     // ancho de su bloque (`145cqi` en show.css).
-    const muchos = lejos > piso, tope = muchos ? lejos : Math.min(30, innerHeight * 0.027), angosto = Math.max(pide, muchos ? tope / 0.17 : 0, muchos ? (tope * (largo("b") / 1.45 + 0.6)) / 0.94 : 0);
+    const muchos = lejos > piso, conSuLetra = largo("b") / 1.45 + 0.6, tope = muchos ? laQueEntra(lejos, (filasDeLaFoto(lis.length, W, H, 90, Infinity).ancho * 0.94) / conSuLetra) : Math.min(30, innerHeight * 0.027), angosto = Math.max(pide, muchos ? tope / 0.17 : 0, muchos ? (tope * conSuLetra) / 0.94 : 0);
     let q = filasDeLaFoto(lis.length, W, H, 90, angosto);
     // En una pantalla parada cada quien tiene poco ancho: con la letra según el alto, los nombres se partían a la mitad.
     letra(chico ? 17 : Math.round(Math.max(18, Math.min(tope, q.ancho * 0.17))));
@@ -237,7 +240,7 @@ export function acomodarLaTabla(lista: HTMLOListElement): void {
   }
   // Diez nombres largos en un celular: renglones más bajos antes que esconder a alguien abajo.
   if (sobra()) lista.classList.add("sg-apretada");
-  if (sobra()) letra(16);
+  if (sobra()) letra(letraDeLaTabla(suelta, 16, entra));
   // En un celular chico, de a dos por renglón. Con el zoom al 200 % no: quedaba una letra por renglón.
   if (sobra() && innerWidth > 260 && (chico || innerHeight <= 520)) {
     const solos = lista.scrollHeight;

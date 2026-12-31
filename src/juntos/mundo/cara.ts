@@ -897,7 +897,7 @@ export function vestir(v: Vestibulo, op: { irse: () => void; recargar?: () => vo
           const suyo = eligio ? premio?.mio() : null;
           if (suyo) {
             // Queda anotado: si se apaga la pantalla o recarga, la marca vuelve.
-            anotarQueSalio(noche, soy.elegido() ?? "", suyo.premio, suyo.duda, suyo.ronda);
+            anotarQueSalio(noche, soy.elegido() ?? "", suyo.premio, suyo.duda, suyo.ronda, suyo.suyos);
             vibrar("cartel");
             if (!festejando()) premio?.abrir();
           } else if (eligio) {
@@ -934,7 +934,7 @@ export function vestir(v: Vestibulo, op: { irse: () => void; recargar?: () => vo
       // Es de este sorteo, y no lo sabía: ni lo vio salir, ni quedó anotado antes de recargar.
       if (g?.de?.s === s) {
         const nuevo = !antes || (antes.ronda ?? d.r) !== d.r || antes.premio !== g.premio;
-        anotarQueSalio(suNoche, soy.elegido() ?? "", g.premio, g.duda, d.r);
+        anotarQueSalio(suNoche, soy.elegido() ?? "", g.premio, g.duda, d.r, g.suyos);
         if (nuevo && !capa.classList.contains("detras")) vibrar("cartel");
         // Sin ningún sorteo en marcha es su fiesta, ahora, también con el resultado de otro a la vista. Con el que sigue ya sellado le queda
         // la marca, y nada tapa la espera.

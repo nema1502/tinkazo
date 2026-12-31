@@ -22,13 +22,13 @@ import { parseNames } from "../ui/participants";
 import { premioActual } from "../ui/premios";
 import { lugaresVistos } from "../ui/orden-de-premios";
 import { losPremiosVanDeAUno } from "../ui/premios-de-a-uno";
-import { aQuienesSeReemplaza, quienesNoEstan } from "../ui/quien-no-esta";
+import { aQuienesSeReemplaza, lugaresPorSortear, lugaresQueConservan, quienesNoEstan } from "../ui/quien-no-esta";
 import { sorteoDeCampana } from "../ui/sorteo-de-campana";
 import { AVISO_SE_FUE } from "../ui/noche-guardada";
 import { currentSession } from "../ui/wallet-ui";
 import { ATRASO_TOLERADO_S } from "../ui/puerta-de-la-grabacion";
 import { nombresActivo } from "../nombre/bandera";
-import { borrarHoja, crearHoja, escribirHoja, huellaDeLaLista, leerHoja, marcaDeQuitado, MAX_FALTARON, MAX_QUITADOS, MAX_SALIERON, type Hoja, type Lista, type Pizarra, type Red, type Salio } from "./pizarra";
+import { borrarHoja, crearHoja, escribirHoja, huellaDeLaLista, leerHoja, marcaDeQuitado, MAX_FALTARON, MAX_SALIERON, sumarQuitados, type Hoja, type Lista, type Pizarra, type Red, type Salio } from "./pizarra";
 import { escucharAlSorteo, repetirLoQuePaso } from "./puente";
 import { DETRAS_DE_LA_SALA_MS } from "./ritmo";
 import { sinNumero } from "./tocayos";
@@ -229,15 +229,15 @@ const esElMismo = (a: NonNullable<Pizarra["d"]>, b: NonNullable<Pizarra["d"]>): 
 
 /**
  * Lo que la sala ya mostró de este sello, para cuando vaya por otro. Null si no hay a quién nombrar: en un orden de turnos nadie gana, y una
- * cuenta sin nombre no le dice nada a nadie. Quien no está no va: su premio se sortea de nuevo (#744). Si faltaron todos, va sin nadie.
+ * cuenta sin nombre no le dice nada a nadie. El premio de quien no está no va: se sortea de nuevo (#744). Uno que ya se le pagó sigue siendo suyo. Si faltaron todos, va sin nadie.
  */
 function loQueSalioDe(f: NonNullable<typeof app.frozen>, m: number): Salio | null {
   const { w, orden, deAUno } = comoSale(f), ganaron = app.drawn?.winners ?? [];
   if (orden) return null;
-  const dicen = paraMostrar(f.names), faltan = new Set(quienesNoEstan());
+  const dicen = paraMostrar(f.names), faltan = new Set(lugaresPorSortear());
   const g = lugaresVistos(w, deAUno ? m : undefined, f.prize).flatMap((k): [number, string][] => {
     const i = ganaron[k] ?? -1, linea = f.names[i], dice = dicen[i];
-    return !linea || !dice || (esLineaDePersona(linea) && !nombreDelEquipo(linea)) || faltan.has(nombreDePersona(dice)) ? [] : [[k, dice]];
+    return !linea || !dice || (esLineaDePersona(linea) && !nombreDelEquipo(linea)) || faltan.has(k) ? [] : [[k, dice]];
   }).slice(0, MAX_SALIERON);
   if (!g.length && !faltan.size) return null;
   const personas = [...new Set(dicen.map(nombreDePersona))], suyos = new Set(g.map(([, n]) => nombreDePersona(n))), seLlaman = new Set([...suyos].map(sinNumero));
@@ -250,10 +250,12 @@ function anotarLoQueSalio(): void {
   const f = app.frozen, g = guardado, antes = g?.salieron ?? [];
   if (!g) return;
   const visto = f && app.drawn && vistos?.sello === f && seSigue(f) ? loQueSalioDe(f, vistos.n) : null, de = aQuienesSeReemplaza(nombresDeAhora());
-  const van = (visto ? [visto, ...antes.filter((x) => !esElMismo(x, visto))].slice(0, 2) : antes).map((x) => (de && seSigue(de.sello) && esElMismo(x, cualEs(de.sello)) ? { ...x, g: x.g.filter(([, n]) => !de.quienes.includes(nombreDePersona(n))) } : x));
+  const van = (visto ? [visto, ...antes.filter((x) => !esElMismo(x, visto))].slice(0, 2) : antes).map((x) => (de && seSigue(de.sello) && esElMismo(x, cualEs(de.sello)) ? { ...x, g: x.g.filter(([k, n]) => !(de.lugares?.includes(k) ?? de.quienes.includes(nombreDePersona(n)))) } : x));
+  // A quien conserva un premio de ese sorteo, porque ya se le pagó, se le quitan solo los que se sortean de nuevo.
+  const conserva = (q: string): boolean => van.some((x) => de && esElMismo(x, cualEs(de.sello)) && x.g.some(([, n]) => nombreDePersona(n) === q));
   // Con el reemplazo ya sellado. Antes, quien no estaba todavía puede aparecer.
-  const quita = de && f && !esElMismo(cualEs(f), cualEs(de.sello)) && seSigue(f) && seSigue(de.sello) ? de.quienes.map((q) => marcaDeQuitado(de.sello.round, q)) : [];
-  const quitados = [...new Set([...(g.quitados ?? []), ...quita])].slice(-MAX_QUITADOS);
+  const quita = de && f && !esElMismo(cualEs(f), cualEs(de.sello)) && seSigue(f) && seSigue(de.sello) ? de.quienes.flatMap((q) => (de.lugares && conserva(q) ? de.lugares.map((k) => marcaDeQuitado(de.sello.round, q, k)) : [marcaDeQuitado(de.sello.round, q)])) : [];
+  const quitados = sumarQuitados(g.quitados ?? [], quita);
   if (JSON.stringify([van, quitados]) === JSON.stringify([antes, g.quitados ?? []])) return;
   g.salieron = van;
   g.quitados = quitados;
@@ -292,7 +294,7 @@ export function contenido(lista: ListaEscrita | null, invitada = guardado?.invit
   }
   if (!lista || lista.h !== f.listHash) return null;
   const { w, orden, deAUno } = comoSale(f);
-  const noEstan = quienesNoEstan().slice(0, MAX_FALTARON), noEstaban = faltaron(f.names);
+  const noEstan = quienesNoEstan().slice(0, MAX_FALTARON), conservan = lugaresQueConservan().slice(0, MAX_SALIERON), noEstaban = faltaron(f.names);
   const sorteo = {
     ...base,
     ...(noEstaban.length ? { v: noEstaban } : {}),
@@ -323,7 +325,7 @@ export function contenido(lista: ListaEscrita | null, invitada = guardado?.invit
   if (m === 0) return { ...sorteo, x: "s", ...numero };
   // Si los que faltaban salieron juntos, desde cuál: lo sabe ese show o, si el enlace nació después, el resultado.
   const y = show?.sello === f && show.todos ? show.n - 1 : d.juntosDesde;
-  return { ...sorteo, x: "m", m, ...(y !== undefined ? { y } : {}), ...(noEstan.length ? { r: noEstan } : {}), ...numero };
+  return { ...sorteo, x: "m", m, ...(y !== undefined ? { y } : {}), ...(noEstan.length ? { r: noEstan } : {}), ...(conservan.length ? { c: conservan } : {}), ...numero };
 }
 
 /* ------------------------------------------------------------------ escribir */
@@ -694,6 +696,8 @@ export async function ponerAlDia(): Promise<void> {
         guardar();
       }
       if (esDeOtra()) return;
+      // Mientras se escribía la lista pudo empezar el reemplazo: quién ganó y a quién se marcó salen siempre juntos.
+      anotarLoQueSalio();
       const que = contenido(guardado.lista);
       if (!que) return;
       const texto = JSON.stringify(que);

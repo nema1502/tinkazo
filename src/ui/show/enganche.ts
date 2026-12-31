@@ -64,8 +64,11 @@ export interface PantallaDelShow {
   termina(): void;
   /** Deja el resultado en la escena. `false` si no lo puede mostrar: va el de siempre. */
   resultado(s: ShowQueEmpieza, r: ResultadoParaVer): boolean;
-  /** Alguien no estaba y su premio se sortea de nuevo: `nombres`, uno por premio, en su orden. Con `null`, empieza otro sorteo. */
-  noEstaba(quienes: { nombres: readonly string[]; premio: string } | null): void;
+  /**
+   * Alguien no estaba y su premio se sortea de nuevo: `nombres`, uno por premio, en su orden, y `lugares`, los de esos premios, si se saben.
+   * Con `null`, empieza otro sorteo.
+   */
+  noEstaba(quienes: { nombres: readonly string[]; premio: string; lugares?: readonly number[] | undefined } | null): void;
   /** El resultado de un Amigo secreto: la lista de personas con su enlace, sin decir a quién le toca quién. */
   amigo(volverA: HTMLButtonElement): boolean;
   /** Si para ver a todos juntos falta algo por bajar, lo baja (`varios.ts`). Termina también si no llegó. */

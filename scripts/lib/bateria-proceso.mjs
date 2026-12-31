@@ -84,15 +84,18 @@ export function correrTarea({ script, args = [], env = {}, cwd = process.cwd(), 
       hecho = true;
       if (reloj) clearTimeout(reloj);
       if (hijo.pid) vivos.delete(hijo.pid);
-      salida?.end();
       const lineas = cola.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-      resolve({
+      const resultado = {
         codigo: codigo ?? -1,
         segundos: Math.round((Date.now() - t0) / 1000),
         resumen: leerResumen(cola),
         error: vencio ? `se pasó del límite de ${Math.round(limiteMs / 60_000)} min y se cortó` : (errorDeArranque ?? null),
         cola: lineas.slice(-12).map((l) => l.slice(0, 200)),
-      });
+      };
+      // El registro se termina de escribir antes de contestar: quien lo lee enseguida lo encontraba vacío.
+      if (!salida || salida.destroyed) return resolve(resultado);
+      salida.once("error", () => resolve(resultado));
+      salida.end(() => resolve(resultado));
     };
     hijo.once("error", (e) => fin(-1, `no arrancó: ${e.message}`));
     hijo.once("close", (codigo) => fin(codigo, null));

@@ -214,6 +214,18 @@ describe("«No está» con un premio por lugar", () => {
     expect(h.ponerPremio).toHaveBeenLastCalledWith("Bici | Libro");
   });
 
+  it("quien no está y conserva un premio que ya se le pagó sigue entre quienes ya ganaron, y quien perdió lo suyo no (#744)", async () => {
+    sessionStorage.clear();
+    await con([0, 3, 2], TRES);
+    const { app } = await import("../state");
+    if (app.drawn) Object.assign(app.drawn, { pagos: { 0: "pagado" }, ausentes: [1, 2] });
+    const { newDraw } = await import("./draw");
+    const { ganaronYEstan } = await import("./ya-ganaron");
+    newDraw("ausente");
+    expect(h.sellarCon).toHaveBeenCalledWith(["Termo", "Libro"]);
+    expect(ganaronYEstan(CINCO)).toEqual(["Ana"]);
+  });
+
   it("Siguiente premio rearma los campos por lugar con la cantidad nueva, que no avisa con un evento", async () => {
     await con([3, 4, 5], TRES);
     const { newDraw } = await import("./draw");
