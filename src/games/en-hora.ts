@@ -20,6 +20,8 @@
  *   efectos callados para que no suenen de golpe los de los segundos que se saltan (la música sigue). La sala que ya
  *   grabó a la par (`ponerseAlDiaAlVolver`) tampoco se pausa: lo grabado soltó el final de los celulares, que siguen a
  *   horario, y la sala no puede quedar atrás de ellos. Al volver se pone al día igual que el celular.
+ * - **Ponerse al día no se come a quien gana** (#955): el celular que volvió, o que entró sobre el final, corre hasta unos segundos antes y
+ *   eso lo ve entero. Si en la sala ese juego ya terminó, no se salta nada: sigue desde donde lo dejó, o desde el principio (`sigueSolo`).
  * - **El celular retiene el final** (`retener`): el juego no pasa de su momento decisivo (lo dice cada juego, el estadio
  *   lo pregunta) hasta `soltarElFinal()`. Mientras retiene se sigue dibujando (la cámara respira con el reloj de
  *   verdad) y el horario se corre: al soltar, el juego sigue desde ahí, sin saltar.
@@ -46,6 +48,8 @@ const TOPE_AL_PONERSE_MS = 28;
 const PONERSE_DESDE_S = 0.5;
 /** Los efectos se callan mientras falte más que esto: los del último tramo suenan. */
 const CALLAR_SI_FALTAN_S = 0.3;
+/** Ponerse al día llega, como mucho, hasta este rato antes de que se vea quién gana (#955). Menos que lo que deja `juntos/celular.ts` cuando la sala lo salta. */
+const ANTES_DEL_GOLPE_S = 3.5;
 /** La sala que arranca más tarde que esto arranca desde cero. */
 export const TARDE_PARA_ARRANCAR_S = 1.5;
 
@@ -60,12 +64,18 @@ const VERSE_S = 0.25;
 export interface Horario {
   /** El reloj monótono (`performance.now`, ms) en que el juego tiene que estar en su segundo 0. */
   inicio: number;
+  /** No tiene una hora fijada: su segundo 0 es su primer cuadro, y desde ahí sigue el reloj. */
+  desdeQueArranca?: boolean;
+  /** Con `desdeQueArranca`: su segundo 0, si ya se sabe. La tarjeta terminó con la pestaña tapada, y el primer cuadro llega recién al volver. */
+  desdeCuando?(): number | null;
   /** El celular: el juego no pasa de su momento decisivo hasta `soltarElFinal()`. */
   retener?: boolean;
   /** El celular del en vivo: si ya se puede ver a quien gana. Mientras diga que no, el juego espera justo antes. */
   yaSePuede?(): boolean;
   /** El celular: si queda atrás (entró tarde, se le apagó la pantalla), se pone al día. Sin esto, se pausa. */
   alcanzar?: boolean;
+  /** Y cuántos segundos dura en la sala: pasados, allá ya terminó y no hay a quién alcanzar. */
+  dura?: number;
 }
 
 export interface Avisos {
@@ -105,6 +115,8 @@ export interface EstadoDelShow {
   retenidoS: number;
   /** Se vio el cartel de quien gana. */
   coronado: boolean;
+  /** En la sala ese juego ya terminó y acá sigue desde donde se lo dejó, a su propio tiempo. */
+  sigueSolo?: boolean;
   /** Segundos que faltan para el momento decisivo, si el estadio lo dice (negativo, ya pasó). */
   falta?: number;
   /** El segundo 0 del juego en el reloj monótono (ms), corrido si arrancó tarde o se pausó: la hora en que empezó de verdad. */
@@ -141,8 +153,8 @@ export function ponerElHorario(inicio: number): void {
   else correrElInicio?.(inicio);
 }
 
-/** El horario pedido, sin tomarlo: mientras el show se arma, `ponerElHorario` y `cerrarElShow` siguen valiendo. */
-export const horarioPedido = (): Horario | null => pedido?.horario ?? null;
+/** La hora fijada, sin tomarla: mientras el show se arma, `ponerElHorario` y `cerrarElShow` siguen valiendo. Nada apura al que arranca cuando puede. */
+export const horarioPedido = (): Horario | null => (pedido?.horario.desdeQueArranca ? null : pedido?.horario) ?? null;
 
 /** Lo toma el estadio cuando ya está armado: después ya no está. */
 export function tomarHorario(): { horario: Horario; avisos: Avisos } | null {
@@ -270,8 +282,13 @@ export function relojDelShow(horario: Horario, o: OpcionesDelReloj) {
     callado = c;
     o.callar?.(c);
   };
+  /** Cuándo termina en la sala. Si se la adelanta porque lo saltó, eso no cambia. */
+  const suFinal = (): number => inicio + (horario.dura ?? Infinity) * 1000;
+  let termina = suFinal();
   correrElInicio = (en) => {
     inicio = en;
+    termina = Math.max(termina, suFinal());
+    estado.sigueSolo = false;
     // Con el juego en marcha la cámara sigue con su hora: no salta.
     if (!estado.arranco) inicio0 = en;
   };
@@ -304,6 +321,7 @@ export function relojDelShow(horario: Horario, o: OpcionesDelReloj) {
       };
       if (!estado.arranco) {
         estado.arranco = true;
+        if (horario.desdeQueArranca) inicio = inicio0 = horario.desdeCuando?.() ?? now;
         estado.tardeAlArrancar = (now - inicio) / 1000;
         if (!horario.alcanzar && estado.tardeAlArrancar > TARDE_PARA_ARRANCAR_S) {
           inicio = now;
@@ -314,6 +332,12 @@ export function relojDelShow(horario: Horario, o: OpcionesDelReloj) {
       }
       const t = (now - inicio0) / 1000;
       let falta = (now - inicio) / 1000 - hecho;
+      if (horario.alcanzar && faltaParaElDecisivo && !estado.coronado && falta > PONERSE_DESDE_S) {
+        if (now > termina) estado.sigueSolo = true;
+        const corre = estado.sigueSolo ? 0 : Math.max(0, Math.min(falta, faltaParaElDecisivo() * o.ritmo - ANTES_DEL_GOLPE_S));
+        inicio += (falta - corre) * 1000;
+        falta = corre;
+      }
       const ponerse = falta > PONERSE_DESDE_S;
       if (ponerse !== poniendose) {
         poniendose = ponerse;

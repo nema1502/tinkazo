@@ -221,15 +221,15 @@ describe("con la cara nueva y las animaciones del sistema apagadas", () => {
     expect(document.getElementById("motion-note")?.style.display).toBe("none");
   });
 
-  it("el celular de quien mira no juega nada que su dueño no pidió, y si después sortea en esa página, sí", async () => {
+  it("al celular de quien mira le toca la versión tranquila, en el mundo quieto y con su tarjeta, y si después sortea en esa página, el juego (#955)", async () => {
     const state = await sellar();
     const { showALaPar, draw } = await import("./draw");
     showALaPar({ personas: V.list.length, premios: 3, orden: false, resultado: Promise.resolve(undefined), deAUno: true });
-    expect(h.tarjetas).toHaveLength(0);
-    expect(state.skipMotion()).toBe(true);
+    expect(h.tarjetas).toHaveLength(1);
+    expect([state.skipMotion(), state.showTranquilo()]).toEqual([false, true]);
     const sorteo = draw();
     await vi.waitFor(() => expect(h.juego).toHaveBeenCalled());
-    expect(state.skipMotion()).toBe(false);
+    expect([state.skipMotion(), state.showTranquilo()]).toEqual([false, false]);
     h.fin?.();
     await sorteo;
   });
@@ -355,6 +355,34 @@ describe("con el enlace de la noche, cada show va a una hora que se les dice a l
     // El juego recibe la lista sin quien ya ganó: el puesto del que sigue se corre con ella.
     const esperado = (ESPERADOS[1] as number) - ((ESPERADOS[0] as number) < (ESPERADOS[1] as number) ? 1 : 0);
     expect(h.juego).toHaveBeenCalledWith([esperado]);
+  });
+
+  it("lo que se vio en ese celular queda anotado como en la sala: el comprobante que manda abre con el mismo juego", async () => {
+    const { app } = await sellar(), { round, signature, randomness } = V.quicknet;
+    vi.stubGlobal("CompressionStream", undefined);
+    const [{ showALaPar }, { enlaceDelComprobante }, { separarShow }, { decodeProof }] = await Promise.all([import("./draw"), import("./espectador"), import("./separar-show"), import("../protocol/proof")]);
+    const manda = async () => {
+      const enlace = await enlaceDelComprobante({ r: round, g: "race", p: "epico", w: 3, n: [...V.list], net: "testnet", k: "CDNWNY26VWXM7ISXJD2OFWDUAPIOAJTR5TMAXFFHWWUHZWGCEWDKYV3A", i: "7", h: 1 } as never, app.drawn!);
+      const { show, ritmo } = separarShow(await decodeProof(new URL(enlace).hash));
+      return [show, ritmo];
+    };
+    const mirar = async (antes: number, deAUno: boolean) => {
+      showALaPar({ personas: V.list.length, premios: 3, orden: false, resultado: Promise.resolve(undefined), deAUno, antes }).jugar({ horario: { inicio: 0, retener: true, alcanzar: true }, avisos: {} }, () => undefined);
+      await vi.waitFor(() => expect(h.fin).not.toBeNull());
+      h.fin?.();
+      h.fin = null;
+    };
+    app.drawn = { beacon: { round, randomness, signature }, winners: [...ESPERADOS] };
+    await mirar(0, false);
+    expect(await manda()).toEqual(["1:race.0.1.2", "epico"]);
+    // De a uno, los tres. Si llegó tarde no sabe con qué se vio el primero, y no lo inventa.
+    app.drawn = { beacon: { round, randomness, signature }, winners: [...ESPERADOS], revelados: 1 };
+    for (const antes of [0, 1, 2]) await mirar(antes, true);
+    expect(await manda()).toEqual(["1:race.0:race.1:race.2", "epico"]);
+    app.drawn = { beacon: { round, randomness, signature }, winners: [...ESPERADOS], revelados: 1 };
+    await mirar(1, true);
+    expect(await manda()).toEqual([undefined, "epico"]);
+    vi.unstubAllGlobals();
   });
 });
 

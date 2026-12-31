@@ -1,6 +1,7 @@
 import { $ } from "../dom";
 import { marcaDeTiempo } from "../stellar/marca-de-tiempo";
 import { T, getLang, onLangChange, t } from "../i18n";
+import { cerrarParaCambiar } from "./cambiar-de-cuenta";
 import { conMarcaDePrueba } from "./bases-de-prueba";
 import { mandarTexto } from "./mandar";
 import {
@@ -22,7 +23,7 @@ import {
 import { campanaDeLaLista, esListaDeCampana, hayCampanaActiva, listaCambiadaDeLaCampana } from "../campana/en-curso";
 import { esLineaDePersona } from "../campana/forma-persona";
 import { ponerPaso } from "../campana/puente";
-import { TEXTOS_SALA_CAMPANA } from "../campana/textos-sala";
+import { TEXTOS_DEL_SELLO } from "../campana/textos-del-sello";
 import { avisarCambioConQr } from "./espectadores-de-la-sala";
 import { ANCLA_ANTES_S, anclaDeLaRondaUnaVez, horaDeLaRonda, medirElReloj, partirDelDesfase } from "../reloj-de-la-ronda";
 import { ahoraEnLaRed, anotarLaHoraDeLaRonda, conocerLaHora, correccionDelReloj, desfaseConocido, laHoraEstaAlDia } from "../stellar/hora-de-la-red";
@@ -643,13 +644,13 @@ function soltarLoPedido(): void {
 
 /**
  * Una lista de campaña de empresa que no se puede sellar como está: la línea de por qué, en la caja de los errores del sello.
- * Usa los textos del panel de quien organiza (`campana/textos-sala.ts`), con la cuenta o la cantidad que corresponde.
+ * Usa los textos del panel de quien organiza (`campana/textos-del-sello.ts`), con la cuenta o la cantidad que corresponde.
  */
 function frenarLaCampana(clave: string, vars: Record<string, string> = {}): void {
   const status = $("seal-status");
   status.style.display = "block";
   status.className = "txstatus bad";
-  let texto = TEXTOS_SALA_CAMPANA[getLang()][clave] ?? "";
+  let texto = TEXTOS_DEL_SELLO[getLang()][clave] ?? "";
   for (const [k, v] of Object.entries(vars)) texto = texto.split(`{${k}}`).join(v);
   status.textContent = texto;
   verError(status);
@@ -2462,10 +2463,11 @@ async function avisarDelPremio(e: unknown, numWinners: number): Promise<void> {
     return;
   }
   const salir = (motivo: string) => (): void => {
-    void cerrarSesion({ paraCambiar: true })
-      .catch(() => undefined)
+    // Si otra pestaña está usando la cuenta, estos botones quedan para probar de nuevo.
+    void cerrarParaCambiar(cerrarSesion).then((seguir) => {
       // Otra cuenta de correo o una billetera propia: la ventana de entrar, con su motivo.
-      .then(() => openPicker({ motivo: t("loginParaSellar"), detalle: t(motivo), volverA: $("btn-freeze"), ...(motivo === "premioMotivoBilletera" ? { paso: "billetera" as const } : {}) }));
+      if (seguir) return openPicker({ motivo: t("loginParaSellar"), detalle: t(motivo), volverA: $("btn-freeze"), ...(motivo === "premioMotivoBilletera" ? { paso: "billetera" as const } : {}) });
+    });
   };
   // Donde no anda ninguna billetera (el celular, por ahora, y el navegador de una app) no se la ofrece: cerraba la sesión para nada.
   const conBilletera = !enNavegadorDeApp(navigator.userAgent) && await import("../stellar/billeteras/catalogo").then((m) => m.seOfrecen(m.aparatoDeAca(), network.name).length > 0).catch(() => false);

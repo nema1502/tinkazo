@@ -849,6 +849,30 @@ describe("el sorteo de quien sale, en una compu compartida (#773)", () => {
     await vi.waitFor(() => expect(avisos).toEqual([G]));
     expect(sessionStorage.getItem(NOCHE)).toBeNull();
   });
+
+  it("si en la página del celular solo quisieron entrar con otra cuenta, la herramienta se queda sin la cuenta pero no suelta el sorteo", async () => {
+    const guardado = await import("../stellar/pollar-guardado");
+    const OCUPADA = "tinkazo.pollar.ocupada.otra";
+    const { ui, avisos } = await conSuSorteo(true);
+    localStorage.setItem(OCUPADA, String(Date.now()));
+    guardado.anotarSalirPendiente(true);
+    localStorage.removeItem(OCUPADA);
+    const { AVISO_QUIETA } = await import("../ingreso/tecla");
+    document.dispatchEvent(new Event(AVISO_QUIETA));
+    await vi.waitFor(() => expect(ui.currentSession()).toBeNull());
+    expect(localStorage.getItem(FILA_DEL_KIT)).toBeNull();
+    expect(avisos).toEqual([]);
+    expect(sessionStorage.getItem(NOCHE)).toContain("Nora");
+  });
+
+  it("y tampoco si lo cumplió la otra pestaña y esta se entera después", async () => {
+    const { ui, avisos } = await conSuSorteo(true);
+    localStorage.setItem(SE_CERRO, JSON.stringify({ en: Date.now(), sesiones: [h.sesion], cambio: [h.sesion] }));
+    window.dispatchEvent(new StorageEvent("storage", { key: SE_CERRO, newValue: localStorage.getItem(SE_CERRO) }));
+    await vi.waitFor(() => expect(ui.currentSession()).toBeNull());
+    expect(avisos).toEqual([]);
+    expect(sessionStorage.getItem(NOCHE)).toContain("Nora");
+  });
 });
 
 describe("entrar con otra cuenta no es Salir", () => {
@@ -870,6 +894,69 @@ describe("entrar con otra cuenta no es Salir", () => {
     expect(localStorage.getItem("pollar:otrared:session")).not.toBeNull();
     expect(localStorage.getItem("tinkazo.session.kind.testnet")).toBe("google");
     expect(localStorage.getItem(SE_CERRO)).toBeNull();
+  });
+});
+
+describe("entrar con otra cuenta mientras otra pestaña usa la cuenta", () => {
+  it("no cierra la sesión guardada, dice qué hacer, y al terminar deja entrar con otra", async () => {
+    const { t } = await import("../i18n");
+    const ui = await conLasDos();
+    void h.puente?.entrarConElProveedor();
+    await vi.waitFor(() => expect(ui.currentSession()?.address).toBe(G));
+    await calma();
+    const OCUPADA = "tinkazo.pollar.ocupada.otra";
+    localStorage.setItem(OCUPADA, String(Date.now()));
+    // Se sabe en el acto, con la misma regla: quien tiene una ventana abierta no espera a la red para cerrarla.
+    expect(ui.otraPestanaFrenaElCambio()).toBe(true);
+    await expect(ui.cerrarSesion({ paraCambiar: true })).rejects.toThrow("salir-pendiente");
+    expect(ui.currentSession()?.address).toBe(G);
+    expect(h.cierres).toBe(0);
+    expect(localStorage.getItem(FILA_DEL_KIT)).not.toBeNull();
+    expect(document.querySelector(".wallet-notice p")?.textContent).toBe(t("cambiarEsperaOtraPestana"));
+    expect(document.querySelector(".wallet-notice")?.getAttribute("role")).toBe("alert");
+    localStorage.removeItem(OCUPADA);
+    window.dispatchEvent(new StorageEvent("storage", { key: OCUPADA, newValue: null }));
+    expect(ui.otraPestanaFrenaElCambio()).toBe(false);
+    await ui.cerrarSesion({ paraCambiar: true });
+    expect(ui.currentSession()?.address).not.toBe(G);
+    expect(h.cierres).toBe(1);
+    // El aviso ya cumplió: no queda encima de la ventana de entrar.
+    expect(document.querySelector(".wallet-notice")?.textContent ?? "").not.toContain(t("cambiarEsperaOtraPestana"));
+  });
+
+  it("tocar otra vez con la otra pestaña todavía ocupada lo vuelve a decir, en un solo aviso", async () => {
+    const { t } = await import("../i18n");
+    const ui = await conLasDos();
+    void h.puente?.entrarConElProveedor();
+    await vi.waitFor(() => expect(ui.currentSession()?.address).toBe(G));
+    await calma();
+    // Una lista sellada sin sortear también cuenta.
+    localStorage.setItem("tinkazo.pollar.ocupada.otra", `reposo:${Date.now()}`);
+    for (let i = 0; i < 2; i++) {
+      await expect(ui.cerrarSesion({ paraCambiar: true })).rejects.toThrow("salir-pendiente");
+      expect([...document.querySelectorAll(".wallet-notice p")].map((p) => p.textContent)).toEqual([t("cambiarEsperaOtraPestana")]);
+    }
+  });
+
+  it.each(["tinkazo:momento", "tinkazo:en-marcha"])("si sigue con su cuenta y empieza un sorteo, el aviso se va: no queda encima (%s)", async (empieza) => {
+    const ui = await conLasDos();
+    void h.puente?.entrarConElProveedor();
+    await vi.waitFor(() => expect(ui.currentSession()?.address).toBe(G));
+    await calma();
+    localStorage.setItem("tinkazo.pollar.ocupada.otra", String(Date.now()));
+    await expect(ui.cerrarSesion({ paraCambiar: true })).rejects.toThrow("salir-pendiente");
+    expect(document.querySelector(".wallet-notice")).not.toBeNull();
+    document.dispatchEvent(new Event(empieza));
+    expect(document.querySelector(".wallet-notice")).toBeNull();
+  });
+
+  it("con la sesión propia en la página no frena: no se borra nada de lo que usa la otra pestaña", async () => {
+    const ui = await conLasDos();
+    localStorage.setItem("tinkazo.pollar.ocupada.otra", String(Date.now()));
+    await ui.cerrarSesion({ paraCambiar: true });
+    expect(ui.currentSession()).toBeNull();
+    expect(document.querySelector(".wallet-notice")).toBeNull();
+    expect(localStorage.getItem(FILA_DEL_KIT)).not.toBeNull();
   });
 });
 
@@ -1060,6 +1147,35 @@ describe("Salir en otra pestaña", () => {
       seSalioEnOtraPestana();
       await vi.waitFor(() => expect(h.soltadas).toBe(1));
       expect(ui.currentSession()).toBeNull();
+    } finally {
+      app.frozen = null;
+      app.drawn = null;
+    }
+  });
+
+  it.each(["en otra pestaña ya se cerró", "todavía espera"])("con premios de a uno, entre uno y el que sigue conserva la cuenta y el sorteo: el Salir %s", async (como) => {
+    const { AVISO_QUIETA } = await import("../ingreso/tecla");
+    const { app } = await import("../state");
+    const ui = await cargar();
+    await ui.entrar({ soloGoogle: true });
+    await vi.waitFor(() => expect(ui.currentSession()?.address).toBe(G), { timeout: 5_000 });
+    const avisos: unknown[] = [];
+    document.addEventListener("tinkazo:salio", (e) => avisos.push((e as CustomEvent).detail));
+    try {
+      app.frozen = { names: ["Ana", "Beto", "Nora"] } as unknown as typeof app.frozen;
+      app.drawn = { winners: [0, 1], revelados: 1 } as unknown as typeof app.drawn;
+      h.momento = true;
+      if (como === "todavía espera") (await import("../stellar/pollar-guardado")).anotarSalirPendiente();
+      else seSalioEnOtraPestana();
+      document.dispatchEvent(new Event(AVISO_QUIETA));
+      await calma();
+      expect(ui.currentSession()?.address).toBe(G);
+      expect(avisos).toEqual([]);
+      // Se mostró el último: ahora sí.
+      app.drawn = { winners: [0, 1], revelados: 2 } as unknown as typeof app.drawn;
+      document.dispatchEvent(new Event(AVISO_QUIETA));
+      await vi.waitFor(() => expect(ui.currentSession()).toBeNull());
+      expect(avisos).toEqual([G]);
     } finally {
       app.frozen = null;
       app.drawn = null;

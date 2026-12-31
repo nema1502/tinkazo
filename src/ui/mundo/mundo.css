@@ -309,7 +309,32 @@ body[data-mundo-vivo] main #sec-participants .mu-hoja > :is(.mu-tecla, .mu-cuant
 @media (max-width: 699px) and (max-height: 630px) { .mu-hoja:has(#red-estado > *, #tecla > .txstatus.bad) .ea-lugar { display: none; } }
 @media (max-width: 699px) and (max-height: 560px) { .mu-hoja:has(#red-estado > *, #tecla > .txstatus.bad) :is(.mu-abajo) { display: none; } }
 /* Con el zoom al doble, la caja roja queda encima de los premios y de cómo salen: mientras decide, ceden ellos y el teclado no entra a lo tapado. */
-@media (max-width: 699px) and (max-height: 480px) { .mu-hoja:has(#red-estado.rojo > *) .mu-escena :is(.mu-repisa, .mu-cortas) { visibility: hidden; } }
+@media (max-width: 699px) and (max-height: 480px) { .mu-hoja:has(#red-estado.rojo > *) .mu-escena :is(.mu-repisa:not(.mu-salieron), .mu-cortas) { visibility: hidden; } }
+/* Acostado hay ancho, pero el alto no alcanza: con un aviso que frena (rojo) o que trae botones cede lo de alrededor mientras dure. Con
+   uno rojo ceden también los premios y cómo salen, que se abren desde el botón Premios de arriba (`mundo.ts`), y sin ese alto la gente
+   sube y queda a la vista encima de la caja. Uno amarillo que solo avisa puede durar todo el día: cede nada más que Ver detalle, y la
+   caja no baja a ese lugar, porque ahí tapa a la gente.
+   Mientras sale el número el lugar de arriba queda, porque sin él la flecha del juego se mete debajo de los botones de la cabecera, y los
+   premios pasan al costado, más chicos: así la gente también queda a la vista. Van delante de su caja para poder correrlos con el dedo.
+   Quienes ya ganaron no ceden ni se achican nunca. Ver detalle del rojo, que lleva a pedir ayuda, va dentro de la caja, en el renglón de sus botones. */
+@media (max-height: 480px) and (min-width: 600px) and (max-width: 1099px) {
+  .mu-hoja #red-estado:not(.rojo) + .txdetalle { display: none; }
+  .mu-hoja #red-estado.rojo:has(+ .txdetalle:not([open])) .red-sub { padding-right: 140px; }
+  .mu-hoja #red-estado.rojo:has(+ .txdetalle:not([open])):not(:has(.red-sub)) { padding-bottom: 58px !important; }
+  body[data-mundo-vivo] main #sec-participants #tecla#tecla > #red-estado.rojo + .txdetalle { display: block !important; }
+  body[data-mundo-vivo] main #sec-participants #tecla#tecla > #red-estado.rojo + .txdetalle:not([open]) { position: relative; width: fit-content; margin: -66px 14px 18px auto; padding: 0; background: none; }
+  body:not([data-mundo-despues]) .mu-hoja:has(#red-estado.rojo > *, #red-estado button, #tecla > .txstatus.bad, #tecla [data-i="selloNoAhora"]) :is(.mu-abajo, .ea-lugar) { display: none; }
+  .mu-hoja:has(#red-estado.rojo > *) .mu-escena :is(.mu-repisa:not(.mu-salieron), .mu-cortas) { display: none; }
+  body[data-mundo-despues]:not([data-mundo-salio]) .mu-hoja:has(#red-estado > *) .mu-escena > .mu-repisa:not(:has(.mu-salio)) { position: relative; z-index: 1; align-self: flex-start; justify-content: safe flex-start; align-items: flex-start; width: 40%; height: 84px; margin: 0 0 -84px; padding: 4px 14px 0; }
+  /* Cada nombre se lee entero, en hasta dos renglones y sin cortar palabras (`--renglon`, piezas.ts): los que no entran se corren. */
+  body[data-mundo-despues]:not([data-mundo-salio]) .mu-hoja:has(#red-estado > *) .mu-repisa:not(:has(.mu-salio)) > .mu-premio { width: auto; min-width: 72px; padding: 4px 1px 0; container-type: normal; }
+  body[data-mundo-despues]:not([data-mundo-salio]) .mu-hoja:has(#red-estado > *) .mu-repisa:not(:has(.mu-salio)) .mu-cosa { width: 36px; height: 36px; }
+  body[data-mundo-despues]:not([data-mundo-salio]) .mu-hoja:has(#red-estado > *) .mu-repisa:not(:has(.mu-salio)) .mu-n { --partes: none; display: block; min-width: min-content; max-width: calc(var(--renglon, 14) * .56em + 6px); margin-top: 3px; padding: 1px 3px 2px; font-size: clamp(12px, 340px / var(--renglon, 14), 14px); line-height: 1.15; white-space: normal; overflow-wrap: normal; text-align: center; text-wrap: balance; }
+  body[data-mundo-despues]:not([data-mundo-salio]) .mu-hoja:has(#red-estado > *) .mu-repisa:not(:has(.mu-salio)) .mu-partido::before { content: attr(data-entero); }
+}
+@media (max-height: 480px) and (min-width: 700px) and (max-width: 1099px) {
+  body[data-mundo-vivo]:not([data-mundo-despues]) main #sec-participants #tecla > #red-estado:not(.rojo, :has(button)):has(+ .txdetalle) { margin-bottom: 56px; }
+}
 /* En uno acostado con la letra agrandada los modos van en la fila de la cabecera: con el nombre escrito, el botón de Prueba tapaba el último. */
 @media (max-width: 359px), (max-width: 699px) and (max-height: 480px) { body[data-mundo-vivo][data-mundo][data-vista][data-tab] header .wm-text { display: none; } }
 /* Pantallas bajas: el mundo cede, la gente y la tecla no. */

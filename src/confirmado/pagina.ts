@@ -20,8 +20,11 @@ export interface Pagina {
   /** Guarda la lista a medio armar, como al ir a Google. Con un resultado a la vista, la de quienes quedan. */
   guardar: () => void;
   entrar: () => void;
-  /** Sale de esta cuenta y abre la ventana de entrar, para seguir con otra. */
-  cambiarDeCuenta: () => void;
+  /**
+   * Sale de esta cuenta y abre la ventana de entrar, para seguir con otra. `alSalir` corre en el mismo toque, y solo si se puede: con
+   * otra pestaña sorteando o pagando con ella no se sale, y quien llama queda donde estaba, con su botón (#718).
+   */
+  cambiarDeCuenta: (alSalir: () => void) => void;
   /** Abre la ventana de los juegos. */
   elegirJuego: () => void;
   /** Abre uno de los juegos que se ganan. Sin esto no se nombra ninguno. */

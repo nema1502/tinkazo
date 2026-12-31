@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ESPERA_ALTA_MS,
+  PARECE_COLGADO_MS,
   SERVICIO,
   abrir,
   acortar,
@@ -390,6 +391,87 @@ describe("enlace corto: si el servicio falla, se comparte el largo", () => {
     }
   });
 
+  it("una lista que no le entra al servicio no se vuelve a pedir: no sale ni un pedido", async () => {
+    const s = servicioFalso(), enorme = `${ORIGEN}/evento.html#${"a".repeat(260 * 1024)}`;
+    expect(valeInsistir(enorme)).toBe(true);
+    await expect(acortar(enorme, { fetch: s.f, origen: ORIGEN, callado: true })).resolves.toBeNull();
+    expect([valeInsistir(enorme), s.pedidos.length]).toEqual([false, 0]);
+  });
+
+  describe("si el pedido no contesta", () => {
+    /** Un servicio en el que cada pedido contesta cuando la prueba lo dice, y un reloj que la prueba adelanta. */
+    function sinContestar() {
+      const s = servicioFalso(), contestan: (() => void)[] = [], senales: AbortSignal[] = [], fallan = new Set<number>(), hora = { ms: 1_000 };
+      vi.spyOn(performance, "now").mockImplementation(() => hora.ms);
+      const f = (async (...a: Parameters<typeof fetch>) => {
+        const cual = senales.push(a[1]?.signal as AbortSignal), r = await s.f(...a);
+        await new Promise<void>((listo) => contestan.push(listo));
+        return fallan.has(cual) ? new Response("{}", { status: 503 }) : r;
+      }) as typeof fetch;
+      const pedir = (espera = ESPERA_ALTA_MS): Promise<Corto | null> => acortar(largo, { fetch: f, origen: ORIGEN, callado: true, espera });
+      const salieron = (n: number): Promise<void> => vi.waitFor(() => expect(contestan).toHaveLength(n));
+      return { ids: () => [...s.guardado.keys()], contestan, senales, fallan, hora, pedir, salieron };
+    }
+    /** Lo que cifra el enlace termina a su tiempo: que no haya salido otro se mira después de que uno igual haya tenido lugar de salir. */
+    const unRato = async (): Promise<void> => void (await cifrar("x", new Uint8Array(16)), await new Promise((r) => setTimeout(r, 30)));
+    afterEach(() => void vi.restoreAllMocks());
+
+    it("pasado medio minuto, quien vuelve a tocar Mandar no se queda esperándolo: sale otro a la par, y el primero no se corta", async () => {
+      const { ids, contestan, senales, hora, pedir, salieron } = sinContestar(), qr = pedir();
+      await salieron(1);
+      hora.ms += PARECE_COLGADO_MS - 1;
+      await expect(pedir(20)).resolves.toBeNull();
+      await unRato();
+      expect(contestan).toHaveLength(1);
+      hora.ms += 1;
+      const mandar = pedir();
+      await salieron(2);
+      // Dos a la vez y no más, por muchas veces que se toque.
+      hora.ms += PARECE_COLGADO_MS;
+      await expect(pedir(20)).resolves.toBeNull();
+      await unRato();
+      expect([contestan.length, senales.map((x) => x.aborted)]).toEqual([2, [false, false]]);
+      contestan[1]?.();
+      // El que contesta sirve a todos los que esperaban, también al QR, que venía de antes.
+      expect([(await mandar)?.id, (await qr)?.id]).toEqual([ids()[1], ids()[1]]);
+      // La respuesta tardía del primero no cambia el enlace que ya se compartió.
+      const oye = vi.fn(), dejar = alAcortar(oye);
+      contestan[0]?.();
+      await unRato();
+      expect([cortoGuardado(largo)?.id, oye.mock.calls.length]).toEqual([ids()[1], 0]);
+      dejar();
+    });
+
+    it("si el segundo falla, la respuesta tardía del primero igual sirve", async () => {
+      const { ids, contestan, fallan, hora, pedir, salieron } = sinContestar(), qr = pedir();
+      await salieron(1);
+      hora.ms += PARECE_COLGADO_MS;
+      const mandar = pedir();
+      await salieron(2);
+      fallan.add(2);
+      contestan[1]?.();
+      await unRato();
+      contestan[0]?.();
+      expect([(await mandar)?.id, (await qr)?.id]).toEqual([ids()[0], ids()[0]]);
+    });
+
+    it("cuando vuelve internet se pide otro sin esperar a que alguien toque nada, y al terminar no queda oyendo", async () => {
+      const red = new EventTarget();
+      vi.stubGlobal("addEventListener", red.addEventListener.bind(red));
+      vi.stubGlobal("removeEventListener", red.removeEventListener.bind(red));
+      const { ids, contestan, pedir, salieron } = sinContestar(), qr = pedir();
+      await salieron(1);
+      red.dispatchEvent(new Event("online"));
+      await salieron(2);
+      contestan[1]?.();
+      expect((await qr)?.id).toBe(ids()[1]);
+      contestan[0]?.();
+      red.dispatchEvent(new Event("online"));
+      await unRato();
+      expect(contestan).toHaveLength(2);
+    });
+  });
+
   it.each([
     ["un cupo lleno", () => new Response(JSON.stringify({ error: "cupo-ip" }), { status: 429 })],
     ["un error del servicio", () => new Response("{}", { status: 503 })],
@@ -437,6 +519,15 @@ describe("enlace corto: este equipo se acuerda", () => {
     alAcortar((ruta, c) => vistos.push(`${ruta} ${c.id}`));
     const c = await acortar(largo, { fetch: s.f, origen: ORIGEN });
     expect(vistos).toContain(`${largo.slice(ORIGEN.length)} ${c?.id}`);
+  });
+
+  it("quien deja de escuchar no oye el que sigue, y los demás sí", async () => {
+    const s = servicioFalso(), uno = vi.fn(), otro = vi.fn(), dejar = alAcortar(uno);
+    alAcortar(otro);
+    dejar();
+    dejar();
+    await acortar(largo, { fetch: s.f, origen: ORIGEN });
+    expect([uno.mock.calls.length, otro.mock.calls.length]).toEqual([0, 1]);
   });
 
   it("abrir el propio enlace no le saca el permiso de borrarlo", async () => {

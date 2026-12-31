@@ -53,18 +53,34 @@ let elPanel: { drawn: typeof app.drawn; panel: PanelDeGanadores } | null = null;
 // Y al revés: un premio con su pago no se sortea de nuevo.
 mirarLosPagos((k) => elPanel !== null && elPanel.drawn === app.drawn && elPanel.panel.conPago(k));
 /**
+ * Anota en el resultado qué premios tienen su pago. Uno pagado queda para siempre: los pagos no se deshacen, y sin la cuenta que lo pagó
+ * adentro el panel no lo reconoce. Uno en duda, hasta que la red contesta que no está.
+ */
+function anotarLosPagos(drawn: NonNullable<typeof app.drawn>, panel: PanelDeGanadores): void {
+  const estados = panel.estados(), antes = drawn.pagos ?? {}, van: NonNullable<typeof drawn.pagos> = {};
+  drawn.winners.forEach((_, k) => {
+    const como = estados.get(k)?.tipo;
+    if (panel.pagado(k) || antes[k] === "pagado") van[k] = "pagado";
+    else if (panel.conPago(k) || (antes[k] && (como === "cargando" || como === "sin-consulta"))) van[k] = "en-duda";
+  });
+  if (Object.keys(van).length) drawn.pagos = van;
+  else delete drawn.pagos;
+}
+/**
  * El premio de quien no está se sortea de nuevo, y pagarlo acá sería pagarlo dos veces. Sin nadie más a quien pagarle, el panel no se ve.
  * Cuando un premio pasa a tener su pago, o deja de tenerlo, su No está cambia en toda la página.
  */
 const sinQuienesNoEstan = (caja: HTMLElement): { fuera: (puesto: number) => boolean; alRepasar: (quedan: boolean) => void } => {
   const { drawn } = app;
-  let conSuPago = "";
+  const cuales = (): string => Object.keys(drawn?.pagos ?? {}).join();
+  let conSuPago = cuales();
   return {
     fuera: (puesto) => app.drawn === drawn && noEsta(puesto),
     alRepasar: (quedan) => {
       if (app.drawn !== drawn || !drawn) return;
       caja.style.display = quedan ? "block" : "none";
-      const son = drawn.winners.flatMap((_, k) => (elPanel?.drawn === drawn && elPanel.panel.conPago(k) ? [k] : [])).join();
+      if (elPanel?.drawn === drawn) anotarLosPagos(drawn, elPanel.panel);
+      const son = cuales();
       if (son === conSuPago) return;
       conSuPago = son;
       document.dispatchEvent(new CustomEvent(CAMBIO_QUIEN_NO_ESTA, { detail: drawn }));
@@ -525,6 +541,7 @@ function pagosConLaSesionPropia(caja: HTMLElement): void {
   const pagar: ManejadorDePagar = Object.assign(pagarLaFila, {
     sinConfirmar: async (fila: FilaPagable): Promise<boolean> => (real?.sinConfirmar ? real.sinConfirmar(fila) : false),
     enUso: (fila: FilaPagable): boolean => real?.enUso?.(fila) === true,
+    pagado: (fila: FilaPagable): boolean => real?.pagado?.(fila) === true,
   });
 
   caja.style.display = "block";

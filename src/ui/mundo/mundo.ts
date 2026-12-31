@@ -261,6 +261,16 @@ function armar(op: Acciones): Armado | null {
     decirJunto();
     if (tecla.dataset.frenoMesa === "1") premios.ventana.abrir();
   }, { capture: true, signal: oido.signal });
+  // Acostado, un aviso que frena deja sin lugar a los premios (`mundo.css`) y puede durar: el botón Premios de arriba los abre, también
+  // al volver de Turnos o de Amigo secreto. Se mira después de que el modo cambió y el mundo se pintó: con otro modo tampoco se ven.
+  $("modo-botones")?.addEventListener("click", (e) => {
+    if ((e.target as Element).closest("#btn-modo-sorteo")) queueMicrotask(() => {
+      const repisa = $("mundo-repisa");
+      if (!repisa || modo() !== "sorteo" || despues.sellado()) return;
+      const { display, visibility } = getComputedStyle(repisa);
+      if (display === "none" || visibility === "hidden") premios.ventana.abrir();
+    });
+  }, { signal: oido.signal });
   // Lo que hay que mirar o responder antes de sellar vive en Tu gente, que en el celular está cerrada: se abre ahí.
   const abrirEn = (id: string) => (): void => {
     const aviso = $(id);

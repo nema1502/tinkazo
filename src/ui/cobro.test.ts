@@ -8,6 +8,8 @@ import { llaveDelCelular } from "../equipos/celular";
 import { horaTexto } from "../campana/formato";
 import { cifrarEquipo } from "../equipos/datos";
 import { setLang } from "../i18n";
+import { cuandoSeVa } from "../se-va";
+import { LA_USA_OTRA_PESTANA } from "./cambiar-de-cuenta";
 
 /**
  * Recibir mi premio (issue 584): antes de guardar dice de quién es el premio y a qué cuenta va, y con el sí la cuenta queda en su fila de
@@ -505,6 +507,48 @@ describe("Recibir mi premio", () => {
     await vi.waitFor(() => expect(h.cerrarSesion).toHaveBeenCalledWith({ paraCambiar: true }));
     expect(pedidos.map((p) => p.cuerpo)).toEqual([{ llave }]);
     expect(new URLSearchParams(location.search).get("cobrar")).toBe(SALA);
+  });
+
+  describe("si otra pestaña está usando la cuenta (#718)", () => {
+    let seFue = 0;
+    beforeEach(() => {
+      seFue = 0;
+      cuandoSeVa(() => void seFue++);
+      // Como `cerrarSesion`: lo dice en un aviso y no cierra nada.
+      h.cerrarSesion.mockImplementationOnce(async () => {
+        const aviso = document.createElement("div");
+        aviso.className = "wallet-notice bad";
+        document.body.append(aviso);
+        throw new Error(LA_USA_OTRA_PESTANA);
+      });
+    });
+    afterEach(() => {
+      cuandoSeVa(null);
+      document.querySelector(".wallet-notice.bad")?.remove();
+    });
+
+    it("Usar otra cuenta no recarga, y detrás del aviso queda Recibir mi premio, que vuelve a empezar", async () => {
+      llaveDelCelular(SALA);
+      respuestas = [await libre(), await libre()];
+      void cobrarElPremio(SALA, CUENTA, CLAVE);
+      await tocar("otra");
+      await vi.waitFor(() => expect(oferta()?.textContent).toContain("Recibir mi premio"));
+      expect(seFue).toBe(0);
+      // Va antes que el aviso: su hoja la esconde mientras haya otro después, y aparece al cerrarlo.
+      expect(oferta()?.nextElementSibling?.className).toBe("wallet-notice bad");
+      expect(new URLSearchParams(location.search).get("cobrar")).toBe(SALA);
+      oferta()?.querySelector("button")?.click();
+      await vi.waitFor(() => expect(botones()).toContain("otra"));
+    });
+
+    it("con el código a la vista, lo que queda es Ver mi código: su cuenta ya está guardada", async () => {
+      h.sesion = "aaa.bbb.ccc";
+      respuestas = [premio({ cuenta: CUENTA, codigo: "0427", empresa: "Chocolates Sur" })];
+      void cobrarElPremio(SALA, CUENTA);
+      await tocar("otra");
+      await vi.waitFor(() => expect(oferta()?.textContent).toBe("Falta que Chocolates Sur vea tu código.Ver mi código"));
+      expect(seFue).toBe(0);
+    });
   });
 
   describe("con la sesión con que entró, donde la sala sabe de quién es el premio (issue 848)", () => {

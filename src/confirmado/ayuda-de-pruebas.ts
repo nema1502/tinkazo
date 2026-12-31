@@ -57,7 +57,7 @@ export function servicioDeMentira(rutas: Record<string, Contesta[]>, { sinSesion
 }
 
 export function paginaDeMentira(o: Partial<Pagina> = {}): Pagina {
-  return { sesion: () => ({ address: PERSONA, label: "Tinkazo", name: "Ana Rojas Poma" }), retomando: () => false, red: "mainnet", guardar: vi.fn(), entrar: vi.fn(), cambiarDeCuenta: vi.fn(), elegirJuego: vi.fn(), ...o };
+  return { sesion: () => ({ address: PERSONA, label: "Tinkazo", name: "Ana Rojas Poma" }), retomando: () => false, red: "mainnet", guardar: vi.fn(), entrar: vi.fn(), cambiarDeCuenta: vi.fn((alSalir: () => void) => alSalir()), elegirJuego: vi.fn(), ...o };
 }
 
 /** Las preguntas del navegador que jsdom no contesta. `reducido`: con las animaciones apagadas. */

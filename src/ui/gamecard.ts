@@ -5,7 +5,7 @@ import { TOPE_DEL_3D, TOPE_DEL_PLAN } from "../games/tope-del-3d";
 import { hasWebGL } from "../games/webgl";
 import { T, getLang, t } from "../i18n";
 import type { Game } from "../state";
-import { esSoloMirar } from "../solo-mirar";
+import { esSoloMirar, showTranquilo } from "../solo-mirar";
 import { LECTURA_DE_LA_TARJETA_S, lecturaMinimaS } from "../arranque-del-show";
 import { llegarAlJuego, puntosDeEspera } from "./espera-viva/index";
 import { pantallaDelShow } from "./show/enganche";
@@ -148,7 +148,7 @@ function reglaDeLaRueda(game: Game, people: number, prizes: number, orden: boole
  * gente va saliendo. Con el motor anterior, en un orden y en el stand, la que ya tiene.
  */
 function reglaSinRueda(game: Game, prizes: number, orden: boolean, stand: boolean, motorNuevo: boolean): string | undefined {
-  if (game !== "wheel" || orden || stand || !motorNuevo || hasWebGL()) return undefined;
+  if (game !== "wheel" || orden || stand || !motorNuevo || (hasWebGL() && !showTranquilo())) return undefined;
   return prizes > 1 ? "gcWheelMundoMany" : "gcWheelMundo";
 }
 
@@ -480,7 +480,8 @@ export function showGameCard(
   // tecla no sigue de largo: ni hace scroll ni aprieta otra cosa, ni cierra la
   // espera en grande que queda debajo mientras se graba.
   const tecla = (e: KeyboardEvent): void => {
-    if (e.key !== "Enter" && e.key !== " " && e.key !== "Escape") return;
+    // Con el show en chico (`show-en-chico.ts`) el teclado es de la página.
+    if ((e.key !== "Enter" && e.key !== " " && e.key !== "Escape") || document.body.dataset.showChico) return;
     // El botón del sonido está adentro de la tarjeta: con el foco en él, Enter y espacio lo aprietan a él.
     if (e.key !== "Escape" && e.target instanceof Element && e.target.closest("#st-sound")) return;
     e.preventDefault();

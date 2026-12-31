@@ -4,7 +4,7 @@ import { esSorteoDeCampana } from "../campana/en-curso";
 import { conQuienOrganiza, juntarAlEvento, nombreDelEvento, yaNoVaASuPagina } from "../evento-ahora/cual";
 import { esLineaDePersona } from "../campana/forma-persona";
 import { T, getLang, onLangChange, t, type Dict } from "../i18n";
-import { CUENTA_SECONDS, LCOLORS, app, conCuenta, currentPace, params, playableGame, classicPlayable, juegoQueSeJuega, motorNuevo, forceMotion, setMiraEnSuCelular, hayCadenaEnElShow, setShowJunto, setCardSeconds, setLugarDelShow, setNumerosDelShow, setRepeticion, setShowGate, setYaContaron, skipMotion, skippedForReducedMotion, type Beacon, type Drawn, type Frozen, type Game } from "../state";
+import { CUENTA_SECONDS, LCOLORS, app, conCuenta, currentPace, params, playableGame, classicPlayable, juegoQueSeJuega, motorNuevo, forceMotion, setMiraEnSuCelular, hayCadenaEnElShow, setShowJunto, setCardSeconds, setLugarDelShow, setNumerosDelShow, setRepeticion, setShowGate, setYaContaron, skipMotion, skippedForReducedMotion, showTranquilo, type Beacon, type Drawn, type Frozen, type Game } from "../state";
 import { enEnsayo, enStand, faroDeStand, sinGrabar } from "../ensayo-modo";
 import { beep, note, sonidoDelJuego } from "../sound";
 import { QUICKNET, bytesToHex, fetchRound, hexToBytes, randomnessOf, roundTime, roundUrl } from "../protocol/quicknet";
@@ -29,7 +29,7 @@ import { select } from "../protocol/select";
 import { avisarQueTarda, decirEnLaTarjeta } from "./numero-tarda";
 import { apartarEnElToque, seAbreEnVentana, soltarLoApartado } from "../stellar/billeteras/en-el-toque";
 import { hayModoOficial, network, txUrl } from "../stellar/config";
-import { PROOF_VERSION, type Proof, proofUrl } from "../protocol/proof";
+import { PROOF_VERSION, type Proof } from "../protocol/proof";
 import { copiarEnElGesto, enlacesDelReparto, enviadosDe, filaDeAmigo, mandarEnElGesto, marcarEnviado, mensajeDeAmigo, rotuloDelMensaje } from "./amigo-enlaces";
 import { pideProtegerLaCuenta, protegerLaCuenta } from "./proteger-flujo";
 import { ofrecerPasarAOficial, olvidarPasarAOficial } from "./pasar-a-oficial";
@@ -2772,14 +2772,15 @@ function ponerSegundaAccion(status: HTMLElement, segunda: AccionError): void {
 /**
  * El enlace del comprobante de un sorteo sellado. Consulta exactamente este número, contrato y red; no depende de que el
  * historial local lo contenga, y conserva el hash del sello si existe.
+ * Lleva el juego que vio la sala, y `?terminar`: quien organiza lo abre para terminar de grabarlo, y eso va primero (`src/verify.ts`).
  */
 async function enlaceDelComprobante(sello: NonNullable<typeof app.frozen>, beacon: Beacon): Promise<string> {
-  return proofUrl({
+  return enlaceConShow({
     v: PROOF_VERSION, names: sello.names, round: sello.round, sealedAt: sello.ts,
     prize: sello.prize, net: network.name, contract: network.contractId ?? "",
     id: String(numeroEnLaV2(sello)), signature: beacon.signature,
     ...(sello.sealTx ? { stx: sello.sealTx } : {}),
-  });
+  }, (sello === app.frozen && app.drawn) || { winners: [] }, location.origin, (url) => url.replace("#", "?terminar#"), currentPace());
 }
 
 /**
@@ -3066,6 +3067,7 @@ function abrirTarjeta(
  * del show (`show/`), y su escena no le guarda el lugar.
  * `extra.juntos`: los lugares (desde cero) de cada uno de `winners`, si en este juego salen varios premios de un sorteo que los podía
  * mostrar de a uno (#809): todos, o los que faltaban. La tarjeta dice cuántos ganan y el cartel, qué se lleva cada quien.
+ * `extra.sinNombrar`: quien mira no vio ganar a los de `anteriores` (#955): tampoco los muestra la ruleta, que juega sin ellos.
  */
 function playGame(
   names: string[],
@@ -3074,7 +3076,7 @@ function playGame(
   finish: () => void,
   orden: boolean,
   previa: Previa | null = null,
-  extra: { conHora?: { horario: Horario; avisos: Avisos } | null; espectador?: boolean; lugar?: number; anteriores?: readonly number[]; lugares?: readonly number[]; juntos?: readonly number[]; sinResultado?: boolean; sinJuego?: boolean } = {},
+  extra: { conHora?: { horario: Horario; avisos: Avisos } | null; espectador?: boolean; lugar?: number; anteriores?: readonly number[]; lugares?: readonly number[]; juntos?: readonly number[]; sinResultado?: boolean; sinJuego?: boolean; sinNombrar?: boolean } = {},
 ): void {
   // Lo del video se corre antes de que se vea nada: también con Siguiente premio y Ver de nuevo, y si gana sin juego (#748).
   if (import.meta.env.VITE_VIDEO_DESCARGA !== "0") avisarQueEmpiezaElJuego();
@@ -3103,12 +3105,12 @@ function playGame(
   // La ruleta del motor nuevo es la excepción: quien ya ganó queda en la rueda, apagado y con su medalla, y la rueda nunca
   // amaga ni se traba en su gajo (`wheel-lugares.ts`). Los demás juegos lo cuentan sin quienes ya ganaron.
   // Con los que faltan todos juntos lleva una flecha por premio, y tampoco lleva a quienes ya ganaron.
-  const delShow = pixi && game === "wheel" && !extra.juntos ? { names, winners } : sinAnteriores;
+  const delShow = pixi && game === "wheel" && !extra.juntos && !extra.sinNombrar ? { names, winners } : sinAnteriores;
   setShowJunto(extra.juntos && anteriores.length ? { ganan: winners.length, juegan: sinAnteriores.names.length } : null);
   // El juego que cuenta este resultado (el último, si se ve de nuevo con otro): quien lo mira desde su celular ve el mismo.
   if (app.drawn) {
     app.drawn.juego = game;
-    if (!orden && !extra.espectador && !extra.sinJuego && !skipMotion() && motorNuevo() && !hayEtiquetas()) {
+    if (!orden && !extra.sinJuego && !skipMotion() && motorNuevo() && !hayEtiquetas()) {
       anotarEscena(app.drawn, game, extra);
     }
   }
@@ -3137,7 +3139,7 @@ function playGame(
   // los demás caminos juegan sin lugar.
   setLugarDelShow(
     extra.lugar !== undefined
-      ? { lugar: extra.lugar, anteriores: [...anteriores], ...(app.drawn ? { total: app.drawn.winners.length } : {}), ...(extra.lugares ? { lugares: [...extra.lugares] } : {}) }
+      ? { lugar: extra.lugar, anteriores: extra.sinNombrar ? [] : [...anteriores], ...(app.drawn ? { total: app.drawn.winners.length } : {}), ...(extra.lugares ? { lugares: [...extra.lugares] } : {}) }
       : null,
   );
   // Con todos en un juego desde el principio no salió ninguno antes: van del primero al último, como en el comprobante.
@@ -3231,8 +3233,9 @@ function playGame(
       .then((m) => (seArma() ? m.mundoShow(game, sinAnteriores.names, sinAnteriores.winners, beacon, fin) : undefined))
       .catch(sinShow);
   };
-  // El juego en 3D (docs/motores.md) se arma mientras la tarjeta está arriba y espera en la compuerta.
-  if (!pixi) {
+  // El juego en 3D (docs/motores.md) se arma mientras la tarjeta está arriba y espera en la compuerta. En su celular, a quien pidió menos
+  // movimiento le toca el mundo quieto (#955).
+  if (!pixi || showTranquilo()) {
     elMundo();
     return;
   }
@@ -3678,7 +3681,7 @@ export function replayAnimation(): void {
  * el historial, el comprobante ni la cadena, y no revela nada otra vez. Sin `juego`, con el de ahora (es la
  * repetición de "Ver la animación igual"). Un show a la vez (`replaying`); al terminar, el foco vuelve a quien lo pidió.
  */
-export function verDeNuevo(juego?: Game): void {
+export function verDeNuevo(juego?: Game, alTerminar?: () => void): void {
   // En un Amigo secreto no hay repetición: el juego muestra el orden, y el orden es el reparto (issue #99, S4).
   const { frozen, drawn } = app;
   if (!frozen || !drawn || replaying || esDeAmigo()) return;
@@ -3705,6 +3708,7 @@ export function verDeNuevo(juego?: Game): void {
     queueMicrotask(() => {
       document.dispatchEvent(new Event("tinkazo:destapar"));
       if (volverA && volverA.isConnected && volverA.offsetParent !== null) volverA.focus({ preventScroll: true });
+      alTerminar?.();
     });
   };
   // Con premios distintos y de a uno (issue #630), como los vio la sala: un show por lugar, del último al primero.
@@ -3755,6 +3759,8 @@ export interface LoQueSeDeja {
   readonly drawn: Drawn;
   /** Uno por premio que se sortea de nuevo, en su orden: el primero es el de quien no estaba en el primer premio del sorteo nuevo. */
   readonly faltaron: readonly string[];
+  /** Los lugares de esos premios, desde el 0. Lo que ya se le pagó a quien no estaba no está: sigue siendo suyo. */
+  readonly lugares: readonly number[];
   readonly enlace: string;
 }
 
@@ -3894,8 +3900,9 @@ export interface ShowALaPar {
  * `antes`: cuántos shows de este sorteo ya vio la sala (`juntos/celular.ts`). Juega el que sigue, sin quienes ya ganaron,
  * como `siguientePremio`. Necesita el resultado en `app.drawn`. Sin esto, el primero.
  * `todos`: en ese show salen todos los premios que faltan (#809), o todos los del sorteo si la sala no los muestra de a uno.
+ * `sinNombrar`: quien mira no vio ganar a alguno de los de antes (#955). Juega igual, sin ellos, y nada dice quiénes fueron.
  */
-export function showALaPar(o: { personas: number; premios: number; orden: boolean; resultado: Promise<{ terminaEn: number } | undefined>; conTarjeta?: boolean; deAUno?: boolean; premio?: string; antes?: number; todos?: boolean }): ShowALaPar {
+export function showALaPar(o: { personas: number; premios: number; orden: boolean; resultado: Promise<{ terminaEn: number } | undefined>; conTarjeta?: boolean; deAUno?: boolean; premio?: string; antes?: number; todos?: boolean; sinNombrar?: boolean }): ShowALaPar {
   setMiraEnSuCelular(true);
   setResultadoDeTurnos(o.orden);
   const deAUno = o.deAUno === true && o.premios > 1;
@@ -3912,6 +3919,7 @@ export function showALaPar(o: { personas: number; premios: number; orden: boolea
     if (!yaGanaron.length || !app.frozen || (primero === null && !juntos)) return { personas: o.personas, yaGanaron: [] };
     const nombres = paraMostrar(app.frozen.names);
     const delShow = showSinGanadores(nombres, (juntos ?? [primero ?? 0]).map((k) => app.drawn?.winners[k] ?? 0), yaGanaron).names;
+    if (o.sinNombrar) return { personas: delShow.length, yaGanaron: [] };
     return { personas: delShow.length, ...quienesYaGanaron(nombres, yaGanaron, delShow, seCuentaPorPersona(app.frozen.names, modesVisible())) };
   })();
   const { personas: enElShow, ...quienes } = placa;
@@ -3949,6 +3957,7 @@ export function showALaPar(o: { personas: number; premios: number; orden: boolea
         conHora,
         espectador: true,
         sinResultado: true,
+        sinNombrar: o.sinNombrar === true,
         ...(primero !== null || juntos ? { ...(juntos ? { juntos } : { lugar: (primero ?? 0) + 1 }), anteriores: yaGanaron, ...(vistos.length ? { lugares: vistos.map((k) => k + 1) } : {}) } : {}),
       });
     },
@@ -4662,13 +4671,13 @@ export function newDraw(modo: "sinGanadores" | "otraLista" | "ausente" | "rechaz
   const lugaresDelAusente = modo === "ausente" ? lugaresPorSortear().map((p) => p + 1) : [];
   if (modo === "ausente" && !lugaresDelAusente.length) return;
   const deCadaUno = lugaresDelAusente.map((p) => elNombre(frozen.names[drawn.winners[p - 1] ?? -1] ?? ""));
-  const ausentes = [...new Set(deCadaUno)], faltaron = deCadaUno.map(etiquetaDe);
+  const ausentes = [...new Set(deCadaUno)], faltaron = deCadaUno.map(etiquetaDe), lugaresDeNuevo = lugaresDelAusente.map((p) => p - 1);
   /** Cuántos premios se sortean de nuevo: nunca más que líneas quedan (`sePuedeMarcar` ya no deja marcar de más). */
   const reemplazos = Math.max(1, Math.min(lugaresDelAusente.length, quedan.length));
-  seVaAReemplazar(faltaron);
-  pantallaDelShow()?.noEstaba(ausentes.length ? { nombres: faltaron, premio: frozen.prize } : null);
+  seVaAReemplazar(faltaron, { frozen, drawn, lugares: lugaresDeNuevo });
+  pantallaDelShow()?.noEstaba(ausentes.length ? { nombres: faltaron, premio: frozen.prize, lugares: lugaresDeNuevo } : null);
   // La pantalla del mundo recuerda qué salió y quién no estaba, por si vuelve (`mundo/noche.ts`). Sin ella nadie escucha.
-  document.dispatchEvent(new CustomEvent<LoQueSeDeja>("tinkazo:se-deja", { detail: { frozen, drawn, faltaron, enlace: sinSelloAhora(frozen) ? "" : cortoLink || proofLink } }));
+  document.dispatchEvent(new CustomEvent<LoQueSeDeja>("tinkazo:se-deja", { detail: { frozen, drawn, faltaron, lugares: lugaresDeNuevo, enlace: sinSelloAhora(frozen) ? "" : cortoLink || proofLink } }));
   const premio = frozen.prize;
   // Cómo se dice quien salió, con la lista sellada y antes de reponer el cuadro: una línea de persona sin nombre dice su lugar
   // en esa lista, y cuando la nota se arma el cuadro ya no la tiene.
@@ -4709,8 +4718,11 @@ export function newDraw(modo: "sinGanadores" | "otraLista" | "ausente" | "rechaz
   // quienes salieron. Un reparto entero, un resultado en duda o el stand no tocan la memoria.
   if (modo === "rechazado") olvidarQuienesGanaron(salieron, sello);
   else if (!vacio && !laMisma) {
-    anotarQuienesGanaron(salieron.filter((n) => !ausentes.includes(n)).map((n): [string, string] => [n, dicha(n)]), sello);
-    if (ausentes.length) olvidarQuienesGanaron(ausentes, sello);
+    // Quien no está y conserva un premio, porque ya se le pagó, ganó igual.
+    const conservan = new Set(drawn.winners.flatMap((i, p) => (lugaresDeNuevo.includes(p) ? [] : elNombre(frozen.names[i] ?? ""))));
+    const sinPremio = ausentes.filter((n) => !conservan.has(n));
+    anotarQuienesGanaron(salieron.filter((n) => !sinPremio.includes(n)).map((n): [string, string] => [n, dicha(n)]), sello);
+    if (sinPremio.length) olvidarQuienesGanaron(sinPremio, sello);
   }
   // La lista sellada se guarda sin quienes ya ganaron: recuperarla no puede devolverle la chance a nadie.
   anterior = conLista || laMisma ? quedan : sinGanadores();
@@ -5267,7 +5279,7 @@ async function buildProof(names: string[], winners: number[], roundLink: string)
   try {
     // Sin los modos a la vista el enlace queda como siempre, también el de un orden de turnos (`modoDelComprobante`).
     const modo = modoDelComprobante(names, winners.length, f.prize, modesVisible());
-    link = await enlaceConShow(proof, d, location.origin, url => withMode(url, modo));
+    link = await enlaceConShow(proof, d, location.origin, url => withMode(url, modo), currentPace());
   } catch {
     // Sin comprobante, el QR al menos lleva a la ronda del faro.
     link = roundLink;

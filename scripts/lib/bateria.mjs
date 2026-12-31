@@ -48,7 +48,7 @@ export const AUDITORES = [
   },
   { id: "check-paginas", script: "check-paginas.mjs", chrome: true, nivel: "siempre", juegos: null, estimado: 76, args: conBase },
   { id: "check-qr", script: "check-qr.mjs", chrome: true, nivel: "siempre", juegos: null, estimado: 30, args: conBase },
-  { id: "check-verificacion", script: "check-verificacion.mjs", chrome: true, red: true, nivel: "siempre", juegos: null, estimado: 60, args: conBase },
+  { id: "check-verificacion", script: "check-verificacion.mjs", chrome: true, red: true, nivel: "siempre", juegos: null, estimado: 210, args: conBase },
   { id: "audit-game", script: "audit-game.mjs", chrome: true, red: true, nivel: "siempre", juegos: "uno", estimado: 110, args: conBase },
   { id: "audit-rigor", script: "audit-rigor.mjs", chrome: true, nivel: "siempre", juegos: "todos", estimado: 248, args: conBase, fuera: TRES_FUERA },
   { id: "audit-identidad", script: "audit-identidad.mjs", chrome: true, nivel: "siempre", juegos: "todos", estimado: 120, args: conBase, fuera: TRES_FUERA },

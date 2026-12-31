@@ -30,8 +30,11 @@ export function precargarMundo(juego: Game, oscuro: boolean): void {
  * quien ganó ya elegido, llama a `done` siempre, sale todo de la ronda (nada de `Math.random`), respeta el mudo, el movimiento
  * reducido, la duración elegida, la tarjeta de cómo se juega y la hora fija de la sala (`en-hora.ts`), así también se ve en el
  * celular de quien mira.
+ *
+ * `dura`: lo que dura el juego de la sala, con quien ganó a la vista, en segundos, si la sala lo está jugando. Los juegos sin su plan
+ * aparte llevan acá una ronda que con poca gente es mucho más corta: va más despacio, y corona a la vez que la sala y no antes.
  */
-export async function mundoShow(game: Game, nombres: string[], ganadores: readonly number[], beacon: Beacon, done: () => void): Promise<void> {
+export async function mundoShow(game: Game, nombres: string[], ganadores: readonly number[], beacon: Beacon, done: () => void, dura = 0): Promise<void> {
   if (skipMotion()) {
     done();
     return;
@@ -45,7 +48,7 @@ export async function mundoShow(game: Game, nombres: string[], ganadores: readon
   const conHora = tomarHorario();
   const F = tiemposDelGolpe(ronda.arco, ronda.golpeEn);
   setGameLength(ronda.duracion, WINNER_HOLD + F.placa, ronda.normal);
-  const ritmo = paceFactor();
+  const ritmo = Math.max(paceFactor(), (dura - WINNER_HOLD - F.placa) / ronda.duracion);
 
   const estadio = $("stadium"), lienzo = $("race-canvas"), relator = $("commentary"), lector = $("commentary-sr");
   const oscuro = showDeNoche();
@@ -146,6 +149,8 @@ export async function mundoShow(game: Game, nombres: string[], ganadores: readon
   }
   anotarCierre(cerrar);
   alCerrar.push(() => anotarCierre(null));
+  /** Segundos de juego para que se vea quién gana. La ronda de acá puede durar otra cosa que la del 3D, y el celular que se quedó atrás lo necesita (#955). */
+  const faltaParaElGolpe = (): number => Math.max(0, ronda.duracion - t) + (F.golpe - espera) / ritmo;
   let antes = 0;
   const repartidor = new Repartidor();
   const cuadro = (now: number): void => {
@@ -154,7 +159,7 @@ export async function mundoShow(game: Game, nombres: string[], ganadores: readon
       reloj.cuadro(now, (d) => {
         paso(d);
         return !muerto;
-      }, () => t >= ronda.decisivo, undefined, (antes = 0) => (ronda.seVe ?? ronda.duracion) - t <= (PASO_S + 0.01 + antes) / ritmo);
+      }, () => t >= ronda.decisivo, faltaParaElGolpe, (antes = 0) => (ronda.seVe ?? ronda.duracion) - t <= (PASO_S + 0.01 + antes) / ritmo);
       if (primero) lienzo.dataset.arranco = String(Math.round(Date.now() - (performance.now() - reloj.inicioDelJuego())));
       if (reloj.estado.retenidoS > 0) lienzo.dataset.retenido = reloj.estado.retenidoS.toFixed(2);
     } else {

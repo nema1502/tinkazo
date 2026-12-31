@@ -227,6 +227,68 @@ describe("la caja de la red en la pantalla del mundo", () => {
     sello.insertAdjacentHTML("afterend", '<button data-i="selloNoAhora" class="ghost mini">x</button>');
     for (const p of CORTOS) expect(seVen(p).slice(0, 2)).toEqual([false, false]);
   });
+
+  it("acostado, con un aviso de la red la hoja también cede: el nombre del evento, Cambiar juego, Ver detalle y lo de la escena", () => {
+    document.body.dataset.mundoVivo = "";
+    document.body.innerHTML = '<main><section id="sec-participants"><div class="mu-hoja"><div class="mu-escena" data-modo="sorteo"><div class="ea-lugar"></div><div class="mu-cortas"></div><div class="mu-repisa"></div><div class="mu-nivel"><div class="mu-abajo"></div></div></div><div id="momento-mesa"><div id="tecla"><p id="seal-status" class="txstatus" style="display: none"></p><div id="red-estado" class="red-estado rojo" style="display: block"><p>x</p></div><details class="txdetalle"></details></div></div></div></section></main>';
+    const tomar = (q: string): Element => document.querySelector(q) as Element;
+    const evento = tomar(".ea-lugar"), cortas = tomar(".mu-cortas"), repisa = tomar(".mu-repisa"), cambiar = tomar(".mu-abajo"), detalle = tomar(".txdetalle");
+    const caja = tomar("#red-estado") as HTMLElement;
+    const ACOSTADOS = [{ ancho: 667, alto: 375 }, { ancho: 740, alto: 360 }, { ancho: 844, alto: 390 }, { ancho: 932, alto: 430 }];
+    const mirar = (p: { ancho: number; alto: number }): boolean[] => {
+      const de = cascada(["src/styles.css", "src/ui/mundo/mundo.css"], p);
+      return [evento, cambiar, detalle, cortas, repisa].map((e) => de(e, "display") !== "none" && de(e, "visibility") !== "hidden");
+    };
+    // Lo que frena puede durar: Ver detalle, que lleva a pedir ayuda, queda dentro de la caja.
+    for (const p of ACOSTADOS) expect(mirar(p), `${p.ancho}x${p.alto}`).toEqual([false, false, true, false, false]);
+    for (const p of [{ ancho: 1024, alto: 560 }, CELULAR, COMPU]) expect(mirar(p), `${p.ancho}x${p.alto}`).toEqual([true, true, true, true, true]);
+    // Uno amarillo que solo avisa puede durar todo el día: el nombre del evento, Cambiar juego, los premios y cómo salen siguen a la vista.
+    // A menos de 700 px de ancho mandan las reglas del celular corto. Con un botón, ceden los dos primeros.
+    caja.className = "red-estado amarillo";
+    for (const p of ACOSTADOS) expect(mirar(p), `${p.ancho}x${p.alto}`).toEqual([p.ancho >= 700, p.ancho >= 700, false, true, true]);
+    // Y no baja al lugar de Ver detalle, donde tapa a la gente.
+    for (const p of ACOSTADOS) expect(cascada(["src/styles.css", "src/ui/mundo/mundo.css"], p)(caja, "margin-bottom") === "56px", `${p.ancho}x${p.alto}`).toBe(p.ancho >= 700);
+    caja.insertAdjacentHTML("beforeend", '<div class="red-sub"><button class="mini">x</button></div>');
+    for (const p of ACOSTADOS) expect(mirar(p), `${p.ancho}x${p.alto}`).toEqual([false, false, false, true, true]);
+    // Mientras sale el número el lugar de arriba queda: sin él, la flecha del juego se metía debajo de la cabecera. Los premios también:
+    // van al costado, sin sacarle alto a la gente. Con quien ya ganó a la vista, donde siempre.
+    const DE_COSTADO = ACOSTADOS.filter((p) => p.ancho >= 700), HOJAS = ["src/styles.css", "src/ui/mundo/mundo.css"];
+    const lugar = (p: { ancho: number; alto: number }): (string | null)[] => ["align-self", "height", "margin"].map((q) => cascada(HOJAS, p)(repisa, q));
+    document.body.dataset.mundoDespues = "";
+    for (const nivel of ["amarillo", "verde"]) {
+      caja.className = `red-estado ${nivel}`;
+      for (const p of ACOSTADOS) expect([mirar(p)[4], ...lugar(p)], `${nivel} ${p.ancho}x${p.alto}`).toEqual([true, "flex-start", "84px", "0 0 -84px"]);
+      for (const p of DE_COSTADO) expect(mirar(p)[0], `${nivel} ${p.ancho}x${p.alto}`).toBe(true);
+    }
+    document.body.dataset.mundoSalio = "";
+    for (const p of DE_COSTADO) expect([mirar(p)[4], lugar(p)[0]], `${p.ancho}x${p.alto}`).toEqual([true, null]);
+    delete document.body.dataset.mundoDespues;
+    delete document.body.dataset.mundoSalio;
+    // Cerrado el aviso (`red.ts` vacía la caja y saca el detalle), vuelve todo.
+    caja.replaceChildren();
+    detalle.remove();
+    for (const p of ACOSTADOS) expect(mirar(p).filter((_, k) => k !== 2), `${p.ancho}x${p.alto}`).toEqual([true, true, true, true]);
+  });
+
+  it("acostado, quienes ya ganaron siguen a la vista con cualquier aviso, antes de sellar a quien reemplaza y mientras sale el número", () => {
+    document.body.dataset.mundoVivo = "";
+    document.body.innerHTML = '<main><section id="sec-participants"><div class="mu-hoja"><div class="mu-escena" data-modo="sorteo"><div class="mu-repisa mu-salieron"><button class="mu-premio mu-salio"></button></div><div class="mu-repisa" id="premios"></div></div><div id="momento-mesa"><div id="tecla"><div id="red-estado" class="red-estado rojo"><p>x</p></div></div></div></div></section></main>';
+    const [salieron, premios] = [".mu-salieron", "#premios"].map((q) => document.querySelector(q) as Element) as [Element, Element];
+    const caja = document.getElementById("red-estado") as HTMLElement;
+    for (const p of [{ ancho: 640, alto: 360 }, { ancho: 667, alto: 375 }, { ancho: 740, alto: 360 }, { ancho: 932, alto: 430 }]) {
+      const seVe = (e: Element): boolean => { const de = cascada(["src/styles.css", "src/ui/mundo/mundo.css"], p); return de(e, "display") !== "none" && de(e, "visibility") !== "hidden"; };
+      delete document.body.dataset.mundoDespues;
+      caja.className = "red-estado rojo";
+      expect([seVe(salieron), seVe(premios)], `${p.ancho}x${p.alto}`).toEqual([true, false]);
+      document.body.dataset.mundoDespues = "";
+      for (const nivel of ["rojo", "amarillo", "verde"]) {
+        caja.className = `red-estado ${nivel}`;
+        expect(seVe(salieron), `${nivel} ${p.ancho}x${p.alto}`).toBe(true);
+        expect(cascada(["src/ui/mundo/mundo.css"], p)(salieron, "align-self"), nivel).toBeNull();
+      }
+    }
+    delete document.body.dataset.mundoDespues;
+  });
 });
 
 describe("el pie de Mis sorteos", () => {

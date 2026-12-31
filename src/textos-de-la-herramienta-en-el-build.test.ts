@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parseSync } from "vite";
 import { T } from "./i18n";
-import { clavesDeOtrasPaginas, CON_EL_DICCIONARIO, lasQueLoBajanSinEstar, leerElSitio, sinEsasClaves } from "./textos-de-la-herramienta-en-el-build";
+import { clavesDeOtrasPaginas, CON_EL_DICCIONARIO, DICCIONARIOS_QUE_SE_SUMAN, lasQueLoBajanSinEstar, leerElSitio, loQueCorreConEl, noContados, pideSacadas, SE_RECORTA, sinEsasClaves } from "./textos-de-la-herramienta-en-el-build";
 
 /**
  * El diccionario que baja la herramienta va sin los textos que son solo de otras páginas. Lo que no puede pasar es que falte uno que la
@@ -59,17 +59,88 @@ describe("qué claves se sacan", () => {
   });
 });
 
-describe("en el sitio de verdad", () => {
-  it("salen los términos, la marca y las páginas de lectura", () => {
-    expect(sacadas.size).toBeGreaterThan(600);
-    for (const clave of ["tmGoogleB", "maSpD100", "sgOpenD", "clasePrivB"]) expect(sacadas.has(clave), clave).toBe(true);
+describe("quién la nombra", () => {
+  const con = (entrada: string, ...claves: string[]): string => `<script type="module" src="/src/${entrada}.ts"></script>${claves.map((k) => `<p data-i="${k}"></p>`).join("")}`;
+  const PAGINAS = { "index.html": con("herramienta", "heroT"), "verificar.html": con("verify", "vTitulo") };
+  const CODIGO = {
+    "src/i18n.ts": "export const T = {};",
+    "src/herramienta.ts": 'import { T } from "./i18n";\nconst v = () => import("./ventana");',
+    "src/ventana.ts": 't("ventanaT")',
+    "src/verify.ts": 'import {\n  comun,\n} from "./comun";\ntexto("vListo");\nvoid import("./volver-a-sellar");',
+    "src/comun.ts": 'texto("vComun")',
+    "src/volver-a-sellar.ts": 'import { t } from "./i18n";\nt("vSellar")',
+  };
+
+  it("lo que una página dice sola no cuenta: lo trae en su HTML", () => {
+    expect([...clavesDeOtrasPaginas(PAGINAS, CODIGO)].sort()).toEqual(["vComun", "vListo", "vTitulo"]);
   });
 
-  it("ninguna la pide el código, ni con t() ni con otro nombre", () => {
+  it("lo que esa página baja ya abierta sí: corre con el diccionario", () => {
+    const deVerificar = 'texto("vSellar"); void import("./volver-a-sellar");';
+    expect(clavesDeOtrasPaginas(PAGINAS, { ...CODIGO, "src/verify.ts": deVerificar }).has("vSellar")).toBe(false);
+  });
+
+  it("lo que también usa la herramienta, tampoco se saca: ni suyo, ni bajado después, ni de un grupo", () => {
+    for (const [archivo, texto] of [["src/herramienta.ts", 't("vListo")'], ["src/ventana.ts", 'const c = "vListo";']] as const) {
+      expect(clavesDeOtrasPaginas(PAGINAS, { ...CODIGO, [archivo]: `${CODIGO[archivo]}\n${texto}` }).has("vListo"), archivo).toBe(false);
+    }
+    const enGrupo = { ...CODIGO, "src/ventana.ts": 'import.meta.glob("./juegos/*-3d.ts")', "src/juegos/sapo-3d.ts": 't("vListo")', "src/juegos/otro.ts": 't("vComun")' };
+    expect([...clavesDeOtrasPaginas(PAGINAS, enGrupo)].sort()).toEqual(["vComun", "vTitulo"]);
+  });
+
+  it("un import solo de tipos o en un comentario no trae nada, y uno escrito en varios renglones sí", () => {
+    const de = (texto: string): boolean => loQueCorreConEl(PAGINAS, { ...CODIGO, "src/ventana.ts": texto }).has("src/comun.ts");
+    expect(de('import type { X } from "./comun";')).toBe(false);
+    expect(de('/**\n * Ver "./comun".\n */')).toBe(false);
+    expect(de('import {\n  x,\n  type X,\n} from "./comun";')).toBe(true);
+  });
+
+  it("una página que arranca con el diccionario no trae los suyos: cuenta entera", () => {
+    const codigo = { ...CODIGO, "src/verify.ts": 'import { t } from "./i18n";\nt("vListo");' };
+    expect([...clavesDeOtrasPaginas(PAGINAS, codigo)]).toEqual([]);
+  });
+
+  it("si el armado alcanza un archivo que acá no se contó, se nota", () => {
+    const cuentan = loQueCorreConEl(PAGINAS, CODIGO);
+    const pide = (ruta: string) => ({
+      importa: ({ "src/herramienta.ts": ["src/i18n.ts"], "src/verify.ts": ["src/comun.ts"] } as Record<string, string[]>)[ruta] ?? [],
+      baja: ({ "src/herramienta.ts": ["src/ventana.ts"], "src/verify.ts": ["src/volver-a-sellar.ts"] } as Record<string, string[]>)[ruta] ?? [],
+    });
+    expect(noContados(PAGINAS, cuentan, pide)).toEqual([]);
+    const conOtro = (ruta: string) => (ruta === "src/ventana.ts" ? { importa: ["src/escondido.ts", "node_modules/x.js"], baja: [] } : pide(ruta));
+    expect(noContados(PAGINAS, cuentan, conOtro)).toEqual(["src/escondido.ts"]);
+  });
+
+  it("si la herramienta armada pide una que se sacó, se nota", () => {
+    expect(pideSacadas('<p data-i="vListo"></p><p data-i-aria="heroT"></p>', new Set(["vListo", "vTitulo"]))).toEqual(["vListo"]);
+  });
+});
+
+describe("en el sitio de verdad", () => {
+  it("salen los términos, la marca y las páginas de lectura", () => {
+    expect(sacadas.size).toBeGreaterThan(1500);
+    // También lo que dicen la que verifica, el celular de quien se anota, la de armar una campaña y la de cada equipo.
+    for (const clave of ["tmGoogleB", "maSpD100", "sgOpenD", "clasePrivB", "vFinish", "cpGratisCorto", "ccPaso1", "crAviso"]) expect(sacadas.has(clave), clave).toBe(true);
+  });
+
+  it("ninguna la pide un archivo que corre con el diccionario, ni con t() ni con otro nombre", () => {
     const usadas = new Set<string>();
-    for (const texto of Object.values(codigo)) for (const m of texto.matchAll(/\b(?:t|tx|texto|frase)\(\s*(["'`])([\w.]+)\1/g)) usadas.add(m[2] as string);
+    for (const ruta of loQueCorreConEl(paginas, codigo)) for (const m of (codigo[ruta] ?? "").matchAll(/\b(?:t|tx|texto|frase)\(\s*(["'`])([\w.]+)\1/g)) usadas.add(m[2] as string);
     expect(usadas.size).toBeGreaterThan(1500);
     expect([...usadas].filter((k) => sacadas.has(k))).toEqual([]);
+  });
+
+  it("los diccionarios que se suman son esos, solo los importa i18n.ts y quedan con lo que la herramienta usa", () => {
+    for (const [archivo, nombre] of Object.entries(DICCIONARIOS_QUE_SE_SUMAN)) {
+      expect(SE_RECORTA.test(resolve(RAIZ, archivo)), archivo).toBe(true);
+      const quien = Object.entries(codigo).filter(([ruta, texto]) => ruta !== archivo && !/-falso\.ts$/.test(ruta) && new RegExp(`import[^;]*\\b${nombre}\\b`).test(texto)).map(([ruta]) => ruta);
+      expect(quien, archivo).toEqual(["src/i18n.ts"]);
+      const antes = readFileSync(resolve(RAIZ, archivo), "utf8");
+      const despues = sinEsasClaves(antes, sacadas, nombre, archivo);
+      expect(parseSync(archivo, despues).errors, archivo).toEqual([]);
+      const sinEspacios = (texto: string): number => texto.replace(/\s+/g, "").length;
+      expect(sinEspacios(despues), archivo).toBeLessThan(sinEspacios(antes));
+    }
   });
 
   it("ninguna está en el HTML de la herramienta", () => {

@@ -10,7 +10,7 @@ import { bulto, enAltura, LADOS, parejo, raiz, suave, TAU, tubo, tramo, type For
 
 export type Bola = readonly [x: number, y: number, z: number, r: number];
 interface Corte {
-  /** A qué altura termina el pelo, cada 30 grados: empieza en el frente y da la vuelta por +x. */
+  /** A qué altura termina el pelo, cada 30 grados: empieza en el frente y da la vuelta por +x. Si los dos lados son iguales, alcanza con siete, hasta la nuca. */
   readonly linea: readonly number[];
   readonly grosor?: number;
   /** Volúmenes que se funden con el casco: un jopo, los rulos. */
@@ -19,10 +19,10 @@ interface Corte {
   readonly peina?: (x: number, y: number, z: number, u: number) => number;
 }
 
-/** El valor de una rueda de números en `u`, siguiendo una curva que da la vuelta. */
+/** El valor de una rueda de doce números en `u`, siguiendo una curva que da la vuelta. */
 function enRueda(l: readonly number[], u: number): number {
-  const n = l.length, x = (((u % 1) + 1) % 1) * n, i = Math.floor(x), f = x - i;
-  const [a, b, c, d] = [-1, 0, 1, 2].map((k) => l[(i + k + n) % n]) as [number, number, number, number];
+  const x = (((u % 1) + 1) % 1) * 12, i = Math.floor(x), f = x - i;
+  const [a, b, c, d] = [11, 12, 13, 14].map((k) => l[(i + k) % 12] ?? l[12 - ((i + k) % 12)]) as [number, number, number, number];
   return b + 0.5 * f * (c - a + f * (2 * a - 5 * b + 4 * c - d + f * (3 * (b - c) + d - a)));
 }
 
@@ -72,27 +72,27 @@ const PEINADO_DE_LADO = (x: number, y: number, z: number): number => (y > 2 ? 0.
 
 const CORTES: Readonly<Record<string, Corte>> = {
   raya: { linea: CORTO, grosor: 2.1, peina: PEINADO_DE_LADO },
-  jopo: { linea: [7.6, 7, 3.6, 2.4, -7.6, -9.6, -10.2, -9.6, -7.6, 2.4, 3.6, 7], bolas: [[-9.5, 11.6, 5, 5], [-4.5, 13, 6, 5.6], [1.5, 12.6, 6, 5.6], [7, 11, 4.6, 5.2]], peina: (x, y) => 0.3 * Math.cos(x * 1.5) * suave(3, 7, y) },
-  puntas: { linea: [6.6, 5.2, 3.2, 2.4, -7.6, -9.6, -10.2, -9.6, -7.6, 2.4, 3.2, 5.2], peina: vetas(12) },
+  jopo: { linea: [7.6, 7, 3.6, 2.4, -7.6, -9.6, -10.2], bolas: [[-9.5, 11.6, 5, 5], [-4.5, 13, 6, 5.6], [1.5, 12.6, 6, 5.6], [7, 11, 4.6, 5.2]], peina: (x, y) => 0.3 * Math.cos(x * 1.5) * suave(3, 7, y) },
+  puntas: { linea: [6.6, 5.2, 3.2, 2.4, -7.6, -9.6, -10.2], peina: vetas(12) },
   mechon: { linea: [6.4, 6.6, 3.4, 2.4, -7.6, -9.6, -10.2, -9.6, -7.6, 2.4, 2.6, 5], grosor: 2.2, peina: (x, y, z) => (y > 1 ? 0.45 * Math.cos(x * 0.95 + z * 0.75) : 0) },
   cortina: { linea: [7.8, 4.4, -5.4, -7.2, -8, -8.6, -8.6, -7.6, -5, -1.6, 0.4, 5], grosor: 2.3, peina: (x, y, z, u) => 0.3 * Math.cos(TAU * 13 * u) * suave(13, 8, y) - surco(x, z, -4.6) * suave(2, 6, y) },
-  melena: { linea: [8.4, 5.8, 2, 0, -3, -6, -6, -6, -3, 0, 2, 5.8], grosor: 2.3, peina: (x, y, z, u) => 0.28 * Math.cos(TAU * 13 * u) * suave(13, 8, y) - surco(x, z, -3.4) },
-  flequillo: { linea: [5.6, 5.4, 3.6, 2, -7.6, -9.6, -10.2, -9.6, -7.6, 2, 3.6, 5.4], grosor: 2.3, peina: vetas(15, 0.42) },
-  rulos: { linea: [7.4, 6.6, 2.6, 1.6, -7.6, -9.6, -10.2, -9.6, -7.6, 1.6, 2.6, 6.6], grosor: 1.4, bolas: RULOS },
-  ondas: { linea: [8.4, 6, 2, 0, -3, -6, -6, -6, -3, 0, 2, 6], grosor: 2.3, peina: (x, y, z, u) => 0.45 * Math.cos(TAU * 9 * u + y * 0.8) * suave(13, 8, y) - surco(x, z, -1.4) },
-  alto: { linea: [6.8, 6.6, 4, 2.8, -6.6, -8.8, -9.4, -8.8, -6.6, 2.8, 4, 6.6], grosor: 1.1 },
-  revuelto: { linea: [6.4, 5.6, 2.8, 2, -7.6, -9.6, -10.2, -9.6, -7.6, 2, 2.8, 5.6], grosor: 2.1, peina: vetas(9, 0.6) },
-  trenzas: { linea: [8, 5.6, 2.8, 1.4, -6.6, -8.8, -9.4, -8.8, -6.6, 1.4, 2.8, 5.6], grosor: 2, peina: (x, y, z, u) => 0.26 * Math.cos(TAU * 15 * u) * suave(13, 8, y) - surco(x, z, 0, -9) },
+  melena: { linea: [8.4, 5.8, 2, 0, -3, -6, -6], grosor: 2.3, peina: (x, y, z, u) => 0.28 * Math.cos(TAU * 13 * u) * suave(13, 8, y) - surco(x, z, -3.4) },
+  flequillo: { linea: [5.6, 5.4, 3.6, 2, -7.6, -9.6, -10.2], grosor: 2.3, peina: vetas(15, 0.42) },
+  rulos: { linea: [7.4, 6.6, 2.6, 1.6, -7.6, -9.6, -10.2], grosor: 1.4, bolas: RULOS },
+  ondas: { linea: [8.4, 6, 2, 0, -3, -6, -6], grosor: 2.3, peina: (x, y, z, u) => 0.45 * Math.cos(TAU * 9 * u + y * 0.8) * suave(13, 8, y) - surco(x, z, -1.4) },
+  alto: { linea: [6.8, 6.6, 4, 2.8, -6.6, -8.8, -9.4], grosor: 1.1 },
+  revuelto: { linea: [6.4, 5.6, 2.8, 2, -7.6, -9.6, -10.2], grosor: 2.1, peina: vetas(9, 0.6) },
+  trenzas: { linea: [8, 5.6, 2.8, 1.4, -6.6, -8.8, -9.4], grosor: 2, peina: (x, y, z, u) => 0.26 * Math.cos(TAU * 15 * u) * suave(13, 8, y) - surco(x, z, 0, -9) },
   // Tirante hacia dos rodetes, con la frente despejada y la raya al medio. Es de un personaje a medida (`a-medida-piezas.ts`).
-  "trenzas rodetes": { linea: [10.7, 9, 4.4, 1, -6.6, -8.8, -9.4, -8.8, -6.6, 1, 4.4, 9], grosor: 0.95, peina: (x, y, z) => 0.17 * Math.cos(15 * Math.atan2(y - 11, z + 0.6)) * suave(1.5, 5, Math.abs(x)) - surco(x, z, 0, -7) * 0.5 },
+  "trenzas rodetes": { linea: [10.7, 9, 4.4, 1, -6.6, -8.8, -9.4], grosor: 0.95, peina: (x, y, z) => 0.17 * Math.cos(15 * Math.atan2(y - 11, z + 0.6)) * suave(1.5, 5, Math.abs(x)) - surco(x, z, 0, -7) * 0.5 },
   // La raya al medio y la frente despejada ahí, donde se abre su flequillo. También es de un personaje a medida.
-  "ondas flequillo": { linea: [10.8, 7.8, 2, 0, -3, -6, -6, -6, -3, 0, 2, 7.8], grosor: 2.2, peina: (x, _y, z) => -0.4 * surco(x, z, 0) },
+  "ondas flequillo": { linea: [10.8, 7.8, 2, 0, -3, -6, -6], grosor: 2.2, peina: (x, _y, z) => -0.4 * surco(x, z, 0) },
   // Con la vincha y con los auriculares el pelo se ve entero.
   vincha: { linea: CORTO, grosor: 1.7, peina: (x, y, z, u) => 0.25 * Math.cos(TAU * 13 * u) * suave(13, 7, y) + 1.6 * suave(6, 12, y) },
   auriculares: { linea: CORTO, grosor: 1.7, peina: PEINADO_DE_LADO },
 };
 /** El que asoma debajo de un gorro. */
-const BAJO_GORRO: Corte = { linea: [5.8, 5.2, 2.4, 1.8, -7.8, -9.8, -10.4, -9.8, -7.8, 1.8, 2.4, 5.2], grosor: 1.3, peina: vetas(14, 0.22) };
+const BAJO_GORRO: Corte = { linea: [5.8, 5.2, 2.4, 1.8, -7.8, -9.8, -10.4], grosor: 1.3, peina: vetas(14, 0.22) };
 
 /** Un mechón apoyado en el casco: por dónde pasa (`u`, `v`), qué tan grueso es y cuánto se levanta en cada punto. */
 const mechon = (f: Forma, paso: readonly (readonly [u: number, v: number, r: number, sale: number])[]): Forma => tubo(paso.map(([u, v, r, sale]) => {

@@ -281,6 +281,18 @@ describe("el sello frenado por la puerta de la firma (premioGuardado)", () => {
     await vi.waitFor(() => expect(h.openPicker).toHaveBeenCalledTimes(1));
   });
 
+  it("si otra pestaña está usando la cuenta no abre la ventana, y los botones quedan para probar de nuevo (#718)", async () => {
+    await conPremioGuardado();
+    h.cerrarSesion.mockRejectedValueOnce(new Error("salir-pendiente"));
+    boton("premio-otra-cuenta")?.click();
+    await vi.waitFor(() => expect(h.cerrarSesion).toHaveBeenCalledTimes(1));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(h.openPicker).not.toHaveBeenCalled();
+    for (const id of ["premio-otra-cuenta", "premio-billetera", "btn-freeze"]) expect((document.getElementById(id) as HTMLButtonElement | null)?.disabled, id).toBe(false);
+    boton("premio-otra-cuenta")?.click();
+    await vi.waitFor(() => expect(h.openPicker).toHaveBeenCalledTimes(1));
+  });
+
   it("los botones llevan su clave de traducción: siguen al idioma", async () => {
     await conPremioGuardado();
     expect(boton("premio-otra-cuenta")?.dataset.i).toBe("premioOtraCuenta");

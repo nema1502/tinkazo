@@ -6,6 +6,7 @@ import { motorPedido } from "./games/permite3d";
 import { hasWebGL } from "./games/webgl";
 import { juegoBase } from "./games/ediciones";
 import type { JuegoKit } from "./games/pixi/kit/catalogo";
+import { miraSuCelular, motionReduced, setMiraEnSuCelular, showTranquilo } from "./solo-mirar";
 import { laListaDeLaPantallaEs, type TandaSellada } from "./sorteo-clave";
 
 /**
@@ -153,6 +154,11 @@ export interface Drawn {
    * nuevo al final, con otro sello. No cambia este sorteo ni su comprobante.
    */
   ausentes?: number[];
+  /**
+   * Los lugares cuyo premio ya se pagó, o cuyo pago está en camino o en duda (`ui/pagos-resultado.ts`). Quedan con el resultado: al recargar,
+   * o si la red no contesta, un premio pagado no vuelve a sortearse mientras se averigua.
+   */
+  pagos?: Record<number, "pagado" | "en-duda">;
 }
 
 /** Estado de la pantalla principal. Un solo sorteo por carga de página. */
@@ -320,10 +326,7 @@ export function setParaCompartir(on: boolean): void {
 
 if (params.get("compartir") === "1") setParaCompartir(true);
 
-/** `true` si el sistema pide menos movimiento. Seguro sin `matchMedia`. */
-export function motionReduced(): boolean {
-  return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
+export { motionReduced, setMiraEnSuCelular, showTranquilo };
 
 let motionForced = false;
 
@@ -332,25 +335,15 @@ export function forceMotion(on: boolean): void {
   motionForced = on;
 }
 
-let miraEnSuCelular = false;
-
-/**
- * El show que viene es el del celular de quien mira o participa (`showALaPar` y `showDelEspectador`, en `ui/draw.ts`), y no el de la
- * sala. Quien toca Sortear en esta misma página lo devuelve a la sala.
- */
-export function setMiraEnSuCelular(si: boolean): void {
-  miraEnSuCelular = si;
-}
-
 /**
  * Con la cara nueva, el show de la sala se juega siempre, también en una compu con las animaciones apagadas (muy común en las laptops
  * flojas): tocar Sortear es pedirlo, la sala está mirando y tiene su botón de Saltar. Lo que se calma solo (`motionReduced`) sigue
- * calmado. En su propio celular, quien mira ve lo que eligió para su aparato: el resultado, a la hora de la sala.
+ * calmado. En el celular de quien mira también, en su versión tranquila (`showTranquilo`).
  */
-const laSalaLoJuega = (): boolean => import.meta.env.VITE_MUNDO === "1" && !miraEnSuCelular;
+const seJuegaIgual = (): boolean => import.meta.env.VITE_MUNDO === "1" || miraSuCelular();
 
 /** El juego se salta por la preferencia del sistema, y no por `?instant=1`. */
-export const skippedForReducedMotion = (): boolean => !instantMode && motionReduced() && !motionForced && !laSalaLoJuega();
+export const skippedForReducedMotion = (): boolean => !instantMode && motionReduced() && !motionForced && !seJuegaIgual();
 
 /** Si los juegos deben saltarse su animación y entregar el resultado de una. */
 export const skipMotion = (): boolean => instantMode || skippedForReducedMotion();
@@ -617,8 +610,9 @@ export const duraPorPremio = (): boolean => !showJunto && !repeticion && (app.fr
 /**
  * Lo que dura un show de `pedido` con esa gente y esos premios. Sin gente todavía (`null`), lo que promete para cualquiera. Es el tiempo
  * del juego que de verdad se juega (`juegoQueSeJuega`): el sapo con más premios de los que entran sale en la ruleta, y dura lo de ella.
+ * `conPlaca`: el de otra pantalla que sí tiene placa de video, aunque este aparato no.
  */
-export function segundosDelShow(p: Pace, pedido: Game, personas: number | null, premios: number): number {
+export function segundosDelShow(p: Pace, pedido: Game, personas: number | null, premios: number, conPlaca = false): number {
   const juego = juegoBase(juegoQueSeJuega(pedido, personas ?? 2, premios));
   // La ruleta con varios premios en un solo show gira una sola vez y suma lo que duran los tinkazos de más
   // (`ruleta-giros.ts`). Los premios del show: los del resultado (uno si la sala los ve de a uno, con
@@ -626,7 +620,7 @@ export function segundosDelShow(p: Pace, pedido: Game, personas: number | null, 
   // juntos (el ensayo, una campaña). El motor anterior gira una vez (con `?motor=clasico` o sin WebGL: si el motor nuevo
   // no arranca por otra cosa, `draw.ts` cae al anterior y esto promete de más), el stand también, y el celular sin la
   // marca de la cadena (`hayCadenaEnElShow`).
-  if (juego === "wheel" && personas !== null && motorNuevo() && !enStand() && cadenaEnElShow && hasWebGL()) {
+  if (juego === "wheel" && personas !== null && motorNuevo() && !enStand() && cadenaEnElShow && (conPlaca || hasWebGL())) {
     const flechas = flechasDeLaRuleta(premios, personas, enStand());
     if (flechas > 1) return segundosRuleta(PACES[p], flechas) + (conCuenta(p) ? CUENTA_SECONDS : 0);
   }

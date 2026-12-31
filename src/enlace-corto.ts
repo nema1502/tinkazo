@@ -58,6 +58,11 @@ const ESPERA_CREAR_MS = 5_000;
  * creó, y pedir otro gastaba el cupo de toda la sala. Si contesta tarde, queda para el que sigue.
  */
 export const ESPERA_ALTA_MS = 100_000;
+/**
+ * Desde cuándo un pedido sin respuesta no frena a los demás: si alguien vuelve a necesitar el corto (Mandar), sale otro a la par. El primero no
+ * se corta, y vale el que conteste antes: uno lento se aprovecha, y uno que se trabó con el wifi no deja a nadie esperando.
+ */
+export const PARECE_COLGADO_MS = 30_000;
 /** Lo que se espera al abrir uno: quien lo abre no tiene otro camino. */
 const ESPERA_ABRIR_MS = 10_000;
 /** El tope del servicio, en bytes. */
@@ -168,10 +173,10 @@ interface Guardado {
 }
 
 const memoria = new Map<string, Corto>();
-const enCurso = new Map<string, Promise<Corto | null>>();
+const enCurso = new Map<string, Alta>();
 /** A los que el servicio les dijo que no: el cupo está lleno o el enlace es enorme. Pedirlos enseguida otra vez no sirve. */
 const dijoQueNo = new Set<string>();
-const oyentes: Array<(ruta: string, c: Corto) => void> = [];
+const oyentes = new Set<(ruta: string, c: Corto) => void>();
 
 /** La huella de la ruta: el enlace largo de un evento puede pesar cientos de KB y no se guarda dos veces. */
 const llave = (ruta: string): string => b64url(sha256(new TextEncoder().encode(ruta)));
@@ -270,9 +275,10 @@ function olvidar(ruta: string): void {
   escribirGuardados(g);
 }
 
-/** Avisa cada vez que hay un corto nuevo para una ruta: el resultado cambia su QR y sus avisos al corto. */
-export function alAcortar(fn: (ruta: string, c: Corto) => void): void {
-  oyentes.push(fn);
+/** Avisa cada vez que hay un corto nuevo para una ruta: el resultado cambia su QR y sus avisos al corto. Devuelve cómo dejar de escuchar. */
+export function alAcortar(fn: (ruta: string, c: Corto) => void): () => void {
+  oyentes.add(fn);
+  return () => void oyentes.delete(fn);
 }
 
 /** El corto que este equipo ya tiene para un enlace largo, sin ir a la red. */
@@ -303,11 +309,11 @@ export function acortar(enlaceLargo: string, op: Opciones = {}): Promise<Corto |
   if (ya) return Promise.resolve(ya);
   const k = clave(ruta);
   const pendiente = enCurso.get(k);
-  const alta = pendiente ?? crear(ruta, op).finally(() => enCurso.delete(k));
-  if (!pendiente) enCurso.set(k, alta);
+  pendiente?.siTarda();
+  const alta = pendiente ?? empezar(ruta, k, op);
   // Avisa quien lo pidió primero: es una sola falla.
   const callado = op.callado || !!pendiente;
-  return conEspera(op.espera ?? ESPERA_CREAR_MS, () => alta)
+  return conEspera(op.espera ?? ESPERA_CREAR_MS, () => alta.sale)
     .then((c) => {
       if (!c && !callado) avisarError("corto-no-salio", "compartir");
       return c;
@@ -353,6 +359,45 @@ export async function enlaceParaElQr(
   return { ahora: antes ?? largo, despues: nada };
 }
 
+/** El corto de una ruta que se está pidiendo. */
+interface Alta {
+  /** El primero que llegue. Null o un error si no salió ninguno. */
+  sale: Promise<Corto | null>;
+  /** Alguien más lo necesita: si el último pedido ya tarda demasiado, sale otro. */
+  siTarda: () => void;
+}
+
+function empezar(ruta: string, k: string, op: Opciones): Alta {
+  let vivos = 0, desde = 0, pedir = (): void => undefined;
+  const sale = new Promise<Corto | null>((listo, falla) => {
+    pedir = () => {
+      // Nunca más de dos a la vez: cada uno gasta del cupo de toda la sala.
+      if (vivos > 1) return;
+      vivos++;
+      desde = performance.now();
+      crear(ruta, op).then(
+        (c) => {
+          vivos--;
+          if (c || !vivos) listo(c);
+        },
+        (e: unknown) => {
+          vivos--;
+          if (!vivos) falla(e);
+        },
+      );
+    };
+  }).finally(() => {
+    enCurso.delete(k);
+    globalThis.removeEventListener?.("online", pedir);
+  });
+  // Volvió internet y este seguía sin respuesta: el que salió antes del corte ya no la va a tener.
+  globalThis.addEventListener?.("online", pedir);
+  const alta: Alta = { sale, siTarda: () => void (performance.now() - desde >= PARECE_COLGADO_MS && pedir()) };
+  enCurso.set(k, alta);
+  pedir();
+  return alta;
+}
+
 async function crear(ruta: string, op: Opciones): Promise<Corto | null> {
   const f = op.fetch ?? fetch;
   const origen = op.origen ?? location.origin;
@@ -363,7 +408,11 @@ async function crear(ruta: string, op: Opciones): Promise<Corto | null> {
   let cuerpo = await cifrar(JSON.stringify(logo ? { v: VERSION, u: ruta, l: logo } : { v: VERSION, u: ruta }), secreto);
   // Con logo no entra: se reintenta sin él. El logo nunca frena compartir.
   if (logo && cuerpo.length > MAX_BYTES) cuerpo = await cifrar(JSON.stringify({ v: VERSION, u: ruta }), secreto);
-  if (cuerpo.length > MAX_BYTES) return null;
+  if (cuerpo.length > MAX_BYTES) {
+    // No le va a entrar nunca: es lo mismo que si el servicio dijera que no.
+    dijoQueNo.add(claveAlEmpezar);
+    return null;
+  }
   // Sin Content-Type: así el pedido es "simple" y no hace falta la consulta previa de CORS.
   const j = await conEspera(ESPERA_ALTA_MS, async (signal) => {
     const r = await f(`${op.servicio ?? SERVICIO}/v1`, { method: "POST", body: cuerpo, signal });
@@ -372,6 +421,9 @@ async function crear(ruta: string, op: Opciones): Promise<Corto | null> {
     return (await r.json()) as { id?: unknown; borrar?: unknown };
   });
   if (!j || typeof j.id !== "string" || !ES_ID.test(j.id) || typeof j.borrar !== "string" || !j.borrar) return null;
+  // Se pidieron dos y el otro llegó antes: ya se compartió, y el QR no cambia de nuevo.
+  const ya = memoria.get(claveAlEmpezar);
+  if (ya) return ya;
   const c: Corto = { corto: `${origen}/c/${j.id}#${b64url(secreto)}`, id: j.id, borrar: j.borrar };
   recordar(ruta, c, claveAlEmpezar);
   return c;

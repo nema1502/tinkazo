@@ -14,6 +14,9 @@ import { roundTime } from "./protocol/quicknet";
  * celular arranca casi a la par y nunca antes, sin depender del reloj de ninguno de los dos.
  */
 
+/** Lo menos que se toma como en marcha cada juego de la sala, en segundos: pudo largarlo un poco tarde. Si el juego dura más, vale lo que dura (`ui/donde-va.ts`). */
+export const DURA_EL_SHOW_S = 75;
+
 /** Lo que dura la lectura de la tarjeta de cómo se juega. */
 export const LECTURA_DE_LA_TARJETA_S = 3.5;
 

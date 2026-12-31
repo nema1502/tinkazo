@@ -134,7 +134,7 @@ export function crearPatio(c: Ctx, r: Relojes): Patio {
   banderas.renderOrder = 1;
 
   /* ------------------------------------------------------------------ los focos de colores */
-  const focos = new InstancedMesh(B.add(new IcosahedronGeometry(1, 2)), luzDe(new MeshBasicMaterial({ fog: false }), 0.6), CABLES * FOQUITOS);
+  const focoSimple = B.add(new IcosahedronGeometry(1)), focos = new InstancedMesh(B.add(new IcosahedronGeometry(1, 2)), luzDe(new MeshBasicMaterial({ fog: false }), 0.6), CABLES * FOQUITOS);
   for (let i = 0; i < CABLES * FOQUITOS; i++) focos.setColorAt(i, col.setHex(COLORES_FOCOS[i % 5]!).lerp(blanco, noche ? 0.45 : 0.2));
   for (const x of [banderas, focos]) {
     x.frustumCulled = false;
@@ -257,6 +257,8 @@ export function crearPatio(c: Ctx, r: Relojes): Patio {
         clave = nueva;
         colgar(e);
       }
+      // En la calidad mínima un foco mide pocos puntos: con menos caras se ve igual.
+      if (c.motor.ajustes.nivel === "minima") focos.geometry = focoSimple;
       if (luz !== luzAntes) {
         luzAntes = luz;
         for (const x of conLuz) x.m.color.copy(x.c).multiplyScalar(x.minimo + (1 - x.minimo) * luz);
