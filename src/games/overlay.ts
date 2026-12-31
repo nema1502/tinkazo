@@ -276,7 +276,8 @@ export function takeOverScreen(el: HTMLElement): void {
   // Esconder la barra del navegador solo funciona en escritorio. En iPhone no
   // hay pantalla completa de elementos, y ahí el CSS es todo lo que hay. Si la
   // persona la soltó (Escape, "Volver a la página"), no se la fuerza otra vez.
-  if (!document.fullscreenElement && el.requestFullscreen && !grandeRechazada(entornoDeAhora())) {
+  // Un show que arrancó solo tampoco la pide: el toque que la dejaría es el de cerrarlo (`ui/reproducir-show.ts`).
+  if (!document.body.dataset.showSolo && !document.fullscreenElement && el.requestFullscreen && !grandeRechazada(entornoDeAhora())) {
     void el.requestFullscreen({ navigationUI: "hide" }).catch(() => undefined);
   }
   // El bloqueo de pantalla es compartido (src/ui/despierta.ts): lo pide también la espera del número.

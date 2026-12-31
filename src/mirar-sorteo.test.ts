@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import V from "../docs/vectors.json";
 import { T } from "./i18n";
+import { TEXTOS_EN_MARCHA } from "./en-marcha-textos";
 import { encodeProof } from "./protocol/proof";
 import { roundTime } from "./protocol/quicknet";
 import type { Revision } from "./protocol/verificacion";
@@ -86,7 +87,7 @@ async function abrir(mas: object = {}, consulta = "", { idioma = "es", caraNueva
   const textos = document.createElement("script");
   textos.type = "application/json";
   textos.id = "textos";
-  textos.textContent = JSON.stringify({ es: { ...T.es, ...TEXTOS_SITIO.es }, en: { ...T.en, ...TEXTOS_SITIO.en } });
+  textos.textContent = JSON.stringify({ es: { ...T.es, ...TEXTOS_SITIO.es, ...TEXTOS_EN_MARCHA.es }, en: { ...T.en, ...TEXTOS_SITIO.en, ...TEXTOS_EN_MARCHA.en } });
   document.body.replaceChildren(...Array.from(pagina.body.childNodes, (n) => document.importNode(n, true)), textos);
   // La cara de la página, que dibuja las tres marcas.
   if (caraNueva) await import("./sitio/comprobar");
@@ -101,38 +102,104 @@ const JUEGO = "&juego=wheel";
 /** El aparato pide menos movimiento. */
 const conMenosMovimiento = () => vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("reduced-motion"), addEventListener() {}, addListener() {} }));
 const apurar = () => void (apuro = 10);
-const callado = () => document.body.classList.contains("s-callado");
 const detalle = (main: Element) => main.querySelector("#verdict-detail")?.textContent;
 
+const jugado = () => show.reproducir.mock.calls[0]![0][0] as { elegido?: boolean; enVivo?: boolean; plan: { juego: string; puestos: number[] }[]; r: Revision; suplentes?: number[] };
+/** El telón, que nace puesto en la página. */
+const telon = () => document.getElementById("s-telon");
+
 describe("un sorteo ya terminado", () => {
-  it.each([["con el juego en el comprobante", { signature, show: "1:race.0.1.2" }, 1], ["sin juego", { signature }, 0]])("%s abre con el veredicto y quién ganó, sin preguntar nada antes", async (_, mas, botones) => {
-    const main = await abrir(mas);
+  it.each([
+    ["con el juego en el comprobante", { signature, show: "1:race.0.1.2" }, "", "race"],
+    ["con el juego en la dirección", {}, JUEGO, "wheel"],
+  ])("%s abre con su show, desde el principio, y después dice quién ganó", async (_, mas, consulta, juego) => {
+    let fin = (_vio: boolean): void => undefined;
+    show.reproducir.mockImplementation((_s, _a, _l, pagina) => (pagina.alAbrir(), new Promise((ya) => (fin = ya))));
+    const main = await abrir(mas, consulta);
+    expect(telon()).not.toBeNull();
+    await vi.waitFor(() => expect(show.reproducir).toHaveBeenCalledOnce(), { timeout: 5000 });
+    expect(jugado()).toMatchObject({ enVivo: false, plan: [{ juego, puestos: [0, 1, 2] }], premio: "Libros" });
+    expect(jugado().elegido).toBeUndefined();
+    expect(telon()).toBeNull();
+    expect(queGanaron(main)).toEqual([]);
+    fin(true);
     await enVerde(main);
     expect(queGanaron(main)).toEqual([uno, dos, tres]);
-    expect(verElShow(main)).toHaveLength(botones);
-    expect(show.reproducir).not.toHaveBeenCalled();
-    expect(document.body.classList.contains("s-callado")).toBe(false);
-    expect(main.querySelector("#v-ver-quien, .v-suplentes")).toBeNull();
+    // Para verlo otra vez.
+    expect(verElShow(main)).toHaveLength(1);
   });
 
-  it("el juego en la dirección no le cambia nada a uno que ya trae su número", async () => {
-    const pintado = async (consulta: string) => {
+  it("sin juego en el enlace también: siempre el mismo para el mismo sorteo, y sin decir que es el que se vio", async () => {
+    const vistos: string[] = [];
+    for (const consulta of ["", JUEGO]) {
       vi.resetModules();
-      const main = await abrir({ signature }, consulta);
-      await enVerde(main);
-      return [...main.querySelectorAll("#s-escena .s-dentro > *:not(.s-quien), #v-winners")].map((x) => x.textContent);
-    };
-    expect(await pintado(JUEGO)).toEqual(await pintado(""));
+      show.reproducir.mockClear();
+      await enVerde(await abrir({ signature }, consulta));
+      expect(jugado().elegido).toBe(true);
+      vistos.push(JSON.stringify(jugado().plan));
+    }
+    expect(vistos[0]).toBe(vistos[1]);
+    expect(jugado().plan[0]!.puestos).toEqual([0, 1, 2]);
   });
 
-  it("el enlace para mirar, abierto más tarde, también: Ver el show queda en su lugar", async () => {
-    const main = await abrir({}, JUEGO);
-    await enVerde(main);
-    expect(queGanaron(main)).toEqual([uno, dos, tres]);
+  it("el show se baja a la vez que se comprueba, y no después", async () => {
+    let contesta = (_x: unknown): void => undefined;
+    leer.mockImplementation(() => new Promise((ya) => (contesta = ya as never)));
+    const main = await abrir({ signature, show: "1:race.0.1.2" });
+    await vi.waitFor(() => expect(show.adelantar).toHaveBeenCalledExactlyOnceWith(V.list, "race", 1), { timeout: 5000 });
     expect(show.reproducir).not.toHaveBeenCalled();
-    verElShow(main)[0]!.click();
-    await vi.waitFor(() => expect(show.reproducir).toHaveBeenCalledOnce());
-    expect(show.reproducir.mock.calls[0]![0]).toMatchObject([{ plan: [{ juego: "wheel", puestos: [0, 1, 2] }], premio: "Libros" }]);
+    contesta(guardado());
+    await enVerde(main);
+    expect(show.reproducir).toHaveBeenCalledOnce();
+  });
+
+  it.each([["no baja", () => show.reproducir.mockRejectedValue(new Error("sin red"))], ["lo que lo arranca no baja", () => void vi.doMock("./mirar-sorteo", () => new Promise(() => undefined))]])("si el show %s, la página lo dice y deja pedirlo de nuevo, sin contar quién ganó", async (_, antes) => {
+    antes();
+    apurar();
+    const main = await abrir({ signature, show: "1:race.0.1.2" });
+    vi.doUnmock("./mirar-sorteo");
+    await vi.waitFor(() => expect(titulo(main)).toBe(TEXTOS_EN_MARCHA.es.vShowNoLlego), { timeout: 8000 });
+    expect(main.querySelector("#v-volver")?.textContent).toBe(TEXTOS_EN_MARCHA.es.vShowOtraVez);
+    expect(telon()).toBeNull();
+    await new Promise((r) => deVerdad(r, 600));
+    expect(queGanaron(main)).toEqual([]);
+  });
+
+  it("para los controles, con ?instant=1 abre directo", async () => {
+    const main = await abrir({ signature, show: "1:race.0.1.2" }, "&instant=1");
+    await enVerde(main);
+    expect(show.reproducir).not.toHaveBeenCalled();
+    expect(queGanaron(main)).toEqual([uno, dos, tres]);
+  });
+});
+
+describe("lo que no se festeja", () => {
+  const sinShow = async (main: HTMLElement, clase: string) => {
+    await vi.waitFor(() => expect(main.querySelector("#verdict")?.className).toBe(`verdict ${clase}`), { timeout: 5000 });
+    expect(show.reproducir).not.toHaveBeenCalled();
+    expect(telon()).toBeNull();
+  };
+  it("uno que no cuadra se dice enseguida", async () => {
+    leer.mockResolvedValue({ ...guardado(), sello: { ...sello, listHash: "ab".repeat(32) } });
+    const main = await abrir({ signature, show: "1:race.0.1.2" });
+    await sinShow(main, "bad");
+    expect(queGanaron(main)).toEqual([]);
+  });
+  it("uno que no se pudo mirar, también", async () => {
+    leer.mockRejectedValue(new TypeError("Failed to fetch"));
+    apurar();
+    const main = await abrir({ signature, show: "1:race.0.1.2" });
+    await vi.waitFor(() => expect(titulo(main)).toBe(T.es.vVerdictUnknown), { timeout: 8000 });
+    expect(show.reproducir).not.toHaveBeenCalled();
+    expect(telon()).toBeNull();
+  });
+  it("un enlace sin sorteo no deja el telón puesto", async () => {
+    history.replaceState(null, "", "/verificar.html");
+    const pagina = new DOMParser().parseFromString(paginaNueva("verificar.html", readFileSync("verificar.html", "utf8"), {}, { ...T.es, ...TEXTOS_SITIO.es }) ?? "", "text/html");
+    pagina.querySelectorAll("script").forEach((s) => s.remove());
+    document.body.replaceChildren(...Array.from(pagina.body.childNodes, (n) => document.importNode(n, true)));
+    await import("./verify");
+    expect(telon()).toBeNull();
   });
 });
 
@@ -182,20 +249,21 @@ describe("antes de que salga el número", () => {
     expect(show.reproducir.mock.calls[0]![0]).toMatchObject([{ enVivo: true, plan: [{ juego: "wheel", puestos: [0, 1, 2] }], r: { firma: signature, semilla: randomness, ganadores: winners } }]);
     await enVerde(main);
     expect(queGanaron(main)).toEqual([uno, dos, tres]);
-    expect(document.body.classList.contains("s-callado")).toBe(false);
   });
 
   it.each([
     ["sin juego en el enlace", "", () => undefined],
     ["con un juego que no se puede mostrar", "&juego=nada", () => undefined],
     ["si el aparato pide menos movimiento", JUEGO, conMenosMovimiento],
-  ])("%s no promete ningún show: queda quién ganó, y el cartel cambia solo cuando se graba", async (_, consulta, antes) => {
+  ])("%s el show arranca igual, y el cartel cambia solo cuando se graba", async (_, consulta, antes) => {
     antes();
     const reloj = enLaHora(-0.3);
     elNumero.mockImplementation(async () => new Response("", { status: 404 }));
     const main = await abrir({}, consulta);
     await vi.waitFor(() => expect(titulo(main)).toBe("Ya casi"), { timeout: 5000 });
-    expect(detalle(main)).toBe("Quedate, aparece solo.");
+    expect(detalle(main)).toBe("Quedate, empieza solo.");
+    expect(document.body.dataset.funcion).toBe("espera");
+    expect(telon()).toBeNull();
     elNumero.mockImplementation(async () => new Response(JSON.stringify({ round, signature })));
     reloj.mockReturnValue(roundTime(round) * 1000 + 10);
     await vi.waitFor(() => expect(titulo(main)).toBe(T.es.vVerdictPending), { timeout: 5000 });
@@ -205,9 +273,8 @@ describe("antes de que salga el número", () => {
     leer.mockResolvedValue(guardado());
     await enVerde(main);
     expect(queGanaron(main)).toEqual([uno, dos, tres]);
-    expect(callado()).toBe(false);
-    expect(show.reproducir).not.toHaveBeenCalled();
-    expect(show.adelantar).not.toHaveBeenCalled();
+    expect(document.body.dataset.funcion).toBeUndefined();
+    expect(show.reproducir).toHaveBeenCalledOnce();
     expect(main.querySelector<HTMLElement>("#finish-box")?.style.display).toBe("none");
   });
 
@@ -276,78 +343,6 @@ describe("antes de que salga el número", () => {
 });
 
 describe("con el número recién salido", () => {
-  it("a quien pidió menos movimiento no le arranca solo: ve quién ganó, con Ver el show en su lugar", async () => {
-    conMenosMovimiento();
-    enLaHora(20);
-    const main = await abrir({}, JUEGO);
-    await enVerde(main);
-    expect(queGanaron(main)).toEqual([uno, dos, tres]);
-    expect(callado()).toBe(false);
-    expect(verElShow(main)).toHaveLength(1);
-    expect(show.reproducir).not.toHaveBeenCalled();
-  });
-
-  it("si el show no llega en unos segundos, sigue con el cartel y sus dos salidas", async () => {
-    // El de verdad falla cuando se le pasa el rato que le dieron.
-    show.reproducir.mockImplementation((_s, _a, llegaEn: number) => new Promise((_, no) => setTimeout(() => no(new Error("tarda")), llegaEn)));
-    enLaHora(20);
-    apurar();
-    const main = await abrir({}, JUEGO);
-    await vi.waitFor(() => expect(show.reproducir).toHaveBeenCalledOnce(), { timeout: 5000 });
-    expect(show.reproducir.mock.calls[0]![2]).toBeLessThanOrEqual(6000);
-    await vi.waitFor(() => expect([...main.querySelectorAll("#v-callado button")].map((b) => b.textContent)).toEqual(["Ver el show", "Ver quién ganó"]), { timeout: 5000 });
-  });
-
-  it("si lo que no baja es lo que arranca el show, tampoco se dice quién ganó", async () => {
-    vi.doMock("./mirar-sorteo", () => new Promise(() => undefined));
-    enLaHora(20);
-    apurar();
-    const main = await abrir({}, JUEGO);
-    vi.doUnmock("./mirar-sorteo");
-    await vi.waitFor(() => expect([...main.querySelectorAll("#v-callado button")].map((b) => b.textContent)).toEqual(["Ver el show", "Ver quién ganó"]), { timeout: 5000 });
-    expect(callado()).toBe(true);
-    main.querySelector<HTMLButtonElement>("#v-ver-quien")!.click();
-    expect(callado()).toBe(false);
-    expect(queGanaron(main)).toEqual([uno, dos, tres]);
-  });
-
-  it("quien lo cerró sin querer lo puede ver sin destaparse nada, y al terminar ya sabe quién ganó", async () => {
-    show.reproducir.mockResolvedValue(false);
-    enLaHora(20);
-    const main = await abrir({}, JUEGO);
-    await enVerde(main);
-    const ver = main.querySelector<HTMLButtonElement>("#v-callado button")!;
-    ver.click();
-    await vi.waitFor(() => expect(show.reproducir).toHaveBeenCalledTimes(2));
-    await new Promise((r) => setTimeout(r));
-    // Lo volvió a cerrar antes: sigue tapado.
-    expect(callado()).toBe(true);
-    show.reproducir.mockResolvedValue(true);
-    ver.click();
-    await vi.waitFor(() => expect(callado()).toBe(false));
-    expect(main.querySelector("#v-callado")).toBeNull();
-    expect(queGanaron(main)).toEqual([uno, dos, tres]);
-  });
-
-  it("cerrado antes y con el resultado sin grabar, no dice que el ganador es el que se ve hasta que se ve", async () => {
-    show.reproducir.mockResolvedValue(false);
-    leer.mockResolvedValue(guardado("Libros", false));
-    enLaHora(20);
-    const main = await abrir({}, JUEGO);
-    await vi.waitFor(() => expect(titulo(main)).toBe(T.es.vVerdictPending), { timeout: 5000 });
-    expect(detalle(main)).toBe("");
-    main.querySelector<HTMLButtonElement>("#v-ver-quien")!.click();
-    expect(detalle(main)).toBe(T.es.vVerdictPendingDetailOrganiza);
-  });
-
-  it("cerrado enseguida, el cartel se entera de que ya quedó grabado y sigue sin decir quién ganó", async () => {
-    leer.mockResolvedValue(guardado("Libros", false));
-    show.reproducir.mockImplementation(async () => (leer.mockResolvedValue(guardado()), false));
-    enLaHora(20);
-    await enVerde(await abrir({}, JUEGO));
-    expect(callado()).toBe(true);
-  });
-
   it("al cerrar el show no vuelve a empezar: el resultado se fue leyendo mientras tanto", async () => {
     leer.mockResolvedValue(guardado("Libros", false));
     enLaHora(20);
@@ -364,54 +359,12 @@ describe("con el número recién salido", () => {
     expect(dicho[0]).toBe("con quien ganó");
   }, 20_000);
 
-  it("el show se ve desde el principio", async () => {
+  it("con varios juegos, se ven todos", async () => {
     enLaHora(20);
     const main = await abrir({ show: "1:race.2:wheel.0.1" });
     await vi.waitFor(() => expect(show.reproducir).toHaveBeenCalledOnce(), { timeout: 5000 });
     expect(show.reproducir.mock.calls[0]![0]).toMatchObject([{ plan: [{ juego: "race", puestos: [2] }, { juego: "wheel", puestos: [0, 1] }] }]);
     await enVerde(main);
-  });
-
-  it("un comprobante con su número no: ese se mandó con el sorteo terminado", async () => {
-    enLaHora(20);
-    await enVerde(await abrir({ signature, show: "1:race.0.1.2" }));
-    expect(show.reproducir).not.toHaveBeenCalled();
-  });
-
-  it.each([["lo cierra antes", () => show.reproducir.mockResolvedValue(false)], ["no baja", () => show.reproducir.mockRejectedValue(new Error("sin red"))]])("si %s, no se dice quién ganó hasta que lo pide", async (_, antes) => {
-    antes();
-    enLaHora(20);
-    const main = await abrir({}, JUEGO);
-    await enVerde(main);
-    expect(document.body.classList.contains("s-callado")).toBe(true);
-    const boton = main.querySelector<HTMLButtonElement>("#verdict #v-ver-quien")!;
-    expect(boton.textContent).toBe("Ver quién ganó");
-    boton.click();
-    expect(document.body.classList.contains("s-callado")).toBe(false);
-    expect(main.querySelector("#v-ver-quien")).toBeNull();
-    expect(document.activeElement?.id).toBe("v-winners");
-    expect(queGanaron(main)).toEqual([uno, dos, tres]);
-  });
-
-  it("lo que se tapa es todo lo que nombra a quien ganó", async () => {
-    show.reproducir.mockResolvedValue(false);
-    enLaHora(20);
-    const main = await abrir({}, JUEGO);
-    await enVerde(main);
-    const tapa = /\.s-callado :is\((.*)\) \{ display: none/.exec(readFileSync("src/callar-quien-gano.css", "utf8"))![1]!;
-    const dicen = [...main.querySelectorAll("*")].filter((x) => !x.childElementCount && x.textContent?.includes(uno) && !x.closest("#v-names"));
-    expect(dicen.length).toBeGreaterThan(1);
-    expect(dicen.filter((x) => !x.closest(tapa)).map((x) => x.id || x.className)).toEqual([]);
-    // Lo que está tapado no tiene un botón que lleve hasta ahí.
-    const hoja = document.head.appendChild(document.createElement("style")), aviso = main.querySelector("#verdict")!.appendChild(document.createElement("p"));
-    hoja.textContent = readFileSync("src/callar-quien-gano.css", "utf8");
-    aviso.id = "verdict-otros";
-    aviso.innerHTML = "<button data-abajo></button><button></button>";
-    const seVen = () => [...aviso.children].map((x) => getComputedStyle(x).display !== "none");
-    expect(seVen()).toEqual([false, true]);
-    (main.querySelector("#v-ver-quien") as HTMLElement).click();
-    expect(seVen()).toEqual([true, true]);
-    hoja.remove();
   });
 
   it("quien mira nunca puede terminar el sorteo, tampoco si falta grabarlo", async () => {
@@ -446,15 +399,29 @@ describe("los suplentes", () => {
   it("el show corona solo a quienes ganan y sabe quién quedó de suplente", async () => {
     const main = await abrir({}, JUEGO);
     await enVerde(main);
-    verElShow(main)[0]!.click();
-    await vi.waitFor(() => expect(show.reproducir).toHaveBeenCalledOnce());
     expect(show.reproducir.mock.calls[0]![0]).toMatchObject([{ plan: [{ juego: "wheel", puestos: [0, 1] }], premio: "Libros", suplentes: [winners[2]], r: { ganadores: winners.slice(0, 2) } }]);
   });
 
-  it("un enlace que corona al suplente no ofrece el show", async () => {
+  it("un enlace que corona al suplente no vale: se ve otro, con quienes ganaron", async () => {
     const main = await abrir({ signature, show: "1:race.0.1.2" });
     await enVerde(main);
-    expect(verElShow(main)).toEqual([]);
+    expect(jugado()).toMatchObject({ elegido: true, plan: [{ puestos: [0, 1] }] });
+  });
+});
+
+describe("por dónde va el show principal", () => {
+  const r = { ronda: round, nombres: V.list } as unknown as Revision, plan = [{ juego: "race" as const, puestos: [0] }];
+  it.each([[4, false], [7, false], [9, true], [20, true], [300, false], [-5, false]])("%i segundos después del número: por la mitad, %s", async (pasaron, si) => {
+    const { dondeVa } = await import("./ui/donde-va"), va = dondeVa({ r, plan, premio: "" }, (roundTime(round) + pasaron) * 1000);
+    if (!si) return expect(va).toBeUndefined();
+    expect((performance.now() - (va?.inicio ?? 0)) / 1000).toBeCloseTo(pasaron - 4.6, 0);
+    expect(va!.margen).toBeGreaterThan(0);
+  });
+  it("en Rápido la sala larga antes, sin la cuenta", async () => {
+    const [{ dondeVa }, { forzarRitmo }] = await Promise.all([import("./ui/donde-va"), import("./state")]);
+    forzarRitmo("rapido");
+    const va = dondeVa({ r, plan, premio: "" }, (roundTime(round) + 6.5) * 1000);
+    expect((performance.now() - (va?.inicio ?? 0)) / 1000).toBeCloseTo(3.5, 1);
   });
 });
 
@@ -539,7 +506,7 @@ describe("esperar el número", () => {
   it("con la pestaña tapada el show no arranca hasta que vuelve", async () => {
     vi.useRealTimers();
     const tapada = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
-    const { verElShow } = await import("./mirar-sorteo"), fin = verElShow({} as never);
+    const { verElShow } = await import("./mirar-sorteo"), fin = verElShow({ r: { ronda: round, nombres: [] }, plan: [] } as never, {} as never);
     await new Promise((r) => setTimeout(r, 30));
     expect(show.reproducir).not.toHaveBeenCalled();
     tapada.mockReturnValue(false);

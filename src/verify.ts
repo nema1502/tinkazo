@@ -6,7 +6,8 @@ import "./pagina";
 import "./version-nueva";
 import "./al-imprimir";
 import { $, esc } from "./dom";
-import { debajoDeLaEscena, elShowDe, ponerVerElShow } from "./ui/ofrecer-repeticion";
+import { debajoDeLaEscena, elShowDe, elShowDeLaCasa, ponerVerElShow } from "./ui/ofrecer-repeticion";
+import { DE_LA_CASA } from "./ui/repeticion-enlace";
 import type { SorteoAVer } from "./ui/reproducir-show";
 import { repartir, type Reparto } from "./suplentes";
 import { separarShow } from "./ui/separar-show";
@@ -15,11 +16,11 @@ import { formaDeLista, hayLineasDePersona } from "./campana/forma-de-lista";
 import { esLineaDePersona } from "./campana/forma-persona";
 import { alCopiarOrden, htmlDeTurnos } from "./ui/lista-de-turnos";
 import { cercanosParaAvisar } from "./cercanos";
-import { isSecretSanta } from "./modos/amigo";
-import { isTurnOrder } from "./modos/turnos";
+import { isSecretSanta, isSecretSantaPrize } from "./modos/amigo";
+import { isTurnOrder, isTurnPrize } from "./modos/turnos";
 import { getLang, onLangChange, texto as t, textos } from "./idioma";
 import { contarLaListaCerrada } from "./lista-cerrada";
-import { avatar, motionReduced } from "./state";
+import { avatar, instantMode, PACES, type Game, type Pace } from "./state";
 import { HUELLAS_DE_EJEMPLO } from "./ejemplo";
 import { empiezaElCodigo, esCodigo, esElCodigo, tieneCodigos } from "./forma-de-codigo";
 import { QUICKNET, fetchRound, roundTime, roundUrl } from "./protocol/quicknet";
@@ -34,7 +35,9 @@ import { crearLectorDeHistorial, type SelloDelHistorial } from "./stellar/histor
 import { leerRegistroConRespaldo } from "./registro-con-respaldo";
 import { PLAZO_DEL_RELAY_MS, conPlazo } from "./pedido-con-plazo";
 import { preguntarYa, todaviaNo } from "./numero-recien";
-import { callarQuienGano } from "./callar-quien-gano";
+import { contarParaAtras, cuidarElTelon, decirAntes, decirQueNoLlego, decirQueSigue, dejarDeDecirlo, llevarAQuienGano, noHayShow, prometerElShow, sacarElTelon, soltarElTope } from "./en-marcha";
+import { plazoALaVista } from "./a-la-vista";
+import { ES_CUENTA } from "./equipos/modelo";
 import type { ChainHistory, ChainRaffle } from "./stellar/seals";
 import { detalleDeLaRed, rotuloDelModo, rotuloDelVeredicto } from "./verificacion-modo";
 import { codigoDelSello, detalleDelHistorial, detalleSinHistorial, detalleTecnico, porQueDelHistorial, porQueNoCuadra, porQueSinHistorial, queHacer } from "./verificacion-textos";
@@ -63,7 +66,6 @@ import { guardarElLugar } from "./ui/video/lugar";
 import { hayVideo } from "./ui/video/puerta";
 import { sePuede, tieneVideo, yaSePuede } from "./ui/video/se-puede";
 import { conSalida, conTodosSusEstilos } from "./carga-con-salida";
-import { conTope } from "./games/tope-del-3d";
 import { laPersonaLoPidio, recargarSolo } from "./sin-vueltas";
 import { sabeDescomprimir } from "./sabe-descomprimir";
 import { recargarPagina } from "./se-va";
@@ -217,7 +219,7 @@ function verdict(state: "ok" | "partial" | "bad" | "working", titleKey: string, 
         : state === "bad"
           ? "vVerdictBadKicker"
           : // Lo que terminó sin poder saberse no sigue en Un segundo.
-            titleKey === "vWorking" || titleKey === "otroBuscando" ? "vWorkingKicker" : "vEventoRotulo",
+            titleKey === "vWorking" || titleKey === "vYaEmpieza" || titleKey === "otroBuscando" ? "vWorkingKicker" : "vEventoRotulo",
   );
   const modo = rotuloDelVeredicto(anclaDelVeredicto, rotulo, hayModoOficial, t);
   $("verdict-kicker").textContent = modo.texto;
@@ -355,8 +357,13 @@ function noBajoSinNombres(): void {
 
 async function main(): Promise<void> {
   const fragmento = location.hash;
+  // Sin un sorteo que mostrar no hay show que esperar.
+  if (instantMode || !/^#[zr]./.test(fragmento)) sacarElTelon();
+  else cuidarElTelon();
   if (fragmento.startsWith("#publico/")) {
-    // Sin la lista no hay dónde buscarse ni lista que marcar: mientras se consulta, eso no aparece (`sitio/comprobar.css`).
+    // Sin la lista no hay dónde buscarse ni lista que marcar: mientras se consulta, eso no aparece (`sitio/comprobar.css`). Ni gente que
+    // espere un show, que este enlace no tiene.
+    noHayShow();
     document.body.classList.add("s-sin-nombres");
     window.addEventListener("hashchange", () => recargarSolo());
     return conSalida(import("./redes"), (m) => m.abrirRedes(fragmento), noBajoSinNombres);
@@ -394,8 +401,9 @@ async function main(): Promise<void> {
   enlaceVerificado = withMode(location.origin + location.pathname + location.hash, modoDelEnlace);
 
   try {
-    ({ proof, show: showDelEnlace } = separarShow(await decodeProof(location.hash, conNoche)));
+    ({ proof, show: showDelEnlace, ritmo: ritmoDelEnlace } = separarShow(await decodeProof(location.hash, conNoche)));
   } catch {
+    sacarElTelon();
     if (await traeUnEvento(location.hash)) return abrirElEvento();
     // Una dirección escrita a mano no trae ningún enlace: no se le dice que se cortó. Uno que llegó cortado no es una trampa: falta una parte.
     const sinEnlace = location.hash.length < 2;
@@ -419,8 +427,14 @@ async function main(): Promise<void> {
   if (import.meta.env.VITE_VIDEO_DESCARGA !== "0" && hayVideo()) void sePuede();
 
   anclaDelVeredicto = anclaDe(proof);
-  verdict("working", "vWorking", "");
+  const hayGente = !instantMode && hayGenteParaElShow(proof);
+  if (hayGente) prometerElShow();
+  else noHayShow();
+  verdict("working", hayGente ? "vYaEmpieza" : "vWorking", "");
   renderList(proof);
+  // El show baja a la vez que se comprueba, no después: para cuando la cuenta cierra ya está.
+  const parte = instantMode ? Promise.resolve(null) : conSalida(import("./mirar-sorteo"), (m) => m, () => null);
+  if (hayGente) void parte.then((m) => m?.adelantarElShow(proof.names, elJuegoQueViene(proof), cuantosGanaron(proof)));
 
   // El orden de la lista de comprobaciones es el orden en que aparecen.
   const anclado = anclaDelVeredicto.tipo !== "libre";
@@ -433,12 +447,12 @@ async function main(): Promise<void> {
 
   // Cuántos ganaron un sorteo sin sello (protocolo §8). Con sello manda lo sellado y esto no se mira.
   const leido = proof, revisar = (): Promise<Revision> => revisarComprobante(leido, DEPENDENCIAS, { k: cuantosGanaron(leido) });
-  const { revision, callar, seguir } = await mirarloEnVivo(proof, await revisar(), revisar);
+  const { revision, seguir, enLaPagina } = await laFuncion(proof, await revisar(), revisar, parte);
   pintarLaEspera = null;
   actual = { proof, r: revision };
   pintarComprobaciones(proof, revision);
-  callar?.();
   contar(proof, revision);
+  if (enLaPagina) llevarAQuienGano();
   seguir?.();
   preguntarSiConfio(revision);
   // Después del resultado y de las comprobaciones, la leyenda del juego (si el enlace trae `?juego=`).
@@ -449,10 +463,12 @@ async function main(): Promise<void> {
 const PACIENCIA_S = 60;
 /** Con el reloj del aparato adelantado, cuántas veces se renueva esa paciencia: cinco minutos en total. */
 const VECES_CON_EL_RELOJ_ADELANTADO = 5;
-/** Lo que dura el show de cada juego, con su tarjeta y quien ganó, en segundos: mientras tanto, quien abre el enlace lo ve desde el principio. */
+/** Lo que dura el show de cada juego, con su tarjeta y quien ganó, en segundos: abierto en ese rato no es una repetición. */
 const DURA_EL_SHOW_S = 75;
-/** Lo más que el veredicto de un número ya salido espera a que baje lo que arranca el show. */
-const LLEGADA_MS = 4_000;
+/** Lo más que se espera, con la página a la vista, a que baje lo que muestra el show. */
+const LLEGADA_MS = 15_000;
+/** Un número que salió hace menos que esto puede estar grabándose todavía. */
+const SE_GRABA_EN_S = 180;
 
 /** Lo que se dice mientras se espera el número, para volver a decirlo en otro idioma. */
 let pintarLaEspera: (() => void) | null = null;
@@ -464,34 +480,43 @@ const VECES_ANTES_DE_OFRECER = 5;
 let seVaAGrabar = false;
 
 /**
- * Un sorteo que está por salir se espera acá, y si el enlace dice con qué juego, el show arranca solo (`mirar-sorteo.ts`). Con el número
- * recién salido y el show en marcha, se ve desde el principio. Cualquier otro sigue de largo: primero el veredicto, como siempre. A quien
- * pidió menos movimiento en su aparato no le arranca nada solo: ve el resultado, con Ver el show en su lugar.
+ * Abrir un sorteo es ver su show, siempre (docs/ux.md, principio 12). Hasta que el show corona, acá no se escribe quién ganó en ningún lado:
+ * la página se pinta recién cuando esto termina. Uno que está por salir se espera en la página, y el show arranca solo.
  *
- * `callar` tapa quién ganó hasta que se lo pidan: el show se cerró antes, o no llegó a mostrarse, tampoco si lo que no bajó es esto.
+ * Si el show no llega, quién ganó no se dice: la página ofrece pedirlo de nuevo. Sin ningún juego que pueda con ese sorteo, sale con una
+ * cuenta y su festejo. Lo que no se festeja sigue de largo: uno que no cuadra o que no se pudo mirar, un orden de turnos y un Amigo secreto.
  */
-async function mirarloEnVivo(proof: Proof, revision: Revision, revisar: () => Promise<Revision>): Promise<{ revision: Revision; callar?: () => void; seguir?: () => void }> {
+async function laFuncion(proof: Proof, revision: Revision, revisar: () => Promise<Revision>, parte: Promise<typeof import("./mirar-sorteo") | null>): Promise<{ revision: Revision; seguir?: () => void; enLaPagina?: boolean }> {
+  soltarElTope();
   const paso = Date.now() / 1000 - roundTime(revision.ronda), sello = revision.registro?.sello;
   const espera = revision.veredicto === "sin-red" && revision.falta === "sin-ronda" && !!sello && !sello.drawn && (paso < PACIENCIA_S || relojAdelantado);
-  const solo = esParaMirar(proof) && !motionReduced(), show = solo ? elShowDelEnlace(proof, revision) : null;
-  if (!espera && !(show && paso < DURA_EL_SHOW_S * show.plan.length)) return { revision };
-  // Con el número ya afuera, el veredicto no espera a que baje esto.
-  const m = await conTope(conSalida(import("./mirar-sorteo"), (parte) => parte, () => null), espera ? null : LLEGADA_MS, null);
-  const tapar = (elShow: SorteoAVer) => (): void => {
-    const boton = document.createElement("button");
-    boton.dataset.i = "vVerQuien";
-    boton.textContent = t("vVerQuien");
-    callarQuienGano(boton, elShow, () => void (actual && contar(actual.proof, actual.r)));
-  };
-  if (!m) return show ? { revision, callar: tapar(show) } : { revision };
+  if (instantMode || (!espera && !seFesteja(proof, revision))) {
+    sacarElTelon();
+    return { revision };
+  }
+  const m = await (espera ? parte : plazoALaVista(LLEGADA_MS).dentro(parte, null));
   const decir = (titulo: string, detalle: () => string): void => {
     pintarLaEspera = () => verdict("partial", titulo, detalle());
     pintarLaEspera();
   };
   let r = revision;
-  if (espera) {
+  if (paraTerminar && r.veredicto === "pendiente") {
+    // Quien organiza ya vio su show y viene a terminar de grabarlo: eso va primero, sin decir quién ganó. Al quedar grabado, su show.
+    decir("vVerdictPending", () => "");
+    pintarComprobaciones(proof, r, false);
+    sacarElTelon();
+    void offerToFinish(proof, r).catch(() => undefined);
+    let van = 0;
+    if (m) r = await m.esperarQueSeGrabe(r, revisar, () => van++ < VECES_QUE_SE_MIRA);
+    // Lo termina Finalizar, que vuelve a cargar la página.
+    if (r.veredicto === "pendiente") return new Promise(() => undefined);
+    $("finish-box").style.display = "none";
+  }
+  if (espera && m) {
     pintarComprobaciones(proof, r);
-    const habra = solo && habraShow(proof, r, sello.numWinners);
+    document.body.dataset.funcion = "espera";
+    sacarElTelon();
+    const habra = habraShow(proof, r, sello.numWinners);
     // Lo que ya se probó al abrir, si fue pasada la hora, cuenta.
     let paciencia = PACIENCIA_S - Math.max(0, Math.min(paso, performance.now() / 1000, m.VUELTA_LARGA_S)), van = 0;
     do {
@@ -499,26 +524,65 @@ async function mirarloEnVivo(proof: Proof, revision: Revision, revisar: () => Pr
       const adelantado = relojAdelantado && (van > 0 || paso >= PACIENCIA_S);
       r = await m.esperarElNumero(r, paciencia, revisar, (falta) => {
         if (falta === "lejos") return decir("vVerdictWaiting", () => laHoraEnQueSale(r, "vEsperaLejos"));
-        if (habra) m.adelantarElShow(r.nombres);
         decir(falta === "poco" || adelantado ? "espMomento" : "cortinaNumero", () => t(habra ? "vEsperaSola" : "vEsperaSinShow"));
       });
       paciencia = PACIENCIA_S;
     } while (relojAdelantado && r.veredicto === "sin-red" && ++van < VECES_CON_EL_RELOJ_ADELANTADO);
   }
-  const elShow = solo ? elShowDelEnlace(proof, r) : null;
-  const listo = (): { revision: Revision; seguir?: () => void } => {
-    seVaAGrabar = r.veredicto === "pendiente";
-    return seVaAGrabar ? { revision: r, seguir: () => seguirHastaQueSeGrabe(m, proof, r, revisar) } : { revision: r };
-  };
-  if (!elShow) return listo();
-  let termino = false;
-  decir("cortinaNumero", () => t("vEsperaSola"));
-  // Mientras dura el show, el resultado casi siempre termina de grabarse: al cerrarlo ya se sabe, y no hay otra espera.
-  void m.esperarQueSeGrabe(r, revisar, () => !termino, (ahora) => void (termino || (r = ahora)));
-  const vio = await m.verElShow(elShow).catch(() => false);
-  termino = true;
-  if (vio || (r.veredicto !== "verde" && r.veredicto !== "pendiente")) return listo();
-  return { ...listo(), callar: tapar(elShow) };
+  let termino = false, enLaPagina = false;
+  if (seFesteja(proof, r)) {
+    // Quien se va con quién ganó tiene que haberse enterado antes de que con esa lista hay otro sorteo. Se pregunta mientras el show baja.
+    const queSaber = loQueHayQueSaber(proof, r);
+    const antes = async (): Promise<void> => {
+      const aviso = await queSaber;
+      if (!aviso) return;
+      decir(aviso, () => "");
+      await decirAntes(aviso);
+    };
+    // Mientras dura el show, el resultado casi siempre termina de grabarse: al cerrarlo ya se sabe, y no hay otra espera.
+    if (paso < SE_GRABA_EN_S) void m?.esperarQueSeGrabe(r, revisar, () => !termino, (ahora) => void (termino || (r = ahora)));
+    const elShow = elShowDelEnlace(proof, r), enVivo = paso < DURA_EL_SHOW_S * (elShow?.plan.length ?? 1);
+    const vio = !!elShow && !!m && (await m.verElShow({ ...elShow, enVivo }, { antes, alAbrir: sacarElTelon, alAchicar: (volver) => ((pintarLaEspera = null), decirQueSigue(volver)), alVolver: () => void dejarDeDecirlo() }).catch(() => false));
+    termino = true;
+    pintarLaEspera = null;
+    // No llegó: quién ganó sigue sin decirse, y se lo vuelve a pedir con un toque.
+    if (elShow && !vio) return new Promise(() => void decirQueNoLlego(() => (laPersonaLoPidio(), recargarPagina())));
+    enLaPagina = dejarDeDecirlo() || !vio;
+    if (!vio) await contarParaAtras();
+  }
+  sacarElTelon();
+  delete document.body.dataset.funcion;
+  seVaAGrabar = !!m && r.veredicto === "pendiente" && paso < SE_GRABA_EN_S;
+  return { revision: r, enLaPagina, ...(m && seVaAGrabar ? { seguir: () => seguirHastaQueSeGrabe(m, proof, r, revisar) } : {}) };
+}
+
+/** Lo más que el show espera esa respuesta. Corre mientras baja, así que casi nunca se nota. */
+const ANTES_DEL_SHOW_MS = 5000;
+/** Lo que se sabe de la misma lista en otro sorteo, si hay que decirlo antes del show. Sin respuesta a tiempo, el show no espera: lo dice el cartel al terminar. */
+async function loQueHayQueSaber(proof: Proof, r: Revision): Promise<"vVerdictSealedAgain" | "otroNoEsElPrimero" | null> {
+  const sello = r.registro?.sello, viejo = r.fuente === "historial" && r.historial?.ok ? r.historial.sello : null, suyo = sello ?? viejo;
+  if (!suyo || r.veredicto === "libre") return null;
+  const pedido = sello ? sellosDe(proof, sello) : sellosDelHistorial(proof, viejo as SelloDelHistorial);
+  const hay = HUELLAS_DE_EJEMPLO.has(suyo.listHash) ? null : await plazoALaVista(ANTES_DEL_SHOW_MS).dentro(pedido, null).catch(() => null);
+  const suNumero = sello ? sello.id : hay?.suNumero;
+  if (hay && (hay.elsewhere?.length || hay.raffles.some((x) => x.id !== suNumero && x.listHash === suyo.listHash))) return "vVerdictSealedAgain";
+  return sorteoQueDiceSer(suyo.meta) !== null ? "otroNoEsElPrimero" : null;
+}
+
+/** Un orden de turnos muestra a todos y un Amigo secreto no se cuenta: quedan sin show, como en la herramienta. */
+const sinShow = (n: number, k: number, premio: string): boolean => isTurnOrder(n, k, premio) || isSecretSanta(n, k, premio);
+/** Cuadra y hay a quién festejar. */
+const seFesteja = (proof: Proof, r: Revision): boolean =>
+  (r.veredicto === "verde" || r.veredicto === "libre" || r.veredicto === "pendiente") && r.semilla !== null && r.ganadores.length > 0 && !sinShow(r.nombres.length, r.ganadores.length, elPremio(proof, r));
+/**
+ * Si se puede prometer el show e ir bajándolo, sin haber comprobado nada todavía. Un comprobante sellado no dice cuántos ganaron: ahí alcanza
+ * con que se llame como un orden de turnos o un Amigo secreto. Si al final no lo era, su show arranca igual.
+ */
+const hayGenteParaElShow = (proof: Proof): boolean => Array.isArray(proof.names) && proof.names.length > 1 && !isTurnPrize(proof.prize ?? "") && !isSecretSantaPrize(proof.prize ?? "");
+/** Con qué juego empieza, si el enlace lo dice. Es solo para ir bajándolo: cuál se juega se decide con lo comprobado. */
+function elJuegoQueViene(proof: Proof): Game | null {
+  const id = typeof showDelEnlace === "string" ? /^1:([a-z]+)/.exec(showDelEnlace)?.[1] : esParaMirar(proof) ? elJuegoPedido() : null;
+  return DE_LA_CASA.find((j) => j === id) ?? null;
 }
 
 /** Quién ganó ya está a la vista, sin esperar a que quede grabado. Apenas se graba, el cartel lo dice en su lugar, sin recargar. */
@@ -577,8 +641,11 @@ function preguntarSiConfio(revision: Revision): void {
   if (ref && preguntaConResultado(revision)) montarConfianza($("confianza"), ref);
 }
 
-/** Cada comprobación, con lo que se vio. */
-export function pintarComprobaciones(proof: Proof, r: Revision): void {
+/**
+ * Cada comprobación, con lo que se vio. Los nombres de quienes ganaron van solo si el cartel también los muestra: con la red cortada, o sin
+ * nadie que atestigüe el sorteo, quién ganó no se dice por acá.
+ */
+export function pintarComprobaciones(proof: Proof, r: Revision, conNombres = r.veredicto !== "sin-red" && r.veredicto !== "falta"): void {
   const tiene = (...m: Revision["motivos"]): boolean => m.some((x) => r.motivos.includes(x));
   const sello = r.registro?.sello ?? null;
   const resultado = r.registro?.resultado ?? null;
@@ -671,7 +738,7 @@ export function pintarComprobaciones(proof: Proof, r: Revision): void {
     const conLineas = hayLineasDePersona(r.nombres);
     const turnos = !conLineas && isTurnOrder(r.nombres.length, r.ganadores.length, proof.prize ?? "");
     // Una línea de persona no se muestra nunca: cada ganadora con una es su lugar en la lista.
-    set(turnos ? "vCheckOrden" : "vCheckWinner", bien ? (sinSello ? "pending" : "ok") : "bad", repartoDe(r).ganan.map((i) => (esLineaDePersona(r.nombres[i]) ? lugarDeLaLista(i) : r.nombres[i])).join(", "));
+    set(turnos ? "vCheckOrden" : "vCheckWinner", bien ? (sinSello ? "pending" : "ok") : "bad", conNombres ? repartoDe(r).ganan.map((i) => (esLineaDePersona(r.nombres[i]) ? lugarDeLaLista(i) : r.nombres[i])).join(", ") : undefined);
   }
 
   // Sin registro externo, la cuenta cierra pero la lista no está atestiguada.
@@ -910,8 +977,7 @@ function contar(proof: Proof, r: Revision): void {
   } else if (r.veredicto === "pendiente") {
     // Un solo texto, se pueda o no terminar en esta página: eso se sabe después, y el veredicto no cambia de idea a la vista
     // (issue 701). Quién lo termina lo dicen el botón o la línea de abajo.
-    // Con quién ganó tapado (`callar-quien-gano.ts`) no hay ninguno que ver: ese texto llega cuando lo pide.
-    verdict("partial", "vVerdictPending", document.body.classList.contains("s-callado") ? "" : t("vVerdictPendingDetailOrganiza"));
+    verdict("partial", "vVerdictPending", t("vVerdictPendingDetailOrganiza"));
     if (primeraVez) contarFin("yellow");
   } else {
     // Sin registro externo, la cuenta cierra pero la lista no está atestiguada.
@@ -931,18 +997,18 @@ function ofrecerElEnlaceSinNombres(r: Revision, premio: string): void {
   if (sinNombresOfrecido || r.fuente !== "estado" || ancla.tipo !== "oficial" || !r.registro?.resultado || !sello ||
       isTurnOrder(sello.count, sello.numWinners, sello.meta) || isSecretSanta(sello.count, sello.numWinners, sello.meta) || isSecretSanta(r.nombres.length, r.ganadores.length, premio)) return;
   sinNombresOfrecido = true;
-  void conSalida(import("./redes"), (m) => m.ofrecerRedes(debajoDeLaEscena($("btn-compartir")), ancla, { ...enLugares(repartoDe(r)), total: r.nombres.length }), () => undefined);
+  void conSalida(import("./redes"), (m) => m.ofrecerRedes(debajoDeLaEscena($("btn-compartir")), ancla), () => undefined);
 }
 
-/** Con qué juego se vio, si el enlace lo dice. Es presentación: no entra en lo que se comprueba. */
-let showDelEnlace: unknown;
+/** Con qué juego se vio y cuánto duró, si el enlace lo dice. Es presentación: no entra en lo que se comprueba. */
+let showDelEnlace: unknown, ritmoDelEnlace: unknown;
+/** El enlace que abre la herramienta cuando no pudo grabar el resultado (`enlaceDelComprobante` en `ui/draw.ts`). */
+const paraTerminar = new URLSearchParams(location.search).has("terminar");
 
 /** Quiénes ganaron y quiénes quedaron de suplentes. Lo decide lo sellado, nunca el enlace: sin sello leído, todos ganaron. */
 function repartoDe(r: Pick<Revision, "ganadores"> & Partial<Revision>): Reparto {
   return repartir(r.registro?.sello?.meta ?? (r.historial?.ok ? r.historial.sello.meta : ""), r.ganadores);
 }
-/** Lo mismo en lugares de la lista, que empiezan en 1. */
-const enLugares = ({ ganan, suplentes }: Reparto): { lugares: number[]; suplentes: number[] } => ({ lugares: ganan.map((i) => i + 1), suplentes: suplentes.map((i) => i + 1) });
 /** Qué se sorteaba, sin la regla de los suplentes. */
 function elPremio(proof: Proof, r: Revision): string {
   const { suplentes, que } = repartoDe(r), porDefecto = (["es", "en"] as const).map((l) => textos(l)[META_POR_DEFECTO]).filter((x): x is string => typeof x === "string");
@@ -952,11 +1018,14 @@ function elPremio(proof: Proof, r: Revision): string {
 /** El enlace se hizo antes de que saliera el número (no trae su firma) y dice con qué juego verlo. */
 const esParaMirar = (proof: Proof): boolean => anclaDe(proof).tipo === "oficial" && !proof.signature && (!!showDelEnlace || !!elJuegoPedido());
 const elJuegoPedido = (): string | null => /^[a-z]+$/.exec(new URLSearchParams(location.search).get("juego") ?? "")?.[0] ?? null;
-/** El show que dice el enlace. Uno para mirar puede traer solo el juego (`?juego=`): ahí salen todos juntos. */
+/** En el juego, a quien no se le puede leer el nombre se lo llama como en la lista de la página, y a una cuenta, corta. */
+const comoSeVe = (nombre: string, i: number): string => (ES_CUENTA.test(nombre) ? shortAddress(nombre) : filaVisible(nombre, i));
+/** El show que dice el enlace. Uno para mirar puede traer solo el juego (`?juego=`): ahí salen todos juntos. Si no dice ninguno que sirva, uno de la casa. */
 function elShowDelEnlace(proof: Proof, r: Revision): SorteoAVer | null {
-  const { ganan, suplentes } = repartoDe(r), mirar = esParaMirar(proof);
-  const show = elShowDe({ ...r, ganadores: ganan }, showDelEnlace ?? (mirar ? `1:${[elJuegoPedido(), ...ganan.keys()].join(".")}` : undefined), elPremio(proof, r), mirar);
-  return show && suplentes.length ? { ...show, suplentes } : show;
+  const { ganan, suplentes } = repartoDe(r), mirar = esParaMirar(proof), premio = elPremio(proof, r), paraElShow = { ...r, ganadores: ganan, nombres: r.nombres.map(comoSeVe) };
+  const show = elShowDe(paraElShow, showDelEnlace ?? (mirar ? `1:${[elJuegoPedido(), ...ganan.keys()].join(".")}` : undefined), premio, true) ?? elShowDeLaCasa(paraElShow, premio);
+  const ritmo = Object.keys(PACES).find((p) => p === ritmoDelEnlace) as Pace | undefined;
+  return show && { ...show, ...(suplentes.length ? { suplentes } : {}), ...(ritmo ? { ritmo } : {}) };
 }
 
 /** Si al salir el número va a haber show. Falta saber quién gana, y eso no cambia si se puede mostrar. */
@@ -1076,8 +1145,6 @@ async function ofrecerLosOtros(proof: Proof): Promise<void> {
   const b = document.createElement("button");
   b.type = "button";
   b.className = "ghost";
-  // Lleva a algo de esta página, que espera tapado mientras no se diga quién ganó (`callar-quien-gano.css`).
-  b.dataset.abajo = "";
   b.textContent = otros.length === 1 ? t("otroVerDatos").replace("{id}", x.id) : t("otroVerTodos");
   b.addEventListener("click", () => {
     const donde = $("sec-seals");
@@ -1104,8 +1171,7 @@ async function ofrecerLosOtros(proof: Proof): Promise<void> {
 async function cargarSellos(proof: Proof, sello: Sello | null): Promise<void> {
   try {
     if (!sello) return nocheSinMirar();
-    const { sealsOf, SCAN_MAX } = await import("./stellar/seals");
-    const found = await sealsOf(proof, sello);
+    const { SCAN_MAX } = await import("./stellar/seals"), found = await sellosDe(proof, sello);
     if (!found) throw new Error("sin leer");
     // Sin ninguno de la cuenta, ni el suyo, solo hay algo que decir si la lectura quedó cortada o si hay uno de otra.
     if (!found.raffles.length && !found.truncated && !found.elsewhere?.length && !found.despues?.length) return nocheSinMirar();
@@ -1131,8 +1197,7 @@ async function cargarSellos(proof: Proof, sello: Sello | null): Promise<void> {
 async function cargarSellosDelHistorial(proof: Proof, h: SelloDelHistorial): Promise<void> {
   if (HUELLAS_DE_EJEMPLO.has(h.listHash)) return;
   try {
-    const { sealsDelHistorial, SCAN_MAX } = await import("./stellar/seals");
-    const found = await sealsDelHistorial(h, String(proof.net));
+    const { SCAN_MAX } = await import("./stellar/seals"), found = await sellosDelHistorial(proof, h);
     if (!found) throw new Error("sin leer");
     const repetida = found.raffles.some((r) => r.listHash === h.listHash && r.id !== found.suNumero);
     if (!repetida && !found.truncated && !found.elsewhere?.length && !found.despues?.length && !cercanosParaAvisar(found.cercanos ?? []).length) return;
@@ -1141,6 +1206,28 @@ async function cargarSellosDelHistorial(proof: Proof, h: SelloDelHistorial): Pro
     pintarSellos();
   } catch {
     decirQueNoSeMiro(h.listHash);
+  }
+}
+
+let pedidos: Promise<ChainHistory | null> | null = null;
+const sellosDe = async (proof: Proof, sello: Sello): Promise<ChainHistory | null> => {
+  const { sealsOf } = await import("./stellar/seals");
+  return unaVez(() => sealsOf(proof, sello));
+};
+const sellosDelHistorial = async (proof: Proof, h: SelloDelHistorial): Promise<ChainHistory | null> => {
+  const { sealsDelHistorial } = await import("./stellar/seals");
+  return unaVez(() => sealsDelHistorial(h, String(proof.net)));
+};
+/** Los otros sellos se leen una sola vez, antes del show. Si no se pudieron leer, se piden de nuevo. */
+async function unaVez(pedir: () => Promise<ChainHistory | null>): Promise<ChainHistory | null> {
+  pedidos ??= pedir();
+  try {
+    const found = await pedidos;
+    if (!found) pedidos = null;
+    return found;
+  } catch (e) {
+    pedidos = null;
+    throw e;
   }
 }
 

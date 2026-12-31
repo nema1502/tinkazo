@@ -40,9 +40,9 @@ const queQuedo = (suplentes: readonly number[]): string =>
 
 /**
  * El enlace sin nombres, para mandar o publicar. Va en el renglón de abajo de la escena (`ui/video/lugar.ts`), después de Ver el video.
- * El mensaje invita y no dice qué lugar salió (`_salio`, que quien llama ya sabe): eso lo cuenta la página, después de abrirla.
+ * El mensaje invita y no dice qué lugar salió: eso lo cuenta la página, después de abrirla.
  */
-export function ofrecerRedes(caja: HTMLElement, { contrato, id }: Oficial, _salio?: unknown): void {
+export function ofrecerRedes(caja: HTMLElement, { contrato, id }: Oficial): void {
   // Nunca partir de la URL del comprobante: lleva los nombres y puede traer otros datos.
   const enlace = location.origin + "/verificar.html#publico/" + contrato.red + "/" + contrato.contractId + "/" + id;
   const boton = document.createElement("button");
