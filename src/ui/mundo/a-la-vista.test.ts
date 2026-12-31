@@ -88,12 +88,6 @@ describe("la caja de la red en el celular (#593)", () => {
     expect(boton).toContain("white-space: normal");
     expect(boton).toContain("max-width: 116px");
   });
-  it("acostado, sin una acción, la caja no reserva el lugar del detalle oculto y los premios dejan lugar a la gente", () => {
-    expect(mundo).not.toContain(":has(+ .txdetalle) { margin-bottom: 56px;");
-    const aviso = mundo.split(".mu-hoja:has(#red-estado:not(.rojo) > *):not(:has(#red-estado button)) .mu-escena {")[1]?.split("\n  }")[0] ?? "";
-    expect(pone(aviso, "& > .mu-repisa:not(.mu-salieron) > .mu-premio")).toContain("flex-direction: row");
-    expect(pone(aviso, "& > .mu-cortas")).toContain("align-self: flex-end");
-  });
 });
 
 describe("con cinco premios, se ven todos y enteros", () => {

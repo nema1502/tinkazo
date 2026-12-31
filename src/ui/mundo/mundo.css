@@ -338,15 +338,13 @@ body[data-mundo-vivo] main #sec-participants .mu-hoja > :is(.mu-tecla, .mu-cuant
 }
 @media (max-height: 480px) and (min-width: 600px) and (max-width: 1099px) {
   /* El aviso pasivo no reserva lugar para Ver detalle. El dibujo y el nombre comparten fila, también con Cómo salen. */
-  body:not([data-mundo-despues]) .mu-hoja:has(#red-estado:not(.rojo) > *):not(:has(#red-estado button)) .mu-escena {
-    & > .mu-repisa:not(.mu-salieron) { padding-block: 0; }
-    & > .mu-repisa:not(.mu-salieron) > .mu-premio { padding-block: 0; flex-direction: row; width: auto; container-type: normal; }
-    & .mu-repisa:not(.mu-salieron) .mu-premio .mu-x { position: static; }
-    & .mu-repisa:not(.mu-salieron) .mu-premio .mu-n { max-width: 150px; margin-top: 0; font-size: 14px; }
-    & > .mu-repisa:not(.mu-salieron):has(~ .mu-cortas:not([hidden])) { align-self: flex-start; width: 40%; height: 52px; margin: 0 0 -52px; }
-    & > .mu-cortas { align-self: flex-end; width: 59%; margin-block: 0; }
-    & .mu-cortas .mu-sale-dibujo { display: none; }
-  }
+  body:not([data-mundo-despues]) .mu-hoja:has(#red-estado:not(.rojo) > *):not(:has(#red-estado button)) .mu-escena > .mu-repisa:not(.mu-salieron) { padding-block: 0; }
+  body:not([data-mundo-despues]) .mu-hoja:has(#red-estado:not(.rojo) > *):not(:has(#red-estado button)) .mu-escena > .mu-repisa:not(.mu-salieron) > .mu-premio { padding-block: 0; flex-direction: row; width: auto; container-type: normal; }
+  body:not([data-mundo-despues]) .mu-hoja:has(#red-estado:not(.rojo) > *):not(:has(#red-estado button)) .mu-escena .mu-repisa:not(.mu-salieron) .mu-premio .mu-x { position: static; }
+  body:not([data-mundo-despues]) .mu-hoja:has(#red-estado:not(.rojo) > *):not(:has(#red-estado button)) .mu-escena .mu-repisa:not(.mu-salieron) .mu-premio .mu-n { max-width: 150px; margin-top: 0; font-size: 14px; }
+  body:not([data-mundo-despues]) .mu-hoja:has(#red-estado:not(.rojo) > *):not(:has(#red-estado button)) .mu-escena > .mu-repisa:not(.mu-salieron):has(~ .mu-cortas:not([hidden])) { align-self: flex-start; width: 40%; height: 52px; margin: 0 0 -52px; }
+  body:not([data-mundo-despues]) .mu-hoja:has(#red-estado:not(.rojo) > *):not(:has(#red-estado button)) .mu-escena > .mu-cortas { align-self: flex-end; width: 59%; margin-block: 0; }
+  body:not([data-mundo-despues]) .mu-hoja:has(#red-estado:not(.rojo) > *):not(:has(#red-estado button)) .mu-escena .mu-cortas .mu-sale-dibujo { display: none; }
 }
 /* En uno acostado con la letra agrandada los modos van en la fila de la cabecera: con el nombre escrito, el botón de Prueba tapaba el último. */
 @media (max-width: 359px), (max-width: 699px) and (max-height: 480px) { body[data-mundo-vivo][data-mundo][data-vista][data-tab] header .wm-text { display: none; } }
