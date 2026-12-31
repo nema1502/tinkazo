@@ -932,14 +932,24 @@ describe("Abrir en mi app de pagos nunca da por abierta una app que no se abrió
     expect(el.dataset.app).toBe("principal");
   });
 
-  it("en la compu, tocar Abrir no cambia nada: es secundaria desde el principio", () => {
+  it.each(["es", "en"] as const)("en la compu, Abrir muestra el respaldo sin dar por fallida la app (%s)", (idioma) => {
     vi.useFakeTimers();
+    setLang(idioma);
     aparato(false);
     const el = armarPanelDePago(PANEL);
-    tocarAbrir(el);
+    const aviso = el.querySelector('[role="status"][data-pago="aviso"]');
+    expect(aviso?.textContent).toBe("");
+    app(el).addEventListener("click", (e) => {
+      expect(e.defaultPrevented).toBe(false);
+      e.preventDefault();
+    });
+    app(el).click();
+    expect(datos(el)?.open).toBe(true);
+    expect(aviso?.textContent).toBe(t("pagoSinAppAviso"));
     vi.advanceTimersByTime(ESPERA_DE_LA_APP_MS * 2);
     expect(el.dataset.app).toBeUndefined();
-    expect(datos(el)?.open).toBe(false);
+    expect(app(el).getAttribute("href")).toBe(PANEL.enlace);
+    expect(comoPagar(PANEL.enlace, false).clave).toBe("compraAppLineaCompu");
   });
 });
 
@@ -1050,6 +1060,22 @@ describe("el QR del enlace en la compu, de tamaño entero y pedido de nuevo si c
     expect(pintarQr.mock.calls[0]?.[1]).toBe(PANEL.enlace);
     expect(pintarQr.mock.calls[0]?.[2]).toBe(224);
     expect((pintarQr.mock.calls[0] as unknown[])[3]).toBe(true);
+  });
+
+  it("con zoom alto limita el QR al 40 % del alto y lo recupera aunque la caja no cambie de ancho", () => {
+    aparato(false);
+    vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+    vi.stubGlobal("innerHeight", 360);
+    const el = armarPanelDePago(PANEL);
+    document.body.append(el);
+    const img = el.querySelector("img");
+    expect(pintarQr).toHaveBeenLastCalledWith(img, PANEL.enlace, 144, true, true);
+    vi.stubGlobal("innerHeight", 800);
+    window.dispatchEvent(new Event("resize"));
+    expect(pintarQr).toHaveBeenLastCalledWith(img, PANEL.enlace, 224, true, true);
+    el.remove();
+    window.dispatchEvent(new Event("resize"));
+    expect(pintarQr).toHaveBeenCalledTimes(2);
   });
 
   it("pide que el QR se lea: un QR de pago que no entra con módulos legibles no se dibuja", () => {
