@@ -23,10 +23,10 @@ const WHO = "GBZQHWXF4I4ERXBLLHLQOENNXIJMHDGIYMFDYZVNX5KZM4OXTY4BDSQY";
 const REGLA = " (ganan las primeras 2 personas distintas, las 2 siguientes son suplentes)";
 const AHORA = Math.floor(Date.now() / 1000);
 
-/** La fila como la trae la cadena cuando el sorteo se hizo con el SDK o el asistente: sin nombres, con los lugares. */
+/** La fila como la trae la cadena cuando el sorteo se hizo con el SDK o el asistente: sin nombres, con los lugares. Ya se contestó que se vio. */
 const deLaCadena = (mas: Partial<Entry> = {}): Entry => ({
   organizer: WHO, listHash: "aa", count: 8, numWinners: 4, round: 100, sealedAt: AHORA - 60,
-  prize: `Termo${REGLA}`, id: "9", fromChain: true, winnerIdx: [1, 4, 6, 7], ...mas,
+  prize: `Termo${REGLA}`, id: "9", fromChain: true, winnerIdx: [1, 4, 6, 7], vistos: 4, ...mas,
 });
 
 /** La misma regla, con los nombres de la lista a mano. */
@@ -76,6 +76,24 @@ describe("los suplentes de un sorteo del SDK o del asistente en Mis sorteos", ()
     expect(hist.winnerLabel(deLaCadena())).toBe("nº 2, 5 de la lista");
   });
 
+  it("recién sorteado en otro lado no dice quién ganó ni quiénes son suplentes, y al ver el resultado van aparte", async () => {
+    vi.resetModules();
+    const hist = await import("./history");
+    hist.remember(deLaCadena({ vistos: undefined }));
+    hist.renderHistory(WHO);
+    expect(negritas()).toEqual([]);
+    expect(tarjeta().textContent).not.toMatch(/de la lista|Suplentes/);
+    tarjeta().querySelector<HTMLElement>("[data-ya-se-vio]")!.click();
+    // Pregunta primero si la sala ya lo vio.
+    const si = await vi.waitFor(() => {
+      const b = [...document.querySelectorAll<HTMLElement>(".dlg-card button")].find((x) => x.className.includes("dlg-main"));
+      expect(b).toBeDefined();
+      return b!;
+    });
+    si.click();
+    await vi.waitFor(() => expect(negritas()).toEqual(["nº 2, 5 de la lista", "Suplentes: nº 7, 8 de la lista"]));
+  });
+
   it("con los nombres a mano también: ganan los dos primeros y los otros dos quedan aparte", async () => {
     const hist = await import("./history");
     hist.remember(conNombres());
@@ -86,12 +104,12 @@ describe("los suplentes de un sorteo del SDK o del asistente en Mis sorteos", ()
     expect(hist.winnerLabel(conNombres())).toBe("Beto, Eva");
   });
 
-  it("sin nombres y con un premio por lugar, la tarjeta dice los puestos de quienes ganaron, no los premios sueltos", async () => {
+  it("sin nombres y con un premio por lugar, la tarjeta dice los puestos de quienes ganaron, cada uno con lo suyo, y no los premios sueltos", async () => {
     const hist = await import("./history");
     const premios = "1.er premio: Bici, 2.º premio: Termo";
     hist.remember(deLaCadena({ prize: premios, numWinners: 2, winnerIdx: [1, 4] }));
     hist.renderHistory(WHO);
-    expect(negritas()).toEqual(["nº 2, 5 de la lista"]);
+    expect(negritas()).toEqual(["nº 5 de la lista (Termo), nº 2 de la lista (Bici)"]);
     localStorage.clear();
     hist.remember(deLaCadena({ listHash: "ab", prize: `${premios}${REGLA}` }));
     hist.renderHistory(WHO);
@@ -170,11 +188,11 @@ describe("los suplentes de un sorteo del SDK o del asistente en Mis sorteos", ()
     hist.remember(conNombres({ listHash: "ee", round: 104, prize: "Termo", numWinners: 2, winners: ["Beto", "Eva"] }));
     hist.renderHistory(WHO);
     expect(tarjeta().querySelector(".hc-meta")?.innerHTML).toContain("8 personas, ganaron <b>Beto, Eva</b>");
-    // La que trae la cadena sin nombres se sigue diciendo como antes.
+    // La que trae la cadena sin nombres dice los puestos, y son dos: ganaron.
     localStorage.clear();
     hist.remember(deLaCadena({ listHash: "ff", round: 105, prize: "Termo", numWinners: 2, winnerIdx: [1, 4] }));
     hist.renderHistory(WHO);
-    expect(tarjeta().querySelector(".hc-meta")?.innerHTML).toContain("8 personas, ganó <b>nº 2, 5 de la lista</b>");
+    expect(tarjeta().querySelector(".hc-meta")?.innerHTML).toContain("8 personas, ganaron <b>nº 2, 5 de la lista</b>");
   });
 
   it("un sorteo sin regla en el texto sigue igual: todos los lugares en ganadores y la columna de suplentes vacía", async () => {

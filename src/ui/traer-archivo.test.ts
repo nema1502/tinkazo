@@ -19,7 +19,7 @@ async function cargar({ lista = "", practica = false, mismaCarga = false } = {})
   document.body.dataset.vista = "app";
   $<HTMLTextAreaElement>("ta").value = lista;
   (await import("../ensayo-modo")).marcarEnsayo(practica);
-  (await import("./luma-ayuda")).initLumaAyuda();
+  await (await import("./luma-carga")).iniciarLuma();
 }
 const llegarDeLaGuia = async (o?: Parameters<typeof cargar>[0]): Promise<void> => {
   history.replaceState(null, "", "/?lang=es&traer=archivo#sortear");

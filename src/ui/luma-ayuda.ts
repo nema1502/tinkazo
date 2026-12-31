@@ -1,10 +1,6 @@
 import { sinGrabar } from "../ensayo-modo";
-import { cargarEstilosDeLaHerramienta } from "../herramienta-carga";
 import { getLang, onLangChange } from "../idioma";
-import { ponerMasFormas } from "./ficha";
-import { cuandoTermineLaOferta } from "./oferta-de-entrada";
-import { listaBloqueada, parseNames } from "./participants";
-import { actualizarPaso } from "./siguiente";
+import type { LaHerramienta } from "./luma-carga";
 
 /** El parámetro que abre la herramienta lista para traer el archivo: `/?traer=archivo#sortear`. Es el botón de la guía del blog. */
 export const ATAJO_TRAER = "traer";
@@ -22,7 +18,7 @@ function anotarQueLoTrae(si: boolean): void {
 }
 
 /** Si quedó anotado en una carga anterior de esta pestaña. Con una lista ya armada no hay nada que traer, y se olvida. */
-function seguiaTrayendo(): boolean {
+function seguiaTrayendo(parseNames: LaHerramienta["parseNames"]): boolean {
   try {
     if (sessionStorage.getItem(MARCA_TRAER) !== "1") return false;
   } catch {
@@ -91,7 +87,7 @@ function abrirSuMenu(panel: HTMLElement): void {
  * pide desde la guía del blog: ahí la persona viene a eso, y si la página se recarga antes de elegirlo vuelve a quedar a la
  * vista. Del archivo no guarda nada.
  */
-export function initLumaAyuda(): void {
+export function initLumaAyuda({ cargarEstilosDeLaHerramienta, ponerMasFormas, cuandoTermineLaOferta, listaBloqueada, parseNames, actualizarPaso }: LaHerramienta): void {
   const q = document.getElementById("luma-q");
   const panel = document.getElementById("luma-ayuda");
   if (!(q instanceof HTMLButtonElement) || !panel) return;
@@ -135,7 +131,7 @@ export function initLumaAyuda(): void {
   // con el foco. En un ejemplo o con la lista cerrada no hay nada que traer: queda anotado para cuando salga de ahí.
   const llega = pideTraerArchivo();
   if (llega) anotarQueLoTrae(true);
-  if (sinGrabar() || listaBloqueada() || !(llega || seguiaTrayendo())) return;
+  if (sinGrabar() || listaBloqueada() || !(llega || seguiaTrayendo(parseNames))) return;
   ponerMasFormas(true);
   poner(true);
   const lista = (): string => (document.getElementById("ta") as HTMLTextAreaElement | null)?.value ?? "";
@@ -160,7 +156,7 @@ export function initLumaAyuda(): void {
     // O empezó la lista por su cuenta, o abrió una de las ventanas de la herramienta: los pasos quedan en Luma o archivo, sin abrirse
     // solos. Las dos de la lista no cuentan: los pasos están ahí.
     if (lista() !== alLlegar || document.querySelector("dialog[open]:not(#mundo-gente):not(#momento-agregar-menu)")) return;
-    if (!llega && !seguiaTrayendo()) return poner(false);
+    if (!llega && !seguiaTrayendo(parseNames)) return poner(false);
     // Al volver de una recarga puede estar abierta la ventana de entrar, o la persona ya tocó otra cosa: el foco se queda ahí. Si
     // se ofreció algo, el foco lo dejó esa ventana al cerrarse, salvo que la haya abierto la persona con un toque.
     if (!llega && (decidida !== "cerrada" || toco) && document.activeElement !== document.body) return;

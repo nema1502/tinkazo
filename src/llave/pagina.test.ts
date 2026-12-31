@@ -3832,14 +3832,14 @@ describe("con los aparatos llenos (#754)", () => {
 
 describe("Salir en todos (#754)", () => {
   /** La lista de Tu cuenta, con el Salir de siempre. */
-  async function enTuCuenta(o: OpcionesDelMundo = {}, conSalir = true) {
+  async function enTuCuenta(o: OpcionesDelMundo = {}, conSalir = true, borraLista?: () => boolean) {
     const m = mundo(o);
     expect(guardarSesion("testnet", { sesion: SESION, vence: T0 + 43_200_000 }, null, cierreDeAhora(), m.pestana, ANA.direccion)).toBe(true);
     const lugar = dom.window.document.createElement("div");
     dom.window.document.getElementById("pagina")?.append(lugar);
     const salir = vi.fn();
     const estado = { momento: false };
-    m.lp.pintarAparatos(lugar, m.acciones, { enElMomento: () => estado.momento, ...(conSalir ? { salir } : {}) });
+    m.lp.pintarAparatos(lugar, m.acciones, { enElMomento: () => estado.momento, ...(conSalir ? { salir } : {}), ...(borraLista ? { borraLista } : {}) });
     await calma();
     const b = (clase: string): HTMLButtonElement | null => {
       const x = lugar.querySelector<HTMLButtonElement>(clase);
@@ -3875,6 +3875,17 @@ describe("Salir en todos (#754)", () => {
     await tocar(".ll-salir-si");
     expect(cierres()).toBe(1);
     expect(salir).toHaveBeenCalledTimes(1);
+  });
+
+  it("si con eso se borra la lista que se estaba armando, lo dice en la misma pregunta, y solo entonces (#744)", async () => {
+    let hay = true;
+    const { linea, tocar } = await enTuCuenta({}, true, () => hay);
+    await tocar(".ll-salir-abrir");
+    expect(linea()).toBe("Se cierra tu sesión de Prueba. Se borra la lista que estabas armando acá. Si perdiste uno, sacalo. Donde usás la cuenta de Mis dólares, seguís adentro.");
+    await tocar(".ll-salir-no");
+    hay = false;
+    await tocar(".ll-salir-abrir");
+    expect(linea()).not.toContain("lista");
   });
 
   it("en un celular chico la pregunta y sus botones se traen a la vista, y lo que falló también", async () => {

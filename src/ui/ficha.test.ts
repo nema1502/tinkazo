@@ -37,7 +37,7 @@ async function montar(vitrina?: import("./ficha").ElegirDeLaVitrina, antes?: () 
   (await import("./premios")).montarPremios();
   (await import("./ganadores")).montarGanadores();
   (await import("./turnos")).montarTurnos();
-  (await import("./luma-ayuda")).initLumaAyuda();
+  await (await import("./luma-carga")).iniciarLuma();
   const ficha = await import("./ficha");
   if (vitrina) ficha.conectarVitrina(vitrina);
   await antes?.();

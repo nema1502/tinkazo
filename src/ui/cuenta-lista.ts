@@ -110,6 +110,8 @@ export interface CuentaDelPaso {
 export interface SalidasDelPaso {
   /** `paraCambiar`: para entrar con otra cuenta, no Salir (`wallet-ui.ts`, `cerrarSesion`). */
   cerrarSesion(opciones?: { paraCambiar?: boolean }): Promise<void>;
+  /** Si Cerrar sesión borra la lista que se estaba armando (#744): cómo preguntarlo, con el paso ya cerrado. Si no, null. */
+  preguntaAlSalir?(): Promise<(() => void) | null>;
   /** Pasa a Prueba (recarga la página). Devuelve si el cambio se pidió: con la guarda cerrada o sin poder recargar, `false`. */
   pasarAPrueba(): boolean;
   puedePasarAPrueba(): boolean;
@@ -2762,8 +2764,23 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
   }
 
   async function salir(y: "nada" | "entrar"): Promise<void> {
+    // Contesta en el toque: la pregunta puede tardar en bajar, y otro toque no abre dos.
+    if (st.corre === "cerrando") return;
     correr("cerrando");
     pintar();
+    // Con el mismo tope que el cierre. Si la red quedó colgada el botón vuelve: salir sin preguntar borraría la lista.
+    let sinRed = false;
+    const preguntar = y === "nada" && salidas.preguntaAlSalir ? await conTopeSimple(salidas.preguntaAlSalir(), TOPE_CERRAR_MS).catch((e: unknown) => ((sinRed = mensaje(e) === "tope"), null)) : null;
+    if (cerrado) return;
+    if (sinRed) {
+      correr(null);
+      st.falla = "red";
+      return pintar();
+    }
+    if (preguntar) {
+      cerrar(false, true);
+      return preguntar();
+    }
     let vencio = false;
     try {
       // Con tope: una red colgada (un portal del wifi) no deja a nadie encerrado en el paso. Si vence, el paso se cierra

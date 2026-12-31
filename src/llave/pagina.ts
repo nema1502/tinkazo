@@ -331,6 +331,8 @@ export interface OpcionesDeLosAparatos {
   enElMomento?: () => boolean;
   /** El Salir de siempre: con él, abajo de la lista está Salir en todos (#754). */
   salir?: () => void;
+  /** Al salir se borra una lista que se estaba armando (#744). */
+  borraLista?: () => boolean;
   /**
    * La lista está adentro de una pantalla de la llave, para sacar uno y seguir preparando este (#754). Las pantallas de confirmar toman su
    * lugar: `alVolver` corre cuando se cierran, y dice si se sacó uno. `alPedir` corre con cada lectura que sale, y devuelve qué hacer con ella.
@@ -2360,6 +2362,7 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
       cerrar: (s) => ctx.cliente.cerrarSesiones(s),
       enElMomento,
       salir: op.salir,
+      borraLista: () => op.borraLista?.() === true,
       releer: leer,
     }) : null;
     leer();

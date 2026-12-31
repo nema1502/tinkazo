@@ -115,7 +115,7 @@ function ponerLosSorteos(): void {
   s.hist.list = s.hist.mod.historyOf(s.view.address);
   const activo = document.activeElement;
   const foco = activo instanceof HTMLElement && vieja.contains(activo) ? (activo.closest<HTMLElement>("[data-k]")?.dataset.k ?? null) : null;
-  vieja.insertAdjacentHTML("afterend", drawsHtml(s.hist.list));
+  vieja.insertAdjacentHTML("afterend", drawsHtml(s.hist));
   vieja.remove();
   if (foco) s.card.querySelector<HTMLElement>(`[aria-labelledby="acct-draws-h"] [data-k="${foco}"]`)?.focus({ preventScroll: true });
 }
@@ -693,7 +693,7 @@ function paint(s: Open): void {
     (s.cuenta === null ? "" : monedasHtml(s.cuenta, t) + tienditaHtml(s.cuenta, { idioma: getLang(), qr: s.tiendaQr }, t)) +
     (s.cuenta === null ? "" : planHtml(s.cuenta, { idioma: getLang(), sePuedeComprar: planDelEquipo() !== null, sorteos: sorteosConPlan(s) }, t)) +
     // Tus sorteos: los últimos y dos salidas.
-    (s.hist ? drawsHtml(s.hist.list) : "") +
+    (s.hist ? drawsHtml(s.hist) : "") +
     // Las preferencias y el explorador, plegados al final (#854): lo que se toca una vez no tapa lo de todos los días.
     `<details class="mas acct-prefs-caja"${prefsAbiertas ? " open" : ""}><summary data-k="prefs">${esc(t("acctPrefs"))}</summary>` +
     `<div class="acct-prefs">` +
@@ -751,14 +751,14 @@ function sorteosConPlan(s: Open): number | null {
   return s.hist.list.filter((e) => e.sealedAt * 1000 >= plan.inicio).length;
 }
 
-function drawsHtml(list: Entry[]): string {
+function drawsHtml({ list, mod }: NonNullable<Open["hist"]>): string {
   const head = `<section class="acct-sec" aria-labelledby="acct-draws-h"><h3 class="kicker" id="acct-draws-h">${esc(t("histTitle"))}</h3>`;
   if (list.length === 0) return `${head}<p class="acct-empty">${esc(t("acctEmpty"))}</p><div class="acct-more"><button type="button" class="mini" data-k="all">${esc(t("acctVerMis"))}</button></div></section>`;
   const rows = list
     .slice(0, LAST_DRAWS)
     // El sorteo en pantalla con lugares por mostrar no ofrece su comprobante, que nombra a todos (issue #641). En duda sí:
     // esos lugares ya no se muestran, y con él se revisa (issue #663).
-    .map((e) => (faltanLugaresDe(e) && !e.noCoincide ? { ...drawRow(e), proof: null } : drawRow(e)))
+    .map((e) => ((faltanLugaresDe(e) || mod.calla(e)) && !e.noCoincide ? { ...drawRow(e), proof: null } : drawRow(e)))
     .map((r) => {
       const proof = r.proof
         ? `<a class="acct-proof" href="${esc(r.proof)}" target="_blank" rel="noopener" aria-label="${esc(t("acctProofOf").replace("{sorteo}", r.title))}">${esc(t("histProof"))} ↗</a>`
