@@ -163,7 +163,8 @@ describe("la ronda de cada juego", () => {
 
   it.each(["guajojo", "bolillas"] as const)("%s: en ese último rato tiemblan todas las que quedan, y con varios premios también queda una de más", async (juego) => {
     const con = (g: number[]): Promise<Ronda> => rondaDelJuego(juego, nombres(18), g, beacon(11), sembrar(semillaDe(beacon(11).randomness)));
-    const r = await con([4]), t = r.duracion - 2;
+    const r = await con([4]), t = (r.tiemblanDesde ?? 0) + 0.05;
+    expect(r.duracion - t).toBeGreaterThan(1);
     expect(r.siguen(t)).toHaveLength(2);
     expect(dudanEn(r, t, 11)).toEqual([...r.siguen(t)]);
     expect(dudanEn(r, r.duracion, 11)).toEqual([]);

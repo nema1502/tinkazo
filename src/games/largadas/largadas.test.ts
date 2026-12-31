@@ -351,12 +351,12 @@ describe("cada una en su lugar", () => {
 describe("la largada de Bolillas", () => {
   it("nadie tiró todavía, cada quien tiene a su personaje, y todos entran en la carta en cualquier forma", async () => {
     const { antesDeEmpezar, tomaDeLaCarta, TOPE_BOLILLAS, RESPIRA } = await import("./bolillas");
-    const { enPantalla, esParada, puestosEnRonda } = await import("../tres/bolillas-3d-mira");
+    const { altoDe, enElBanco, enPantalla, esParada } = await import("../tres/bolillas-3d-mira");
     for (const [w, h] of [[390, 462], [360, 250], [994, 768], [1280, 720], [1920, 1080]] as const) {
       const zona: Zona = { x0: w * 0.1, y0: h * 0.12, x1: w * 0.9, y1: h * 0.72 };
       for (let n = 2; n <= TOPE_BOLILLAS; n++) {
         const toma = tomaDeLaCarta(w, h, zona, n);
-        for (const q of puestosEnRonda(n, esParada({ w, h }))) for (const alto of [0, q.alto * (1 + RESPIRA)]) {
+        for (const q of enElBanco(n, esParada({ w, h }), altoDe(n, esParada({ w, h })))) for (const alto of [0, q.alto * (1 + RESPIRA)]) {
           const s = enPantalla(toma, { w, h }, [q.x, q.y + alto, q.z]);
           expect(s.x).toBeGreaterThan(zona.x0 - 1);
           expect(s.x).toBeLessThan(zona.x1 + 1);
@@ -364,7 +364,7 @@ describe("la largada de Bolillas", () => {
           expect(s.y).toBeLessThan(zona.y1 + 1);
         }
         const d = antesDeEmpezar(n);
-        expect([d.ganadores, d.tiros, d.oleadas]).toEqual([[], [], []]);
+        expect([d.ganadores, d.tiros, d.tandas]).toEqual([[], [], []]);
       }
     }
     const nombres = ["Ana", "Beto", "Nora"], l = (await cargar("bolillas"))({ caja: CAJA, tema: "oscuro", personas: 3, colores: COLORES, nombres }) as Largada;

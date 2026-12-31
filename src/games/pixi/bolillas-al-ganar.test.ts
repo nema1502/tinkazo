@@ -56,8 +56,8 @@ async function verEnElCelular(ganadores: number[], espera: number): Promise<{ se
 }
 
 it("con varios premios, el nombre de cada quien que gana sigue a la vista con el cartel puesto", async () => {
-  // El del primero lo dice el cartel.
-  expect((await verEnElCelular([2, 5, 0], 2)).seVen).toEqual(["Ana", "Eva"]);
+  // También el del primero: con varios, cada quien lleva el suyo.
+  expect((await verEnElCelular([2, 5, 0], 2)).seVen).toEqual(["Ana", "Eva", "Nora"]);
 });
 
 it("le dice al mundo sin WebGL de qué color es cada quien", async () => {

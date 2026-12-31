@@ -15,7 +15,7 @@ The full document, with the contract every game follows and how to add one, is [
 | Wheel | A fair in the dark. The light on the pointer visits everyone on the list, and where it stays, the city lights up |
 | Guajojo | A night on a pond in the eastern lowlands of Bolivia, and everyone has a candle. The song of the night bird makes them sleepy. The last one awake at dawn is selected, and the bird leaves them a golden feather |
 | The Toborochi | The tree of Santa Cruz, in bloom. Everyone sits on their own flower. The south wind sets them loose and they float down, until the hummingbird finds the selected one |
-| Bolillas | Marbles in a chalk circle, at sunset on the Uyuni salt flat. They push each other past the line, and the last one inside paints the whole flat |
+| Bolillas | A hole in the ground where only one marble fits. Each person flicks theirs: hit the one inside and you take its place, miss and you are out. Whoever stays in the hole wins |
 
 ## While the room waits
 

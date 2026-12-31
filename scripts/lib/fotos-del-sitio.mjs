@@ -79,8 +79,8 @@ export const ELEGIDAS = {
   guajojo: { n: 24, ancha: { en: 14 }, plaza: { en: 10 }, cerca: { en: 14, parte: [140, 90, 1320, 743] } },
   // Media lista en la copa y media en el pasto. Sin nadie colgando de su flor: con los brazos arriba se ven estirados.
   toborochi: { n: 40, ancha: { en: 24 }, plaza: { en: 24 }, alta: { en: 24 }, cerca: { en: 24, parte: [104, 20, 1392, 783] } },
-  // Las canicas chocando y quienes ya la recuperaron, con la suya en la mano. Su vidrio en la calidad alta no termina sin placa.
-  bolillas: { n: 16, calidad: "media", ancha: { en: 20 }, plaza: { en: 20 }, cerca: { en: 20, parte: [200, 20, 1250, 703] } },
+  // Alguien tirando desde la raya, quien va ganando al lado del hoyo y quienes ya tiraron en el pasto. Su vidrio en la calidad alta no termina sin placa.
+  bolillas: { n: 12, calidad: "media", ancha: { en: 17 }, plaza: { en: 17 }, cerca: { en: 17, parte: [0, 110, 1400, 787] } },
 };
 
 /** Las fotos de un juego en un tema: cada una con su archivo, su toma, su segundo, su tamaño y su tope. */

@@ -14,7 +14,7 @@ import { decisivoDelTeleferico, planCableCar } from "./cablecar-plan";
 import { ANTES_DEL_TIRO, decisivoDelSapo, tiemposDeTiros } from "./sapo-tiempos";
 import { optsForArc, planThrows } from "./sapo-plan";
 import { decisivoDeLaChovena } from "./chovena-nino";
-import { PERSEC_ENTRA, planBolillas } from "./bolillas-plan";
+import { SIN_NADA_ENCIMA, planBolillas } from "./bolillas-plan";
 import { TEXTOS as TEXTOS_BOLILLAS } from "./bolillas-textos";
 import { ANTES_DEL_CRUCE, planCarrera } from "../llamas/carrera-show";
 import { ctxDe } from "../llamas/carrera-prueba";
@@ -173,7 +173,7 @@ describe("el Toborochi", () => {
 });
 
 describe("Bolillas", () => {
-  it("antes de la mano del último turno, y antes de que las que siguen sean solo premiadas", { timeout: 120_000 }, () => {
+  it("es cuando una de las que dan vueltas por el borde cae, y hasta ahí quienes siguen nunca son solo premiados", { timeout: 120_000 }, () => {
     for (const n of [2, 3, 5, 8, 12, 18, 60]) {
       for (const k of PREMIOS.filter((x) => x <= Math.min(n - 1, 11))) {
         for (const s of SEMILLAS) {
@@ -181,11 +181,8 @@ describe("Bolillas", () => {
           const plan = planBolillas(contexto(n, ganadores, s, TEXTOS_BOLILLAS.es as Record<string, unknown>));
           const d = plan.datos;
           const dec = plan.decisivo ?? -1;
-          const ultimo = d.tiros.at(-1);
-          expect(ultimo, `n=${n} k=${k} s=${s}`).toBeDefined();
-          if (!ultimo) continue;
-          expect(dec).toBe(decisivo(ultimo.tMano - PERSEC_ENTRA, ultimo.t));
-          // Ningún anillo ni toma nombra al último tiro antes de la mano, y antes de eso siguen todos los que tienen que seguir.
+          expect(dec).toBe(decisivo(d.final.tCae));
+          expect(plan.duracion - d.final.tCae).toBeCloseTo(SIN_NADA_ENCIMA * d.E, 6);
           const premiados = new Set(ganadores);
           for (const t of horas(dec)) expect(soloPremiados(plan.respuestas(t).adelante.quienes, premiados), `n=${n} k=${k} s=${s} t=${t}`).toBe(false);
         }
@@ -308,7 +305,8 @@ describe("desde cuándo se ve quién gana", () => {
       const ganadores = premiosDe(n, k, s), premiados = new Set(ganadores), plan = KIT[cual](n, ganadores, s), seVe = plan.seVe ?? plan.duracion, cuando = `n=${n} k=${k} s=${s}`;
       expect(seVe, cuando).toBeGreaterThanOrEqual(plan.decisivo ?? 0);
       expect(seVe, cuando).toBeLessThanOrEqual(plan.duracion);
-      if (seVe < plan.duracion - 1) antesDelGolpe++;
+      // En Bolillas la que decide cae 0,9 segundos de reloj antes, que en un juego corto son bastante menos de uno del plan.
+      if (seVe < plan.duracion - (cual === "bolillas" ? 0.3 : 1)) antesDelGolpe++;
       for (const t of horas(seVe)) {
         const r = plan.respuestas(t);
         // En la carrera quienes van adelante son unas pocas: ahí cuenta quiénes siguen corriendo.

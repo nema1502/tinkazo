@@ -150,4 +150,11 @@ describe("los textos propios de cada juego en el stand", () => {
       });
     }
   }
+
+  it("las bolillas, en un stand: a quien se va no se lo despide, porque también se lleva algo", () => {
+    marcarStand(true);
+    expect([TEXTOS_BOLILLAS.es.chau("Ana"), TEXTOS_BOLILLAS.en.chau("Ana")]).toEqual(["¡Ana!", "Ana!"]);
+    marcarStand(false);
+    expect([TEXTOS_BOLILLAS.es.chau("Ana"), TEXTOS_BOLILLAS.en.chau("Ana")]).toEqual(["¡Chau, Ana!", "Bye, Ana!"]);
+  });
 });
