@@ -47,7 +47,9 @@ import { MARCA_INGRESAR, billeteraEnOtraRed, cerrarSesion, currentSession, entra
 import { losAbreLaCuenta, verUnJuego } from "./ui/ver-un-juego";
 import { initEnsayo, salirDelEnsayo } from "./ui/ensayo";
 import { initStand, salirDelStand } from "./ui/stand";
-import { haySalaGuardada } from "./ui/stand-sala";
+import { haySalaGuardada, initStandSala } from "./ui/stand-sala";
+import { installVersionNotice } from "./version-nueva";
+import { iniciarTerminosAlSellar } from "./ui/terminos-al-sellar";
 import { equiposActivo } from "./equipos/bandera";
 import { abreLaHerramienta } from "./modos/bandera";
 import { reponerEtiquetas } from "./equipos/etiquetas";
@@ -331,6 +333,8 @@ if (equiposActivo()) {
   reponerEtiquetas();
   losEquipos = arrancarEquipos(conMundo);
 }
+// Al recargar, initStand avisa en el acto: la sala ya tiene que estar escuchando.
+initStandSala();
 initStand(haySalaGuardada);
 // La red a la vista antes de sellar: "¿La red está bien?" y el aviso cuando algo anda mal.
 iniciarRed({ sellar: (op) => freeze(op), firmaSola, selloEnDuda: algoDeLaListaSinResolver });
@@ -343,6 +347,8 @@ ingresarSiLoPidio();
 if (import.meta.env.VITE_PRECIO_EMPRESA === "1" && params.has("sumar")) void conSalida(import("./ui/sumar-desde-un-enlace"), (m) => m.sumarDesdeUnEnlace(enPlenoSorteo), () => (enPlenoSorteo() ? undefined : avisarQueNoCargo()));
 refreshFreezeLabel();
 iniciarElMomento();
+installVersionNotice({ ademas: tuListaSigue, reload: recargarEnSuLugar });
+iniciarTerminosAlSellar(() => !!currentSession());
 // Los pasos de arriba y la barra de "lo que sigue", con la herramienta ya armada.
 // La llamada de initEnsayo a cumplirElToqueTemprano ya está en la cola. Abrir Entrar antes de medir la barra. Sin un toque
 // temprano en cola, la barra espera a que el navegador atienda los botones, y nunca se arma a mitad de un sorteo (#1000).

@@ -1,5 +1,4 @@
 import { iniciarFeedback, origenDelResultado } from "../feedback";
-import { installVersionNotice } from "../version-nueva";
 import { enEnsayo } from "../ensayo-modo";
 import { app } from "../state";
 import { iniciarLaMarcaSiHay } from "../marca-de-empresa/traer";
@@ -7,11 +6,8 @@ import { initOrganizadorInteractivo } from "../sala/organizador";
 import { iniciarControlesDelEstadio } from "./estadio-controles";
 import { iniciarLogoEnElEstadio } from "./logo-sorteo";
 import { montarAvisoDePlata } from "./premio-plata";
-import { initStandSala } from "./stand-sala";
-import { iniciarTerminosAlSellar } from "./terminos-al-sellar";
 import { initLumaAyuda } from "./luma-ayuda";
-import { tuListaSigue } from "./momento-en-la-pagina";
-import { billeteraEnOtraRed, currentSession, recargarEnSuLugar } from "./wallet-ui";
+import { billeteraEnOtraRed, currentSession } from "./wallet-ui";
 import { guardarBorrador } from "./participants";
 import { elegirJuegoSinMas, queHariaElSello, setGame, soltarElElegido } from "./freeze";
 import { conectarVitrina, iniciarFicha } from "./ficha";
@@ -20,8 +16,8 @@ import { montarMomentos } from "./momentos/momentos";
 
 /**
  * Lo visual que se suma a la herramienta ya armada (#1000, segunda parte): la marca, el logo del estadio, el aviso de
- * premio en plata, la sala del stand, los juegos interactivos, el pie de feedback, el aviso de versión nueva, los términos
- * junto a la tecla y la ayuda de Luma. No es lo que hace falta para responder un toque, así que corre en su propia etapa,
+ * premio en plata, los juegos interactivos, el pie de feedback y la ayuda de Luma.
+ * No es lo que hace falta para responder un toque, así que corre en su propia etapa,
  * cuando el navegador ya atendió los botones. Se guarda el mismo orden de siempre entre ellas.
  */
 export function armarLoVisual(): void {
@@ -29,14 +25,11 @@ export function armarLoVisual(): void {
   iniciarLaMarcaSiHay();
   iniciarLogoEnElEstadio();
   montarAvisoDePlata();
-  initStandSala();
   initOrganizadorInteractivo();
   iniciarFeedback(
     () => app.game,
     () => origenDelResultado(new URLSearchParams(location.search).has("demo"), enEnsayo()),
   );
-  installVersionNotice({ ademas: tuListaSigue, reload: recargarEnSuLugar });
-  iniciarTerminosAlSellar(() => !!currentSession());
   initLumaAyuda();
 }
 

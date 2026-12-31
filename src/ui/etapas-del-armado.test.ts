@@ -76,11 +76,8 @@ describe("main.ts arma la herramienta por etapas y no repite las visuales suelta
       "\niniciarLaMarcaSiHay();",
       "\niniciarLogoEnElEstadio();",
       "\nmontarAvisoDePlata();",
-      "\ninitStandSala();",
       "\ninitOrganizadorInteractivo();",
       "\niniciarFeedback(",
-      "\ninstallVersionNotice(",
-      "\niniciarTerminosAlSellar(",
       "\ninitLumaAyuda();",
       "\nconectarVitrina(",
       "\niniciarFicha();",
@@ -88,6 +85,15 @@ describe("main.ts arma la herramienta por etapas y no repite las visuales suelta
       "\nmontarMomentos();",
     ]) {
       expect(main).not.toContain(suelta);
+    }
+  });
+
+  it("la sala, el aviso de versión y los términos no esperan las etapas visuales", () => {
+    const inicio = main.slice(0, main.indexOf("const armado = lasEtapas("));
+    const visual = readFileSync(join(process.cwd(), "src/ui/arranque-visual.ts"), "utf8");
+    for (const llamada of ["initStandSala();", "installVersionNotice(", "iniciarTerminosAlSellar("]) {
+      expect(inicio).toContain("\n" + llamada);
+      expect(visual).not.toContain(llamada);
     }
   });
 

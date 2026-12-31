@@ -827,7 +827,10 @@ describe("lo que acompaña a la mesa", () => {
   it("main.ts la monta con la ficha ya armada, y las direcciones de los momentos son la herramienta", () => {
     const main = leer("src/main.ts");
     expect(main).toContain('from "./ui/momentos/momentos"');
-    expect(main.indexOf("montarMomentos();")).toBeGreaterThan(main.indexOf("iniciarFicha();"));
+    const visual = leer("src/ui/arranque-visual.ts");
+    expect(main).toContain("if (!elMundo) armarLosMomentos();");
+    expect(visual.indexOf("iniciarFicha();")).toBeGreaterThan(0);
+    expect(visual.indexOf("montarMomentos();")).toBeGreaterThan(visual.indexOf("iniciarFicha();"));
     expect(main).toMatch(/body\.dataset\.ficha === "momentos" && momentoDelHash\(h\) !== null\) setVista\("app", "nuevo"\)/);
   });
 
