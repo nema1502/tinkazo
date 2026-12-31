@@ -1359,6 +1359,74 @@ describe("un Salir anotado que se cumple en esta pestaña", () => {
     };
   }
 
+  it("si entra otra persona después del cambio en el celular, no ve ni abre la cuenta de la lista sellada", async () => {
+    const g = await import("../stellar/pollar-guardado");
+    const { ui, pasan, soltarla } = await conUnaListaSellada();
+    try {
+      g.anotarSalirPendiente(true);
+      window.dispatchEvent(new StorageEvent("storage", { key: PENDIENTE, newValue: localStorage.getItem(PENDIENTE) }));
+      pasan(900_000);
+      await g.cumplirElSalirCuandoSePueda();
+      expect(localStorage.getItem(FILA_DEL_KIT)).toBeNull();
+      const nueva = JSON.stringify({ clientSessionId: "de-beto" });
+      localStorage.setItem(FILA_DEL_KIT, nueva);
+      window.dispatchEvent(new StorageEvent("storage", { key: FILA_DEL_KIT, newValue: nueva }));
+      expect(document.querySelector<HTMLElement>(".cuenta-chip")?.dataset.estado).toBe("cerrada");
+      mirada(true);
+      window.dispatchEvent(new Event("pageshow"));
+      await import("./account");
+      const chip = document.querySelector<HTMLElement>(".cuenta-chip");
+      chip?.click();
+      await calma();
+      expect(ui.currentSession()?.address).toBe(G);
+      expect(document.querySelector(".acct-body")).toBeNull();
+      expect(chip?.dataset.estado).toBe("cerrada");
+      expect(chip?.outerHTML).not.toContain("Ana");
+      expect(chip?.outerHTML).not.toContain(G);
+      expect(localStorage.getItem(FILA_DEL_KIT)).toBe(nueva);
+    } finally {
+      soltarla();
+    }
+  });
+
+  it("Usar otra cuenta en el celular no tapa la cuenta de la lista sellada, ni mientras espera ni al cerrar lo guardado", async () => {
+    const guardado = await import("../stellar/pollar-guardado");
+    const { laCuentaYaSalio } = await import("./cuenta-tapada");
+    const { ui, pasan, soltarla } = await conUnaListaSellada();
+    const comprobar = (): void => {
+      // Solo se conserva para terminar la lista, nunca para empezar algo nuevo.
+      expect(laCuentaYaSalio()).toBe(true);
+      expect(document.querySelector(".cuenta-chip")?.textContent).toContain("Ana");
+      expect(ui.currentSession()?.address).toBe(G);
+    };
+    try {
+      guardado.anotarSalirPendiente(true);
+      window.dispatchEvent(new StorageEvent("storage", { key: PENDIENTE, newValue: localStorage.getItem(PENDIENTE) }));
+      comprobar();
+      pasan(15 * 60_000);
+      await guardado.cumplirElSalirCuandoSePueda();
+      expect(localStorage.getItem(FILA_DEL_KIT)).toBeNull();
+      window.dispatchEvent(new Event("pageshow"));
+      comprobar();
+    } finally {
+      soltarla();
+    }
+    await vi.waitFor(() => expect(ui.currentSession()).toBeNull());
+  });
+
+  it("un Salir real prevalece sobre Usar otra cuenta en el celular con la lista sellada", async () => {
+    const guardado = await import("../stellar/pollar-guardado");
+    const { soltarla } = await conUnaListaSellada();
+    try {
+      guardado.anotarSalirPendiente(true);
+      guardado.anotarSalirPendiente();
+      window.dispatchEvent(new StorageEvent("storage", { key: PENDIENTE, newValue: localStorage.getItem(PENDIENTE) }));
+      expect(document.querySelector<HTMLElement>(".cuenta-chip")?.dataset.estado).toBe("cerrada");
+    } finally {
+      soltarla();
+    }
+  });
+
   it("con una lista sellada, la cabecera dice que la cuenta sigue sin cerrar, sin de quién es ni cómo abrirla, y el sorteo sigue con esa cuenta", async () => {
     const { t } = await import("../i18n");
     const { app } = await import("../state");

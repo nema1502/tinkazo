@@ -156,6 +156,24 @@ export const sesionesQueSeCerraron = (): string[] => sesionesDe(SE_CERRO_EL_PROV
 /** Las sesiones del kit que un Salir anotado todavía tiene que cerrar, o ninguna. */
 export const salirPendiente = (): string[] => sesionesDe(SALIR_PENDIENTE);
 
+/** Solo para la cabecera: un cambio no es Salir, pero si entra otra persona ya no se muestra la cuenta anterior (#718). */
+export function cambioDeLaPagina(): "sin-relevo" | "con-relevo" | null {
+  let cambia = false;
+  for (const clave of [SALIR_PENDIENTE, SE_CERRO_EL_PROVEEDOR]) {
+    const sesiones = sesionesDe(clave);
+    if (!laPaginaTieneAbierta(sesiones)) continue;
+    const cambio = sesionesDe(clave, "cambio");
+    if (laPaginaTieneAbierta(sesiones.filter((s) => !cambio.includes(s)))) return null;
+    cambia = true;
+  }
+  if (!cambia) return null;
+  try {
+    return filasDeSesion().some(({ id }) => !id || !laPaginaTieneAbierta([id])) ? "con-relevo" : "sin-relevo";
+  } catch {
+    return "con-relevo";
+  }
+}
+
 const esFilaDelKit = (clave: string | null): clave is string => !!clave?.startsWith("pollar:") && (clave.endsWith(":session") || clave.endsWith(":walletType"));
 
 function sesionDeLaFila(valor: string | null): string | null {
