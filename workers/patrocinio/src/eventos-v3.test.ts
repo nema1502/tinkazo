@@ -1,5 +1,5 @@
 import { Keypair } from "@stellar/stellar-sdk/base";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ESPERA_DEL_MISMO_PASO_MS, PREMIOS_DE_UN_EVENTO, TANDAS_DE_UN_EVENTO, TRANSACCIONES_DE_UN_EVENTO, leerAmpliacion, leerDeclaracion, topeDelEvento } from "./eventos-v3";
 import { COBRA, type Mesa, mesa } from "./eventos-v3-prueba";
 import { Planes } from "./plan";
@@ -8,6 +8,10 @@ import { roundTimeOf } from "../../../src/protocol/v3/ronda";
 const DIA = 86_400_000;
 const PASE = "un-pase-que-solo-conoce-la-aplicacion";
 const huellaDelPase = async () => Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(PASE))).toString("hex");
+
+// El día es siempre el mismo: con el de hoy, lo que cuenta por mes fallaba al terminar un mes y, desde febrero de 2027, siempre.
+beforeEach(() => void vi.useFakeTimers({ toFake: ["Date"], now: Date.UTC(2026, 11, 15, 12) }));
+afterEach(() => void vi.useRealTimers());
 
 describe("un evento entero cuenta como uno", () => {
   it("una noche de tres tandas, con un aparato y el cierre, gasta un sorteo oficial y no deja nada guardado", async () => {
