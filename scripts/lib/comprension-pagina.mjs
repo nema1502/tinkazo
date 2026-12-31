@@ -180,9 +180,9 @@ function grabar(crearReconocedor, DESPUES_S, TARDE_S) {
     m.nombres = [...mejor.values()];
   }
   /**
-   * Quién está adentro (1) y quién afuera (0), por juego. Quien no aparece no se sabe. Bolillas compara dónde quedaron dibujadas la canica y su dueño. En los
-   * demás sale de lo último que la vista recibió para dibujar (el trompo en el ruedo, la ranita en su agujero, el dulce en la mano, la vela, la flor en la
-   * copa): si lo recibe bien y lo dibuja mal, acá no se nota.
+   * Quién está adentro (1) y quién afuera (0), por juego. Quien no aparece no se sabe. Sale de lo último que la vista recibió para dibujar (el trompo en el
+   * ruedo, la ranita en su agujero, el dulce en la mano, la vela, la flor en la copa): si lo recibe bien y lo dibuja mal, acá no se nota. En Bolillas sigue
+   * quien está en el banco, en la raya o al lado del hoyo. Salió quien va al pasto, y al final, la que se queda en el borde cuando la otra cae.
    */
   const CUERPOS = new Map(Object.entries({
     trompo: ({ entrada: e }) => e.trompos.map((x) => [x.id, x.sale ? 0 : Math.hypot(x.x - e.ruedo.cx, x.y - e.ruedo.cy) <= e.ruedo.r * 1.1 ? 1 : 0]),
@@ -190,11 +190,9 @@ function grabar(crearReconocedor, DESPUES_S, TARDE_S) {
     pinata: ({ entrada: e }) => e.ronda.nombres.map((_, i) => [i, e.ronda.sale[i] >= 0 && e.ronda.llega[i] <= e.t ? 0 : 1]),
     guajojo: ({ entrada: e }) => e.gente.map((g, i) => [i, g.hace >= 0 || g.vela < 0.4 ? 0 : 1]),
     toborochi: ({ entrada: e }) => e.flores.map((f, i) => [i, f.suelo || f.cae > 0.15 ? 0 : 1]),
-    bolillas: ({ vista, entrada: e }) => (e.plan?.canicas ?? []).flatMap((i, s) => {
-      const c = vista.pantallaDe(s), d = vista.pantallaDe(3000 + i);
-      // En la mano o sobre su dueño, de la cabeza a las rodillas. En la sal, delante de sus pies, sigue en juego.
-      const enLaMano = c && d && Math.abs(c.x - d.x) <= d.alto * 0.5 && c.y + c.alto / 2 >= d.y - d.alto * 0.45 && c.y + c.alto / 2 <= d.y + d.alto * 0.85;
-      return c && d ? [[i, enLaMano ? 0 : 1]] : [];
+    bolillas: ({ entrada: e }) => (e.plan?.estancias ?? []).map((suyas, i) => {
+      const donde = suyas.findLast((x) => x.desde <= e.t)?.donde, { pierde, tCae } = e.plan.final;
+      return [i, donde === "pasto" || (i === pierde && e.t >= tCae) ? 0 : 1];
     }),
   }));
   /** Dónde cae cada persona en la pantalla: el medio, lo de arriba y el alto. */
@@ -202,7 +200,8 @@ function grabar(crearReconocedor, DESPUES_S, TARDE_S) {
     trompo: (v, i) => v.pantallaDe(i),
     sapo: (v, i, e) => v.pantallaDe(e.coro.publico?.mesa.indexOf(i) ?? -1),
     pinata: (v, i) => ((p) => p && { x: p.x, y: p.arriba, alto: p.pie - p.arriba })(v.dondeEsta(i)),
-    bolillas: (v, i, e) => v.pantallaDe(e.plan?.canicas.indexOf(i) ?? -1),
+    // La cabeza y el alto de la persona: 3000 es `CABEZA_DE`, de `bolillas-3d-mira.ts`.
+    bolillas: (v, i) => v.pantallaDe(3000 + i),
   }));
   // Lo que viene en la dirección solo se compara: el nombre que se usa es el de esta lista, que son los juegos que acá se saben mirar.
   const pedido = q.get("pose") === "1" ? "race" : q.get("pose");

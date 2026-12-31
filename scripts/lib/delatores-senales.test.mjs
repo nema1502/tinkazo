@@ -103,13 +103,11 @@ describe("las líneas del relator que marcan momentos coinciden con src/i18n.ts"
     expect(TEXTOS.es.gana("Ana Vargas")).not.toMatch(MARCADORES.tobHilo);
   });
 
-  it("la de Bolillas coincide con lo que dice el juego, y ninguna otra línea suya la imita", async () => {
-    const { TEXTOS } = await import("../../src/games/pixi/bolillas-textos.ts");
-    expect(TEXTOS.es.ultimo).toMatch(MARCADORES.bolUltimo);
+  it("las de Bolillas coinciden con lo que dice el juego, y ninguna otra línea suya las imita", async () => {
+    const { TEXTOS } = await import("../../src/games/pixi/bolillas-textos.ts"), marcas = { quedanDos: "bolUltimo", ultimo: "bolUltimo", vaGanando: "bolAdelante", nadieSaca: "bolFirme" };
     for (const [clave, dice] of Object.entries(TEXTOS.es)) {
-      if (clave === "ultimo") continue;
-      const lineas = typeof dice === "function" ? [0, 1, 2].map((k) => dice("Ana Vargas", "azul", k)) : [dice];
-      for (const linea of lineas) expect(linea).not.toMatch(MARCADORES.bolUltimo);
+      const linea = typeof dice === "function" ? dice("Ana Vargas") : dice;
+      for (const m of ["bolUltimo", "bolAdelante", "bolFirme"]) expect(MARCADORES[m].test(linea), `${clave} con ${m}`).toBe(marcas[clave] === m);
     }
   });
 
