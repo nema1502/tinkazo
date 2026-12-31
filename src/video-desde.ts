@@ -12,7 +12,13 @@ export const DIA_DEL_VIDEO = "2026-12-24";
  */
 export const DIA_DE_LOS_NOMBRES = "2026-12-25";
 /** Ese día como lo dicen los términos. */
-export const LOS_NOMBRES_DESDE = { es: enPalabras("es"), en: enPalabras("en-US") };
-function enPalabras(idioma: string): string {
-  return new Intl.DateTimeFormat(idioma, { dateStyle: "long", timeZone: "UTC" }).format(new Date(DIA_DE_LOS_NOMBRES));
+export const LOS_NOMBRES_DESDE = enPalabras(DIA_DE_LOS_NOMBRES);
+
+/** Desde qué día la lista y los nombres de un sorteo sin terminar quedan hasta un día en el aparato (#744). Si la salida se corre, igual. */
+export const DIA_DE_LO_DEL_APARATO = "2026-12-31";
+export const LO_DEL_APARATO_DESDE = enPalabras(DIA_DE_LO_DEL_APARATO);
+
+function enPalabras(dia: string): { es: string; en: string } {
+  const en = (idioma: string): string => new Intl.DateTimeFormat(idioma, { dateStyle: "long", timeZone: "UTC" }).format(new Date(dia));
+  return { es: en("es"), en: en("en-US") };
 }

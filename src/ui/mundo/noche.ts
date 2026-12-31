@@ -233,6 +233,9 @@ function ponerElSello(f: Frozen): boolean {
   if (app.frozen?.listHash !== f.listHash || app.frozen.ts !== f.ts) return false;
   if (f.sinCuenta) app.frozen.sinCuenta = true;
   if (f.selladaConLlave) app.frozen.selladaConLlave = true;
+  if (f.yaGuardado) app.frozen.yaGuardado = f.yaGuardado;
+  // Uno que se siguió se guarda después de mostrar quién gana: pudo haber celulares mirando desde antes (`draw.ts`).
+  if (f.seSigue) app.frozen.seSigue = true;
   if (f.evento !== undefined) app.frozen.evento = f.evento;
   return true;
 }

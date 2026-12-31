@@ -938,7 +938,7 @@ export const TOPE_DE_LA_VENTANA_MS = 8_000;
  *   persona, que no haya empezado un sorteo ni otra ventana, y `aTiempo` (que no esté armando la lista).
  * - La del proveedor se abre también mientras baja lo de renovar: ese toque no queda mudo, y renovar se ofrece la próxima vez.
  */
-export function abrirLaVentana(p: PuenteDelSitio, modo: ModoDeLaVentana = "entrar", aTiempo: () => boolean = () => true, extra: { conPreparar?: boolean; motivo?: string | undefined; detalle?: string | undefined; paso?: "correo" | "billetera" | undefined; cupon?: boolean | undefined; volverA?: HTMLElement | undefined } = {}): void {
+export function abrirLaVentana(p: PuenteDelSitio, modo: ModoDeLaVentana = "entrar", aTiempo: () => boolean = () => true, extra: { conPreparar?: boolean; motivo?: string | undefined; detalle?: string | undefined; paso?: "correo" | "billetera" | undefined; cupon?: boolean | undefined; volverA?: HTMLElement | undefined; alQuedarAfuera?: (() => void) | undefined } = {}): void {
   // Con alguien ya adentro, entrar no tiene nada que abrir: la retoma de su sesión llegó antes que la ventana. Renovar y la de la app
   // no las pidió un toque de entrar: nunca en el momento del sorteo.
   if ((abriendo && modo !== "proveedor") || document.querySelector(".in-ventana") || (modo === "entrar" && p.persona() !== null) || (modo !== "entrar" && enElMomento())) return;
@@ -960,6 +960,7 @@ export function abrirLaVentana(p: PuenteDelSitio, modo: ModoDeLaVentana = "entra
       ...(extra.paso ? { paso: extra.paso } : {}),
       ...(extra.cupon ? { cupon: true } : {}),
       ...(extra.volverA ? { volverA: extra.volverA } : {}),
+      ...(extra.alQuedarAfuera ? { alQuedarAfuera: extra.alQuedarAfuera } : {}),
       ...(real === "renovar" && s ? quienRenueva(s) : {}),
       // Ahora no a renovar no se vuelve a ofrecer por esa misma sesión hasta mañana.
       ...(real === "renovar" ? { alSaltear: () => void (s && anotarRenovarSaltado(s)) } : {}),

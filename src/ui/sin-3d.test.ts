@@ -17,7 +17,7 @@ beforeEach(async () => {
   Object.assign(h, { webgl: false, mandados: [] });
   Object.assign(h.app, { frozen: null, drawn: null });
   enPleno = false;
-  document.body.innerHTML = `<section id="sec-participants"><aside id="pendiente" style="display:none"></aside></section>`;
+  document.body.innerHTML = `<section id="sec-participants"><aside id="gate" style="display:none"></aside><aside id="pendiente" style="display:none"></aside></section>`;
   document.body.dataset.vista = "app";
   document.body.removeAttribute("data-stand");
   m = await import("./sin-3d");

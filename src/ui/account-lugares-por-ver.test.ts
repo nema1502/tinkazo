@@ -13,7 +13,7 @@ const { PROOF, FILA } = vi.hoisted(() => {
 });
 const h = vi.hoisted(() => ({ filas: [] as Record<string, unknown>[] }));
 
-vi.mock("./history", () => ({ historyOf: () => h.filas, renderHistory: () => undefined }));
+vi.mock("./history", async () => ({ historyOf: () => h.filas, renderHistory: () => undefined, calla: (await import("./sorteo-empezado")).calla }));
 
 async function abrirElPanel(): Promise<void> {
   const { openAccount } = await import("./account");

@@ -1,0 +1,32 @@
+/* Seguir un sorteo empezado (#744): lo trae Mis sorteos (history.ts), que arma el aviso y las ventanas. */
+
+/* El aviso en una fila: qué sorteo es, en dos renglones como mucho, Retomarlo y Ahora no. Lo que no se pudo va debajo. */
+#pendiente { gap: 6px 8px; padding: 1px 3px 1px 12px; }
+#pendiente > span { display: -webkit-box; flex: 1 1 0; min-width: 0; overflow: hidden; line-height: 1.25; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+#pendiente > .mini { min-height: 44px; }
+#pendiente > [data-ahora-no] { min-width: 44px; padding: 0; }
+#pendiente > .hc-grab-nota { flex: 1 1 100%; order: 1; margin: 0 0 6px; }
+/* En el mundo va adentro de la escena (`mundo.ts`), encima del nombre del evento y del mismo alto: ese lugar está siempre, así que nada se
+   corre, y los personajes se ven igual que sin aviso en cualquier pantalla. Más alto, porque dice por qué no se pudo, empuja lo que le falta.
+   El nombre vuelve al retomarlo o al cerrarlo. */
+body[data-mundo-vivo] main #sec-participants .mu-escena > #pendiente { width: 100%; max-width: 560px; min-height: 48px; margin: 0; }
+body[data-mundo-vivo] main #sec-participants #pendiente > .mini { height: 44px; min-height: 44px; padding-block: 0; }
+#pendiente:not([style*="none"]) + .ea-lugar { visibility: hidden; margin-top: -48px; }
+@media (min-width: 1100px) { body[data-mundo-vivo] main #sec-participants .mu-escena > #pendiente { margin-top: 10px; } }
+/* Acostado está en la fila de la cabecera, entre la marca y sus botones. En uno angosto la marca es solo el dibujo, y usa ese lugar. */
+@media (max-height: 480px) and (min-width: 600px) and (max-width: 1099px) { body[data-mundo-vivo] main #sec-participants .mu-escena > #pendiente { max-width: calc(100vw - 432px); margin-right: 16px; } }
+@media (max-height: 480px) and (min-width: 600px) and (max-width: 699px) { body[data-mundo-vivo] main #sec-participants .mu-escena > #pendiente { align-self: flex-start; max-width: calc(100vw - 290px); margin-left: 50px; } }
+@media (max-width: 359px) { body[data-mundo-vivo] main #sec-participants #pendiente > [data-retomar-pendiente] { padding-inline: 8px; } }
+/* Con el zoom al doble entran los dos botones: qué sorteo es lo dice el lector, y al retomarlo se ve. */
+@media (max-width: 259px) {
+  #pendiente > span { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+  body[data-mundo-vivo] main #sec-participants #pendiente > [data-retomar-pendiente] { flex: 1 1 0; min-width: 0; padding-inline: 2px; }
+}
+
+/* Con un premio por sortear de nuevo, quienes ganaron van más bajos: el botón queda a la vista sin bajar. */
+.hist-card.de-nuevo > .vn-escena.vn-escena { height: 120px; }
+
+/* Seguirlo en otro aparato (seguir-en-otro-aparato.ts): qué premio sigue, uno por renglón, y por qué una lista no es. */
+.seguir-cual { display: grid; gap: 12px; }
+.modal-card .seguir-cual > button { width: 100%; min-height: 52px; overflow-wrap: anywhere; }
+.modal-card .seguir-motivo { color: var(--ink); font-weight: 700; }

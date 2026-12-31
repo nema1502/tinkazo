@@ -389,6 +389,8 @@ function armar(op: Acciones): Armado | null {
   for (const id of ["mesa-modo-ventana", "mesa-bases"]) mover($(id), hoja);
 
   soltar.push(engancharElEvento(escena, hoja, ventanas));
+  // El aviso de un sorteo sin terminar va en el lugar del nombre del evento: nada se corre (`../sorteo-empezado.css`).
+  mover($("pendiente"), escena, escena.firstChild);
   hoja.classList.add("mu-hoja");
   deshacer.push(() => hoja.classList.remove("mu-hoja"));
   oirLasVentanas(() => {
@@ -649,10 +651,10 @@ export function montarMundo(op: Acciones): void {
     signal.addEventListener("abort", () => mo.disconnect());
   };
   // El aviso del sorteo de antes va debajo de lo que la cuenta ya dice arriba, y la escena empieza debajo de él: no tapa el
-  // nombre del juego (mundo.css). Se crea recién cuando hace falta, al lado de `#pendiente`.
+  // nombre del juego (mundo.css). Se crea recién cuando hace falta, al lado de `#gate`.
   if (typeof ResizeObserver === "function") {
     const medida = new ResizeObserver(() => {
-      const antes = $("grab-anterior"), alto = Math.max($("gate")?.offsetHeight ?? 0, $("pendiente")?.offsetHeight ?? 0);
+      const antes = $("grab-anterior"), alto = $("gate")?.offsetHeight;
       document.body.style.setProperty("--mu-encima", alto ? `${alto + 8}px` : "0px");
       const hoja = antes?.offsetHeight ? document.querySelector(".mu-hoja") : null;
       document.body.style.setProperty("--mu-bajo", hoja ? `${antes!.getBoundingClientRect().bottom - hoja.getBoundingClientRect().top}px` : "0px");
@@ -666,7 +668,7 @@ export function montarMundo(op: Acciones): void {
       }
     };
     mirarlos();
-    seguir($("pendiente")?.parentElement ?? null, { childList: true }, mirarlos);
+    seguir($("gate")?.parentElement ?? null, { childList: true }, mirarlos);
     signal.addEventListener("abort", () => medida.disconnect());
   }
   seguir(document.body, { childList: true }, taparse);

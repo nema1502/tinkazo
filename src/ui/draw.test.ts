@@ -1544,6 +1544,23 @@ describe("nada adelanta a los que faltan (issue #630)", () => {
     expect(localStorage.getItem(clave)).toBeNull();
   });
 
+  it("anota cuántos premios vio la sala recién cuando cada resultado queda en grande, para poder seguirlo (#744)", async () => {
+    await sellarCon(3, TRES);
+    const { m, app } = await verShows(1);
+    const vistos = (): (number | undefined)[] => h.anotado.mock.calls.map(([e]) => (e as { vistos?: number }).vistos).filter((v) => v !== undefined);
+    await vi.waitFor(() => expect(vistos()).toContain(1));
+    // Con el primer juego andando, la fila ya tiene a quienes ganaron y dice que no se vio a nadie.
+    expect(h.anotado.mock.calls[0]?.[0]).toMatchObject({ vistos: 0, porGrabar: true, firma: V.quicknet.signature });
+    for (const s of [2, 3]) {
+      m.siguientePremio();
+      await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(s));
+      expect(Math.max(...(vistos() as number[]))).toBe(s - 1);
+      h.fin?.();
+      await vi.waitFor(() => expect(app.drawn?.revelados).toBe(s));
+      await vi.waitFor(() => expect(vistos()).toContain(s));
+    }
+  });
+
   it("con un premio solo, las otras pestañas esperan a que termine el show (issue #663)", async () => {
     const clave = `tinkazo.lugares-por-ver.${V.list_hash}.${V.quicknet.round}`;
     h.drawOnChain.mockResolvedValue({ winners: [P1], randomness: V.quicknet.randomness, txHash: TX });
@@ -1683,6 +1700,19 @@ describe("Siguiente premio desde la pantalla grande que no puede seguir (issue #
     m.siguientePremio();
     expect(h.soltar).toHaveBeenCalled();
     h.fin?.();
+  });
+});
+
+describe("un sorteo que se siguió y ya estaba guardado (#744)", () => {
+  it("sale con su juego, y no se manda otra vez, ni queda por guardar, ni pierde su transacción", async () => {
+    const { app } = await sellarCon(3, TRES);
+    (app.frozen as NonNullable<typeof app.frozen>).yaGuardado = { drawTx: TX };
+    await verShows(2);
+    expect(h.drawOnChain).not.toHaveBeenCalled();
+    expect(app.drawn).toMatchObject({ guardado: true, drawTx: TX, revelados: 2 });
+    await vi.waitFor(() => expect(h.anotado.mock.calls.some(([e]) => (e as { vistos?: number }).vistos === 2)).toBe(true));
+    for (const [e] of h.anotado.mock.calls) expect(e).toMatchObject({ porGrabar: false, drawTx: TX });
+    expect(document.getElementById("grab-estado")?.dataset.grabacion).toBe("guardado");
   });
 });
 

@@ -48,7 +48,7 @@ export async function avisarSin3D(enPlenoSorteo: () => boolean): Promise<void> {
     await espera(ms);
     if (hasWebGL(true)) return;
   }
-  const junto = document.getElementById("pendiente"), { body } = document;
+  const junto = document.getElementById("gate"), { body } = document;
   if (!junto || document.getElementById(ID)) return;
 
   const estilo = document.createElement("style"), aviso = document.createElement("aside"), p = document.createElement("p"), mandar = document.createElement("button"), cerrar = document.createElement("button");
