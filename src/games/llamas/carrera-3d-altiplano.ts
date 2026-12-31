@@ -229,6 +229,8 @@ export interface OpcionesCampo {
   reloj: { value: number };
   /** Un campo chico, para la largada de la portada: sin lo que queda lejos y con piedras de menos caras. */
   chico?: boolean;
+  /** Lo que ocupa el letrero de la largada en el borde de atrás: por ahí no pasa la soga (`tramosDeLaSoga`). */
+  huecoDeLaSoga?: HuecoDeLaSoga | null;
 }
 
 /** Cuánto campo queda detrás de la pista antes de que se caiga el terreno. */
@@ -438,15 +440,28 @@ function geoCasa(adobe: number, techo: number, ventana: RGB): BufferGeometry {
 
 /* ------------------------------------------------------------------------------------- la soga y la pirca */
 
-/** Los postes del borde de atrás, con la soga y sus banderines de tejido entre uno y otro, a partir de `desde`. En la recta van cada vez más juntos: ya se llega. */
-export function armarBanderines(fijo: Group, b: Guarda, g: Geometria3D, z: number, reloj: { value: number }, desde = -Infinity): void {
+/** De dónde a dónde va el letrero de la largada. Con `pegado`, del otro lado la soga sale de al lado de su poste. */
+export interface HuecoDeLaSoga { de: number; a: number; pegado?: boolean }
+/**
+ * Los postes de la soga, partidos donde está el letrero de la largada: colgaba delante de sus letras. Los de antes quedan, y del otro lado sigue
+ * enseguida: con un poste cada quinto de pantalla, en un celular el fondo de la largada quedaba pelado.
+ */
+export function tramosDeLaSoga(xs: readonly number[], hueco?: HuecoDeLaSoga | null): number[][] {
+  if (!hueco) return [[...xs]];
+  const antes = xs.filter((x) => x < hueco.de), despues = xs.filter((x) => x > hueco.a), [uno, dos] = despues;
+  if (hueco.pegado && uno !== undefined && dos !== undefined && uno - hueco.a > 0.3 * (dos - uno)) despues.unshift(hueco.a);
+  return [antes, despues].filter((t) => t.length > 1);
+}
+/** Los postes del borde de atrás, con la soga y sus banderines de tejido entre uno y otro, menos en el `hueco`. En la recta van cada vez más juntos: ya se llega. */
+export function armarBanderines(fijo: Group, b: Guarda, g: Geometria3D, z: number, reloj: { value: number }, hueco?: HuecoDeLaSoga | null): void {
   const s = escala3D(g.u), u = g.u, paso = g.pasoPostes, xs: number[] = [];
   for (let x = g.F0 + (Math.max(0, Math.floor((g.F0 - 400 * u) / paso)) + 0.5) * paso; x < g.metaX - 40 * u; x += paso * (1 - 0.6 * c01((x - g.Xs) / Math.max(1, g.metaX - g.Xs)))) xs.push(x * s);
-  while (xs.length && (xs[0] as number) < desde) xs.shift();
-  if (!xs.length) return;
+  const tramos = tramosDeLaSoga(xs, hueco), van = tramos.flat();
+  if (!van.length) return;
   const ALTO = 2.6, d = new Object3D();
-  const postes = new InstancedMesh(b.add(pintar(new CylinderGeometry(0.075, 0.11, ALTO, 6, 1).translate(0, ALTO / 2, 0), (_x, y) => (y > 1.5 ? [0.36, 0.2, 0.11] : [0.24, 0.13, 0.08]))), b.add(new MeshLambertMaterial({ vertexColors: true })), xs.length);
-  xs.forEach((x, i) => {
+  const postes = new InstancedMesh(b.add(pintar(new CylinderGeometry(0.075, 0.11, ALTO, 6, 1).translate(0, ALTO / 2, 0), (_x, y) => (y > 1.5 ? [0.36, 0.2, 0.11] : [0.24, 0.13, 0.08]))), b.add(new MeshLambertMaterial({ vertexColors: true })), van.length);
+  postes.userData.que = "postes de la soga";
+  van.forEach((x, i) => {
     d.position.set(x, 0, z);
     d.updateMatrix();
     postes.setMatrixAt(i, d.matrix);
@@ -454,11 +469,11 @@ export function armarBanderines(fijo: Group, b: Guarda, g: Geometria3D, z: numbe
   // La soga cuelga entre poste y poste. Los banderines van en ella, de a uno.
   const sogas = new Cajas(), lugares: { x: number; y: number }[] = [];
   const cuelga = (k: number, largo: number): number => ALTO - 0.12 - Math.min(0.55, 0.06 * largo) * 4 * k * (1 - k);
-  xs.forEach((xa, i) => {
-    const xb = xs[i + 1];
+  for (const tramo of tramos) tramo.forEach((xa, i) => {
+    const xb = tramo[i + 1];
     if (xb === undefined) return;
-    const largo = xb - xa, tramos = 6, n = Math.max(2, Math.round(largo / 0.78)), punto = (k: number): Vector3 => new Vector3(mezcla(xa, xb, k), cuelga(k, largo), z);
-    for (let k = 0; k < tramos; k++) sogas.vara(0xe9dcc6, punto(k / tramos), punto((k + 1) / tramos), 0.045);
+    const largo = xb - xa, varas = 6, n = Math.max(2, Math.round(largo / 0.78)), punto = (k: number): Vector3 => new Vector3(mezcla(xa, xb, k), cuelga(k, largo), z);
+    for (let k = 0; k < varas; k++) sogas.vara(0xe9dcc6, punto(k / varas), punto((k + 1) / varas), 0.045);
     for (let k = 0; k < n; k++) lugares.push({ x: mezcla(xa, xb, (k + 0.5) / n), y: cuelga((k + 0.5) / n, largo) });
   });
   // Un triángulo con su franja clara arriba.
@@ -475,6 +490,7 @@ export function armarBanderines(fijo: Group, b: Guarda, g: Geometria3D, z: numbe
     im.setColorAt(i, c.setHex(TEJIDOS[i % TEJIDOS.length] as number).multiplyScalar(0.86));
   });
   im.count = lugares.length;
+  im.userData.que = "lo que cuelga de la soga";
   for (const m of [postes, im]) {
     m.frustumCulled = false;
     b.add(m);

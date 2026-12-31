@@ -11,6 +11,7 @@ import { duracionNominal, grupoDe, normalDe, tSalidaDe } from "./carrera-duracio
 
 export { DUR_FINAL, FIJOS, FINALISTAS, PELOTON_MAX, RECTA, TARJETA, T_NOMBRES, T_VUELO, alfabetico, duracionNominal, grupoDe, normalDe, tSalidaDe };
 import { planRace, type Plan as PlanFinal } from "./plan";
+import { RITMO_DEL_GRUPO } from "./carrera-forma";
 import { carrilesDe, planRecta } from "./carrera-recta";
 import { conCierre } from "./carrera-cierre";
 import { qDeSegundos, segundosDeQ } from "./carrera-ritmo";
@@ -930,7 +931,7 @@ export function planCarrera(ctx: Contexto, op: OpcionesCarrera = {}): Plan<Datos
   /* ---------------------------------------------------------------- momentos */
   const escenaDe = (k: Kit): EscenaCarrera => k.escena as EscenaCarrera;
   const tomaVuelo: Toma = (k, t) => ({ vista: escenaDe(k).vistaPresentacion(t), ritmo: 10 });
-  const tomaGrupo: Toma = (k, t) => ({ vista: escenaDe(k).vistaGrupo(t), ritmo: 6 });
+  const tomaGrupo: Toma = (k, t) => ({ vista: escenaDe(k).vistaGrupo(t), ritmo: RITMO_DEL_GRUPO });
   const tomaRecta: Toma = (k, t) => ({ caja: escenaDe(k).cajaCarriles(t), zona: escenaDe(k).zona(), respira: 0.01, ritmo: 4 });
   const sobreLasDeAdelante = planoSobre((k, t) => escenaDe(k).cajasDelFrente(t), { margen: 40, ritmo: 3, respira: 0.01 });
   // La cámara no mete la carrera debajo de la cinta: la zona empieza donde termina el marcador.
