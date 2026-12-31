@@ -9,7 +9,7 @@ import { isSecretSanta } from "../modos/amigo";
 import { isTurnOrder } from "../modos/turnos";
 import { abrirElSonido, cerrarElSonido } from "../video-camino";
 import type { SorteoAVer } from "./reproducir-show";
-import { escenas } from "./repeticion-enlace";
+import { DE_LA_CASA, escenas } from "./repeticion-enlace";
 
 /**
  * El show de un sorteo comprobado, si su enlace dice con qué juego se vio y se puede volver a ver igual. Si no, null. Con `sinGrabar` vale
@@ -23,6 +23,16 @@ export function elShowDe(r: Revision, show: unknown, premio: string, sinGrabar =
       r.nombres.some(x => esLineaDePersona(x) || ES_CUENTA.test(x))) return null;
   // No empezar la primera escena si una posterior pediría sustituir el juego.
   return plan.every(({ juego, puestos }) => playableGame(juego, n, undefined, puestos) === juego) ? { r, plan, premio } : null;
+}
+
+/**
+ * El show de un sorteo cuyo enlace no dice con qué juego se vio, o dice uno que no se puede mostrar. Se elige uno que ande con esa gente y
+ * esos premios, y sale de la huella de la lista: el mismo sorteo se ve siempre con el mismo.
+ */
+export function elShowDeLaCasa(r: Revision, premio: string): SorteoAVer | null {
+  const puestos = [...r.ganadores.keys()], van = DE_LA_CASA.filter((j) => playableGame(j, r.nombres.length, undefined, puestos) === j);
+  const show = elShowDe(r, `1:${[van[parseInt(r.huella.slice(0, 8), 16) % van.length] ?? "", ...puestos].join(".")}`, premio, true);
+  return show && { ...show, elegido: true };
 }
 
 const DICE = {

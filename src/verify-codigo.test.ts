@@ -5,6 +5,8 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { roundAt } from "./protocol/quicknet";
 
 const h = vi.hoisted(() => ({ revision: {} as Record<string, unknown>, avisarError: vi.fn() }));
+// El show se da por visto: acá se mira lo que la página dice después (`siempre-el-show.test.ts` cuida lo de antes).
+vi.mock("./ui/reproducir-show", () => ({ reproducir: async () => true, adelantar: () => undefined }));
 vi.mock("./errores/aviso", () => ({ avisarError: h.avisarError }));
 vi.mock("./protocol/verificacion", async (orig) => {
   const o = await orig<typeof import("./protocol/verificacion")>();
@@ -34,7 +36,7 @@ async function abrir(round: number, revision: Record<string, unknown> = {}): Pro
   const { texto } = await import("./idioma");
   await import("./verify");
   const titulo = () => document.getElementById("verdict-title")?.textContent;
-  await vi.waitFor(() => expect([texto("vWorking"), "", undefined]).not.toContain(titulo()), { timeout: 5000 });
+  await vi.waitFor(() => expect(["¡Ya empieza!", texto("vYaEmpieza"), "", undefined]).not.toContain(titulo()), { timeout: 5000 });
   return titulo() ?? "";
 }
 

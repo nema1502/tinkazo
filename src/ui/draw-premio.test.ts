@@ -133,7 +133,7 @@ describe("el sorteo frenado por la puerta del premio", () => {
     const verComprobante = document.getElementById("draw-comprobante") as HTMLButtonElement;
     expect(verComprobante.textContent).toBe(t("histSeeProof"));
     verComprobante.click();
-    expect(h.abrir).toHaveBeenCalledWith("https://comprobante.test/#1");
+    expect(h.abrir).toHaveBeenCalledWith("https://comprobante.test/?terminar#1");
     expect(h.sortear).toHaveBeenCalledTimes(1);
     // Un solo fallo contado. `errorContable` es el de verdad y la lista cerrada del conteo trae la clave de la puerta
     // del premio.

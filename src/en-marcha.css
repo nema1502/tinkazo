@@ -1,0 +1,25 @@
+/* El show sigue, o no llegó, y la página lo dice (`en-marcha.ts`): una sola cosa a la vista. Nada de abajo nombra a quien ganó porque todavía no se escribió. */
+.s-en-marcha main > :not(#s-escena, #verdict, .s-hueco), .s-en-marcha :is(.s-lado, .s-cara, #sec-result, #logo-franja) { display: none !important; }
+.s-en-marcha .verdict > :not(#verdict-title, #v-volver) { display: none !important; }
+/* El lugar del show, con la forma de la pantalla. Mientras el juego se arma se ve de noche. */
+.s-hueco {
+  position: relative; width: min(100%, calc(var(--alto, 54vh) * var(--vista, .5))); margin: 0 auto; border-radius: 24px;
+  aspect-ratio: var(--vista, .5); background: #2a1745; box-shadow: 0 0 0 5px #ffd24d, 0 14px 60px rgba(255, 92, 179, .5); overflow: hidden; cursor: pointer;
+}
+.s-hueco > .s-publico { --fig-aire: #0d0916; --fig-sombra: .82; position: absolute; left: 0; right: 0; bottom: 0; max-width: none; }
+.s-hueco > .s-publico > span { width: max(17%, 46px); }
+/* De noche y con el show en el medio, como la sala. */
+.s-en-marcha .s-cb.s-cb { background: radial-gradient(circle at 50% 40%, #5b2a86, #2a1745 48%, #171126 80%); }
+.s-en-marcha .s-cb .s-dentro { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; align-content: center; justify-items: center; gap: 24px; }
+.s-en-marcha .s-cb .s-dentro > * { grid-area: auto; width: 100%; }
+.s-en-marcha .s-quien { order: -1; }
+.s-en-marcha .verdict { max-width: 560px; text-align: center; }
+#v-volver { margin-top: 14px; }
+/* El foco llega solo, para el lector de pantalla: no es un botón. */
+#v-winners[tabindex]:focus { outline: 0; }
+@media (max-height: 640px) { .s-hueco { --alto: 44vh; } }
+/* Un celular acostado, o la compu con el zoom al 200 %: uno al lado del otro, así la tecla se ve sin bajar. */
+@media (max-height: 480px) and (min-aspect-ratio: 1 / 1) {
+  .s-hueco { --alto: 58vh; }
+  .s-en-marcha .s-cb .s-dentro { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-items: center; }
+}

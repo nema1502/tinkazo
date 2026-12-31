@@ -484,7 +484,7 @@ async function abrirComunConModo(browser, vista, enlace, modo, quien) {
   const ver = await browser.open("about:blank");
   try {
     await ver.send("Emulation.setDeviceMetricsOverride", { width: vista.ancho, height: vista.alto, deviceScaleFactor: vista.dpr, mobile: vista.movil, screenWidth: vista.ancho, screenHeight: vista.alto });
-    await ver.send("Page.navigate", { url: url.toString() });
+    await ver.send("Page.navigate", { url: sinElShow(url) });
     await ver.waitFor("document.readyState === 'complete'", 20000);
     const veredicto = await esperarVeredicto(ver);
     check(`${quien}: con ?modo=${modo} la verificación mostró su veredicto`, !!veredicto, `"${veredicto}"`);
@@ -553,11 +553,17 @@ async function enlaceDeVerificacion(page) {
 
 const esEnlaceDeVerificacion = (enlace) => /verificar\.html(?:\?[^#]*)?#|\/c\/[0-9A-Za-z]{8}#[A-Za-z0-9_-]{22}/.test(enlace);
 
+/** Abrir un sorteo arranca su show, y acá se mira lo que la página dice después: sin esto la espera del veredicto incluía el juego entero. */
+function sinElShow(url) {
+  url.searchParams.set("instant", "1");
+  return url.toString();
+}
+
 /** El enlace de verificación con el tema de la corrida: sin él, la página abre en el tema de siempre y la captura «-dark» sale clara. */
 function conTema(enlace, tema) {
   const u = new URL(enlace, base);
   u.searchParams.set("theme", tema);
-  return u.toString();
+  return sinElShow(u);
 }
 
 /** Los nombres del resultado, en el orden en que se ven, y el titulo de la lista. */
@@ -917,7 +923,7 @@ async function casoC(browser, vista, tema, ctx) {
     const verSin = await browser.open("about:blank");
     try {
       await verSin.send("Emulation.setDeviceMetricsOverride", { width: vista.ancho, height: vista.alto, deviceScaleFactor: vista.dpr, mobile: vista.movil, screenWidth: vista.ancho, screenHeight: vista.alto });
-      await verSin.send("Page.navigate", { url: sinModoUrl.toString() });
+      await verSin.send("Page.navigate", { url: sinElShow(sinModoUrl) });
       await verSin.waitFor("document.readyState === 'complete'", 20000);
       const veredictoSin = await esperarVeredicto(verSin);
       check(`${quien}: sin el parametro la verificacion mostro su veredicto`, !!veredictoSin, `"${veredictoSin}"`);

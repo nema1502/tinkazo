@@ -13,11 +13,14 @@ export const comprobar: Pagina = ({ t }) => {
   const prueba = (n: 1 | 2 | 3, dibujo: "candado" | "estrella" | "celular"): string =>
     `<li class="s-prueba" id="s-p${n}">${deVinilo(dibujo)}${tx(t, "b", `sP${n}Aun`)}<span class="s-marca-ok" aria-hidden="true">${icono("listo")}${icono("mal")}${icono("menos")}</span></li>`;
   const tecnico = (k: string, id: string, cuerpo: string, mas = "", lado = ""): string => `<section class="s-tecnico" id="${id}"${mas}><div class="head">${tx(t, "h3", k)}${lado}</div><div class="body">${cuerpo}</div></section>`;
+  // La gente del sorteo, esperando contenta: primero sus sombras y, apenas se la conoce, cada quien con su muñeco (`../comprobar.ts`).
+  const publico = `<div class="s-publico">${Array.from({ length: 12 }, () => `<span>${SOMBRA}</span>`).join("")}</div>`;
   const afuera = ' target="_blank" rel="noopener"';
   return {
     aqui: "",
     clase: "s-comprobar",
     main: `
+  <div class="s-telon" id="s-telon" aria-hidden="true"><i></i><i></i>${tx(t, "p", "vYaEmpieza")}<b id="s-telon-n"></b>${publico}</div><noscript><style>.s-telon{display:none}</style></noscript>
   <div class="s-esc s-cb" id="s-escena" data-estado="working">
     <div class="s-fiesta" aria-hidden="true">${rayos()}${papelitos(30)}</div>
     <div class="s-dentro">
@@ -33,7 +36,7 @@ export const comprobar: Pagina = ({ t }) => {
         ${tx(t, "a", "sPegarOtro", "s-tecla", ' id="s-pegar-otro" href="/sorteo-verificable.html#comprobar" hidden')}
       </section>
       <div class="s-quien">
-        <div class="s-cara" aria-hidden="true"><div class="s-cara-casi">${deVinilo("casi")}</div><div class="s-cara-duda">${deVinilo("duda")}</div><div class="s-cara-mal">${deVinilo("mal")}</div></div>
+        <div class="s-cara" aria-hidden="true"><div class="s-cara-gente">${publico}</div><div class="s-cara-casi">${deVinilo("casi")}</div><div class="s-cara-duda">${deVinilo("duda")}</div><div class="s-cara-mal">${deVinilo("mal")}</div></div>
         <section id="sec-result" style="display:none">
           <div class="s-ganadores" id="s-ganadores" aria-hidden="true"></div>
           <div class="s-placa"><p class="s-placa-t">${tx(t, "span", "vResult", "", ' id="v-result-t"')} <span class="kicker" id="v-round"></span></p><div id="v-winners"></div></div>
