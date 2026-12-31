@@ -26,6 +26,8 @@ import {
 } from "./aviso-no-cargo";
 import { enElMomento } from "../ingreso/tecla";
 import { tocaronLaCuentaQueSalio } from "./cuenta-tapada";
+import { seTocoSellar } from "./logo-a-tiempo";
+import { hayToqueQueEspera } from "./toque-que-espera";
 import { consumirPasoDelCupon, hayPedidoDePasoDelCupon } from "./cupon-paso";
 import { pideElPremioAqui } from "./premio-pide";
 import { TAPA_LA_SALA } from "./tapa-la-sala";
@@ -376,7 +378,8 @@ function mantenerAlDia(): void {
       relectura = undefined;
       return;
     }
-    adelantarLoDelSello();
+    // El toque puede seguir esperando la llave aun cuando ya volvió de revisar la cuenta.
+    if (!seTocoSellar() && !hayToqueQueEspera()) adelantarLoDelSello();
   }, CADA_RELECTURA_MS);
 }
 
