@@ -117,7 +117,8 @@ body[data-mundo-despues] .mu-salieron:not(.mu-pocos) .mu-salio .mu-n { font-size
 /* Los que solo se distinguen por el final («por 100 Bs», «por 50 Bs»): el medio ya viene cortado (piezas.ts). */
 .mu-partido { display: block !important; }
 .mu-partido > :last-child { font-size: clamp(12px, 145cqi / var(--largo), max(13px, .85em)); }
-.mu-partido > * { display: block; }
+/* `--partes: none`: donde el nombre entra entero, en su lugar va `data-entero` (mundo.css). */
+.mu-partido > * { display: var(--partes, block); }
 body[data-mundo-despues] .mu-varios .mu-salio .mu-letrero { justify-content: flex-start; min-height: 62px; }
 /* Armando el sorteo de quien reemplaza: los que ya salieron van en un renglón, más chicos, y los premios de ahora debajo. */
 body:not([data-mundo-despues]) .mu-escena > .mu-salieron { padding-top: 6px; padding-bottom: 0; }

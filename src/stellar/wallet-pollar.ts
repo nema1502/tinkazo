@@ -24,11 +24,14 @@ import {
   alApartarLaCuenta,
   alMirarLaCuentaAbierta,
   alSoltarLaCuenta,
+  anotarSalirPendiente,
   almacenSinLoAnotado,
   apartarElCliente,
   avisarCuandoNadieLaConserve,
   borrarLasSesionesQueSeCerraron,
+  cerrarElProveedorDeEsteNavegador,
   cerrarLoApartado,
+  cumplirElSalirCuandoSePueda,
   cumplirElSalirPendiente,
   esperaUnSalir,
   estaApartado,
@@ -37,9 +40,10 @@ import {
   oirElSalirPendiente,
   oyeElCierreLaHerramienta,
   salirPendiente,
+  sesionesGuardadas,
   sesionesQueSeCerraron,
 } from "./pollar-guardado";
-import { actualizarLaMarca, latirLaMarca, marcarMientrasSeAvisa, mirarLaCuentaDeLaMarca, mirarSiEstaOcupada, otraPestanaConLaCuenta } from "./pollar-ocupada";
+import { actualizarLaMarca, latirLaMarca, marcarMientrasSeAvisa, mirarLaCuentaDeLaMarca, mirarSiEstaOcupada, otraPestanaConLaCuenta, otraPestanaOcupada } from "./pollar-ocupada";
 import type { SignedTx, WalletAdapter } from "./wallet";
 import { contarVentanaDeGoogle, marcarEntrada, tomarEntrada } from "../contar";
 import { contarEntradaConRed, contarPasoOficial } from "../ui/contadores";
@@ -3022,6 +3026,48 @@ class PollarWallet implements SubmittingWallet {
     this.#client = null;
     this.#aMano = false;
     this.#listo = null;
+  }
+
+  /**
+   * Cierra la sesión desde una página sin la herramienta (la del celular). Si otra pestaña está sorteando o pagando con la cuenta del
+   * proveedor no le borra nada (#718): queda anotado, esta página la suelta en el acto y se cierra cuando la otra termina. Mientras tanto,
+   * entrar dice que se espere.
+   *
+   * Los dos caminos terminan en `cerrarElProveedorDeEsteNavegador`, que borra lo guardado haya o no un cliente armado: después de
+   * anotarse, la página del celular ya soltó el suyo, y sin él `disconnect` dejaba la sesión guardada, que el Entrar siguiente retomaba.
+   */
+  async cerrarSinCortar(): Promise<void> {
+    const ingresoPropio = import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto";
+    if (ingresoPropio && otraPestanaOcupada() && anotarSalirPendiente(true).length > 0) {
+      this.#soltarSinCerrar();
+      return void cumplirElSalirCuandoSePueda();
+    }
+    // Se miran antes: quien entre en otra pestaña mientras esta cierra tiene otra sesión, y queda.
+    const sesiones = sesionesGuardadas();
+    await this.disconnect();
+    if (sesiones.length > 0) cerrarElProveedorDeEsteNavegador(sesiones, false, sesiones);
+  }
+
+  /**
+   * Suelta lo que esta página tiene de la cuenta, haya o no un cliente armado: después de anotarse, la del celular ya soltó el suyo
+   * (`soltarElCliente`) y le queda la dirección, con la que el Entrar siguiente devolvía la misma cuenta a otra persona. Sin red y sin
+   * tocar lo guardado. La marca de que este navegador se sumó queda para el cierre que viene después.
+   */
+  #soltarSinCerrar(): void {
+    const client = this.#client, sumada = leerMarca(MARCAS_DE_LA_CUENTA.inscrito);
+    this.#intento?.intento.abandonar();
+    this.#intento = null;
+    this.#confirmacion = null;
+    this.ultimoCierreDejoNavegador = false;
+    this.#olvidarLaCuenta(this.address, this.#votosDe);
+    if (sumada !== null) ponerMarca(MARCAS_DE_LA_CUENTA.inscrito, sumada);
+    this.#sinMirarLimites = null;
+    this.#client = null;
+    this.#aMano = false;
+    this.#listo = null;
+    if (!client) return;
+    soltadosPorSalir.add(client);
+    soltarElCliente(client);
   }
 
   /**

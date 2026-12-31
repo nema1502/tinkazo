@@ -242,6 +242,47 @@ describe("un Salir con otra pestaña ocupada", () => {
     expect(localStorage.getItem(FILA_DE_ANA)).toBeNull();
   });
 
+  it("si la otra pestaña se cierra, entrar ya se puede en el toque siguiente, sin esperar los 15 minutos", () => {
+    otraOcupada();
+    g.anotarSalirPendiente(true);
+    expect(g.esperaUnSalir()).toBe(true);
+    // Lo que hace la otra al cerrarse (`pagehide`): saca su marca.
+    localStorage.removeItem(OTRA);
+    expect(g.esperaUnSalir()).toBe(false);
+    expect(localStorage.getItem(FILA_DE_ANA)).toBeNull();
+  });
+
+  it("un cierre anotado para cambiar de cuenta lo dice hasta después de cumplirse, y un Salir de verdad manda", () => {
+    const soltar = vi.fn(() => ({ cuenta: "GANA", cierre: Promise.resolve(false) }));
+    g.alSoltarLaCuenta(soltar);
+    g.alMirarLaCuentaAbierta((sesiones) => sesiones.includes("de-ana"));
+    const paraCambiar = (): unknown => (g.soltarLaCuentaAbierta(["de-ana"]) as { paraCambiar?: true } | null)?.paraCambiar;
+    const cumplir = (): void => {
+      localStorage.removeItem(OTRA);
+      g.cumplirElSalirPendiente();
+      expect(g.salirPendiente()).toEqual([]);
+      expect(g.sesionesQueSeCerraron()).toEqual(["de-ana"]);
+    };
+    const deNuevo = (): void => {
+      localStorage.clear();
+      localStorage.setItem(FILA_DE_ANA, JSON.stringify({ clientSessionId: "de-ana" }));
+      otraOcupada();
+    };
+    deNuevo();
+    g.anotarSalirPendiente(true);
+    expect(paraCambiar()).toBe(true);
+    cumplir();
+    expect(paraCambiar()).toBe(true);
+    // Con un Salir de verdad, antes o después, es un Salir.
+    for (const orden of [[true, false], [false, true]]) {
+      deNuevo();
+      for (const cambio of orden) g.anotarSalirPendiente(cambio);
+      expect(paraCambiar(), String(orden)).toBeUndefined();
+      cumplir();
+      expect(paraCambiar(), String(orden)).toBeUndefined();
+    }
+  });
+
   it("si lo cumplió otra pestaña, la espera termina sin borrar nada más", async () => {
     otraOcupada();
     g.anotarSalirPendiente();
@@ -752,13 +793,16 @@ describe("mientras un Salir anotado espera", () => {
       expect(aviso).toContain("an unfinished draw or payment");
       expect(aviso).not.toContain("in progress");
     }
-    // Quien quiere entrar sabe más o menos desde cuándo puede, y es el tope que cumple el código (si el navegador durmió esa pestaña,
+    // Quien se anota desde el celular tiene la salida corta, que es cerrar esa pestaña: con apuro, 15 minutos no es una salida. Quien
+    // quiere entrar en los demás lugares sabe más o menos desde cuándo puede, y es el tope que cumple el código (si el navegador durmió esa pestaña,
     // puede tardar un poco más). Quien sale no: a los 15 minutos ya entra otra
     // persona, pero la pestaña con la lista sellada conserva su cuenta hasta que termina o se cierra, y eso es lo que se le dice.
     const minutos = `${o.TOPE_DE_LA_ESPERA_MS / 60_000} minut`;
     for (const lengua of ["es", "en"] as const) {
-      const [alSalir, ...alEntrar] = avisos(lengua);
-      for (const aviso of alEntrar) expect(aviso).toContain(`${lengua === "es" ? "en unos" : "in about"} ${minutos}`);
+      const [alSalir, alEntrarAca, enEquipos, alAnotarse] = avisos(lengua);
+      expect(alAnotarse).toContain(lengua === "es" ? "Si nadie lo va a terminar, cerrá esa pestaña." : "If nobody is going to finish it, close that tab.");
+      expect(alAnotarse).not.toContain("minut");
+      for (const aviso of [alEntrarAca, enEquipos]) expect(aviso).toContain(`${lengua === "es" ? "en unos" : "in about"} ${minutos}`);
       expect(alSalir).not.toContain("minut");
     }
     expect(T.es.salirEsperaOtraPestana).toContain("cerrá esa pestaña");
@@ -768,5 +812,13 @@ describe("mientras un Salir anotado espera", () => {
     for (const aviso of [T.en.salirEsperaOtraPestana, T.en.entrarEsperaUnSalir]) expect(aviso).toContain("a draw not saved yet");
     expect(T.es.salirEsperaOtraPestana).toContain("guardá el sorteo si falta y cerrá");
     expect(T.en.salirEsperaOtraPestana).toContain("save the draw if needed and close");
+    // Quien quiere cambiar de cuenta no anotó ningún Salir: acá no hay tope de 15 minutos, y una lista sellada puede quedar así. Primero
+    // terminar, y cerrar solo si nadie lo va a hacer: esa pestaña puede estar sorteando delante de todos. Corto: tapa la pantalla de un celular.
+    for (const [lengua, salida] of [["es", "Terminalo o guardalo ahí y probá de nuevo. Si nadie lo va a terminar, cerrala."], ["en", "Finish or save it there and try again. If nobody will, close that tab."]] as const) {
+      const dice = String(T[lengua].cambiarEsperaOtraPestana);
+      expect(dice.endsWith(salida)).toBe(true);
+      expect(dice.length).toBeLessThanOrEqual(120);
+      expect(dice).not.toContain("minut");
+    }
   });
 });

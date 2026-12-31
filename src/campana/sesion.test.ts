@@ -13,6 +13,7 @@ const h = vi.hoisted(() => ({
     connect: vi.fn(),
     profile: vi.fn(),
     disconnect: vi.fn(),
+    cerrarSinCortar: vi.fn(),
     tokenDeSesion: vi.fn(),
     cuentaDelCelular: vi.fn(),
     segundosDeLimite: vi.fn(),
@@ -79,6 +80,7 @@ beforeEach(() => {
   h.billetera.connect.mockReset().mockResolvedValue(CUENTA);
   h.billetera.profile.mockReset().mockReturnValue({ name: "Ana Pérez", mail: "ana@example.org" });
   h.billetera.disconnect.mockReset().mockResolvedValue(undefined);
+  h.billetera.cerrarSinCortar.mockReset().mockResolvedValue(undefined);
   h.billetera.tokenDeSesion.mockReset().mockResolvedValue("tok");
   h.billetera.cuentaDelCelular.mockReset().mockResolvedValue({ estado: "lista" });
   h.billetera.segundosDeLimite.mockReset().mockReturnValue(null);
@@ -312,7 +314,8 @@ describe("entrar con Google", () => {
     h.billetera.address = CUENTA;
     h.billetera.label = "Email";
     await intentar(nuevaSesion());
-    expect(h.billetera.disconnect).toHaveBeenCalledTimes(1);
+    // Sin cortar a otra pestaña que esté sorteando o pagando con ella (`wallet-pollar-soltar.test.ts`).
+    expect([h.billetera.cerrarSinCortar.mock.calls.length, h.billetera.disconnect.mock.calls.length]).toEqual([1, 0]);
     expect(h.billetera.connect).toHaveBeenCalledTimes(1);
   });
 
@@ -671,9 +674,9 @@ describe("token, sigueLaSesion y salir", () => {
     expect(await nuevaSesion().sigueLaSesion(CUENTA)).toBe(false);
   });
 
-  it("salir cierra la sesión del proveedor", async () => {
+  it("salir cierra la sesión del proveedor, sin cortar a otra pestaña", async () => {
     await nuevaSesion().salir();
-    expect(h.billetera.disconnect).toHaveBeenCalledTimes(1);
+    expect([h.billetera.cerrarSinCortar.mock.calls.length, h.billetera.disconnect.mock.calls.length]).toEqual([1, 0]);
   });
 });
 

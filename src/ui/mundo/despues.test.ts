@@ -722,6 +722,16 @@ describe("repetir el sorteo con la misma gente (#854)", () => {
 });
 
 describe("un premio largo en un cartel angosto", () => {
+  it("lleva el nombre entero y cuánto ocupa en dos renglones, sin partir palabras: acostado se lee entero al costado", async () => {
+    const { enDosPartes } = await import("./piezas"), renglon = (x: string): number => Number(enDosPartes("mu-n", x).style.getPropertyValue("--renglon"));
+    expect([renglon("Bicicleta"), renglon("Cena para dos"), renglon("  una canasta navideña ")]).toEqual([9.25, 8, 11]);
+    // En mayúsculas ocupa más.
+    expect(renglon("CANASTA NAVIDEÑA")).toBe(10);
+    const vale = "Vale de compra en la librería por 100 Bs";
+    expect(enDosPartes("mu-n", vale).dataset.entero).toBe(vale);
+    expect(renglon(vale)).toBe(20.25);
+  });
+
   it("lo que se corta es el medio: cuatro vales que solo cambian al final no se leen iguales", async () => {
     const { enDosPartes } = await import("./piezas"), deQue = (premio: string, angosto: boolean): HTMLElement => enDosPartes("mu-de-que", premio, angosto);
     const partes = (premio: string, angosto = true): (string | null)[] => [...deQue(premio, angosto).children].map((x) => x.textContent);

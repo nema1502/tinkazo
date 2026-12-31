@@ -88,6 +88,15 @@ describe("con cinco premios, se ven todos y enteros", () => {
     expect(suyo).toContain("-webkit-line-clamp: 3");
     expect(premios).toContain("alCerrar: () => { cerrarTira(); pintarRepisa(); repisa.scrollLeft = 0;");
   });
+  it("acostado, con un aviso en la espera, los premios al costado se leen enteros en dos renglones, sin cortar palabras", () => {
+    const enLaEspera = "body[data-mundo-despues]:not([data-mundo-salio]) .mu-hoja:has(#red-estado > *) .mu-repisa:not(:has(.mu-salio))";
+    const nombre = pone(mundo, `${enLaEspera} .mu-n`);
+    for (const regla of ["white-space: normal", "overflow-wrap: normal", "min-width: min-content", "max-width: calc(var(--renglon"]) expect(nombre).toContain(regla);
+    // Uno largo, que en otros carteles va con el medio cortado, acá va entero.
+    expect(nombre).toContain("--partes: none");
+    expect(pone(despues, ".mu-partido > *")).toContain("display: var(--partes, block)");
+    expect(pone(mundo, `${enLaEspera} .mu-partido::before`)).toContain("content: attr(data-entero)");
+  });
   it("el nombre de quien ganó tiene tres renglones, también con nueve o más, para que no se lea como el de otra persona", () => {
     const [todos, suyo, premio] = [".mu-n", ".mu-salio .mu-n", ".mu-de-que"].map((x) => pone(despues, `body[data-mundo-despues] .mu-salieron:not(.mu-pocos) ${x}`));
     expect(todos).toContain("white-space: normal");

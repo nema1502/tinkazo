@@ -811,6 +811,21 @@ describe("la sucesión de una cuenta nueva", () => {
     await expect(promesa).resolves.toBe(false);
   });
 
+  it("si otra pestaña está usando la cuenta, el paso se cierra sin abrir la entrada y el foco vuelve al botón que lo abre otra vez (#718)", async () => {
+    const volverA = document.getElementById("btn-freeze") as HTMLButtonElement;
+    const { salidas, promesa } = await abrir({}, { volverA }, { activarCuenta: vi.fn(async () => Promise.reject(new Error("pollar-activacion-tope"))) });
+    vi.mocked(salidas.cerrarSesion).mockRejectedValueOnce(new Error("salir-pendiente"));
+    principal().click();
+    await pasa();
+    principal().click();
+    await pasa(10);
+    await expect(promesa).resolves.toBe(false);
+    expect(salidas.entrarDeNuevo).not.toHaveBeenCalled();
+    expect(raiz()).toBeNull();
+    expect(document.getElementById("pagina")?.inert).toBe(false);
+    expect(document.activeElement).toBe(volverA);
+  });
+
   it("sin pedido todavía: «Revisando…» 20 segundos y después lo dice; la segunda vez, cerrar sesión y entrar de nuevo", async () => {
     await abrir({ activacion: "preparando" });
     expect(principal().textContent).toBe(t("clRevisando"));

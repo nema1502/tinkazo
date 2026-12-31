@@ -41,7 +41,8 @@ import { skipGame } from "./games/overlay";
 import { precargarConLista, usePixi } from "./games/engine";
 import { hasWebGL } from "./games/webgl";
 import { tomarLoQuePedia } from "./ui/entrar-de-nuevo";
-import { MARCA_INGRESAR, billeteraEnOtraRed, cerrarSesion, currentSession, entrar, estadoDeLaCuenta, initWalletUI, openPicker, pedirEntrar, recargarEnSuLugar } from "./ui/wallet-ui";
+import { cambiarDesdeUnaVentana } from "./ui/cambiar-de-cuenta";
+import { MARCA_INGRESAR, billeteraEnOtraRed, cerrarSesion, currentSession, entrar, estadoDeLaCuenta, initWalletUI, openPicker, otraPestanaFrenaElCambio, pedirEntrar, recargarEnSuLugar } from "./ui/wallet-ui";
 import { iniciarTerminosAlSellar } from "./ui/terminos-al-sellar";
 import { conectarVitrina, iniciarFicha } from "./ui/ficha";
 import { losAbreLaCuenta, verUnJuego } from "./ui/ver-un-juego";
@@ -384,7 +385,7 @@ async function traerLaCuenta(): Promise<typeof import("./confirmado/arranque")> 
     red: network.name,
     guardar: guardarAntesDeIrse,
     entrar: () => void openPicker(),
-    cambiarDeCuenta: () => void cerrarSesion({ paraCambiar: true }).catch(() => undefined).then(() => (currentSession() ? undefined : openPicker())),
+    cambiarDeCuenta: (alSalir) => void cambiarDesdeUnaVentana({ frena: otraPestanaFrenaElCambio, cerrarSesion, alSalir, entrar: () => void (currentSession() ? undefined : openPicker()) }),
     elegirJuego: () => document.getElementById("mundo-juego")?.click(),
     // Sin la pantalla del mundo no hay dónde elegir los que se ganan: no se nombran.
     ...(import.meta.env.VITE_JUEGOS_DE_PREMIO === "1" && elMundo ? { abrirJuego: (id: string) => verUnJuego(id as Game, { elegir: elegirJuegoSinMas, verConOtro: elegirOtroJuegoParaVer }), sePuedeVer: sePuedeVerConOtro } : {}),

@@ -16,6 +16,8 @@ const h = vi.hoisted(() => ({
   llamadas: [] as string[],
   /** Por cada cierre de sesión, si se pidió para cambiar de cuenta. */
   paraCambiar: [] as boolean[],
+  /** Otra pestaña está usando la cuenta: no se cierra. */
+  laUsaOtra: false,
   datos: null as unknown,
   marca: null as number | null,
   /** La marca que deja la billetera al firmar: aparece recién cuando el pago sale. */
@@ -54,6 +56,7 @@ vi.mock("../stellar/wallet-pollar", () => ({
 vi.mock("../stellar/wallet-lite", () => ({ activeWallet: () => h.billetera }));
 vi.mock("./wallet-ui", () => ({
   cerrarSesion: async (opciones?: { paraCambiar?: boolean }) => {
+    if (h.laUsaOtra) throw new Error("salir-pendiente");
     h.llamadas.push("cerrar");
     h.paraCambiar.push(opciones?.paraCambiar === true);
     // Cerrar la sesión deja sin billetera, como la de verdad.
@@ -118,6 +121,7 @@ beforeEach(() => {
   h.enviado = "listo";
   h.llamadas = [];
   h.paraCambiar = [];
+  h.laUsaOtra = false;
   h.conGoogle = true;
   h.datos = null;
   h.marca = null;
@@ -349,6 +353,19 @@ describe("el respaldo y la configuración", () => {
     expect(h.llamadas).toEqual(["cerrar", "abrir"]);
     // Es para entrar con otra cuenta, no Salir: lo demás que el proveedor guardó en el navegador queda.
     expect(h.paraCambiar).toEqual([true]);
+  });
+
+  it("si otra pestaña está usando la cuenta no abre nada: la sesión y el panel quedan como estaban (#718)", async () => {
+    h.billetera = { address: ORIGEN, label: "Email", submitsItself: true, votaPorContenido: () => true };
+    h.laUsaOtra = true;
+    await cambiarDeCuentaReal(async () => void h.llamadas.push("abrir"));
+    await entrarConGoogleReal();
+    expect(h.llamadas).toEqual([]);
+    expect(await depsDeComisionReales().billetera()).toBe("correo");
+    // Con la otra pestaña ya libre, el mismo botón anda.
+    h.laUsaOtra = false;
+    await cambiarDeCuentaReal(async () => void h.llamadas.push("abrir"));
+    expect(h.llamadas).toEqual(["cerrar", "abrir"]);
   });
 
   it("con las demás billeteras solo abre la ventana, como antes", async () => {

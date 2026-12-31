@@ -465,6 +465,19 @@ describe("cada no", () => {
     expect(m.hayVentana()).toBe(false);
     expect(marcas.tomarLaQueFalta()).toBe(REVISION);
   });
+
+  it.each(["fuiyo", "entrar"] as const)("si otra pestaña está usando la cuenta y no se puede cambiar, la ventana queda con su botón para probar de nuevo (%s)", async (cual) => {
+    const pagina = await import("./pagina"), p = paginaDeMentira({ cambiarDeCuenta: vi.fn() });
+    pagina.ponerLaPagina(p);
+    m.abrirVentana(ana(), cual, { revision: REVISION });
+    tecla()?.click();
+    expect([m.hayVentana(), pantalla()]).toEqual([true, cual]);
+    if (cual === "fuiyo") expect(marcas.tomarLaQueFalta()).toBeNull();
+    vi.mocked(p.cambiarDeCuenta).mockImplementation((alSalir) => alSalir());
+    tecla()?.click();
+    expect(p.cambiarDeCuenta).toHaveBeenCalledTimes(2);
+    expect(m.hayVentana()).toBe(false);
+  });
 });
 
 describe("cómo se ve el nombre, y borrarlo", () => {

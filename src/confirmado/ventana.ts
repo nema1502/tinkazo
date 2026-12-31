@@ -385,11 +385,11 @@ export function abrirVentana(q: Quien | null, primera: Pantalla, o: ConQue = {})
     for (const x of tapadas) x.querySelector<HTMLElement>(".acct-x")?.click();
   };
   const entrar = (): void => {
-    dejarTuCuenta();
     const p = laPagina();
     // Si todavía hay una cuenta adentro, su sesión ya no sirve: primero se sale de esa.
-    if (p?.sesion()) p.cambiarDeCuenta();
-    else p?.entrar();
+    if (p?.sesion()) return p.cambiarDeCuenta(dejarTuCuenta);
+    dejarTuCuenta();
+    p?.entrar();
   };
   const otraMas = (): void => {
     deNuevo = true;
@@ -425,9 +425,11 @@ export function abrirVentana(q: Quien | null, primera: Pantalla, o: ConQue = {})
     fuiyo: () =>
       aviso("volver", tx("fuiyop"), cuadro({ noche: true, llama: "saluda", dentro: celular() }), tecla(laPagina() ? "otraCuenta" : "ok", () => {
         const p = laPagina();
-        if (p && revision) faltaEntrar(revision);
-        dejarTuCuenta();
-        p?.cambiarDeCuenta();
+        if (!p) return dejarTuCuenta();
+        p.cambiarDeCuenta(() => {
+          if (revision) faltaEntrar(revision);
+          dejarTuCuenta();
+        });
       }), suelto("usar", cerrar)),
     anulada: () => aviso("anulada", tx("anuladap"), cuadro({ noche: true, llama: "saluda", sola: true }), tecla("usar", cerrar)),
     // El servicio no dice por qué, así que acá no se culpa a la foto: `movida` es solo la que salió movida.
