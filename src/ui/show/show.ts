@@ -10,7 +10,7 @@ import { usa3D } from "../../games/engine";
 import { skipGame } from "../../games/overlay";
 import { paraMostrar } from "../../equipos/etiquetas";
 import { sinGrabar } from "../../ensayo-modo";
-import { acortar, enlaceParaElQr, ESPERA_ALTA_MS, valeInsistir } from "../../enlace-corto";
+import { acortar, alAcortar, enlaceParaElQr, ESPERA_ALTA_MS, PARECE_COLGADO_MS, rutaDe, valeInsistir } from "../../enlace-corto";
 import { getLang, onLangChange, t } from "../../i18n";
 import { hasWebGL } from "../../games/webgl";
 import { app, juegoQueSeJuega, type Game } from "../../state";
@@ -924,7 +924,8 @@ function ponerElQr(c: Capa, r: ResultadoParaVer, enDuda: () => boolean): void {
   b.dataset.ico = "qr";
   b.setAttribute("aria-disabled", "true");
   c.raiz.append(b);
-  let enlace = "", vuelta = 0;
+  // `corto`: el que se ve es un enlace corto. `largo`: el comprobante de ahora.
+  let enlace = "", corto = false, largo = "", vuelta = 0;
   /** Con todos juntos le saca lugar al título, y a la lista. Si no va a haber QR, se les devuelve: se acomodan otra vez, con lo demás. */
   const guardarleElLugar = (si: boolean): void => {
     if (!c.raiz.classList.contains("sg-todos") || c.raiz.classList.contains("sg-con-qr") === si) return;
@@ -939,14 +940,28 @@ function ponerElQr(c: Capa, r: ResultadoParaVer, enDuda: () => boolean): void {
   const pintar = async (): Promise<boolean> => {
     // Con módulos enteros y a su medida: achicado por el navegador no lo lee ningún celular.
     if (!enlace || !(await pintarQrDelComprobante(img, enlace, Math.max(96, lado())).catch(() => false)) || enDuda()) return false;
+    const estaba = !b.hidden;
     b.hidden = false;
     guardarleElLugar(true);
     b.classList.remove("sg-qr-viene");
     delete b.dataset.ico;
     b.removeAttribute("aria-disabled");
-    return true;
+    // Escondido no tenía medida: ahora que está a la vista se dibuja del tamaño de su cuadro.
+    return estaba || pintar();
   };
+  const elCorto = (otro: string): Promise<boolean> => {
+    enlace = otro;
+    corto = true;
+    return pintar();
+  };
+  // Lo puede hacer otro lugar de la página, como Mandar: el QR lo toma sin esperar su turno, y ya no lo pide.
+  if (r.corto) c.soltar.push(alAcortar((ruta, nuevo) => {
+    if (!c.raiz.isConnected || enDuda() || !largo || rutaDe(largo) !== ruta) return;
+    vuelta++;
+    void elCorto(nuevo.corto).then(() => b.classList.contains("sg-qr-viene") && sinQr());
+  }));
   const poner = async (link: string): Promise<void> => {
+    largo = link;
     const mia = ++vuelta, sigue = (): boolean => mia === vuelta && c.raiz.isConnected && !enDuda();
     const { ahora, despues } = await enlaceParaElQr(link, link && r.corto ? acortar(link, { espera: ESPERA_ALTA_MS }) : null, ESPERA_CORTO_MS);
     if (!ahora || !sigue()) {
@@ -954,19 +969,26 @@ function ponerElQr(c: Capa, r: ResultadoParaVer, enDuda: () => boolean): void {
       if (mia === vuelta && !enlace) sinQr();
       return;
     }
-    enlace = ahora;
-    let entra = await pintar();
-    const corto = await despues;
-    if (corto && sigue()) {
-      enlace = corto;
-      entra = (await pintar()) || entra;
+    let llego = ahora !== link, entra = corto;
+    if (llego) entra = await elCorto(ahora);
+    else if (!corto) {
+      // Un corto que ya se lee desde las sillas no vuelve al largo: al guardarse el sorteo queda a la vista hasta que llega el nuevo.
+      enlace = ahora;
+      entra = await pintar();
     }
-    // El enlace largo de una lista grande no entra en un QR: su lugar espera al corto. Si al final no llega queda vacío: devolverlo a
-    // esa altura correría la lista con la sala leyéndola.
-    if (r.corto && enlace === link && valeInsistir(link)) conElResto(c, (_, q) => q.insistirConElCorto(c, link, sigue, (otro) => ((enlace = otro), pintar()), () => {
-      if (b.classList.contains("sg-qr-viene")) b.hidden = true;
-    }));
-    else if (!entra && mia === vuelta) sinQr();
+    // El enlace largo de una lista grande no entra en un QR. Si el corto tarda no hay nada que escanear: el cuadro se va y su lugar queda,
+    // porque devolverlo a esa altura correría la lista con la sala leyéndola.
+    const nada = (): void => void (sigue() && b.classList.contains("sg-qr-viene") && (b.hidden = true)), reloj = setTimeout(nada, PARECE_COLGADO_MS);
+    const tarde = await despues;
+    clearTimeout(reloj);
+    if (tarde && sigue()) {
+      llego = true;
+      entra = (await elCorto(tarde)) || entra;
+    }
+    if (r.corto && !llego && sigue() && valeInsistir(link)) {
+      nada();
+      conElResto(c, (_, q) => q.insistirConElCorto(c, link, sigue, elCorto));
+    } else if (!entra && mia === vuelta) sinQr();
   };
   const medir = c.medir;
   c.medir = () => {
@@ -1193,8 +1215,9 @@ export function montarElShow(): void | Promise<void> {
     noEstaba(quienes) {
       const { drawn, frozen } = app;
       if (!quienes || !drawn || !frozen) return void (previos = null);
-      const faltaron = quienes.nombres, eran = ganadoresDe({ nombres: paraMostrar(frozen.names), premio: frozen.prize }, drawn.winners.map((_, k) => k));
-      const seFue = (g: Ganador): boolean => faltaron.includes(g.nombre);
+      const { nombres: faltaron, lugares } = quienes, eran = ganadoresDe({ nombres: paraMostrar(frozen.names), premio: frozen.prize }, drawn.winners.map((_, k) => k));
+      // Un premio que ya se le pagó a quien no estaba no se sortea de nuevo: sigue siendo suyo, y su puesto también.
+      const seFue = (g: Ganador): boolean => lugares?.includes(g.lugar) ?? faltaron.includes(g.nombre);
       // Con el mismo premio para todos no hay puesto que cuidar: quien reemplaza va al final.
       previos = { faltaron, ganadores: eran.filter((g) => !seFue(g)), huecos: eran.some((g) => g.premio !== eran[0]?.premio) ? eran.flatMap((g, i) => (seFue(g) ? [i] : [])) : [] };
       // Los que siguen se ven con quien salga en su lugar, aunque ese sorteo sea de un solo premio.

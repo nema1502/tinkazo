@@ -494,12 +494,12 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
     if (!van.length) return caras.mio(null);
     // Lo eligió después de que saliera, y ese nombre está en la lista de ahora: puede ser de otra persona.
     const duda = iguales || (!eligioAntes(d.r) && !!lista && conNombres(lista.lista).includes(yo) ? 1 : 0);
-    const premio = loQueSeLleva(d.z ?? "", van.map(([k]) => k)), dicho = `${cualEs(d)} ${yo} ${premio} ${duda}`, anotado = recordado(noche);
+    const lugares = van.map(([k]) => k), premio = loQueSeLleva(d.z ?? "", lugares), dicho = `${cualEs(d)} ${yo} ${premio} ${duda}`, anotado = recordado(noche);
     if (dicho !== dichoDeAntes && suyos.length) {
       dichoDeAntes = dicho;
       yaSalieron.add(yo);
       if (!corriendo && !(anotado?.salio && anotado.premio === premio)) vibrar("cartel");
-      anotarQueSalio(noche, yo, premio, duda, d.r);
+      anotarQueSalio(noche, yo, premio, duda, d.r, { lugares, sellado: d.z ?? "" });
     }
     caras.mio({ titulo: t("jvSalisteAntes"), premio, linea: queHacer(duda, "jvSalisteB") });
   };
@@ -552,13 +552,22 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
   };
 
   /** Lo que ganó en el resultado que se mira ya se sorteó de nuevo, aunque la sala vaya por otro (`Pizarra.f`). */
-  const meQuitaron = (): boolean => yo !== null && !!mirando && !!pizarra?.f?.includes(marcaDeQuitado(mirando.round, yo));
+  const meQuitaron = (k?: number): boolean => yo !== null && !!mirando && !!pizarra?.f?.includes(marcaDeQuitado(mirando.round, yo, k));
+  /** De ese resultado, los premios que se le quitaron a quien mira y conserva otro, porque ya se le pagó. */
+  const losQueMeQuitaron = (): number[] => {
+    if (yo === null || !mirando || !pizarra?.f?.length) return [];
+    const nombres = nombresALaVista(mirando.lista);
+    return (mirando.resultado?.winners ?? []).flatMap((i, k) => (nombres[i] === yo && meQuitaron(k) ? [k] : []));
+  };
   /** La sala marcó que quien mira no está: puede estar ahí, y todavía llega. O ya le quitó ese premio. */
-  const meMarcaron = (): boolean => meQuitaron() || (yo !== null && (pizarra?.r ?? []).includes(yo));
+  const meMarcaron = (): boolean => meQuitaron() || losQueMeQuitaron().length > 0 || (yo !== null && (pizarra?.r ?? []).includes(yo));
   /** Este sorteo reemplaza a quien mira, que ya no está en la lista. Vacío si no. `yaSalio`: su premio ya es de otra persona. */
   const suPremio = (yaSalio = false): string => (meQuitaron() || (yo !== null && (pizarra?.v ?? []).includes(yo) && !(lista && nombresALaVista(lista.lista).includes(yo))) ? t(yaSalio ? "jvTuPremioYa" : "jvTuPremio") : "");
   /** Quienes ganaron y no estaban, según la sala, y que su premio se sortea de nuevo. Vacío si están todos. A quien mira se le habla de vos. */
   const quienFalto = (faltanPremios: boolean): string => {
+    const van = meQuitaron() ? [] : losQueMeQuitaron(), cuales = van.length ? loQueSeLleva(mirando?.datos.z ?? "", van) : "";
+    // Le queda otro: se dice cuál se le fue.
+    if (cuales) return t("jvEsteYa").replace("{premio}", () => cuales);
     const r = pizarra?.r ?? [], ultimo = r[r.length - 1];
     const suyo = suPremio(!faltanPremios);
     if (ultimo === undefined || suyo) return suyo;
@@ -698,11 +707,12 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
       caras.mio({ titulo: t("jvTurno").replace("{n}", String((mios[0] ?? 0) + 1)), premio: "", linea: "" });
       return false;
     }
-    const premio = loQueSeLleva(s.datos.z ?? "", mios);
+    // De lo que ganó, lo que sigue siendo suyo. Si ya no le queda nada se nombra igual, y la línea de abajo dice qué pasó.
+    const quedan = meQuitaron() ? [] : mios.filter((k) => !meQuitaron(k)), sellado = s.datos.z ?? "", premio = loQueSeLleva(sellado, quedan.length ? quedan : mios);
     yaSalieron.add(yo);
     const duda = dudaDe(nombres, yo);
-    if (!meQuitaron()) anotarQueSalio(noche, yo, premio, duda, s.round);
-    caras.mio({ titulo: t("jvSaliste"), premio, linea: meMarcaron() ? "" : queHacer(duda, "jvSalisteB") });
+    if (quedan.length) anotarQueSalio(noche, yo, premio, duda, s.round, { lugares: quedan, sellado });
+    caras.mio({ titulo: t("jvSaliste"), premio, linea: !quedan.length || (pizarra?.r ?? []).includes(yo) ? "" : queHacer(duda, "jvSalisteB") });
     if (vestido || mios.length <= s.festejado) return true;
     s.festejado = mios.length;
     vibrar("cartel");

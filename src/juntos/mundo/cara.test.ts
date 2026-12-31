@@ -117,6 +117,13 @@ const mostrar = async (m: number, quien: string): Promise<void> => {
   await pasar(4_000);
 };
 
+/** La página recién abierta. */
+const ponerLaPagina = (): void => {
+  const pagina = new DOMParser().parseFromString(PAGINA, "text/html");
+  document.body.replaceChildren(...[...pagina.body.children].filter((x) => x.tagName !== "SCRIPT").map((x) => document.importNode(x, true)));
+  $("#stadium").style.display = "none";
+};
+
 beforeEach(() => {
   HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) { this.open = true; };
   HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) { this.open = false; this.dispatchEvent(new Event("close")); };
@@ -124,9 +131,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date", "performance"] });
   vi.setSystemTime(NACE - 60_000);
   localStorage.clear();
-  const pagina = new DOMParser().parseFromString(PAGINA, "text/html");
-  document.body.replaceChildren(...[...pagina.body.children].filter((x) => x.tagName !== "SCRIPT").map((x) => document.importNode(x, true)));
-  $("#stadium").style.display = "none";
+  ponerLaPagina();
   h.shows.length = 0;
   for (const f of [h.vibro, h.escena, h.foto, h.compartir, h.otraVez, irse, recargar]) f.mockReset();
   olvidarElReloj();
@@ -1094,6 +1099,113 @@ describe("quien llega tarde también dice quién es (#593)", () => {
     expect($("#vivo").textContent).not.toMatch(/Es tuyo|Ya ganaste/);
     expect(JSON.parse(localStorage.getItem("tinkazo.juntos.soy") ?? "{}")).not.toHaveProperty("salio");
     if (!sellado) expect($(".vv-escena").textContent).toContain("Tu premio se sorteó de nuevo porque no estabas.");
+  });
+
+  describe("a quien ganó dos premios, uno ya se le pagó y para el otro no estaba (#744)", () => {
+    const doble = [unico, ...NOMBRES], suyo = { i: "Lista001", k: "A".repeat(22), h: huellaDeLaLista(doble) };
+    // Con esa línea dos veces en la lista, el resultado se arma a mano: en este sorteo gana los dos.
+    const dos = Array.from({ length: 400 }, (_, i) => [...Array.from({ length: i % 7 }, (_x, k) => `Relleno ${i} ${k}`), ...doble]).find((l) => select(randomnessOf(h.firma), listHash(l), l.length, 2).every((i) => l[i] === unico)) as string[];
+    const quedaron = dos.filter((n) => n !== unico), T2: NonNullable<Pizarra["t"]> = { ...YA_SALIO.t, m: 2, w: 2, q: new Set(dos).size, z: PREMIOS, g: [[0, unico]] };
+    const loVioTodo = async (): Promise<void> => {
+      vi.setSystemTime(NACE + 90_000);
+      lista = dos;
+      escribe({ ...sellada({ x: "m", m: 2 }), q: dos.length, l: { ...suyo, h: huellaDeLaLista(dos) } });
+      abrir(unico);
+      await pasar(3_000);
+      $(".vv-cerrar")?.click();
+      if (marca()) $(".vv-gane").click();
+      for (const p of ["Bici", "Termo"]) expect($("#vivo").textContent).toContain(p);
+      $(".vv-premio .vv-cerrar")?.click();
+    };
+    const leQueda = (): void => {
+      expect(marca()).toBe(true);
+      $(".vv-gane").click();
+      expect(fiesta()).toBe(`¡Ganaste! ${unico}, Bici`);
+      $(".vv-premio .vv-cerrar").click();
+    };
+
+    it("mientras se arma el reemplazo y con él sellado, le queda el pagado y se le va solo el otro", async () => {
+      await loVioTodo();
+      escribe({ ...armando(quedaron), r: [unico], t: T2 });
+      await pasar(8_000);
+      vi.setSystemTime(roundTime(R + 200) * 1000 - 50_000);
+      escribe(otro(quedaron, { u: 1, v: [unico], f: [marcaDeQuitado(R, unico, 1)], t: T2 }));
+      await pasar(8_000);
+      expect(cara()).toBe("viaje");
+      leQueda();
+    });
+
+    it("con el teléfono apagado todo ese rato, igual", async () => {
+      await loVioTodo();
+      red = false;
+      await pasar(10_000);
+      vi.setSystemTime(roundTime(R + 200) * 1000 - 50_000);
+      escribe(otro(quedaron, { u: 1, f: [marcaDeQuitado(R, unico, 1)], t: { ...T2, i: "9", r: R + 60, w: 1, m: 1, g: [[0, quedaron[0] as string]] } }));
+      red = true;
+      await pasar(12_000);
+      leQueda();
+    });
+
+    it("si aparece antes, vuelve a tener los dos", async () => {
+      await loVioTodo();
+      escribe({ ...armando(quedaron), r: [unico], t: T2 });
+      await pasar(8_000);
+      escribe({ ...sellada({ x: "m", m: 2 }), q: dos.length, l: { ...suyo, h: huellaDeLaLista(dos) } });
+      await pasar(8_000);
+      $(".vv-cerrar")?.click();
+      if (marca()) $(".vv-gane").click();
+      for (const p of ["Bici", "Termo"]) expect($("#vivo").textContent).toContain(p);
+    });
+
+    /** El reemplazo ya se sorteó y la sala va por otro: del original queda solo la marca de ese premio. */
+    const yaVaPorOtro = (): Pizarra => ({ ...armando(quedaron), f: [marcaDeQuitado(R, unico, 1)], t: { ...T2, i: "9", r: R + 60, w: 1, m: 1, g: [[0, quedaron[0] as string]] } });
+    const anotado = (): Record<string, unknown> => JSON.parse(localStorage.getItem("tinkazo.juntos.soy") ?? "{}") as Record<string, unknown>;
+
+    it.each([["antes de saberlo", false], ["después de saberlo", true]])("si recarga la página %s, le queda solo el pagado: el otro no vuelve a salir como suyo", async (_, sabia) => {
+      await loVioTodo();
+      expect(anotado().premio).toMatch(/Bici.*Termo|Termo.*Bici/);
+      if (!sabia) cerrarJuntos();
+      escribe(yaVaPorOtro());
+      if (sabia) {
+        await pasar(8_000);
+        cerrarJuntos();
+      }
+      ponerLaPagina();
+      abrir();
+      await pasar(3_000);
+      leQueda();
+      expect(anotado()).toMatchObject({ salio: true, premio: "Bici", lugares: [0] });
+      // Si con el sorteo que sigue también se le va el otro, no le queda nada anotado.
+      $(".vv-gane").click();
+      vi.setSystemTime(roundTime(R + 200) * 1000 - 50_000);
+      escribe(otro(quedaron, { u: 1, f: [marcaDeQuitado(R, unico)] }));
+      await pasar(8_000);
+      expect([fiesta(), marca()]).toEqual(["", false]);
+      expect(anotado()).not.toHaveProperty("salio");
+    });
+
+    it("lo que quedó anotado sin decir de qué lugares era se olvida: no se sabe cuál le queda", async () => {
+      despues();
+      escribe(yaVaPorOtro());
+      localStorage.setItem("tinkazo.juntos.soy", JSON.stringify({ noche: "Noche001", nombre: unico, salio: true, premio: "Bici, Termo", ronda: R, t: Date.now() }));
+      abrir();
+      await pasar(3_000);
+      expect([marca(), fiesta()]).toEqual([false, ""]);
+      expect(anotado()).not.toHaveProperty("salio");
+    });
+
+    it("con el resultado todavía a la vista, marcada como que no está conserva el pagado, y si aparece tiene los dos", async () => {
+      await loVioTodo();
+      const aLaVista = (mas: Partial<Pizarra>): void => escribe({ ...sellada({ x: "m", m: 2 }), q: dos.length, l: { ...suyo, h: huellaDeLaLista(dos) }, ...mas });
+      aLaVista({ r: [unico], c: [0] });
+      await pasar(8_000);
+      leQueda();
+      expect($("#vivo").textContent).toContain("Te marcaron como que no estás.");
+      aLaVista({});
+      await pasar(8_000);
+      $(".vv-gane").click();
+      for (const p of ["Bici", "Termo"]) expect(fiesta()).toContain(p);
+    });
   });
 
   it("y si después gana en otro sorteo, ese premio sí es suyo", async () => {

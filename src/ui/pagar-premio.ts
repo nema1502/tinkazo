@@ -736,6 +736,8 @@ interface FormularioGuardado {
   enDuda: () => boolean;
   /** Si el pago de ese premio todavía necesita la cuenta que paga: se está mandando o quedó en duda. Pagado, ya no. */
   enUso: () => boolean;
+  /** Ese pago salió. */
+  pagado: () => boolean;
   /** La billetera con que se armó este formulario, si ya se sabe: con ella se mira un pago en camino aunque la página tenga otra. */
   billetera: () => Billetera | null;
   reabrir: () => void;
@@ -1183,6 +1185,7 @@ export function pagarPremioEn(ctx: ContextoDePago): ManejadorDePagar {
       retener: () => ocupado || enDuda !== null || hecho,
       enDuda: () => enDuda !== null,
       enUso: () => !hecho && (ocupado || enDuda !== null),
+      pagado: () => hecho,
       billetera: () => depsDeLaCuenta?.billetera ?? enDuda?.deps.billetera ?? null,
       reabrir: () => {
         alCambiarDeIdioma(pintar, form);
@@ -1441,6 +1444,7 @@ export function pagarPremioEn(ctx: ContextoDePago): ManejadorDePagar {
     }
   };
   manejador.enUso = (fila) => guardados.get(fila.puesto)?.enUso() ?? false;
+  manejador.pagado = (fila) => guardados.get(fila.puesto)?.pagado() ?? false;
   return manejador;
 }
 

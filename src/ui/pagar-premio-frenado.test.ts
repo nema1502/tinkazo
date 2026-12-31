@@ -396,7 +396,7 @@ describe("si el pago todavía necesita la cuenta que paga (#647)", () => {
     enviar(q<HTMLFormElement>(caja, "form"));
     await vi.waitFor(() => expect(mensaje(caja)).toBe(DUDA));
     expect(alTerminar).toEqual([true]);
-    expect(manejador.enUso?.(FILA)).toBe(true);
+    expect([manejador.enUso?.(FILA), manejador.pagado?.(FILA)]).toEqual([true, false]);
     botonCon(caja, "Volver a mirar")?.click();
     await vi.waitFor(() => expect(mensaje(caja)).toBe(NO_SALIO));
     expect(manejador.enUso?.(FILA)).toBe(false);
@@ -414,6 +414,7 @@ describe("si el pago todavía necesita la cuenta que paga (#647)", () => {
     enviar(q<HTMLFormElement>(caja, "form"));
     await vi.waitFor(() => expect(alTerminar).toHaveLength(1));
     expect(alTerminar).toEqual([false]);
+    expect(manejador.pagado?.(FILA)).toBe(true);
   });
 
   it.each(["", "piloto", "1"])("con el formulario cerrado mientras se paga, avisa al panel cuando el pago termina aunque no haya salido (ingreso propio %j)", async (ingreso) => {
