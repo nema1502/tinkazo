@@ -143,24 +143,29 @@
       "porque": "Es el nombre de tipo de archivo que el navegador responde si sabe grabar (video/mp4 con sus codecs). El punto y coma es parte del nombre del tipo, lo lee el navegador y no se muestra en pantalla."
     },
     {
-      "archivo": "src/games/tres/bolillas-3d-salar.ts",
+      "archivo": "src/games/tres/bolillas-3d-claro.ts",
       "contiene": "vec3",
-      "porque": "Son los programas de la placa de video que pintan el cielo, la sal y los vitrales de Bolillas, código y no texto. El punto y coma es parte de la sintaxis."
+      "porque": "Son los programas de la placa de video que pintan el cielo, los cerros y la tierra de Bolillas, código y no texto. El punto y coma es parte de la sintaxis."
     },
     {
-      "archivo": "src/games/tres/bolillas-3d-salar.ts",
+      "archivo": "src/games/tres/bolillas-3d-claro.ts",
       "contiene": "vec4( position",
-      "porque": "Es el programa de la placa de video que dice dónde cae cada punto del Salar, código y no texto. El punto y coma es parte de la sintaxis."
+      "porque": "Es el programa de la placa de video que dice dónde cae cada punto del cielo de Bolillas, código y no texto. El punto y coma es parte de la sintaxis."
+    },
+    {
+      "archivo": "src/games/tres/bolillas-3d-luces.ts",
+      "contiene": "float azar",
+      "porque": "Es el programa de la placa de video que hace el ruido de la tierra y las hojas de Bolillas, código y no texto. El punto y coma es parte de la sintaxis."
     },
     {
       "archivo": "src/games/tres/bolillas-3d-vidrio.ts",
       "contiene": "vec3",
-      "porque": "Son los programas de la placa de video que pintan el vidrio de las canicas y su sombra, código y no texto. El punto y coma es parte de la sintaxis."
+      "porque": "Son los programas de la placa de video que pintan el vidrio de las bolillas y su luz, código y no texto. El punto y coma es parte de la sintaxis."
     },
     {
       "archivo": "src/games/tres/bolillas-3d.ts",
       "contiene": "gl_",
-      "porque": "Es el programa de la placa de video que dibuja el polvo de sal, código y no texto. El punto y coma es parte de la sintaxis."
+      "porque": "Es el programa de la placa de video que dibuja los pedacitos de tierra, código y no texto. El punto y coma es parte de la sintaxis."
     },
     {
       "archivo": "src/games/tres/sapo-3d-fuente.ts",

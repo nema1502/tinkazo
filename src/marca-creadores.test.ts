@@ -184,7 +184,7 @@ describe("lo que se baja en el sitio nuevo", () => {
       const subtitulos = [...doc.querySelectorAll<HTMLAnchorElement>('#cr-guiones a[download$=".srt"]')];
       expect(subtitulos).toHaveLength(SELECTOR.length * 2);
       const bolillas = subtitulos.find((a) => a.download === "tinkazo-subtitulos-bolillas-es.srt")!;
-      expect(decodeURIComponent(bolillas.href)).toContain("Cada canica es una persona");
+      expect(decodeURIComponent(bolillas.href)).toContain("En ese hoyo entra una sola bolilla");
       expect([...doc.querySelectorAll(".cr-nombre")].map((e) => e.textContent)).toContain("Bolillas");
       expect(doc.querySelector("[data-i=crB]")).not.toBeNull();
     } finally {

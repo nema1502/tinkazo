@@ -1,13 +1,10 @@
 import { Color, InstancedMesh, MathUtils, Matrix4, Mesh, PerspectiveCamera, Quaternion, Scene, ShaderMaterial, Vector3, type BufferGeometry, type Material, type Object3D } from "three";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { writeStory } from "../drama";
-import { azarDe, sembrar } from "../pixi/kit/azar";
-import type { Contexto } from "../pixi/kit/tipos";
 import { coloresCanica, vidrioDePersona } from "../pixi/bolillas-arte";
-import { planBolillas, type Datos } from "../pixi/bolillas-plan";
+import { bolillaDe, estanciaDe, type Datos } from "../pixi/bolillas-plan";
+import { planDePrueba } from "../pixi/bolillas-de-prueba";
 import { golpesDePremios } from "../pixi/kit/golpes";
 import { crearMira, enPantalla } from "./bolillas-3d-mira";
-import { armarCoreografia } from "./bolillas-3d-vuelos";
 import { DE_FIESTA, type ConFiesta, type MundoDeFiesta } from "./fiesta";
 import { ALTO_DE_ALGUIEN, tomaDe } from "./fiesta/pasos";
 import type { Gente } from "./gente/gente";
@@ -35,19 +32,12 @@ vi.mock("./gente/gente", async (original) => {
   };
 });
 const { fabrica } = await import("./bolillas-3d");
-const { armarGente, clavesDelSalar } = await import("./bolillas-3d-gente");
+const { armarGente, clavesDeLaRonda, crearAndares } = await import("./bolillas-3d-gente");
 const { moldesGuardados } = await import("./gente/gente");
 const { Basura } = await import("./motor");
 type Entrada = import("./bolillas-3d").EntradaBolillas;
 
-function datosDe(n: number, premios: number, s = 5): Datos {
-  const rng = sembrar(s), ronda = String(s).padStart(8, "0").repeat(8);
-  const ctx: Contexto = {
-    nombres: Array.from({ length: n }, (_, i) => `Persona ${i + 1}`), ganadores: Array.from({ length: premios }, (_, i) => (s + i) % n), ronda, rng, idioma: "es",
-    txt: (clave) => clave, azar: (e) => azarDe(ronda, e), historia: (actores, ganador) => writeStory(rng, actores, ganador),
-  };
-  return planBolillas(ctx).datos;
-}
+const datosDe = (n: number, premios: number, s = 5): Datos => planDePrueba(n, premios, s).datos;
 
 const ajustes = (nivel: Nivel3D): Ajustes3D => ({ nivel, pixelRatio: 1, sombras: nivel === "alta" ? "mapa" : nivel === "media" ? "ovalo" : "no", particulas: 1, antialias: true });
 
@@ -74,7 +64,7 @@ const vivas = () => salas.filter((x) => x.viva);
 /** Cuántos muñecos están en la escena. */
 const seVen = (escena: Scene): number => vivas().reduce((a, x) => { let esta = false; escena.traverse((o) => { esta ||= o === x.gente.malla; }); return a + (esta ? x.gente.cuantos : 0); }, 0);
 const mallas = (o: Object3D): Mesh<BufferGeometry, Material>[] => { const out: Mesh<BufferGeometry, Material>[] = []; o.traverse((x) => { if (x instanceof Mesh) out.push(x); }); return out; };
-/** Las canicas: la malla de copias con el remolino. */
+/** Las bolillas: la malla de copias con el remolino. */
 const canicas = (escena: Scene) => mallas(escena).find((x) => x instanceof InstancedMesh && x.material instanceof ShaderMaterial && x.material.fragmentShader.includes("refract")) as InstancedMesh<BufferGeometry, ShaderMaterial>;
 
 beforeEach(() => { for (const x of vivas()) x.gente.destruir(); salas.length = 0; });
@@ -91,7 +81,7 @@ describe("todos se ven", () => {
     }
   });
 
-  it("con más, las que el aparato aguanta, y siempre las doce que juegan en el círculo", () => {
+  it("con más, las que el aparato aguanta, y siempre las doce que tiran de a una", () => {
     const cuantas = (nivel: Nivel3D): number => {
       const m = montar(nivel, datosDe(200, 2));
       m.cuadro(0);
@@ -101,33 +91,38 @@ describe("todos se ven", () => {
     };
     expect([cuantas("alta"), cuantas("media")]).toEqual([200, 200]);
     expect([cuantas("baja"), cuantas("minima")]).toEqual([108, 60]);
-    // El bloque de quien no se dibuja tampoco está: ni entero ni como una lámina.
-    const m = montar("minima", datosDe(200, 2)), lugar = new Matrix4(), mide = new Vector3();
-    m.cuadro(0);
-    const bloques = mallas(m.escena).find((x) => x instanceof InstancedMesh && x.geometry.type === "BoxGeometry") as InstancedMesh;
-    let enteros = 0, vacios = 0;
-    for (let i = 0; i < bloques.count; i++) {
-      bloques.getMatrixAt(i, lugar);
-      mide.set(...([0, 4, 8] as const).map((k) => Math.hypot(lugar.elements[k] as number, lugar.elements[k + 1] as number, lugar.elements[k + 2] as number)) as [number, number, number]);
-      if (Math.min(mide.x, mide.y, mide.z) > 0.01) enteros++;
-      else if (mide.length() < 1e-6) vacios++;
-    }
-    // Los doce de la ronda salen de la sal cuando bajan a jugar.
-    expect([enteros, enteros + vacios]).toEqual([48 + 12, 212]);
+  });
+});
+
+describe("el hoyo", () => {
+  it("con más de doce es ancho mientras tiran los grupos, y se achica a la vista antes de tirar de a uno", () => {
+    const d = datosDe(30, 1), m = montar("media", d);
+    const ancho = (): number => {
+      const cuenco = mallas(m.escena).find((x) => x.geometry.getAttribute("position").count === 19 * 56) as Mesh<BufferGeometry>, p = cuenco.geometry.getAttribute("position");
+      let borde = 0, arriba = -9;
+      for (let i = 0; i < p.count; i++) if (p.getY(i) > arriba) [arriba, borde] = [p.getY(i), Math.hypot(p.getX(i), p.getZ(i))];
+      return borde;
+    };
+    m.cuadro(1);
+    const antes = ancho();
+    m.cuadro(d.tTroya + 0.2);
+    expect(ancho()).toBeLessThan(antes * 0.8);
     m.vista.destruir();
   });
 });
 
 describe("lo que se mueve en cada cuadro", () => {
-  it("con doscientas personas ningún cuadro mueve a todas las gradas, y lo que no se movió no vuelve a subir a la placa", () => {
+  it("con doscientas personas ningún cuadro mueve a todos los que miran, y lo que no se movió no vuelve a subir a la placa", () => {
     for (const [nivel, tope] of [["media", 12], ["baja", 6]] as const) {
       const d = datosDe(200, 1), m = montar(nivel, d);
-      m.cuadro(1);
+      // Ya tiraron los grupos: los demás miran sentados.
+      const desde = d.tTroya + 1;
+      m.cuadro(desde);
       const gradas = vivas().filter((x) => x.gente.cuantos !== 12);
       let peor = 0, todas = 0;
       for (let f = 1; f <= 60; f++) {
         const antes = gradas.map((x) => x.subidas);
-        m.cuadro(1 + f / 60);
+        m.cuadro(desde + f / 60);
         const van = gradas.filter((x, i) => x.subidas > (antes[i] as number)).length;
         peor = Math.max(peor, van);
         todas += van;
@@ -139,43 +134,12 @@ describe("lo que se mueve en cada cuadro", () => {
   });
 });
 
-describe("el golpe", () => {
-  it("quienes miran se corren en cada cuadro, y cada quien con su bloque de sal", () => {
-    const d = datosDe(40, 1), m = montar("media", d), lugar = new Matrix4();
-    const bloques = (): number[] => {
-      const son = mallas(m.escena).find((x) => x instanceof InstancedMesh && x.geometry.type === "BoxGeometry") as InstancedMesh, out: number[] = [];
-      for (let i = 12; i < son.count; i++) {
-        son.getMatrixAt(i, lugar);
-        // El de quien bajó a jugar está hundido.
-        if (Math.hypot(...([4, 5, 6] as const).map((k) => lugar.elements[k] as number)) > 0.01) out.push(lugar.elements[12] as number);
-      }
-      return out;
-    };
-    const pies = (): number[] => vivas().filter((x) => x.gente.cuantos !== 12).flatMap(({ gente }) => Array.from({ length: gente.cuantos }, (_, i) => gente.agarre(i, "cabeza", new Matrix4()).elements[12] as number));
-    m.cuadro(d.duracion, 0.01);
-    const antes = bloques();
-    let previa = pies();
-    expect(antes).toHaveLength(28);
-    for (let tr = 0.1; tr < 0.5; tr += 1 / 60) {
-      m.cuadro(d.duracion + tr, tr);
-      const ahora = pies();
-      expect(ahora, `a los ${tr.toFixed(2)}`).not.toEqual(previa);
-      previa = ahora;
-    }
-    m.cuadro(d.duracion + 2, 2);
-    const despues = bloques(), gente = pies();
-    expect(Math.max(...despues.map((x, i) => Math.abs(x - (antes[i] as number))))).toBeGreaterThan(0.3);
-    despues.forEach((x, i) => expect(Math.abs(x - (gente[i] as number)), `el bloque ${i}`).toBeLessThan(0.12));
-    m.vista.destruir();
-  });
-});
-
-describe("la canica de quien gana", () => {
+describe("la bolilla de quien gana", () => {
   it("sube al puño por el costado: nunca le pasa por delante de los ojos", () => {
     const lugar = new Matrix4(), punto = new Vector3();
     for (const [w, h, top, bottom, k] of [[1366, 768, 60, 655, 1.07], [390, 844, 100, 731, 0.93]] as const) for (const premios of [1, 3]) for (const s of [3, 5]) {
       const d = datosDe(18, premios, s), m = montar("media", d), p = { w, h, k, top, bottom }, parada = w < h, mira = crearMira(d, p), en = golpesDePremios(premios, d.n).en;
-      const g = armarGente(d, armarCoreografia(d, parada), clavesDelSalar(Array.from({ length: d.n }, (_, i) => `Persona ${i + 1}`), d.n), parada, { ronda: "lejos", gradas: "muylejos" });
+      const g = armarGente(d, clavesDeLaRonda(Array.from({ length: d.n }, (_, i) => `Persona ${i + 1}`), d.n), parada, { cerca: "lejos", lejos: "muylejos" });
       m.tamano(w, h);
       let miradas = 0;
       for (let tr = 0; tr < 2.6; tr += 1 / 30) {
@@ -202,36 +166,80 @@ describe("la canica de quien gana", () => {
   });
 });
 
-describe("el golpe de varios, con más de sesenta", () => {
-  it("las gradas bajan de a poco, cada quien pegado a su bloque de sal en todos los cuadros", () => {
-    const d = datosDe(200, 3), m = montar("media", d), lugar = new Matrix4(), mide = new Vector3(), pone = new Vector3(), gira = new Quaternion();
-    /** Lo alto del bloque y de la cabeza de cada quien que mira, en el orden de la lista. */
-    const altos = (): { bloque: number; cabeza: number }[] => {
-      const son = mallas(m.escena).find((x) => x instanceof InstancedMesh && x.geometry.type === "BoxGeometry") as InstancedMesh, bloques: number[] = [];
-      for (let i = 12; i < son.count; i++) {
-        son.getMatrixAt(i, lugar);
-        lugar.decompose(pone, gira, mide);
-        if (mide.y > 0.01) bloques.push(mide.y);
-      }
-      const cabezas = vivas().filter((x) => x.gente.cuantos !== 12).flatMap(({ gente }) => Array.from({ length: gente.cuantos }, (_, i) => gente.agarre(i, "cabeza", new Matrix4()).elements[13] as number));
-      expect(cabezas).toHaveLength(188);
-      expect(bloques).toHaveLength(188);
-      return bloques.map((bloque, i) => ({ bloque, cabeza: cabezas[i] as number }));
-    };
-    m.cuadro(d.duracion, 0.01);
-    const antes = altos(), sobre = antes.map((x) => x.cabeza - x.bloque);
-    let previa = antes;
-    for (let tr = 0.1; tr < 0.5; tr += 1 / 60) {
-      m.cuadro(d.duracion + tr, tr);
-      const ahora = altos();
-      ahora.forEach((x, i) => {
-        expect(x.bloque, `el bloque ${i} a los ${tr.toFixed(2)}`).toBeLessThanOrEqual((previa[i] as typeof x).bloque + 1e-6);
-        // La cabeza se mueve un poco con la postura: nunca tanto como para despegarse del bloque.
-        expect(Math.abs(x.cabeza - x.bloque - (sobre[i] as number)), `la persona ${i} a los ${tr.toFixed(2)}`).toBeLessThan(0.08);
-      });
-      previa = ahora;
+/** Lo que hay pintado en la tierra en este cuadro: qué es cada cosa y dónde va. */
+const enLaTierra = (escena: Scene): { que: number; seVe: number; x: number; z: number }[] => {
+  const malla = mallas(escena).find((x) => x instanceof InstancedMesh && x.geometry.getAttribute("forma")) as InstancedMesh, f = malla.geometry.getAttribute("forma"), m = new Matrix4(), p = new Vector3();
+  return Array.from({ length: malla.count }, (_, i) => {
+    malla.getMatrixAt(i, m);
+    p.setFromMatrixPosition(m);
+    return { que: f.getX(i), seVe: f.getY(i), x: p.x, z: p.z };
+  });
+};
+
+describe("el final", () => {
+  it("quien perdió el último tiro queda a oscuras al lado del hoyo: la luz es de quien gana", () => {
+    for (const s of [3, 5, 6]) {
+      const d = datosDe(12, 1, s), m = montar("media", d), luces = (t: number): number => {
+        m.cuadro(t);
+        return enLaTierra(m.escena).filter((x) => x.que === 1 && x.seVe > 0.3 && Math.hypot(x.x, x.z) < 0.75).length;
+      };
+      expect(luces(d.final.tCae - 0.1), `ronda ${s}`).toBe(2);
+      expect(luces(d.final.tCae + 0.35 * d.E), `ronda ${s}`).toBe(1);
+      m.vista.destruir();
     }
-    expect(Math.max(...antes.map((x, i) => x.bloque - (previa[i] as typeof x).bloque))).toBeGreaterThan(0.3);
+  });
+
+  it("con varios premios, cada bolilla que gana cae en su lugar del hoyo: ninguna atraviesa a otra", () => {
+    const lugar = new Matrix4(), a = new Vector3(), escala = new Vector3();
+    for (const premios of [2, 3, 5, 8, 11]) for (const s of [2, 5]) {
+      const d = datosDe(12, premios, s), m = montar("media", d), en = golpesDePremios(premios, d.n).en;
+      let peor = { cuanto: 0, tr: 0 };
+      for (let tr = 0; tr < Math.max(...en) + 0.3; tr += 1 / 60) {
+        m.cuadro(d.duracion + tr, tr);
+        // Las que todavía están en la tierra: las del borde y las que caen con su golpe, hasta que suben a la mano.
+        const hay = d.final.quienes.filter((i) => { const pasa = tr - (en[d.ganadores.indexOf(i)] ?? Infinity); return pasa <= 0.16; }).map((i) => {
+          canicas(m.escena).getMatrixAt(i, lugar);
+          return { p: a.setFromMatrixPosition(lugar).clone(), r: escala.setFromMatrixColumn(lugar, 0).length() };
+        });
+        hay.forEach((x, i) => hay.slice(i + 1).forEach((y) => { const cuanto = 1 - x.p.distanceTo(y.p) / (x.r + y.r); if (cuanto > peor.cuanto) peor = { cuanto, tr }; }));
+      }
+      // Caían todas al mismo punto. Con once bajan nueve juntas a un hoyo donde entran justas: ahí se rozan.
+      expect(peor.cuanto, `${premios} premios, ronda ${s}, a los ${peor.tr.toFixed(2)}`).toBeLessThan(premios > 8 ? 0.25 : 0.16);
+      m.vista.destruir();
+    }
+  });
+
+  it("con el golpe, del hoyo se abre una flor con los colores de las bolillas que pinta la tierra y el pasto. Antes del golpe, nada", () => {
+    for (const n of [2, 12, 30]) {
+      const d = datosDe(n, 1), m = montar("media", d), petalos = (t: number, tr: number) => {
+        m.cuadro(t, tr);
+        return enLaTierra(m.escena).filter((x) => x.que === 4);
+      };
+      expect(petalos(d.duracion - 0.01, 0), `${n} personas`).toHaveLength(0);
+      const abierta = petalos(d.duracion + 1, 1.5);
+      expect(abierta.length, `${n} personas`).toBeGreaterThanOrEqual(12);
+      expect(Math.max(...abierta.map((x) => Math.hypot(x.x, x.z))), `${n} personas`).toBeGreaterThan(1.2);
+      m.vista.destruir();
+    }
+  });
+});
+
+describe("la bolilla que vuelve a la mano", () => {
+  it("no cruza sola por el aire: se achica donde quedó y crece con su dueño", () => {
+    const d = datosDe(12, 1, 3), m = montar("media", d), andar = crearAndares(d, false), lugar = new Matrix4(), p = new Vector3(), escala = new Vector3();
+    let miradas = 0;
+    for (const x of d.tiros.filter((y) => y.seVa >= 0)) for (let t = x.t; t < x.t + 1.4 * d.E; t += 0.03 * d.E) {
+      const b = bolillaDe(d, x.seVa, t);
+      if (b.donde !== "aLaMano" || !b.p) continue;
+      m.cuadro(t);
+      canicas(m.escena).getMatrixAt(x.seVa, lugar);
+      p.setFromMatrixPosition(lugar);
+      if (b.u < 0.5) expect(Math.hypot(p.x - b.p.x, p.z - b.p.y)).toBeLessThan(1e-6);
+      else { const q = andar(x.seVa, t).en; expect(Math.hypot(p.x - q.x, p.z - q.z)).toBeLessThan(0.75 * q.alto); }
+      expect(escala.setFromMatrixColumn(lugar, 0).length()).toBeLessThan(0.086);
+      miradas++;
+    }
+    expect(miradas).toBeGreaterThan(40);
     m.vista.destruir();
   });
 });
@@ -267,25 +275,23 @@ describe("la fiesta", () => {
     return (m.vista as typeof m.vista & ConFiesta).fiesta!({ ganadores: d.ganadores, retrato: false })!;
   };
 
-  it("quien se fue a la tarima o a las gradas no deja su sombra en la sal, y quien sigue ahí conserva la suya", () => {
+  it("quien se fue a la tarima no deja su sombra en la tierra, y quien sigue ahí conserva la suya", () => {
     const d = datosDe(12, 3), m = montar("media", d), F = abrir(m, d);
     const ovalos = (): number => {
-      const enSal = mallas(m.escena).find((x) => x instanceof InstancedMesh && x.geometry.getAttribute("forma")) as InstancedMesh, f = enSal.geometry.getAttribute("forma");
-      return Array.from({ length: enSal.count }, (_, i) => f.getX(i)).filter((que) => que === 2).length;
+      const enTierra = mallas(m.escena).find((x) => x instanceof InstancedMesh && x.geometry.getAttribute("forma")) as InstancedMesh, f = enTierra.geometry.getAttribute("forma");
+      return Array.from({ length: enTierra.count }, (_, i) => f.getX(i)).filter((que) => que === 2).length;
     };
-    const c = armarCoreografia(d, false), enElPiso = c.enLaRonda.filter((_, i) => c.enRondaAbierta(i, 2).y < 0.1);
-    expect(enElPiso.length).toBeGreaterThan(1);
-    expect(ovalos()).toBe(enElPiso.length);
-    F.gente!.sacar(enElPiso[0]!);
+    expect(ovalos()).toBe(12);
+    F.gente!.sacar(d.ganadores[0]!);
     m.cuadro(d.duracion, 2);
-    expect(ovalos()).toBe(enElPiso.length - 1);
-    for (const persona of c.enLaRonda) F.gente!.sacar(persona);
+    expect(ovalos()).toBe(11);
+    for (let i = 0; i < 12; i++) F.gente!.sacar(i);
     m.cuadro(d.duracion, 2);
     expect(ovalos()).toBe(0);
     m.vista.destruir();
   });
 
-  it("cada quien lleva su canica aunque haya ganado en otro premio, y quien ya no está en la lista, una por puesto", () => {
+  it("cada quien lleva su bolilla aunque haya ganado en otro premio, y quien ya no está en la lista, una por puesto", () => {
     const d = datosDe(12, 1), m = montar("media", d), F = abrir(m, d), ultima = d.ganadores[0]!, antes = (ultima + 1) % d.n;
     const color = (k: number, persona: number): number => {
       const a = (F.obsequio!(k, persona)!.cosa as InstancedMesh).geometry.getAttribute("cuerpo");
@@ -324,18 +330,19 @@ describe("otra pantalla u otra calidad", () => {
     m.vista.destruir();
   });
 
-  it("al girar, el Tunupa y la isla se acomodan a la pantalla nueva", () => {
-    const m = montar("media", datosDe(8, 1)), cielo = () => mallas(m.escena).find((x) => x.material instanceof ShaderMaterial && x.material.uniforms.uJunta) as Mesh<BufferGeometry, ShaderMaterial>;
-    const isla = () => mallas(m.escena).find((x) => x.scale.x === 17) as Mesh;
-    m.cuadro(1);
-    const ancha = [cielo().material.uniforms.uJunta?.value, isla().position.x];
+  it("al girar, el cielo, el pasto y el banco se acomodan a la pantalla nueva, y quien ya tiró sigue en el pasto", () => {
+    const d = datosDe(8, 1), m = montar("media", d), cielo = () => mallas(m.escena).find((x) => x.material instanceof ShaderMaterial && x.material.uniforms.uMide) as Mesh<BufferGeometry, ShaderMaterial>;
+    const pasto = () => mallas(m.escena).filter((x) => x instanceof InstancedMesh && x.count === 760).map((x) => [...(x as InstancedMesh).instanceMatrix.array.slice(0, 64)])[0];
+    const t = d.final.t - 0.2;
+    m.cuadro(t);
+    const ancha = [cielo().material.uniforms.uMide?.value, pasto()];
     m.tamano(390, 844);
-    m.cuadro(1.1);
-    expect(cielo().material.uniforms.uJunta?.value).toBe(2);
-    expect(Math.abs(isla().position.x)).toBeLessThan(Math.abs(ancha[1] as number) * 0.6);
-    m.tamano(844, 390);
-    m.cuadro(1.2);
-    expect([cielo().material.uniforms.uJunta?.value, isla().position.x]).toEqual(ancha);
+    m.cuadro(t);
+    expect([cielo().material.uniforms.uMide?.value, pasto()]).not.toEqual(ancha);
+    expect(d.finalistas.filter((i) => estanciaDe(d, i, t).ahora.donde === "pasto")).toHaveLength(6);
+    m.tamano(1366, 768);
+    m.cuadro(t);
+    expect([cielo().material.uniforms.uMide?.value, pasto()]).toEqual(ancha);
     m.vista.destruir();
   });
 
@@ -357,8 +364,8 @@ describe("otra pantalla u otra calidad", () => {
   });
 
   it("si las sombras pasan a óvalos en el medio, entra la de cada uno", () => {
-    const d = datosDe(12, 1), m = montar("alta", d), enSal = () => mallas(m.escena).find((x) => x instanceof InstancedMesh && x.geometry.getAttribute("forma")) as InstancedMesh, t = (d.tiros.at(-1)?.t ?? 0) - 0.5;
-    const ovalos = (): number => { const f = enSal().geometry.getAttribute("forma"); let n = 0; for (let i = 0; i < enSal().count; i++) if (f.getX(i) === 2) n++; return n; };
+    const d = datosDe(12, 1), m = montar("alta", d), enTierra = () => mallas(m.escena).find((x) => x instanceof InstancedMesh && x.geometry.getAttribute("forma")) as InstancedMesh, t = (d.tiros.at(-1)?.t ?? 0) - 0.5;
+    const ovalos = (): number => { const f = enTierra().geometry.getAttribute("forma"); let n = 0; for (let i = 0; i < enTierra().count; i++) if (f.getX(i) === 2) n++; return n; };
     m.cuadro(t);
     expect(ovalos()).toBe(0);
     for (const nivel of ["media", "baja", "minima"] as const) {
@@ -369,7 +376,7 @@ describe("otra pantalla u otra calidad", () => {
     m.vista.destruir();
   });
 
-  it("lo que se reemplaza se suelta entero: las canicas, su forma y sus programas", () => {
+  it("lo que se reemplaza se suelta entero: las bolillas, su forma y sus programas", () => {
     const m = montar("media", datosDe(12, 1)), sueltos: string[] = [];
     m.cuadro(1);
     const c = canicas(m.escena);

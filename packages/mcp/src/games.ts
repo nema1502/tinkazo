@@ -42,8 +42,8 @@ const labels: Partial<Record<Game, { es: Label; en: Label }>> = {
     en: ["The Toborochi", "The wind loosens the flowers and a hummingbird finds the winning one."],
   },
   bolillas: {
-    es: ["Bolillas", "Las canicas se sacan del círculo por turnos sobre el salar."],
-    en: ["Bolillas", "Marbles take turns knocking each other out of a circle on the salt flats."],
+    es: ["Bolillas", "Hay un hoyo donde entra una sola bolilla, y gana quien se queda en el hoyo."],
+    en: ["Bolillas", "One hole, room for just one marble, and whoever stays in the hole wins."],
   },
 };
 

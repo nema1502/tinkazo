@@ -43,9 +43,9 @@ describe.each(["es", "en"] as const)("las guías de la fiesta (%s)", (i) => {
     expect(todo.search(antes)).toBeLessThan(todo.search(es ? /Tocá Sortear/ : /Tap Draw/));
   });
 
-  it.each(["tombola-con-nombres", "premios-para-sorteos"])("en %s la foto de Bolillas tiene los nombres junto a las canicas, y quien no la ve también lo sabe", (ruta) => {
+  it.each(["tombola-con-nombres", "premios-para-sorteos"])("en %s la foto de Bolillas tiene los nombres junto a la gente, y quien no la ve también lo sabe", (ruta) => {
     const foto = guia(ruta, i).querySelector('img[src="/blog/juegos/bolillas.webp"]');
-    expect(foto?.getAttribute("alt")).toMatch(es ? /cada una con el nombre de una persona/ : /each with a person's name/);
+    expect(foto?.getAttribute("alt")).toMatch(es ? /tira su bolilla .*cada una con su nombre/ : /flicks a glass marble .*each with their name/);
   });
 
   it("la carrera dice qué cuenta la tira, que empieza en la largada, y su total es el de la tabla", () => {
