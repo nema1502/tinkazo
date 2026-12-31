@@ -537,6 +537,25 @@ describe("mundoShow", () => {
     expect(listo).toBe(1);
   });
 
+  it("con poca gente, en los juegos sin su plan aparte, corona a la vez que la sala y no antes", async () => {
+    const [{ mundoShow }, { segundosDelShow }, { WINNER_HOLD }, hora] = await Promise.all([import("./index"), import("../../state"), import("../overlay"), import("../en-hora")]);
+    const corono = (): boolean => document.getElementById("race-canvas")?.dataset.corona !== undefined;
+    for (const juego of ["wheel", "trompo", "pinata", "sapo"] as const) for (const tarde of [0, 20]) {
+      // Lo de la sala, sin la tarjeta ni la cuenta. Ella corona tres segundos antes de cerrarse.
+      const dura = segundosDelShow("normal", juego, 3, 1, true) - 3.5 - 3, empezo = ahora;
+      let listo = 0;
+      // Quien llega tarde entra por donde va, en la misma hora.
+      hora.pedirHorario({ inicio: empezo - tarde * 1000, alcanzar: true });
+      await mundoShow(juego, NOMBRES.slice(0, 3), [1], beacon, () => listo++, dura);
+      let t = tarde;
+      for (; t < 90 && !corono(); t += 0.1) correr(0.1);
+      expect(t, `${juego}, ${tarde}`).toBeGreaterThan(dura - WINNER_HOLD - 0.4);
+      expect(t, `${juego}, ${tarde}`).toBeLessThan(dura - WINNER_HOLD + 0.6);
+      correr(10);
+      expect(listo).toBe(1);
+    }
+  });
+
   it("dura lo mismo a 60 y a 8 cuadros por segundo", async () => {
     const duran: number[] = [];
     for (const porSegundo of [60, 8]) {

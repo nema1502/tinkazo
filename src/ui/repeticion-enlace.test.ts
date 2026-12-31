@@ -48,6 +48,26 @@ it("recargar la página entre un premio y otro no pierde con qué juegos se vio"
   anotarEscena(d, "wheel", { lugar: 1, anteriores: [1] });
   d = guardar(d);
   expect(separarShow(await leer(await enlaceConShow(p, d, base))).show).toBe("1:race.1:wheel.0");
+  // Cuánto duró el show de la sala viaja al lado, y no queda en el comprobante. Normal no se escribe: es lo que se entiende sin nada.
+  const epico = separarShow(await leer(await enlaceConShow(p, d, base, undefined, "epico")));
+  expect([epico.ritmo, "ritmo" in epico.proof]).toEqual(["epico", false]);
+  expect(await enlaceConShow(p, d, base, undefined, "normal")).toBe(await enlaceConShow(p, d, base));
+});
+
+it("lo que duró la sala viaja aunque no se sepa con qué juegos se vio, o falten premios", async () => {
+  const d = { winners: [2, 1] };
+  const leido = async () => { const { show, ritmo, proof } = separarShow(await leer(await enlaceConShow(p, d, base, undefined, "epico"))); return [show, ritmo, "ritmo" in proof]; };
+  expect(await leido()).toEqual([undefined, "epico", false]);
+  anotarEscena(d, "race", { lugar: 2 });
+  expect(await leido()).toEqual([undefined, "epico", false]);
+});
+
+it("con una lista tan grande que el enlace ya se pasa, el juego y lo que duró van igual", async () => {
+  const names = Array.from({ length: 1500 }, (_, i) => `Persona ${(i * 7919 + 104729).toString(36)}${((i * 15485863) % 999983).toString(36)}`), proof = { ...p, names }, d = { winners: [700] };
+  anotarEscena(d, "sapo", {});
+  expect((await proofUrl(proof, base)).length).toBeGreaterThan(8000);
+  const { show, ritmo } = separarShow(await leer(await enlaceConShow(proof, d, base, undefined, "rapido")));
+  expect([show, ritmo]).toEqual(["1:sapo.0", "rapido"]);
 });
 
 it("todos los juegos del selector se pueden volver a ver", () => {

@@ -52,6 +52,30 @@ describe("el reloj del show con horario", () => {
     expect(j.t()).toBeCloseTo(1 / 1.5, 4);
   });
 
+  it("sin hora fijada arranca en su primer cuadro, y quien se va y vuelve lo encuentra donde va", () => {
+    const j = juego();
+    pedirHorario({ inicio: 0, desdeQueArranca: true, alcanzar: true });
+    // Nada lo apura mientras se arma.
+    expect(horarioPedido()).toBeNull();
+    const r = relojDelShow(tomarHorario()!.horario, { ritmo: 1 });
+    r.cuadro(8_000, j.paso, () => false);
+    expect([j.t(), r.estado.tardeAlArrancar]).toEqual([0, 0]);
+    r.cuadro(8_050, j.paso, () => false);
+    r.esconder(8_100);
+    r.mostrar(18_000);
+    for (let i = 0; i < 20; i++) r.cuadro(18_000 + i, j.paso, () => false);
+    expect(j.t()).toBeCloseTo(10.019, 2);
+  });
+
+  it("si ya se sabe desde cuándo, el primer cuadro que llega tarde no lo hace empezar de cero", () => {
+    const j = juego();
+    pedirHorario({ inicio: 0, desdeQueArranca: true, desdeCuando: () => 1_000, alcanzar: true });
+    expect(horarioPedido()).toBeNull();
+    const r = relojDelShow(tomarHorario()!.horario, { ritmo: 1 });
+    for (let i = 0; i < 20; i++) r.cuadro(21_000 + i, j.paso, () => false);
+    expect(j.t()).toBeCloseTo(20.019, 2);
+  });
+
   it("cuenta desde la hora fijada, no desde el primer cuadro: unas décimas tarde se saltan", () => {
     const j = juego();
     const r = relojDelShow({ inicio: 0 }, { ritmo: 1 });

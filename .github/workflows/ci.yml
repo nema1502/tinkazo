@@ -328,6 +328,10 @@ jobs:
       # principales, en seis entradas del sitio, y uno que no baja nunca tiene que terminar en el aviso, sin dar vueltas.
       - name: Un corte mientras carga se cura solo
         run: node scripts/check-carga.mjs --dist dist-cara-nombres --rapido
+      # Abrir un comprobante es ver su show (docs/ux.md, principio 12): el enlace como lo abre cualquiera, hasta que corona. Sin la red de
+      # prueba, que se borra entera cada tanto.
+      - name: Un comprobante abre con su show y no dice antes quién ganó
+        run: timeout 420s node scripts/check-verificacion.mjs --solo V7 --dist dist-cara-nombres
       # Un aviso alto o crítico en una dependencia de producción frena `calidad` y con ella `web` (issue 273). Las de
       # desarrollo no viajan al sitio ni a los servicios y no se miran acá. Va al final para que los tipos, la construcción
       # y las comprobaciones de arriba se vean siempre. La base de avisos cambia sola: un aviso nuevo frena el primer pedido

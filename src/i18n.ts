@@ -3017,7 +3017,6 @@ export const T: Record<Lang, Dict> = {
     vEsperaSinShow: "Quedate, aparece solo.",
     // Lo mismo, con el número todavía lejos: la página sigue esperando, y no manda a nadie a volver después.
     vEsperaLejos: "Sale a las {h}. Si dejás esta página abierta, lo ves apenas salga.",
-    vVerQuien: "Ver quién ganó",
     vSuplente: "Suplente", vSuplentes: "Suplentes", vSuplentesCuantos: "{n} suplentes",
     vVerdictWaiting: "El número todavía no salió",
     vVerdictWaitingDetail: "El número que decide este sorteo sale a las {h}. Volvé a abrir el enlace después.",
@@ -6602,7 +6601,6 @@ export const T: Record<Lang, Dict> = {
     // The same, when the link has no show: what comes up is who won.
     vEsperaSinShow: "Stay, it shows up by itself.",
     vEsperaLejos: "It comes out at {h}. Keep this page open and you will see it right away.",
-    vVerQuien: "See who won",
     vSuplente: "Alternate", vSuplentes: "Alternates", vSuplentesCuantos: "{n} alternates",
     vVerdictWaiting: "The number isn't out yet",
     vVerdictWaitingDetail: "The number that decides this draw comes out at {h}. Open the link again after that.",

@@ -3,11 +3,11 @@ import { beforeEach, expect, it, vi } from "vitest";
 import type { Revision } from "../protocol/verificacion";
 import { app, lugarDelShow } from "../state";
 
-const motor = vi.hoisted(() => ({ pixi: vi.fn(), mundo: vi.fn(), tarjeta: vi.fn(), poner: vi.fn(), sacar: vi.fn(), viene: vi.fn(), empieza: vi.fn(), termina: vi.fn(), musica: vi.fn(), hoja: vi.fn(), escena: vi.fn(), gente: vi.fn(), dibujar: vi.fn() }));
+const motor = vi.hoisted(() => ({ pixi: vi.fn(), mundo: vi.fn(), tarjeta: vi.fn(), poner: vi.fn(), sacar: vi.fn(), viene: vi.fn(), empieza: vi.fn(), termina: vi.fn(), listo: vi.fn(), musica: vi.fn(), hoja: vi.fn(), escena: vi.fn(), gente: vi.fn(), dibujar: vi.fn() }));
 vi.mock("./show/show", () => ({ dibujarLaGente: motor.dibujar }));
 vi.mock("../music", async (de) => ({ ...(await de<object>()), startMusic: motor.musica }));
 vi.mock("../games/engine", async (de) => ({ ...(await de<object>()), usePixi: () => true }));
-vi.mock("../games/pixi", () => ({ playPixi: motor.pixi }));
+vi.mock("../games/pixi", () => ({ playPixi: motor.pixi, preloadPixi: motor.listo }));
 vi.mock("../games/mundo", () => ({ mundoShow: motor.mundo }));
 vi.mock("./hoja-de-la-herramienta", () => ({ traerLaHojaDeLaHerramienta: async () => (await motor.hoja(), { poner: motor.poner, sacar: motor.sacar }) }));
 vi.mock("./gamecard", async (de) => ({ ...(await de<object>()), showGameCard: motor.tarjeta }));
@@ -226,13 +226,33 @@ it("la tarjeta y la escena de quien ganó también dicen que es una repetición"
   await fin;
 });
 
+it("sin Saltar, el foco va a la tarjeta apenas se deja ver: escondida, el navegador no se lo da", async () => {
+  queCorre();
+  const tarjeta = document.createElement("div"), enfoca = vi.spyOn(tarjeta, "focus");
+  tarjeta.className = "game-card";
+  tarjeta.style.visibility = "hidden";
+  motor.tarjeta.mockImplementation(() => (document.body.append(tarjeta), { ready: Promise.resolve(), hide: () => tarjeta.remove(), update: () => undefined }));
+  const fin = reproducir([unJuego]);
+  await vi.waitFor(() => expect(motor.pixi).toHaveBeenCalledTimes(1));
+  expect(enfoca).not.toHaveBeenCalled();
+  tarjeta.style.visibility = "";
+  await vi.waitFor(() => expect(document.activeElement).toBe(tarjeta));
+  tarjeta.style.color = "red";
+  await new Promise((r) => setTimeout(r));
+  expect(enfoca).toHaveBeenCalledTimes(1);
+  equis();
+  await fin;
+});
+
 it("solo pide la pantalla completa si alguien tocó para verlo", async () => {
-  for (const enVivo of [true, false]) {
+  const funcion = { alAbrir: () => undefined, alAchicar: () => document.querySelector("main") as HTMLElement, alVolver: () => undefined };
+  for (const solo of [true, false]) {
     queCorre();
     completa.mockClear();
-    const fin = reproducir([{ ...sorteo, enVivo }]);
+    const fin = reproducir([unJuego], null, undefined, solo ? funcion : null);
     await vi.waitFor(() => expect(motor.pixi).toHaveBeenCalled());
-    expect(completa.mock.calls.length > 0, `enVivo ${enVivo}`).toBe(!enVivo);
+    expect(completa.mock.calls.length > 0, `solo ${solo}`).toBe(!solo);
+    (document.getElementById("race-canvas") as HTMLElement).dataset.corona = "1";
     (document.querySelector(".rep-x") as HTMLElement).click();
     await fin;
     motor.pixi.mockReset();
@@ -307,6 +327,44 @@ it("si lo único que falta son los muñecos arranca igual, como el ejemplo", asy
   await vi.waitFor(() => expect(motor.pixi).toHaveBeenCalledTimes(1));
   equis();
   await fin;
+});
+
+it("lo que se dice antes no le gasta su tiempo: quien llega con la sala en marcha entra igual por donde va", async () => {
+  const { roundTime, QUICKNET } = await import("../protocol/quicknet"), { tomarHorario } = await import("../games/en-hora"), ronda = 32254977;
+  vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ round: ronda + 5 })));
+  expect(roundTime(ronda + 5) - roundTime(ronda)).toBe(5 * QUICKNET.period);
+  motor.listo.mockImplementation(() => new Promise((ya) => setTimeout(ya, 120)));
+  queCorre();
+  const alTapar = vi.fn(), pagina = document.querySelector("main") as HTMLElement;
+  const fin = reproducir([{ ...unJuego, r: { ...r, ronda, veredicto: "verde" } as Revision }], null, 700, { antes: () => new Promise((ya) => setTimeout(ya, 800)), alTapar, alAbrir: () => undefined, alAchicar: () => pagina, alVolver: () => undefined });
+  await vi.waitFor(() => expect(motor.pixi).toHaveBeenCalledTimes(1), { timeout: 5000 });
+  expect(alTapar).toHaveBeenCalledTimes(1);
+  expect(motor.tarjeta).not.toHaveBeenCalled();
+  expect((performance.now() - tomarHorario()!.horario.inicio) / 1000).toBeGreaterThan(8);
+  (document.getElementById("race-canvas") as HTMLElement).dataset.corona = "1";
+  equis();
+  expect(await fin).toBe(true);
+  vi.unstubAllGlobals();
+});
+
+it("sin placa de video y con la sala jugando, el mundo dura lo que dura el juego de ella. Una repetición, lo suyo", async () => {
+  const { duraEnLaSala } = await import("./donde-va"), { forzarRitmo } = await import("../state"), ronda = 32254977;
+  motor.pixi.mockReturnValue(false);
+  motor.mundo.mockImplementation((_g, _n, _w, _b, fin) => {
+    (document.getElementById("race-canvas") as HTMLElement).dataset.corona = "1";
+    fin();
+  });
+  const funcion = { alAbrir: () => undefined, alAchicar: () => document.querySelector("main") as HTMLElement, alVolver: () => undefined }, duro: number[] = [];
+  for (const desde of [0, 500]) {
+    vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ round: ronda + desde })));
+    await reproducir([{ r: { ...r, nombres: ["Ana", "Beto", "Dani"], ganadores: [1], ronda, veredicto: "verde" } as Revision, plan: [{ juego: "wheel", puestos: [0] }], premio: "Termo", ritmo: "epico" }], null, undefined, funcion);
+    duro.push(motor.mundo.mock.calls.at(-1)![5]);
+  }
+  forzarRitmo("epico");
+  expect(duro).toEqual([duraEnLaSala("wheel", 3, 1), 0]);
+  expect(duro[0]).toBeGreaterThan(35);
+  forzarRitmo(null);
+  vi.unstubAllGlobals();
 });
 
 it("mientras se espera el número ya se dibuja a la gente", async () => {

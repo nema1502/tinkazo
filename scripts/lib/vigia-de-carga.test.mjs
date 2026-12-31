@@ -249,6 +249,13 @@ describe("el vigía de la carga", () => {
     expect("typeof window[a]?.[b]").toMatch(nueva["?."]);
   });
 
+  it("deja dicho qué trae la dirección antes del primer cuadro: Comprobar sin un sorteo no muestra su telón", async () => {
+    for (const [hash, trae] of [["#zAbc", "z"], ["#rAbc", "r"], ["#publico/testnet/x/1", "p"], ["", "undefined"]]) {
+      const p = await abrir({ url: `https://tinkazo.app/verificar.html${hash}`, pagina: "/verificar.html" });
+      expect(p.d.documentElement.dataset.trae, hash).toBe(trae);
+    }
+  });
+
   it("la página del celular de quien participa queda como estaba, y las de lectura se leen aunque falte su JavaScript", () => {
     expect(conVigia(PAGINA, "/participar.html")).toBe(PAGINA);
     expect(PAGINAS_DE_LECTURA).toContain("juegos");

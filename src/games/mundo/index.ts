@@ -30,8 +30,11 @@ export function precargarMundo(juego: Game, oscuro: boolean): void {
  * quien ganó ya elegido, llama a `done` siempre, sale todo de la ronda (nada de `Math.random`), respeta el mudo, el movimiento
  * reducido, la duración elegida, la tarjeta de cómo se juega y la hora fija de la sala (`en-hora.ts`), así también se ve en el
  * celular de quien mira.
+ *
+ * `dura`: lo que dura el juego de la sala, con quien ganó a la vista, en segundos, si la sala lo está jugando. Los juegos sin su plan
+ * aparte llevan acá una ronda que con poca gente es mucho más corta: va más despacio, y corona a la vez que la sala y no antes.
  */
-export async function mundoShow(game: Game, nombres: string[], ganadores: readonly number[], beacon: Beacon, done: () => void): Promise<void> {
+export async function mundoShow(game: Game, nombres: string[], ganadores: readonly number[], beacon: Beacon, done: () => void, dura = 0): Promise<void> {
   if (skipMotion()) {
     done();
     return;
@@ -45,7 +48,7 @@ export async function mundoShow(game: Game, nombres: string[], ganadores: readon
   const conHora = tomarHorario();
   const F = tiemposDelGolpe(ronda.arco, ronda.golpeEn);
   setGameLength(ronda.duracion, WINNER_HOLD + F.placa, ronda.normal);
-  const ritmo = paceFactor();
+  const ritmo = Math.max(paceFactor(), (dura - WINNER_HOLD - F.placa) / ronda.duracion);
 
   const estadio = $("stadium"), lienzo = $("race-canvas"), relator = $("commentary"), lector = $("commentary-sr");
   const oscuro = showDeNoche();

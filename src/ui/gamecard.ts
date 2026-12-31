@@ -480,7 +480,8 @@ export function showGameCard(
   // tecla no sigue de largo: ni hace scroll ni aprieta otra cosa, ni cierra la
   // espera en grande que queda debajo mientras se graba.
   const tecla = (e: KeyboardEvent): void => {
-    if (e.key !== "Enter" && e.key !== " " && e.key !== "Escape") return;
+    // Con el show en chico (`show-en-chico.ts`) el teclado es de la página.
+    if ((e.key !== "Enter" && e.key !== " " && e.key !== "Escape") || document.body.dataset.showChico) return;
     // El botón del sonido está adentro de la tarjeta: con el foco en él, Enter y espacio lo aprietan a él.
     if (e.key !== "Escape" && e.target instanceof Element && e.target.closest("#st-sound")) return;
     e.preventDefault();

@@ -7,9 +7,10 @@ const TOPE_MS = 20_000;
  * La hoja de la herramienta, para una página que no la lleva (Comprobar, el evento): el estadio y la tarjeta del juego se visten con ella.
  *
  * Baja sin aplicarse, y quien la pide la pone recién con la página tapada: si no, a la página de abajo le cambiaría la cara delante de quien
- * la mira. Va primera, como en la herramienta, así las demás le ganan igual que allá. Al terminar se saca y la página queda como estaba.
+ * la mira. Va primera, como en la herramienta, así las demás le ganan igual que allá. Al terminar se saca y la página queda como estaba. Con
+ * el show en chico se quita un rato, y se vuelve a poner sin bajarla de nuevo.
  */
-export async function traerLaHojaDeLaHerramienta(): Promise<{ poner(): void; sacar(): void }> {
+export async function traerLaHojaDeLaHerramienta(): Promise<{ poner(): void; quitar(): void; sacar(): void }> {
   const hoja = document.createElement("link");
   hoja.rel = "stylesheet";
   hoja.media = "not all";
@@ -28,5 +29,5 @@ export async function traerLaHojaDeLaHerramienta(): Promise<{ poner(): void; sac
     hoja.remove();
     throw e;
   }
-  return { poner: () => void (hoja.media = "all"), sacar: () => hoja.remove() };
+  return { poner: () => void (hoja.media = "all"), quitar: () => void (hoja.media = "not all"), sacar: () => hoja.remove() };
 }

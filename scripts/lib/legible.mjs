@@ -88,7 +88,7 @@ export const PAGINAS = [
   ["como-funciona", "/como-funciona.html"],
   ["marca", "/marca.html"],
   ["lista", "/lista.html"],
-  ["verificar", "/verificar.html#{LIBRE}"],
+  ["verificar", "/verificar.html?instant=1#{LIBRE}"],
   ["evento", "/evento.html#{EVENTO}"],
   ["c", "/c.html"],
   ["vivo", "/vivo.html"],

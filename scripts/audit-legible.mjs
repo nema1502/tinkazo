@@ -206,7 +206,7 @@ async function paginas(browser, pantalla, tema) {
   for (const [pagina, ruta] of PAGINAS) {
     if (soloPaginas.length && !soloPaginas.includes(pagina)) continue;
     const [camino, hash] = rutaDe(ruta).split("#");
-    const url = `${base}${camino}?theme=${tema}&lang=es${hash ? `#${hash}` : ""}`;
+    const url = `${base}${camino}${camino.includes("?") ? "&" : "?"}theme=${tema}&lang=es${hash ? `#${hash}` : ""}`;
     const page = await abrir(browser, tamano, url);
     try {
       await page.waitFor("document.readyState === 'complete'", 30_000);

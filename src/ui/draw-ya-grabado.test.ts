@@ -351,7 +351,7 @@ describe("un sorteo ya grabado por otro", () => {
     // Pide abrir el comprobante de este sorteo (en otra pestaña, o en la misma si el navegador no la abre) una sola vez, y
     // la herramienta no rehace nada: el mismo sello y el mismo botón.
     expect(h.abrir).toHaveBeenCalledTimes(1);
-    expect(h.abrir).toHaveBeenCalledWith("https://comprobante.test/#1");
+    expect(h.abrir).toHaveBeenCalledWith("https://comprobante.test/?terminar#1");
     expect(state.app.frozen).toBe(sello);
     expect(boton().textContent).toBe(T.es.drawConsultar);
   });

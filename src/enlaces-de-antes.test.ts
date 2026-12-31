@@ -143,6 +143,8 @@ afterEach(() => {
   history.replaceState(null, "", "/");
 });
 
+// Sin placa de video el show no llega, y sin show quién ganó no se dice (docs/ux.md, principio 12). Acá se da por visto.
+vi.mock("./ui/reproducir-show", () => ({ reproducir: async () => true, adelantar: () => undefined }));
 const texto = (id: string): string => document.getElementById(id)?.textContent ?? "";
 
 /** Lo que tiene que decir verificar.html: quién ganó, con la cuenta rehecha, y la lista entera. */
