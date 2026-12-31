@@ -94,7 +94,7 @@ const SALTOS: Readonly<Record<string, readonly (readonly [salto: string, porque:
   "src/verify-v3.ts": [["recargarPagina", "toque"], ["recargarPagina", "toque"]],
   // Terminar un sorteo pendiente: un segundo después del toque.
   // Probar de nuevo, cuando la página del enlace sin nombres no bajó, y la de siempre.
-  "src/verify.ts": [["recargarPagina", "toque"], ["recargarPagina", "toque"]],
+  "src/verify.ts": [["recargarPagina", "toque"], ["recargarPagina", "toque"], ["recargarPagina", "toque"]],
   "src/version-nueva.ts": [["recargarPagina", "toque"]],
   // Recargar, el botón de su aviso. El vigía nunca recarga por su cuenta.
   "src/vigia-de-carga.js": [["location.reload()", "toque"]],

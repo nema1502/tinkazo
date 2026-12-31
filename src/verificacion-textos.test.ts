@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import vectors from "../docs/vectors.json";
 import { T } from "./i18n";
+import { TEXTOS_EN_MARCHA } from "./en-marcha-textos";
 import { TEXTOS_DE_OTRO_SORTEO } from "./otro-sorteo-textos";
 import { TEXTOS_MODO_OFICIAL } from "./i18n-modo-oficial";
 import { TEXTOS_DE_LA_NOCHE } from "./noche-textos";
@@ -25,7 +26,7 @@ describe("las claves de texto de la verificación", () => {
   it("el código pide claves, y todas existen en español y en inglés", () => {
     expect(claves.size).toBeGreaterThan(40);
     // Los de la noche completa a la vista no van en el diccionario de la herramienta: bajan con su código (`noche-textos.ts`).
-    const de = (l: "es" | "en", k: string): unknown => T[l][k] ?? TEXTOS_DE_LA_NOCHE[l][k] ?? TEXTOS_DE_OTRO_SORTEO[l][k];
+    const de = (l: "es" | "en", k: string): unknown => T[l][k] ?? TEXTOS_DE_LA_NOCHE[l][k] ?? TEXTOS_DE_OTRO_SORTEO[l][k] ?? (TEXTOS_EN_MARCHA[l] as Record<string, string>)[k];
     const faltan = [...claves].filter((k) => typeof de("es", k) !== "string" || typeof de("en", k) !== "string");
     expect(faltan).toEqual([]);
   });

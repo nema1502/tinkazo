@@ -1,17 +1,19 @@
 import "../iconos.css";
 import "./reproducir-show.css";
 import type { Revision } from "../protocol/verificacion";
-import { app, CUENTA_SECONDS, conCuenta, forceMotion, hayCadenaEnElShow, setCardSeconds, setLugarDelShow, setNumerosDelShow, setShowGate, setShowJunto, setYaContaron, skipMotion, type Beacon, type Frozen } from "../state";
+import { app, CUENTA_SECONDS, conCuenta, forceMotion, forzarRitmo, hayCadenaEnElShow, motionReduced, setCardSeconds, setLugarDelShow, setNumerosDelShow, setShowGate, setShowJunto, setYaContaron, skipMotion, type Beacon, type Frozen, type Game, type Pace } from "../state";
+import { aLaVista, plazoALaVista } from "../a-la-vista";
 import { getLang } from "../idioma";
-import { alCambiarElSonido, audio, beep, isMuted, note, sonidoDelJuego, soundLabel, toggleSound, unlockAudioOnGesture, usarElDelToque } from "../sound";
+import { alCambiarElSonido, audio, beep, isMuted, note, silenciarPorAhora, sonidoDelJuego, soundLabel, toggleSound, unlockAudioOnGesture, usarElDelToque } from "../sound";
 import { startMusic, stopMusic } from "../music";
-import { cerrarElShow } from "../games/en-hora";
+import { cerrarElShow, pedirHorario } from "../games/en-hora";
 import { seguirEnPantallaCompleta, skipGame } from "../games/overlay";
-import { usePixi } from "../games/engine";
+import { preloadGame, usePixi } from "../games/engine";
 import { conTope, TOPE_DEL_3D } from "../games/tope-del-3d";
 import { modesVisible } from "../modos/bandera";
 import { seCuentaPorPersona } from "../participaciones";
 import { crearAtrasCierra, type AtrasCierra } from "./atras-cierra";
+import { dondeVa, horaSinPasarse } from "./donde-va";
 import { iniciarControlesDelEstadio } from "./estadio-controles";
 import { CARD_SECONDS, showGameCard } from "./gamecard";
 import { traerLaHojaDeLaHerramienta } from "./hoja-de-la-herramienta";
@@ -24,6 +26,7 @@ import { pasarEnCuadritos } from "./show/cuadritos";
 import { aLoSumo, ESPERA_DE_LA_DEMO_MS, ESPERA_DE_LA_GENTE_MS, esperarALaGente, esperarElShow, pantallaDelShow, vieneUnShow } from "./show/enganche";
 import { showSinGanadores } from "./show-sin-ganadores";
 import { sonidoAMano } from "./sonido-a-mano";
+import { ponerEnChico } from "./show-en-chico";
 import { frenarElToqueDeMas, TOQUE_DE_MAS_MS } from "./toque-de-mas";
 
 type Escena = ReturnType<typeof escenas>[number];
@@ -37,6 +40,25 @@ export interface SorteoAVer {
   readonly suplentes?: readonly number[];
   /** Arranca con el número recién salido: no es una repetición, y no lo dice. */
   readonly enVivo?: boolean;
+  /** El enlace no dice con qué juego se vio: es uno que se eligió acá, y no se dice que sea una repetición. */
+  readonly elegido?: boolean;
+  /** Cuánto dura el show de la sala, si el enlace lo dice. */
+  readonly ritmo?: Pace;
+}
+
+/**
+ * El show de quien todavía no sabe quién ganó (docs/ux.md, principio 12). Arranca solo y es una función que ya empezó: la equis, Escape y
+ * Atrás no la terminan. Sigue en chico en la página, viva y callada, y se vuelve a ella en el punto donde va. Termina cuando corona.
+ */
+export interface Funcion {
+  /** Con todo listo y la página todavía a la vista: lo que haya que decir antes de que empiece. */
+  antes?(): Promise<void>;
+  /** El show ya se ve: se va lo que la página mostraba mientras llegaba. Corre con la pantalla tapada. */
+  alAbrir(): void;
+  /** Se achicó: la página lo dice y devuelve el lugar donde se sigue viendo. */
+  alAchicar(volver: () => void): HTMLElement;
+  /** Volvió a la pantalla entera. */
+  alVolver(): void;
 }
 
 const LLAMA = `<span class="wm-llama" aria-hidden="true"><svg viewBox="-1 -3 24 28"><path d="M2 11h16v7H2zM15 3h4v10h-4zM14 0h8v4h-8zM20-2h2v3h-2zM3 18h2.5v6H3zM8 18h2.5v6H8zM12.500 18H15v6h-2.500zM16 18h2.500v6H16zM0 9h3v4H0z"/></svg></span>`;
@@ -137,8 +159,18 @@ let saliendo: Promise<unknown> = Promise.resolve();
 /** Atrás cierra la repetición en vez de irse de la página. Uno solo: el paso que sobra se gasta después de cerrar. */
 let atras: AtrasCierra | null = null, cerrarLaDeAhora: (() => void) | null = null;
 
-/** Un juego, igual que en la herramienta (`playGame` en `draw.ts`): la tarjeta, el 3D y la escena de quien ganó. Se cumple cuando se cerró. */
-async function jugar({ r, premio, suplentes = [], enVivo }: SorteoAVer, { juego, puestos }: Escena, vistos: readonly number[], beacon: Beacon, salida: Salida): Promise<void> {
+/** Lo más que se espera para saber la hora de verdad. */
+const ESPERA_DE_LA_HORA_MS = 4000;
+/** Lo más que se tapa a un show mientras se pone al día. Pasado esto se ve igual, terminando de alcanzarse. */
+const PONERSE_AL_DIA_MS = 12_000;
+/** El juego que ya empezó: desde cuándo, qué hacer cuando va por donde tiene que ir, y `largo`: ya está en marcha, y empieza a contar ese tope. */
+interface Empezado { readonly inicio: number; readonly largo: () => void; readonly listo: () => void }
+
+/**
+ * Un juego, igual que en la herramienta (`playGame` en `draw.ts`): la tarjeta, el 3D y la escena de quien ganó. Se cumple cuando se cerró.
+ * El que ya empezó va sin tarjeta y se pone al día (`games/en-hora.ts`). `sola`: nadie tocó para verlo.
+ */
+async function jugar({ r, premio, suplentes = [] }: SorteoAVer, { juego, puestos }: Escena, vistos: readonly number[], beacon: Beacon, salida: Salida, sola: boolean, va: Empezado | null): Promise<void> {
   const nombres = r.nombres, total = r.ganadores.length, solo = puestos.length === 1 && total > 1, juntos = !solo && total > 1;
   const ganan = puestos.map((k) => r.ganadores[k] as number), anteriores = vistos.map((k) => r.ganadores[k] as number), lugares = vistos.map((k) => k + 1);
   const sin = showSinGanadores(nombres, ganan, anteriores), pixi = usePixi(true);
@@ -154,13 +186,14 @@ async function jugar({ r, premio, suplentes = [], enVivo }: SorteoAVer, { juego,
   pantallaDelShow()?.empieza({ nombres, ganadores: ganan, premio, total, vistos, ...(solo ? { lugar } : juntos ? { lugares: puestos } : {}), turnos: false, stand: false, sinResultado: true, ...(suplentes.length ? { suplentes } : {}) });
   sonidoDelJuego(juego);
   const cuenta = conCuenta() ? CUENTA_SECONDS : 0, ya = quienesYaGanaron(nombres, anteriores, sin.names, seCuentaPorPersona(nombres, modesVisible()));
-  const card = skipMotion() ? null : showGameCard(juego, lista.names.length, ganan.length, cuenta, (n) => beep(note(n > 1 ? 12 : 15), 0.16, "triangle", 0.07), solo ? premioSellado(premio, lugar - 1) : premio,
+  const card = va || skipMotion() ? null : showGameCard(juego, lista.names.length, ganan.length, cuenta, (n) => beep(note(n > 1 ? 12 : 15), 0.16, "triangle", 0.07), solo ? premioSellado(premio, lugar - 1) : premio,
     undefined, false, undefined, false, pixi, hayCadenaEnElShow(),
     solo ? { lugar, total, ...ya } : juntos ? { lugar: 0, total, ...ya, premios: puestos.map((k) => premioSellado(premio, k)), ...(puestos.includes(0) ? {} : { sinElPrimero: true }) } : undefined);
-  setCardSeconds(card ? CARD_SECONDS : 0);
-  setYaContaron(card !== null && cuenta > 0);
+  // El que entra por la mitad no ve la tarjeta ni la cuenta, pero la sala sí las tuvo: el juego va a la misma velocidad que el de ella.
+  setCardSeconds(card || va ? CARD_SECONDS : 0);
+  setYaContaron((card !== null || va !== null) && cuenta > 0);
   // El que arrancó solo no la pide: nadie tocó para verlo, y el navegador pondría su aviso en medio del show.
-  if (card && !enVivo) pedirPantallaCompleta();
+  if (card && !sola) pedirPantallaCompleta();
   // Con la repetición cerrada la tarjeta también se va, y el juego que estaba detrás no larga.
   const larga = card ? new Promise<void>((ya) => void card.ready.then(() => { if (!salida.cerrada) ya(); })) : null;
   // Prender el sonido con el juego en marcha trae también su música. En la herramienta lo hace quien acompaña (`musica/acompanar.ts`).
@@ -168,6 +201,14 @@ async function jugar({ r, premio, suplentes = [], enVivo }: SorteoAVer, { juego,
     if (!isMuted() && !yaSeDijo()) startMusic(parseInt(beacon.randomness.slice(8, 16), 16));
   });
   let armado: Promise<void> = Promise.resolve();
+  if (va) {
+    let poniendose = false;
+    pedirHorario({ inicio: va.inicio, alcanzar: true }, {
+      alPonerseAlDia: (en) => void ((poniendose = en) || va.listo()),
+      alArrancar: () => (va.largo(), queueMicrotask(() => poniendose || va.listo())),
+      alCoronar: va.listo,
+    });
+  }
   try {
     await Promise.race([salida.alCerrar, new Promise<void>((cerrado, mal) => {
       const elMundo = async (): Promise<void> => {
@@ -176,17 +217,19 @@ async function jugar({ r, premio, suplentes = [], enVivo }: SorteoAVer, { juego,
         if (!salida.cerrada) await m.mundoShow(juego, sin.names, sin.winners, beacon, cerrado);
       };
       const elJuego = async (): Promise<void> => {
-        if (!pixi) return elMundo();
+        // Quien pidió menos movimiento lo ve en el mundo quieto: la misma función, sin cámaras ni sacudidas.
+        if (!pixi || motionReduced()) return elMundo();
         setShowGate(larga);
         const hasta = performance.now() + TOPE_DEL_3D, m = await conTope(import("../games/pixi").catch(() => null), TOPE_DEL_3D, null);
         if (salida.cerrada) return;
         if (!m || !(await m.playPixi(juego, lista.names, lista.winners, beacon, cerrado, Math.max(0, hasta - performance.now()), () => !salida.cerrada))) await elMundo();
       };
       armado = elJuego();
-      armado.catch(mal);
+      armado.then(va?.largo, mal);
     })]);
   } finally {
     dejarDeOir();
+    if (va) pedirHorario(null);
     if (salida.cerrada) {
       cerrarElShow(true);
       saliendo = armado.catch(() => undefined).then(() => {
@@ -203,14 +246,14 @@ async function jugar({ r, premio, suplentes = [], enVivo }: SorteoAVer, { juego,
     // La escena de quien ganó se cierra un instante después.
     pantallaDelShow()?.termina();
   }
-  await new Promise((listo) => setTimeout(listo));
 }
 
-/** Baja lo que hace falta para mostrar el show y dibuja a su gente, sin tocar la página. Lo que no baje se pide otra vez al mostrarlo. */
-export function adelantar(nombres: readonly string[]): void {
+/** Baja lo que hace falta para mostrar el show, con su juego si ya se sabe cuál, y dibuja a su gente, sin tocar la página. Lo que no baje se pide otra vez al mostrarlo. */
+export function adelantar(nombres: readonly string[], juego: Game | null = null, premios = 1): void {
   void traerLaHojaDeLaHerramienta().then((hoja) => hoja.sacar()).catch(() => undefined);
   if (mundoActivo()) void import("./show/show").then((m) => m.dibujarLaGente(nombres)).catch(() => undefined);
-  if (usePixi(true)) void import("../games/pixi").catch(() => undefined);
+  if (juego && !motionReduced()) preloadGame(juego, nombres.length, premios, nombres);
+  else if (usePixi(true)) void import("../games/pixi").catch(() => undefined);
 }
 
 /**
@@ -225,6 +268,10 @@ function oirAtrasSinToque(cerrar: () => void): () => void {
   return () => vigia.destroy();
 }
 
+/** Baja el juego por el que se va a entrar, con todo lo suyo. Falso si no bajó. */
+const queEste = (juego: Game, nombres: readonly string[]): Promise<boolean> =>
+  (usePixi(true) && !motionReduced() ? import("../games/pixi").then((m) => m.preloadPixi(juego, nombres)) : import("../games/mundo")).then(() => true, () => false);
+
 /** Lo más que se espera, si no se pide otra cosa: más que todo lo que baja, que ya trae sus topes. */
 const LLEGA_EN_MS = 60_000;
 
@@ -233,15 +280,17 @@ const LLEGA_EN_MS = 60_000;
  * revisión, y del enlace solo con qué juego se vio. Se cierra cuando se quiera, con la equis, Escape o Atrás, y ahí no empieza ningún otro.
  * Al cerrar, la página queda exactamente como estaba. Falso si se cerró sin haber visto quién ganó en el último juego.
  *
- * `llegaEn`: en cuántos milisegundos tiene que estar listo para tapar la página. Si no llega, falla sin haber tocado nada. Si lo único que
+ * `llegaEn`: en cuántos milisegundos con la página a la vista tiene que estar listo para taparla. Si no llega, falla sin haber tocado nada. Si lo único que
  * falta son los muñecos arranca igual, como el ejemplo.
+ *
+ * `funcion`: quien lo mira todavía no sabe quién ganó. Cerrarlo antes no lo termina, lo achica.
  */
-export async function reproducir(sorteos: readonly SorteoAVer[], sonido: AudioContext | null = null, llegaEn = LLEGA_EN_MS): Promise<boolean> {
+export async function reproducir(sorteos: readonly SorteoAVer[], sonido: AudioContext | null = null, llegaEn = LLEGA_EN_MS, funcion: Funcion | null = null): Promise<boolean> {
   usarElDelToque(sonido);
   await saliendo;
   const { body } = document, mundo = mundoActivo(), antes = { ...app }, conElMundo = body.dataset.mundo;
-  const hasta = performance.now() + llegaEn, queda = (): number => Math.max(0, hasta - performance.now()), viene = traerLaHojaDeLaHerramienta();
-  const hoja = await conTope(viene, queda(), null);
+  const plazo = plazoALaVista(llegaEn), { queda } = plazo, viene = traerLaHojaDeLaHerramienta();
+  const hoja = await plazo.dentro(viene, null);
   if (!hoja) {
     void viene.then((tarde) => tarde.sacar()).catch(() => undefined);
     throw new Error("El show tarda en llegar");
@@ -250,14 +299,22 @@ export async function reproducir(sorteos: readonly SorteoAVer[], sonido: AudioCo
   telon.className = "st-telon";
   let avisar = (): void => undefined;
   const salida: Salida = { cerrada: false, ultimo: false, vio: false, alCerrar: new Promise((ya) => (avisar = ya)) };
-  const cerrar = (): void => {
+  const terminar = (): void => {
     if (!salida.cerrada) salida.vio = salida.ultimo && yaSeDijo();
     salida.cerrada = true;
     avisar();
   };
-  const enVivo = sorteos.every((s) => s.enVivo), arriba = loDeArriba(cerrar, enVivo), freno = frenarElToqueDeMas();
+  /** En chico, en la página: cómo sacarlo de ahí. */
+  let chico: (() => void) | null = null, termino = false;
+  const cerrar = (): void => {
+    if (!funcion || (salida.ultimo && yaSeDijo())) terminar();
+    else if (!chico && !salida.cerrada) void pasar(() => void (salida.cerrada || termino || chico || achicar(funcion)));
+  };
+  const enVivo = sorteos.every((s) => s.enVivo), arriba = loDeArriba(cerrar, sorteos.every((s) => s.enVivo || s.elegido)), freno = frenarElToqueDeMas();
   // Antes que la tarjeta y la escena, que con esas teclas saltan o cierran solo lo suyo.
   const conTeclas = (e: KeyboardEvent): void => {
+    // En chico el teclado es de la página: ni la tarjeta ni el juego, que siguen atrás, toman nada.
+    if (chico) return e.stopImmediatePropagation();
     // Con el foco en la equis, Enter y espacio la aprietan a ella: el clic lo hace el navegador.
     if ((e.key === "Enter" || e.key === " ") && e.target instanceof Node && arriba.contains(e.target)) return e.stopImmediatePropagation();
     if (e.key !== "Escape") return;
@@ -271,45 +328,107 @@ export async function reproducir(sorteos: readonly SorteoAVer[], sonido: AudioCo
     }
   });
   let quietos: Element[] = [], donde = 0, dejarDeOirAtras = (): void => undefined;
-  const tapar = (): void => {
-    donde = scrollY;
+  /** La página de abajo deja su lugar a la pantalla entera. */
+  const cubrir = (): void => {
+    // Quien todavía no sabe quién ganó vuelve arriba, donde sale el festejo, aunque al recargar la página se haya abierto más abajo.
+    donde = funcion ? 0 : scrollY;
     hoja.poner();
-    estadio.before(telon);
-    body.append(arriba);
-    body.dataset.repitiendo = "1";
-    decirQueEs.observe(body, { childList: true });
-    addEventListener("keydown", conTeclas, true);
     cerrarLaDeAhora = cerrar;
     atras ??= crearAtrasCierra("repeticion", () => (cerrarLaDeAhora?.(), false), { sinHuerfanos: true });
     atras.abrir();
     dejarDeOirAtras = oirAtrasSinToque(cerrar);
     // Lo de abajo no se toca ni se lee mientras tanto.
-    quietos = [...body.children].filter((e) => e !== estadio && e !== telon && e !== arriba && !e.hasAttribute("inert") && !e.matches("script, style, .sg-cuadritos"));
+    // La tarjeta y la escena de quien ganó son del show: al volver pueden estar ya puestas, y se tocan.
+    quietos = [...body.children].filter((e) => e !== estadio && e !== telon && e !== arriba && !e.hasAttribute("inert") && !e.matches("script, style, .sg-cuadritos, .game-card, .sg"));
     for (const e of quietos) e.setAttribute("inert", "");
   };
-  const destapar = (): void => {
+  const descubrir = (): void => {
     for (const e of quietos) e.removeAttribute("inert");
+    cerrarLaDeAhora = null;
+    dejarDeOirAtras();
+    atras?.cerrar();
+  };
+  const tapar = (): void => {
+    estadio.before(telon);
+    body.append(arriba);
+    body.dataset.repitiendo = "1";
+    decirQueEs.observe(body, { childList: true });
+    addEventListener("keydown", conTeclas, true);
+    cubrir();
+    // El que ya empezó se ve recién cuando va por donde tiene que ir.
+    if (empezo === undefined) funcion?.alAbrir();
+  };
+  /** Sigue corriendo en su lugar de la página, callado. Al coronar termina solo, y quién ganó lo dice la página. */
+  const achicar = (f: Funcion): void => {
+    const conSonido = !isMuted();
+    descubrir();
+    hoja.quitar();
+    silenciarPorAhora(true);
+    const lugar = f.alAchicar(() => {
+      if (chico && !salida.cerrada) void pasar(volver);
+    }), soltar = ponerEnChico(estadio, lugar), corona = new MutationObserver(() => {
+      if (salida.ultimo && yaSeDijo()) terminar();
+    });
+    corona.observe(document.getElementById("race-canvas") as HTMLElement, { attributeFilter: ["data-corona"] });
+    scrollTo({ top: 0, behavior: "instant" });
+    chico = () => {
+      chico = null;
+      corona.disconnect();
+      soltar();
+      if (conSonido) silenciarPorAhora(false);
+    };
+  };
+  const volver = (): void => {
+    if (!chico || salida.cerrada || termino) return;
+    chico();
+    funcion?.alVolver();
+    cubrir();
+    arriba.querySelector<HTMLElement>(".rep-x")?.focus({ preventScroll: true });
+  };
+  const destapar = (): void => {
+    const estabaEnChico = chico !== null;
+    if (chico) chico();
+    else descubrir();
     telon.remove();
     arriba.remove();
     delete body.dataset.repitiendo;
     decirQueEs.disconnect();
     removeEventListener("keydown", conTeclas, true);
-    cerrarLaDeAhora = null;
-    dejarDeOirAtras();
-    atras?.cerrar();
     hoja.sacar();
-    scrollTo({ top: donde, behavior: "instant" });
+    if (!estabaEnChico) scrollTo({ top: donde, behavior: "instant" });
     // Debajo de la equis está Entrar: el segundo toque, o el que llega cuando el show termina solo, no se va de la página.
     freno.seCerro();
   };
   /** Con la cara nueva, una pantalla deja lugar a la otra en cuadritos, como en la herramienta. */
   const pasar = (hacer: () => void): Promise<void> => new Promise((listo) => {
     const y = (): void => (hacer(), listo());
-    if (mundo && pantallaDelShow()) void pasarEnCuadritos(y);
-    else y();
+    if (!mundo || !pantallaDelShow()) return y();
+    // Son los de este paso: los de la escena de quien ganó, con el show en chico, no van sobre la página.
+    body.dataset.pasa = "1";
+    void pasarEnCuadritos(y).then(() => void delete body.dataset.pasa);
   });
   forceMotion(true);
-  let tapada = false;
+  // Dura lo mismo que en la sala, no lo que tiene elegido este aparato: así nadie sabe quién ganó antes que ella.
+  const ritmo = sorteos[0]?.ritmo ?? (funcion ? "normal" : null), arrancaSola = enVivo || funcion !== null;
+  if (ritmo) forzarRitmo(ritmo);
+  // Nadie tocó para verla: ni ella ni su juego piden la pantalla completa (`takeOverScreen`), que caería justo después de cerrarla.
+  if (arrancaSola) body.dataset.showSolo = "1";
+  const primero = sorteos[0];
+  let tapada = false, entro = false, empezo: number | undefined;
+  /** El primer juego de una función que ya empezó. Los que siguen van desde el principio. */
+  const empezado = (): Empezado | null => {
+    if (!funcion || empezo === undefined || entro) return null;
+    entro = true;
+    let abierto = false, reloj: ReturnType<typeof setTimeout> | undefined;
+    const listo = (): void => {
+      if (abierto) return;
+      abierto = true;
+      clearTimeout(reloj);
+      if (!salida.cerrada) void pasar(() => funcion.alAbrir());
+    };
+    // El tope cuenta desde que el juego está en marcha: antes atrás del telón no hay nada que mostrar.
+    return { inicio: empezo, largo: () => void (reloj ??= setTimeout(listo, PONERSE_AL_DIA_MS)), listo };
+  };
   try {
     if (mundo) {
       body.dataset.mundo = "1";
@@ -320,7 +439,18 @@ export async function reproducir(sorteos: readonly SorteoAVer[], sonido: AudioCo
       if (queda() < 5) throw new Error("El show tarda en llegar");
       await aLoSumo((async () => { for (const s of sorteos) await esperarALaGente(s.r.nombres); })(), Math.min(ESPERA_DE_LA_GENTE_MS, queda()));
     }
-    if (enVivo) esperarUnToque();
+    if (arrancaSola) esperarUnToque();
+    await funcion?.antes?.();
+    if (funcion) await aLaVista();
+    // Con el show principal en marcha se entra por donde va. Se decide recién con el juego ya acá: mientras baja, a ese show le va quedando
+    // menos, y entrar tarde sería caer en la coronación. Si no llega a tiempo, va desde el principio.
+    if (funcion && primero && dondeVa(primero, Date.now())) {
+      const hora = await conTope(horaSinPasarse(), Math.min(ESPERA_DE_LA_HORA_MS, queda()), null), va = hora && dondeVa(primero, hora());
+      if (hora && va && (await conTope(queEste((primero.plan[0] as Escena).juego, primero.r.nombres), Math.min(va.margen, queda()), false))) {
+        await aLaVista();
+        empezo = dondeVa(primero, hora())?.inicio;
+      }
+    }
     await pasar(tapar);
     tapada = true;
     seguirEnPantallaCompleta(true);
@@ -335,17 +465,23 @@ export async function reproducir(sorteos: readonly SorteoAVer[], sonido: AudioCo
       vieneUnShow(r.nombres);
       for (const escena of plan) {
         salida.ultimo = s === sorteos[sorteos.length - 1] && escena === plan[plan.length - 1];
-        await jugar(s, escena, vistos, beacon, salida);
+        await jugar(s, escena, vistos, beacon, salida, arrancaSola, empezado());
+        // En chico no hay ninguna escena que esperar, y quién ganó sale en la página en ese mismo cuadro, sin que el lugar se vea vacío.
+        if (!chico || !salida.cerrada) await new Promise((listo) => setTimeout(listo));
         if (salida.cerrada) break;
         vistos.push(...escena.puestos);
       }
     }
   } finally {
+    termino = true;
     seguirEnPantallaCompleta(false);
     soltarPantallaCompleta();
     forceMotion(false);
+    if (ritmo) forzarRitmo(null);
+    delete body.dataset.showSolo;
     Object.assign(app, antes);
-    if (tapada) await pasar(destapar);
+    if (tapada && chico) destapar();
+    else if (tapada) await pasar(destapar);
     else hoja.sacar();
     setTimeout(freno.soltar, TOQUE_DE_MAS_MS);
     delete body.dataset.showMomento;

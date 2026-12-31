@@ -119,7 +119,7 @@ const RECIBO = JSON.parse(inflateRawSync(Buffer.from(NOCHE.slice(1), "base64url"
 const eventoCon = (cambiar) => {
   const r = structuredClone(RECIBO);
   cambiar(r);
-  return `/verificar.html#${frag(r)}`;
+  return `/verificar.html?instant=1#${frag(r)}`;
 };
 /**
  * Esta noche se jugó con la misma lista que otras de antes. Mientras la red recuerde esas, la página baja a amarillo, y tiene razón. Acá se
@@ -139,10 +139,10 @@ const SIN_LO_DE_ANTES = `(() => {
 const LA_RED = ["*soroban-testnet.stellar.org*", "*rpc.ankr.com*", "*horizon-testnet.stellar.org*"];
 const PREMIOS = RECIBO.batches.reduce((n, b) => n + b.labels.length, 0);
 const DEL_EVENTO = [
-  { que: "la noche de la red de prueba", url: `/verificar.html#${NOCHE}`, espera: "ok", ganadores: PREMIOS },
+  { que: "la noche de la red de prueba", url: `/verificar.html?instant=1#${NOCHE}`, espera: "ok", ganadores: PREMIOS },
   { que: "la misma con solo los hashes: los sobres salen del historial", url: eventoCon((r) => [r.open, r.close, ...r.batches.map((b) => b.seal)].forEach((t) => t && (delete t.envelope, delete t.result))), espera: "ok", ganadores: PREMIOS },
   { que: "la misma sin el final: lo encuentra en la red", url: eventoCon(CALLADOS["el cierre borrado"].cambiar), espera: "ok", ganadores: PREMIOS },
-  { que: "la misma con la red cortada", url: `/verificar.html#${NOCHE}`, bloquear: LA_RED, espera: "partial", ganadores: 0 },
+  { que: "la misma con la red cortada", url: `/verificar.html?instant=1#${NOCHE}`, bloquear: LA_RED, espera: "partial", ganadores: 0 },
   { que: "un contrato ajeno", url: eventoCon((r) => (r.contract = CONTRATO_AJENO)), espera: "bad", ganadores: 0, motivo: "contrato-ajeno" },
   // Un final que no existe corta la revisión. No puede tapar un nombre agregado ni un sorteo que falta.
   { que: "un nombre agregado y un final que no existe", url: eventoCon((r) => (r.list.push("Persona inventada"), (r.close = { hash: "ab".repeat(32) }))), espera: "bad", ganadores: 0, motivo: "lista-cantidad" },
@@ -156,13 +156,13 @@ const CASOS = [
   {
     id: "V1",
     que: "verificar: un contrato ajeno con un sorteo inventado",
-    url: `/verificar.html#${frag(FALSO)}`,
+    url: `/verificar.html?instant=1#${frag(FALSO)}`,
     espera: "bad",
   },
   {
     id: "V2",
     que: "verificar: el #165 de testnet, de verdad",
-    url: `/verificar.html#${frag(LEGITIMO)}`,
+    url: `/verificar.html?instant=1#${frag(LEGITIMO)}`,
     espera: "ok",
     // El comprobante de un sorteo no baja lo de un evento con varios.
     sinArchivo: "verify-v3",
@@ -170,19 +170,19 @@ const CASOS = [
   {
     id: "V3",
     que: "verificar: sin anclar",
-    url: `/verificar.html#${frag(LIBRE)}`,
+    url: `/verificar.html?instant=1#${frag(LIBRE)}`,
     espera: "partial",
   },
   {
     id: "V4",
     que: "verificar: el #165 con otra red",
-    url: `/verificar.html#${frag({ ...LEGITIMO, net: "mainnet" })}`,
+    url: `/verificar.html?instant=1#${frag({ ...LEGITIMO, net: "mainnet" })}`,
     espera: "bad",
   },
   {
     id: "V5",
     que: "verificar: una lista inventada con el número de un sorteo de verdad y la cadena cortada (sin tarjeta de ganador)",
-    url: `/verificar.html#${frag({ ...FALSO, contract: CONTRATO_TESTNET, id: "165" })}`,
+    url: `/verificar.html?instant=1#${frag({ ...FALSO, contract: CONTRATO_TESTNET, id: "165" })}`,
     // Los dos servidores: con uno solo cortado, la página lee del otro.
     bloquear: ["*soroban-testnet.stellar.org*", "*rpc.ankr.com*"],
     espera: "working",
@@ -191,7 +191,7 @@ const CASOS = [
   {
     id: "V6",
     que: "verificar: un sorteo nuevo en el contrato anterior, que sigue abierto",
-    url: `/verificar.html#${frag({ ...FALSO, contract: CONTRATO_ANTERIOR, id: "2" })}`,
+    url: `/verificar.html?instant=1#${frag({ ...FALSO, contract: CONTRATO_ANTERIOR, id: "2" })}`,
     espera: "bad",
     sinTarjeta: true,
   },
@@ -245,7 +245,7 @@ async function veredicto(cdp, pagina) {
   // daba por terminado lo que todavía no había empezado.
   const listo =
     pagina === "verificar"
-      ? `(() => { const t = document.getElementById("${titulo}")?.textContent ?? ""; return t && document.body.dataset.evento !== "mirando" && !["mirando", "vencidos"].includes(document.body.dataset.sellos) && !/^(Revisando el (sorteo|evento)|Checking the (draw|event))$/.test(t.trim()); })()`
+      ? `(() => { const t = document.getElementById("${titulo}")?.textContent ?? ""; return t && document.body.dataset.evento !== "mirando" && !["mirando", "vencidos"].includes(document.body.dataset.sellos) && !/^(¡Ya empieza!|Here we go!|Revisando el (sorteo|evento)|Checking the (draw|event))$/.test(t.trim()); })()`
       : `/\\b(ok|partial|bad)\\b/.test(document.getElementById("${caja}")?.className ?? "")`;
   const r = await cdp.waitFor(listo, 60_000);
   // Un respiro: lo que llega después no cambia el veredicto, pero que se asiente. Los otros sellos ya se esperaron.
