@@ -937,7 +937,8 @@ async function porteroCalladoAlSortear(browser, vista, tema, completo) {
     await page.screenshot(join(outDir, `flujo-${etiqueta}-${tema}-8-portero-callado-al-sortear.png`));
     if (completo) {
       // El reintento solo de cada minuto: vuelve a preguntar al minuto de la primera pregunta, sigue sin firmar y la línea
-      // no cambia. La primera pregunta es la de la grabación, apenas arranca el show.
+      // no cambia. La primera pregunta es la de la grabación: el sorteo se retomó, así que sale al mostrar quién
+      // gana, por si había celulares mirando desde antes (#744).
       const primera = pedidos.cupoHoras.find((h) => h >= alLanzar) ?? Date.now();
       info(`${quien}: se espera el reintento solo (un minuto)…`);
       while (Date.now() - primera < 80000 && !pedidos.cupoHoras.some((h) => h - primera >= 55000)) await sleep(1000);

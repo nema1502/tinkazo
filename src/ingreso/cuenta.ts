@@ -38,7 +38,10 @@ export interface DatosDeTuCuenta {
   nombre: string;
   foto: string;
   correo: string;
-  salir: () => void;
+  /** `yaPregunto`: Salir en todos ya preguntó en su lugar, y sale sin otra pregunta. */
+  salir: (yaPregunto?: boolean) => void;
+  /** Al salir se borra una lista que se estaba armando (#744): Salir en todos lo dice. */
+  borraLista?: () => boolean;
   /** Quién está adentro (la clave de su sesión) y en qué red: para saber lo que le queda y si este aparato está listo. */
   persona?: string;
   red?: string;
@@ -467,7 +470,10 @@ export function abrirTuCuenta(d: DatosDeTuCuenta): void {
           lugar.append(boton("mini ghost ll-otra-vez", tx("inProbar"), () => ver("aparatos")));
           return;
         }
-        ll.lp.pintarAparatos(lugar, ll.acciones, { dibujo: (tipo) => (tipo === "compu" ? premioSvg("laptop") : premioSvg("celular")), alCambiar: () => void preguntar(), enElMomento: enPlenoMomento, salir: () => salir.click() });
+        ll.lp.pintarAparatos(lugar, ll.acciones, { dibujo: (tipo) => (tipo === "compu" ? premioSvg("laptop") : premioSvg("celular")), alCambiar: () => void preguntar(), enElMomento: enPlenoMomento, ...(d.borraLista ? { borraLista: d.borraLista } : {}), salir: () => {
+          cerrarParaCambiar();
+          d.salir(true);
+        } });
       });
     }
     // Quien no ve la pantalla oye el título nuevo.

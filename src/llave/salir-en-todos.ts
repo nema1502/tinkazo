@@ -20,8 +20,10 @@ export interface LoDeSalirEnTodos {
   persona: () => string | null;
   cerrar: (sesion: string) => Promise<RespuestaDelPortero<"cerrar-sesiones">>;
   enElMomento: () => boolean;
-  /** El Salir de siempre. */
+  /** El Salir de siempre, sin volver a preguntar. */
   salir: () => void;
+  /** Con eso se borra de este aparato una lista que se estaba armando (#744): lo dice esta pregunta, que es la única. */
+  borraLista: () => boolean;
   /** Ya no se puede desde acá (el sorteo empezó, o la sesión se cortó desde otro lado): la lista se vuelve a leer. */
   releer: () => void;
 }
@@ -69,7 +71,7 @@ export function ponerSalirEnTodos(lugar: HTMLElement, o: LoDeSalirEnTodos): (seV
     // Ocupado y no apagado: apagado perdería el foco de quien usa el teclado.
     si.setAttribute("aria-busy", String(corriendo));
     si.setAttribute("aria-disabled", String(corriendo));
-    if (!corriendo) linea.textContent = que === "fallo" ? `${o.tx("llF3Titulo")}. ${o.tx("llF3Linea")}` : o.tx("llSalirTodosLinea").replace("{modo}", o.modo);
+    if (!corriendo) linea.textContent = que === "fallo" ? `${o.tx("llF3Titulo")}. ${o.tx("llF3Linea")}` : o.tx("llSalirTodosLinea").replace("{modo}", o.modo).replace("{lista}", o.borraLista() ? ` ${o.tx("llSalirTodosLista")}` : "");
   }
 
   /** La línea se oye, y con sus botones queda a la vista entera: en un celular chico nacen debajo del borde de la lista. */
