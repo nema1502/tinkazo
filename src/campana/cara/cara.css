@@ -61,6 +61,8 @@
 /* Hasta que llega el muñeco de la persona, y si no llega nunca, en su lugar está el premio: nadie se ve sin cara. */
 .cara-mientras { position: absolute; left: 21%; top: 1%; margin: 0; }
 .cara-yo:not(:empty) ~ .cara-mientras { display: none; }
+/* Justo antes de saber quién ganó, el premio está ahí, al lado de la persona. */
+.cmp-momento .cara-yo:not(:empty) ~ .cara-mientras { display: block; left: 84%; top: 2%; height: 46%; }
 /* En la primera pantalla la moneda ya se veía: no se vuelve a fundir. */
 .cmp-en-dolares .cara-premio image { opacity: 1 !important; }
 @keyframes cara-flota { 0%, 100% { transform: translateY(0) rotate(-2.5deg); } 50% { transform: translateY(-6%) rotate(2.5deg); } }

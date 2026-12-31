@@ -17,8 +17,8 @@ import { estado, siguioGanando } from "./estado";
 import { adorno, ATRAS, ponerDibujo, type Gesto } from "./figuras";
 import { premio } from "./premio";
 
-/** Lo que muestra una pantalla sobre su cartel. */
-export type Escena = "previa" | "hola" | "adentro" | "empieza" | "gano" | "otra" | "salio" | "nada";
+/** Lo que muestra una pantalla sobre su cartel. `ajena`: la fiesta de quien ganó, en el celular de quien no. */
+export type Escena = "previa" | "hola" | "adentro" | "empieza" | "gano" | "ajena" | "otra" | "salio" | "nada";
 
 /** Qué escena va, según lo que ya está pintado, y sobre qué cartel. */
 export function escenaDe(raiz: ParentNode): { escena: Escena; cartel: HTMLElement } | null {
@@ -31,7 +31,7 @@ export function escenaDe(raiz: ParentNode): { escena: Escena; cartel: HTMLElemen
   if (seccion.id === "cmp-adentro") return { escena: es("cmp-regresiva") ? "empieza" : "adentro", cartel };
   // La campaña que terminó y este celular recuerda que ganó también dice Ganaste: es su fiesta.
   if (es("cmp-gano") || siguioGanando(seccion)) return { escena: "gano", cartel };
-  return { escena: es("cmp-otra") ? "otra" : es("cmp-salio") ? "salio" : "nada", cartel };
+  return { escena: es("cmp-otra") ? (seccion.dataset.fiesta ? "ajena" : "otra") : es("cmp-salio") ? "salio" : "nada", cartel };
 }
 
 /* ------------------------------------------------ quién es la persona */
@@ -153,6 +153,19 @@ function seguirLaRopa(raiz: HTMLElement, hay: ReturnType<typeof escenaDe>): void
   else if (espera && (eligio() || (!cuidaLosDatos() && raiz.querySelector("#cmp-fase")?.textContent !== texto("cpSellada")))) void bajarLaRopa().then(() => ropa && vestir(raiz));
 }
 
+/**
+ * Quien festeja en la fiesta ajena: en dorado y con el premio en alto, como toda persona que gana. La campaña no dice quién fue, así que es
+ * un muñeco de muestra y sale de acá, no de la lista. Si no llega queda el premio, igual que en Ganaste.
+ */
+const DE_MUESTRA = "Alegría";
+async function traerAQuienFesteja(lugar: HTMLElement): Promise<void> {
+  if (trayendo.has(lugar)) return;
+  trayendo.set(lugar, DE_MUESTRA);
+  const sigue = (): boolean => puesta?.yo === lugar, m = await losMunecos(ocupada), dibujo = m && sigue() ? await m.traerAQuien(DE_MUESTRA, "gana", sigue) : null;
+  if (dibujo && sigue()) void ponerDibujo(lugar, dibujo);
+  else if (!dibujo) trayendo.delete(lugar);
+}
+
 /** Para quién y para qué lugar se está trayendo: no se pide dos veces lo mismo. */
 const trayendo = new WeakMap<HTMLElement, string>();
 async function traer(yo: HTMLElement, quien: string, van: readonly Gesto[], aLaVista: Gesto): Promise<void> {
@@ -242,10 +255,10 @@ function papelitos(): HTMLSpanElement {
 let puesta: { llave: string; el: HTMLElement; yo: HTMLElement | null; cuantos: number } | null = null;
 
 function armar(escena: Escena, cartel: HTMLElement, llave: string): NonNullable<typeof puesta> {
-  const el = caja(`cara cara-${escena}`, gente(escena, 0, 0)), yo = escena === "previa" ? null : caja("cara-p cara-yo");
+  const el = caja(`cara cara-${escena}${escena === "ajena" ? " cara-gano" : ""}`, gente(escena, 0, 0)), yo = escena === "previa" ? null : caja("cara-p cara-yo");
   // Si ganó otra persona, o ya terminó, el premio no es para quien mira.
   const suyo = escena === "otra" || escena === "salio" ? null : premio(premioEscrito(cartel));
-  if (yo && escena !== "gano") suyo?.classList.add("cara-mientras");
+  if (yo && escena !== "gano" && escena !== "ajena") suyo?.classList.add("cara-mientras");
   el.setAttribute("aria-hidden", "true");
   el.append(caja("cara-centro", ...(yo ? [yo] : []), ...(suyo ? [suyo] : [])));
   return { llave, el, yo, cuantos: 0 };
@@ -260,7 +273,10 @@ export function vestir(raiz: HTMLElement): void {
   losSuyos(escena);
   const llave = [escena, premioEscrito(cartel), getLang()].join("|");
   if (puesta?.llave !== llave || (antes && antes !== deQuien)) puesta = armar(escena, cartel, llave);
-  if (puesta.yo) vestirA(puesta.yo, escena);
+  if (puesta.yo) {
+    if (escena === "ajena") void traerAQuienFesteja(puesta.yo);
+    else vestirA(puesta.yo, escena);
+  }
   if (puesta.cuantos !== cuantos) {
     puesta.el.querySelector(".cara-gente")?.replaceWith(gente(escena, cuantos, puesta.cuantos));
     puesta.cuantos = cuantos;
@@ -270,9 +286,10 @@ export function vestir(raiz: HTMLElement): void {
   cartel.classList.toggle("con-cara", (escena !== "otra" && escena !== "salio") || !!puesta.yo?.childElementCount);
   const seccion = cartel.closest<HTMLElement>("[data-fiesta]");
   if (seccion) {
-    // La fiesta es una sola vez, y solo de quien ganó.
-    if (escena === "gano") raiz.append(papelitos());
-    delete seccion.dataset.fiesta;
+    // La fiesta es una sola vez, y siempre de quien ganó. La marca de la ajena queda: dice qué escena es.
+    if (escena === "gano" || seccion.dataset.fiesta === "1") raiz.append(papelitos());
+    if (escena === "ajena") seccion.dataset.fiesta = "ya";
+    else delete seccion.dataset.fiesta;
   }
 }
 

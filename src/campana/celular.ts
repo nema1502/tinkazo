@@ -146,6 +146,9 @@ export interface AccionesDeLaCuenta {
   segundosDeLimite?: () => number | null;
 }
 
+/** Las pantallas de después del sorteo, con el momento de saber quién ganó (`momento.ts`). Sin él, el resultado sale directo. */
+export type PantallasDeDespues = typeof import("./despues") & Partial<typeof import("./momento")>;
+
 export interface DepsDelCelular {
   tx: (clave: string) => string;
   idioma: () => Lang;
@@ -226,11 +229,11 @@ export interface DepsDelCelular {
   /** Un número al azar entre 0 y 1: reparte el primer pedido de cada tramo del resultado entre los celulares. Sin esto, `Math.random`. */
   azar?: () => number;
   /**
-   * Cómo baja la página las pantallas de después del sorteo (`despues.ts`). Sin esto, con `import()` de su trozo, que es lo que
+   * Cómo baja la página las pantallas de después del sorteo (`despues.ts` y `momento.ts`). Sin esto, con `import()` de su trozo, que es lo que
    * corre en el sitio. Las pruebas lo cambian para cortar la red entre la primera pintura y el sorteo, o lo dan ya bajado (el
    * módulo, sin promesa) cuando no miran la descarga: así queda listo en el acto, como si viniera en la entrada.
    */
-  bajarDespues?: () => Promise<typeof import("./despues")> | typeof import("./despues");
+  bajarDespues?: () => Promise<PantallasDeDespues> | PantallasDeDespues;
   /** La ventana de Comprobar yo, que baja solo al tocar el botón del resultado. */
   bajarComprobacion?: () => Promise<Pick<typeof import("./comprobar-panel"), "abrirPanel">>;
   /** Recarga la página. Sin esto, `recargarPagina`. Las pruebas lo cambian para ver que el celular recarga una sola vez. */
@@ -308,7 +311,8 @@ interface EstadoInterno {
   motivoSalida: MotivoDeSalida;
   /** El último código de entrega que dio la sala: se conserva si una consulta siguiente no lo trae. */
   codigo: string | null;
-  festejoGrandeHecho: boolean;
+  /** Este celular ya dijo quién ganó. Hasta entonces, el resultado espera a su momento (`momento.ts`). */
+  revelado: boolean;
   /** Solo personas: la persona tocó No soy yo y la confirmación corta está a la vista. */
   confirmandoOlvido: boolean;
   /** Solo personas: se acaba de olvidar este celular y la previa avisa que la anotación sigue. */
@@ -429,7 +433,7 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     avisado: false,
     motivoSalida: "otro",
     codigo: null,
-    festejoGrandeHecho: false,
+    revelado: false,
     confirmandoOlvido: false,
     avisoDeOlvido: false,
   };
@@ -570,7 +574,7 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
   /* ------------------------------------------------ las pantallas de después del sorteo (bajan en su propio trozo) */
 
   /** Ganaste, quien no ganó, quien salió de la lista y la campaña terminada con un resultado (`despues.ts`). Null hasta que llega. */
-  let despues: typeof import("./despues") | null = null;
+  let despues: PantallasDeDespues | null = null;
   /** Quiénes salieron y si es esta persona, para comprobarlo. Null hasta que hay resultado. */
   let salieron: { ganadoras: string[]; gano: boolean } | null = null;
   let bajandoDespues = false;
@@ -606,7 +610,7 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
    */
   function bajarDespues(): void {
     if (despues || bajandoDespues || desmontado) return;
-    const pedido = (deps.bajarDespues ?? (() => import("./despues")))();
+    const pedido = (deps.bajarDespues ?? (() => Promise.all([import("./despues"), import("./momento")]).then(([d, m]) => ({ ...d, ...m }))))();
     if (!(pedido instanceof Promise)) {
       despues = pedido;
       return;
@@ -1212,7 +1216,14 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
   };
 
   /** Ganaste, quien no ganó, quien salió de la lista y la campaña terminada con un resultado, con el trozo de después ya bajado. */
-  const pintarLaDeDespues = (d: typeof import("./despues")): void => {
+  const pintarLaDeDespues = (d: PantallasDeDespues): void => {
+    const recien = !estado.revelado && estado.pantalla !== "salio";
+    if (recien) {
+      // Quién ganó no sale de golpe: primero su momento, que al terminar vuelve a pintar.
+      if (d.vivirElMomento?.(raiz, deps, () => pintar(true))) return;
+      estado.revelado = true;
+      guardar({ fase: "sorteada" });
+    }
     if (estado.pantalla === "gano") {
       d.pintarGano(raiz, depsDeRecibir, {
         avisado: estado.avisado,
@@ -1225,18 +1236,14 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
       });
       // En una campaña de personas con el premio en dólares: Recibir mi premio, terminado el anuncio.
       premio?.completarEnDolares(raiz, deps, anuncioDeDolares);
-      if (!estado.festejoGrandeHecho) {
-        estado.festejoGrandeHecho = true;
+      if (recien) {
         // El anuncio empieza acá: cómo cobrar lo cuenta desde este momento, aunque lo de los dólares baje después de un repintado.
         anuncioDeDolares.festejo = deps.ahora();
-        const seccion = raiz.querySelector<HTMLElement>("#cmp-estado");
-        if (seccion) {
-          festejar(seccion, {
-            grande: true,
-            reducido: deps.movimientoReducido(),
-            vibrar: deps.vibrar,
-          });
-        }
+        festejar(raiz.querySelector("#cmp-estado") as HTMLElement, {
+          grande: true,
+          reducido: deps.movimientoReducido(),
+          vibrar: deps.vibrar,
+        });
       }
     } else if (estado.pantalla === "otra") {
       d.pintarOtra(raiz, deps, { comprobante: estado.comprobante });
@@ -1554,13 +1561,14 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     // Sin la lista (no se pudo leer) queda la de antes, si había: comparar con nadie diría que un sorteo bien hecho no coincide.
     if (resultado.ganadoras.length) salieron = { ganadoras: resultado.ganadoras, gano };
     guardar({
-      fase: "sorteada",
+      // Hasta que se diga en pantalla queda como sellada: quien cierra en el medio lo vive al volver.
+      fase: estado.revelado ? "sorteada" : "sellada",
       resultado: gano ? "gano" : "otra",
       comprobante: estado.comprobante,
     });
     if (gano) {
       ir("gano");
-      if (estado.avisado && !avisadoAntes) deps.vibrar([60, 40, 60]);
+      if (estado.revelado && estado.avisado && !avisadoAntes) deps.vibrar([60, 40, 60]);
     } else {
       ir("otra");
     }
@@ -1670,7 +1678,7 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
       cierraMs: estado.publico?.cierraMs ?? deps.campana.cierraMs,
       anotada: true,
     };
-    if (memoria.resultado === "gano") estado.festejoGrandeHecho = true;
+    estado.revelado = memoria.fase === "sorteada";
     salioPorSuLlave = memoria.fase === "lista";
     ir(memoria.resultado ?? (memoria.fase === "lista" ? "salio" : "adentro"));
   }
@@ -1901,7 +1909,7 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     estado.propio = null;
     estado.codigo = null;
     estado.errorAlta = null;
-    estado.festejoGrandeHecho = false;
+    estado.revelado = false;
     salieron = null;
     cerrarLaComprobacion();
     estado.confirmandoOlvido = false;
