@@ -58,6 +58,8 @@ export interface CuentaSoltada {
   cuenta: string | null;
   /** Termina siempre, con tope. Dice si este navegador no pudo salir de la cuenta, para el aviso. Nunca falla. */
   cierre: Promise<boolean>;
+  /** Nadie tocó Salir: en una página sin la herramienta quisieron entrar con otra cuenta (`anotarSalirPendiente`). */
+  paraCambiar?: true;
 }
 
 /** Otra pestaña que está pagando, activando o sumando este navegador: no suelta nada. `termina` avisa cuando terminó, para volver a pedir. */
@@ -108,7 +110,10 @@ export const oyeElCierreLaHerramienta = (): boolean => oyeLaHerramienta;
 /** Suelta la cuenta del proveedor que esta página tenga abierta (`SoltarLaCuenta`). Sin la billetera bajada, no hay ninguna. */
 export function soltarLaCuentaAbierta(sesiones: readonly string[], borradas: readonly SesionBorrada[] | null = null, como: ComoSeSuelta = {}): CuentaSoltada | CuentaOcupada | null {
   try {
-    return soltar?.(sesiones, borradas, como) ?? null;
+    // Se mira antes: al soltarla ya no se sabe qué sesión era.
+    const paraCambiar = laPaginaTieneAbierta([...sesionesDe(SALIR_PENDIENTE, "cambio"), ...sesionesDe(SE_CERRO_EL_PROVEEDOR, "cambio")]);
+    const soltada = soltar?.(sesiones, borradas, como) ?? null;
+    return paraCambiar && soltada && "cuenta" in soltada ? { ...soltada, paraCambiar } : soltada;
   } catch {
     return null;
   }
@@ -116,15 +121,23 @@ export function soltarLaCuentaAbierta(sesiones: readonly string[], borradas: rea
 
 const listaDeTextos = (x: unknown): string[] => (Array.isArray(x) ? x.filter((s): s is string => typeof s === "string") : []);
 
-/** Las sesiones que dice una de las listas guardadas (`{ en, sesiones }`), o ninguna si no se puede leer. */
-function sesionesDe(clave: string): string[] {
+/**
+ * Las sesiones que dice una de las listas guardadas (`{ en, sesiones, cambio }`), o ninguna si no se puede leer. `cambio`: las de esa lista
+ * que no son de un Salir, sino de alguien que quiso entrar con otra cuenta. Falta si no hay ninguna.
+ */
+function sesionesDe(clave: string, cuales: "sesiones" | "cambio" = "sesiones"): string[] {
   try {
     const texto = localStorage.getItem(clave);
     if (texto === null) return [];
-    return listaDeTextos((JSON.parse(texto) as { sesiones?: unknown } | null)?.sesiones);
+    return listaDeTextos((JSON.parse(texto) as Partial<Record<typeof cuales, unknown>> | null)?.[cuales]);
   } catch {
     return [];
   }
+}
+
+/** Escribe una de esas listas. Falla si el navegador no deja escribir. */
+function anotarLista(clave: string, en: number, sesiones: readonly string[], cambio: readonly string[]): void {
+  localStorage.setItem(clave, JSON.stringify({ en, sesiones, cambio: cambio.length > 0 ? cambio : undefined }));
 }
 
 /** Cuándo se anotó el Salir que espera, o `null` si no hay ninguno o no se puede leer. */
@@ -191,30 +204,41 @@ export function borrarLoDelProveedorGuardado(solo?: readonly string[]): SesionBo
  * lo soltara), se borra. Una sesión de quien entró después tiene otro número y queda.
  */
 export function borrarLasSesionesQueSeCerraron(sesiones: readonly string[]): void {
-  if (sesiones.length === 0) return;
   try {
-    const claves: string[] = [];
-    for (let i = 0; i < localStorage.length; i++) {
-      const clave = localStorage.key(i);
-      if (clave?.startsWith("pollar:") && clave.endsWith(":session") && sesiones.includes(sesionDeLaFila(localStorage.getItem(clave)) ?? "")) claves.push(clave);
-    }
-    for (const clave of claves) localStorage.removeItem(clave);
+    for (const { clave, id } of filasDeSesion()) if (id !== null && sesiones.includes(id)) localStorage.removeItem(clave);
   } catch {
     /* sin almacenamiento no quedó nada */
+  }
+}
+
+/** Las filas donde el kit guarda sus sesiones en este navegador, con la sesión de cada una. Sin almacenamiento, falla. */
+function filasDeSesion(): { id: string | null; clave: string; fila: string }[] {
+  const van: ReturnType<typeof filasDeSesion> = [];
+  for (let i = 0; i < localStorage.length; i++) {
+    const clave = localStorage.key(i);
+    const fila = clave?.startsWith("pollar:") && clave.endsWith(":session") ? localStorage.getItem(clave) : null;
+    if (clave && fila !== null) van.push({ id: sesionDeLaFila(fila), clave, fila });
+  }
+  return van;
+}
+
+/** Las sesiones del kit guardadas en este navegador, o ninguna si no se puede leer. */
+export function sesionesGuardadas(): string[] {
+  try {
+    return filasDeSesion().flatMap(({ id }) => id ?? []);
+  } catch {
+    return [];
   }
 }
 
 /** ¿Hay alguna sesión del kit guardada en este navegador? Después de Salir, quiere decir que alguien entró. */
 export function haySesionDelKitGuardada(): boolean {
   try {
-    for (let i = 0; i < localStorage.length; i++) {
-      const clave = localStorage.key(i);
-      if (clave?.startsWith("pollar:") && clave.endsWith(":session")) return true;
-    }
+    return filasDeSesion().length > 0;
   } catch {
-    /* sin almacenamiento no se sabe: no hay ninguna a la vista */
+    // Sin almacenamiento no se sabe: no hay ninguna a la vista.
+    return false;
   }
-  return false;
 }
 
 /**
@@ -222,15 +246,16 @@ export function haySesionDelKitGuardada(): boolean {
  * Salir anterior que todavía vale) y suelta la cuenta de esta página, que le avisa al proveedor por detrás. Si la página no tenía
  * ninguna abierta, el aviso de las sesiones borradas lo da igual la billetera, sin que nadie lo espere. Lo primero no depende de lo
  * demás: si el navegador no deja escribir, la cuenta de esta página se cierra igual. Devuelve la cuenta que soltó, con el cierre que
- * sigue por detrás, o `null` si no tenía ninguna.
+ * sigue por detrás, o `null` si no tenía ninguna. `paraCambiar`: las que se cierran sin que nadie tocara Salir.
  */
-export function cerrarElProveedorDeEsteNavegador(solo?: readonly string[], conLaPaginaQuieta = false): CuentaSoltada | null {
+export function cerrarElProveedorDeEsteNavegador(solo?: readonly string[], conLaPaginaQuieta = false, paraCambiar: readonly string[] = []): CuentaSoltada | null {
   const borradas = borrarLoDelProveedorGuardado(solo);
   // Las de un Salir anotado van todas, aunque su fila ya no esté: una pestaña puede tenerla todavía en memoria.
   const sesiones = solo ? [...solo] : borradas.map((b) => b.id);
   try {
     const todas = [...sesionesQueSeCerraron().filter((s) => !sesiones.includes(s)), ...sesiones].slice(-SESIONES_QUE_SE_RECUERDAN);
-    localStorage.setItem(SE_CERRO_EL_PROVEEDOR, JSON.stringify({ en: Date.now(), sesiones: todas }));
+    const cambio = [...sesionesDe(SE_CERRO_EL_PROVEEDOR, "cambio").filter((s) => !sesiones.includes(s) && todas.includes(s)), ...paraCambiar];
+    anotarLista(SE_CERRO_EL_PROVEEDOR, Date.now(), todas, cambio);
   } catch {
     /* sin poder escribir, las otras pestañas no se enteran: lo guardado ya no está */
   }
@@ -339,19 +364,19 @@ function avisarAlProveedor(borradas: readonly SesionBorrada[]): Promise<void> {
 /**
  * Salir con otra pestaña ocupada (`wallet-ui.ts`): anota en el navegador las sesiones del kit que hay que cerrar, sumadas a las de otro
  * Salir anotado, sin borrar nada. Devuelve las de ahora. Sin almacenamiento, ninguna.
+ *
+ * `paraCambiar`: no es un Salir, sino la página del celular donde quisieron entrar con otra cuenta (`cerrarSinCortar`). Se cierran igual,
+ * pero la herramienta de otra pestaña no lo toma como que alguien salió de ella: el sorteo que tiene a la vista queda (#718). Un Salir de
+ * verdad sobre la misma sesión, antes o después, manda.
  */
-export function anotarSalirPendiente(): string[] {
-  const ahora: string[] = [];
+export function anotarSalirPendiente(paraCambiar = false): string[] {
+  const ahora = sesionesGuardadas();
   try {
-    for (let i = 0; i < localStorage.length; i++) {
-      const clave = localStorage.key(i);
-      if (!clave?.startsWith("pollar:") || !clave.endsWith(":session")) continue;
-      const id = sesionDeLaFila(localStorage.getItem(clave));
-      if (id !== null) ahora.push(id);
-    }
     // Con otro Salir que ya esperaba, el tope sigue contando desde el primero.
     const antes = salirPendiente().length > 0 ? cuandoSeAnoto() : null;
-    if (ahora.length > 0) localStorage.setItem(SALIR_PENDIENTE, JSON.stringify({ en: antes ?? Date.now(), sesiones: [...new Set([...salirPendiente(), ...ahora])] }));
+    const yaEstaban = salirPendiente(), eranCambio = sesionesDe(SALIR_PENDIENTE, "cambio");
+    const cambio = paraCambiar ? [...eranCambio, ...ahora.filter((s) => !yaEstaban.includes(s))] : eranCambio.filter((s) => !ahora.includes(s));
+    if (ahora.length > 0) anotarLista(SALIR_PENDIENTE, antes ?? Date.now(), [...new Set([...yaEstaban, ...ahora])], cambio);
   } catch {
     return [];
   }
@@ -426,12 +451,13 @@ export function cumplirElSalirPendiente(forzar = false): CuentaSoltada | null {
     if (estaOcupada() || otraPestanaOcupada()) return null;
     if (!laPaginaPuedeSoltar(sesiones)) return null;
   }
+  const paraCambiar = sesionesDe(SALIR_PENDIENTE, "cambio");
   try {
     localStorage.removeItem(SALIR_PENDIENTE);
   } catch {
     /* sin almacenamiento, la próxima vuelta lo cumple otra vez: no queda nada que borrar */
   }
-  return cerrarElProveedorDeEsteNavegador(sesiones, conLaPaginaQuieta);
+  return cerrarElProveedorDeEsteNavegador(sesiones, conLaPaginaQuieta, paraCambiar);
 }
 
 /** Lo que hace la página con la cuenta que soltó un Salir anotado (la herramienta se pinta sin cuenta). */
@@ -638,16 +664,11 @@ export function cerrarLoApartado(client: object): void {
 /** La fila donde está guardada esta sesión del kit, o `null`. */
 function filaDeLaSesion(id: unknown): SesionBorrada | null {
   try {
-    for (let i = 0; i < localStorage.length; i++) {
-      const clave = localStorage.key(i);
-      if (!clave?.startsWith("pollar:") || !clave.endsWith(":session")) continue;
-      const fila = localStorage.getItem(clave);
-      if (fila !== null && typeof id === "string" && sesionDeLaFila(fila) === id) return { id, clave, fila };
-    }
+    return filasDeSesion().find((f): f is SesionBorrada => f.id !== null && f.id === id) ?? null;
   } catch {
-    /* sin almacenamiento no hay fila */
+    // Sin almacenamiento no hay fila.
+    return null;
   }
-  return null;
 }
 
 /**

@@ -441,6 +441,34 @@ describe("antes del sello", () => {
     expect($("mundo-premios").hasAttribute("open")).toBe(true);
   });
 
+  it.each(["btn-modo-sorteo", "btn-turnos", "btn-amigo"])("con los premios sin lugar por un aviso, el botón Premios de arriba los abre en un toque (desde %s)", async (desde) => {
+    await armar(TRES);
+    (await import("../turnos")).montarTurnos();
+    // La regla que los esconde con otro modo es de la hoja, que acá no está puesta.
+    document.head.insertAdjacentHTML("beforeend", '<style id="de-prueba">.mu-escena:not([data-modo="sorteo"]) .mu-repisa { display: none; }</style>');
+    const abierta = (): boolean => $("mundo-premios").hasAttribute("open");
+    const tocar = async (id: string): Promise<void> => {
+      ($(id).querySelector("span") ?? $(id)).dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      await turno();
+    };
+    try {
+      // A la vista se tocan ellos: el botón no abre nada, tampoco al volver de otro modo.
+      await tocar(desde);
+      await tocar("btn-modo-sorteo");
+      expect(abierta()).toBe(false);
+      $("mundo-repisa").style.visibility = "hidden";
+      await tocar(desde);
+      if (desde !== "btn-modo-sorteo") {
+        expect($("modo-botones").dataset.modo).not.toBe("sorteo");
+        expect(abierta()).toBe(false);
+        await tocar("btn-modo-sorteo");
+      }
+      expect(abierta()).toBe(true);
+    } finally {
+      document.getElementById("de-prueba")?.remove();
+    }
+  });
+
   it("desde que se toca Sellar no se abre ninguna ventana del mundo, aunque todavía esté a la vista", async () => {
     ancho = 390;
     await armar(TRES);
