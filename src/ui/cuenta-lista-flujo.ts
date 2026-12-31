@@ -263,7 +263,7 @@ if (typeof document !== "undefined") {
     // reloj, también se mira: si no, lo que decía que faltaba un paso seguiría valiendo hasta vencer.
     if (relectura === undefined && leidaConCalma === null) return;
     if (leidaConCalma !== null && !estaLista(leidaConCalma.estado)) olvidarLoLeido();
-    adelantarLoDelSello();
+    adelantarLoDelSello(true);
   };
   document.addEventListener("visibilitychange", alVolver);
   if (typeof window !== "undefined" && typeof window.addEventListener === "function") window.addEventListener("online", alVolver);
@@ -353,7 +353,7 @@ function oirLaCuenta(w: BilleteraOficial): void {
       (origen) => {
         if (origen !== "canal") return;
         olvidarLoLeido();
-        adelantarLoDelSello();
+        adelantarLoDelSello(true);
       },
       { armar: false },
     );
@@ -365,6 +365,9 @@ function oirLaCuenta(w: BilleteraOficial): void {
 /** Hay una lista para sellar en el cuadro (dos renglones o más, como mira la red en `red.ts`). */
 const hayListaParaSellar = (): boolean => typeof document !== "undefined" && (document.getElementById("names")?.childElementCount ?? 0) >= 2;
 
+/** El toque de Sellar está puesto. Puede seguir esperando la llave aun cuando ya volvió de revisar la cuenta. */
+const enElToque = (): boolean => seTocoSellar() || hayToqueQueEspera();
+
 /**
  * Mientras haga falta, lo leído se renueva solo con la pestaña a la vista, sin depender de que se pinte la tecla. Solo con una
  * lista para sellar: sin ella el reloj se apaga, y lo vuelve a armar la pintada de la tecla cuando la lista alcanza otra vez.
@@ -373,13 +376,14 @@ function mantenerAlDia(): void {
   if (relectura !== undefined || !hayListaParaSellar()) return;
   relectura = setInterval(() => {
     if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+    // Con el toque puesto pasa de largo, sin apagarse: si la cuenta falta un momento, al soltarlo se vuelve a leer igual.
+    if (enElToque()) return;
     if (!aplica() || !hayListaParaSellar()) {
       clearInterval(relectura);
       relectura = undefined;
       return;
     }
-    // El toque puede seguir esperando la llave aun cuando ya volvió de revisar la cuenta.
-    if (!seTocoSellar() && !hayToqueQueEspera()) adelantarLoDelSello();
+    adelantarLoDelSello();
   }, CADA_RELECTURA_MS);
 }
 
@@ -388,8 +392,11 @@ function mantenerAlDia(): void {
  * la cuenta de Google o de correo la memoria no la da por lista, baja las piezas del paso de la cuenta y lee su estado, con tope. Lo
  * que se supo lo usa el toque de Sellar sin volver a preguntar (`cuentaListaParaGrabar`). Fuera de Oficial, con Freighter, en la
  * demo o con la cuenta lista en la memoria no baja ni lee nada. No abre nada y nunca lanza.
+ *
+ * `porUnAviso`: lo pide un aviso (otra pestaña, volver a esta o a la conexión) y no la tecla. Con el toque de Sellar puesto no se lee
+ * por debajo: el toque ya revisa la cuenta, y al soltarlo la lee el reloj.
  */
-export function adelantarLoDelSello(): void {
+export function adelantarLoDelSello(porUnAviso = false): void {
   try {
     if (!aplica() || (app.frozen && !app.drawn)) return;
     const w = billetera();
@@ -402,6 +409,7 @@ export function adelantarLoDelSello(): void {
     }
     oirLaCuenta(w);
     mantenerAlDia();
+    if (porUnAviso && enElToque()) return;
     if (!piezasPedidas) {
       piezasPedidas = true;
       void Promise.all([import("./cuenta-lista"), import("../stellar/wallet-pollar"), import("./wallet-ui"), import("./modo-ui"), import("./cuenta-lista-acceso")]).catch(() => {
@@ -439,7 +447,7 @@ export function adelantarLoDelSello(): void {
       )
       .finally(() => {
         if (leyendoConCalma === cuenta) leyendoConCalma = null;
-        if (descartada) adelantarLoDelSello();
+        if (descartada) adelantarLoDelSello(true);
       });
   } catch {
     leyendoConCalma = null;

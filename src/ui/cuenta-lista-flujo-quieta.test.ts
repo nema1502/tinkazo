@@ -124,7 +124,19 @@ const nuevasDesde = (desde: number): string[] => {
   return h.pedidas.slice(desde).filter((p) => !antes.has(p));
 };
 
+/** Lo que cada prueba dejó escuchando en la página: el flujo se importa de nuevo en cada una, y el de una no contesta en la siguiente. */
+let soltarEscuchas: Array<() => void> = [];
+function anotarEscuchas(donde: EventTarget): void {
+  const poner = donde.addEventListener.bind(donde);
+  vi.spyOn(donde, "addEventListener").mockImplementation((tipo, fn, o) => {
+    soltarEscuchas.push(() => donde.removeEventListener(tipo, fn, o));
+    poner(tipo, fn, o);
+  });
+}
+
 beforeEach(() => {
+  anotarEscuchas(document);
+  anotarEscuchas(window);
   vi.resetModules();
   vi.useRealTimers();
   // El reloj que renueva lo leído (`mantenerAlDia`) es de mentira: el de una prueba no lee en medio de la siguiente.
@@ -147,6 +159,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  for (const soltar of soltarEscuchas) soltar();
+  soltarEscuchas = [];
   vi.useRealTimers();
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
@@ -305,6 +319,98 @@ describe("con la página quieta se baja y se lee lo que el toque necesita", () =
       marcarToqueQueEspera(null);
     }
     await vi.advanceTimersByTimeAsync(20_000);
+    expect(h.estado).toHaveBeenCalledTimes(2);
+  });
+
+  /** Las dos señales del toque: en curso, o esperando la llave para seguir solo. Devuelve con qué soltarlo. */
+  const TOQUES: ReadonlyArray<readonly [string, () => Promise<() => void>]> = [
+    [
+      "en curso",
+      async () => {
+        const { marcarTocoSellar } = await import("./logo-a-tiempo");
+        marcarTocoSellar(true);
+        return () => marcarTocoSellar(false);
+      },
+    ],
+    [
+      "que espera la llave",
+      async () => {
+        const { marcarToqueQueEspera } = await import("./toque-que-espera");
+        marcarToqueQueEspera(Date.now() + 10 * 60_000);
+        return () => marcarToqueQueEspera(null);
+      },
+    ],
+  ];
+
+  it.each(TOQUES)("con el toque %s, el aviso de otra pestaña y volver a esta borran lo leído sin leer por debajo, y al soltarlo se lee", async (_, tocar) => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+    conLista(2);
+    let avisar: (origen: "canal" | "kit" | "vista") => void = () => undefined;
+    h.billetera = { ...pollar(CREADA), alCambiarLaCuenta: (cb: typeof avisar) => ((avisar = cb), () => undefined) };
+    h.estado.mockResolvedValue({ ...TODO, proteccion: "falta" });
+    const f = await flujo();
+    await conLaPaginaQuieta(f);
+    const soltar = await tocar();
+    try {
+      avisar("canal");
+      window.dispatchEvent(new Event("online"));
+      document.dispatchEvent(new Event("visibilitychange"));
+      await vi.advanceTimersByTimeAsync(2 * 60_000);
+      expect(h.estado).toHaveBeenCalledTimes(1);
+    } finally {
+      soltar();
+    }
+    // En otra pestaña la cuenta quedó lista: el toque siguiente no abre el paso con lo de antes.
+    h.estado.mockResolvedValue({ ...TODO });
+    await vi.advanceTimersByTimeAsync(f.CADA_RELECTURA_MS);
+    expect(h.estado).toHaveBeenCalledTimes(2);
+    expect(await f.cuentaListaParaGrabar("sello")).toBe(true);
+    expect(h.estado).toHaveBeenCalledTimes(2);
+    expect(h.abrir).not.toHaveBeenCalled();
+  });
+
+  it("la lectura que un aviso dejó vieja con el toque puesto no lanza otra por debajo", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+    conLista(2);
+    let avisar: (origen: "canal" | "kit" | "vista") => void = () => undefined;
+    h.billetera = { ...pollar(CREADA), alCambiarLaCuenta: (cb: typeof avisar) => ((avisar = cb), () => undefined) };
+    let contestar: (v: unknown) => void = () => undefined;
+    h.estado.mockImplementationOnce(() => new Promise((r) => (contestar = r)));
+    const f = await flujo();
+    const { marcarTocoSellar } = await import("./logo-a-tiempo");
+    await conLaPaginaQuieta(f);
+    marcarTocoSellar(true);
+    try {
+      avisar("canal");
+      contestar({ ...TODO, proteccion: "falta" });
+      for (let i = 0; i < 20; i++) await Promise.resolve();
+      expect(h.estado).toHaveBeenCalledTimes(1);
+    } finally {
+      marcarTocoSellar(false);
+    }
+    await vi.advanceTimersByTimeAsync(f.CADA_RELECTURA_MS);
+    expect(h.estado).toHaveBeenCalledTimes(2);
+  });
+
+  it("si con el toque puesto se corta la sesión y entra otra cuenta, al soltarlo se lee la nueva", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+    conLista(2);
+    const f = await flujo();
+    const { marcarTocoSellar } = await import("./logo-a-tiempo");
+    await conLaPaginaQuieta(f);
+    marcarTocoSellar(true);
+    try {
+      h.billetera = null;
+      document.dispatchEvent(new CustomEvent("tinkazo:sesion", { detail: null }));
+      await vi.advanceTimersByTimeAsync(2 * f.CADA_RELECTURA_MS);
+      h.billetera = pollar(CREADA, "GBBB");
+      document.dispatchEvent(new CustomEvent("tinkazo:sesion", { detail: "GBBB" }));
+      expect(h.estado).toHaveBeenCalledTimes(1);
+    } finally {
+      marcarTocoSellar(false);
+    }
+    // Sin que se pinte la tecla: el reloj no se apagó mientras la cuenta faltaba.
+    await vi.advanceTimersByTimeAsync(f.CADA_RELECTURA_MS);
     expect(h.estado).toHaveBeenCalledTimes(2);
   });
 
