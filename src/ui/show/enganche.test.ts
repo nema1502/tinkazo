@@ -111,7 +111,7 @@ describe("la pantalla nueva del show, a su hora", () => {
   it("se pide apenas está el mundo, sin esperar a que la página no haga nada: así no queda bajando cuando alguien toca Sortear", () => {
     const main = readFileSync("src/main.ts", "utf8");
     // En el mismo paso que arma el mundo: uno que llegó tarde se arma cuando la persona sale de la mesa, y ahí también se pide.
-    expect(main).toMatch(/m\.montarMundo\([^\n]+\n(?:\s*\/\/[^\n]*\n)*\s*void precargarElShow\(\);\s*\}\)\)/);
+    expect(main).toMatch(/cuandoVaElMundo\(\(\) => \{\s*m\.montarMundo\([^\n]+\n(?:\s*\/\/[^\n]*\n)*\s*void precargarElShow\(\);\s*\}\);\s*\}\)/);
   });
 
   it("con premios del mismo sorteo por mostrar tampoco: la cara no cambia de un premio al otro", async () => {
