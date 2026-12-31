@@ -54,6 +54,7 @@ vi.mock("./llave-sello", () => ({
   accionesSinLista: () => ({}),
 }));
 vi.mock("./participants", () => ({ parseNames: () => h.nombres }));
+vi.mock("./ver-el-show", () => ({ dejarLugar: () => true, arrancarElShow: () => undefined }));
 vi.mock("./freeze", () => ({ resumeFrozen: (...a: unknown[]) => h.retomar(...a) }));
 
 const sello = (o: Partial<ChainRaffle> = {}): ChainRaffle => ({ id: "42", contract: "CREAL", organizer: C_DE_ANA, listHash: HUELLA, count: 3, numWinners: 1, round: 100, sealedAt: 1_800_000_000, prize: "Una mochila", drawn: false, ...o });
@@ -255,6 +256,26 @@ describe("retomar un sorteo sellado en otro aparato y sin sortear", () => {
     expect(hist.historyOf(ANA)).toHaveLength(1);
     expect(hist.historyOf(ANA)[0]).toMatchObject({ organizer: ANA, llave: C_DE_ANA, names: LISTA });
     expect(hist.historyOf(ANA)[0]?.fromChain).toBeUndefined();
+  });
+
+  it("uno ya sorteado se trae para ver su show, y que falta verlo no queda guardado: visto entero, la fila lo dice", async () => {
+    const recien = Math.floor(Date.now() / 1000) - 600;
+    h.sellos = [sello({ drawn: true, winners: [1], sealedAt: recien })];
+    await anotar([C_DE_ANA], Date.now());
+    const hist = await import("./history");
+    hist.renderHistory(ANA);
+    await calma();
+    h.nombres = LISTA;
+    expect(traer()?.textContent).toBe("Ver el show");
+    traer()?.click();
+    await vi.waitFor(() => expect(h.retomar).toHaveBeenCalledTimes(1));
+    expect(hist.historyOf(ANA)[0]).toMatchObject({ names: LISTA });
+    expect(hist.historyOf(ANA)[0]).not.toHaveProperty("porVer");
+    // Es lo que anota el sorteo al terminar su show.
+    hist.remember({ ...(hist.historyOf(ANA)[0] as NonNullable<ReturnType<typeof hist.historyOf>[0]>), winners: ["Beto"], vistos: 1 });
+    hist.renderHistory(ANA);
+    expect(document.querySelector(".hist-card .hc-estado")?.textContent).toBe("Sorteado");
+    expect(document.querySelector(".hist-card")?.textContent).toContain("Beto");
   });
 
   it("sin ella, pide pegarla y solo sigue si es la misma", async () => {

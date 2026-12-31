@@ -1546,6 +1546,136 @@ describe("nada adelanta a los que faltan (issue #630)", () => {
     expect(localStorage.getItem(clave)).toBeNull();
   });
 
+  it("Mis sorteos anota cuántos premios vio la sala: ninguno mientras corre el primer show, y uno más con cada uno (#955)", async () => {
+    await sellarCon(3, TRES);
+    const { m, app } = await verShows(1);
+    const vistos = (): unknown[] => h.anotado.mock.calls.map(([e]) => (e as { vistos?: number }).vistos).filter((v) => v !== undefined);
+    await vi.waitFor(() => expect(vistos()).toEqual([0, 1]));
+    for (const s of [2, 3]) {
+      m.siguientePremio();
+      await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(s));
+      h.fin?.();
+      await vi.waitFor(() => expect(app.drawn?.revelados).toBe(s));
+    }
+    await vi.waitFor(() => expect(vistos()).toEqual([0, 1, 2, 3]));
+  });
+
+  describe("Ver el show desde Mis sorteos (#955)", () => {
+    const anotados = (clave: "vistos" | "porGrabar"): unknown[] => h.anotado.mock.calls.map(([e]) => (e as Record<string, unknown>)[clave]).filter((v) => v !== undefined);
+    const grab = (): string | undefined => document.getElementById("grab-estado")?.dataset.grabacion;
+
+    it("visto hasta la mitad, sigue por el premio que falta: lo que la sala ya vio queda en la página y no se vuelve a pasar", async () => {
+      const { app } = await sellarCon(3, TRES);
+      Object.assign(app.frozen as object, { deAntes: { vistos: 2, ausentes: [2] } });
+      const m = await import("./draw");
+      await m.draw();
+      await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(1));
+      // El show es el del premio mayor, el único que falta, y la tarjeta habla de ese.
+      expect(h.juego).toHaveBeenCalledWith([P1]);
+      expect(h.tarjeta).toHaveBeenCalledTimes(1);
+      expect(h.tarjeta.mock.calls[0]?.[12]).toMatchObject({ lugar: 1, total: 3 });
+      expect([app.drawn?.revelados, app.drawn?.ausentes]).toEqual([2, [2]]);
+      expect(cards()).toContain(N3);
+      expect(cards()).toContain(N2);
+      expect(cards()).not.toContain(N1);
+      h.fin?.();
+      await vi.waitFor(() => expect(cards()).toContain(N1));
+      expect(app.drawn?.revelados).toBe(3);
+      await vi.waitFor(() => expect(anotados("vistos").at(-1)).toBe(3));
+      expect(Math.min(...(anotados("vistos") as number[]))).toBe(2);
+      // Faltaba guardarlo: se guarda solo, una vez, como cualquier otro.
+      await vi.waitFor(() => expect(app.drawn?.drawTx).toBe(TX));
+      expect(h.drawOnChain).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([["de un premio", 1, 0], ["de tres, con dos vistos", 3, 2]] as const)("uno ya guardado (%s) no se vuelve a guardar ni pide nada", async (_, premios, vistos) => {
+      const { app } = await sellarCon(premios, premios === 1 ? "Bici" : TRES);
+      Object.assign(app.frozen as object, { deAntes: { vistos, grabado: { drawTx: TX } } });
+      const { draw } = await import("./draw");
+      await draw();
+      await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(1));
+      h.fin?.();
+      await vi.waitFor(() => expect(cards()).toContain(V.list[app.drawn?.winners[0] ?? -1]));
+      await vi.waitFor(() => expect(anotados("vistos").at(-1)).toBe(premios));
+      expect(h.drawOnChain).not.toHaveBeenCalled();
+      expect([app.drawn?.guardado, app.drawn?.drawTx, grab()]).toEqual([true, TX, "guardado"]);
+      expect(new Set(anotados("porGrabar"))).toEqual(new Set([false]));
+      expect((document.getElementById("btn-draw") as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it("si la cadena dice otros que los que salen acá, no se da por guardado: se compara como siempre", async () => {
+      const consola = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      h.drawOnChain.mockResolvedValue({ winners: [P2], randomness: V.quicknet.randomness, txHash: TX });
+      const { app } = await sellarCon(1, "Bici");
+      Object.assign(app.frozen as object, { deAntes: { vistos: 0, grabado: { winnerIdx: [P2] } } });
+      const { draw } = await import("./draw");
+      await draw();
+      await vi.waitFor(() => expect(app.drawn?.noCoincide).toBe(true));
+      consola.mockRestore();
+    });
+  });
+
+  it("lo que se mira de nuevo se cierra en el acto a la mitad, sin contar 3, 2, 1, aunque falten premios (#955)", async () => {
+    await sellarCon(3, TRES);
+    const { m } = await verShows(1), juego = document.getElementById("race-canvas") as HTMLElement, contado = vi.fn((e: Event) => e.preventDefault());
+    document.addEventListener("tinkazo:contar", contado);
+    try {
+      for (const [vez, verlo] of [() => m.verDeNuevo(), () => m.verDeNuevoElLugar(2)].entries()) {
+        verlo();
+        await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(vez + 2));
+        // El juego empezó, y se cierra antes de que diga quién ganó.
+        juego.dataset.arranco = "1";
+        delete juego.dataset.corona;
+        h.fin?.();
+        expect(document.body.hasAttribute("data-de-nuevo")).toBe(false);
+      }
+      expect(contado).not.toHaveBeenCalled();
+      // Y Siguiente premio contesta enseguida.
+      m.siguientePremio();
+      await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(4));
+      // Un premio que nadie vio sí lleva su cuenta.
+      h.fin?.();
+      expect(contado).toHaveBeenCalledTimes(1);
+    } finally {
+      document.removeEventListener("tinkazo:contar", contado);
+    }
+  });
+
+  it("si la pantalla pasó a otro sorteo mientras el show iba, su final no escribe a quien ganó encima (#955)", async () => {
+    h.drawOnChain.mockResolvedValue({ winners: [P1], randomness: V.quicknet.randomness, txHash: TX });
+    const { app } = await sellarCon(1, "Bici");
+    const m = await import("./draw");
+    await m.draw();
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(1));
+    const otro = { ...(app.frozen as object), listHash: "ef".repeat(32), raffleId: 8n } as never;
+    app.frozen = otro;
+    app.drawn = null;
+    h.fin?.();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(cards()).toBe("");
+    expect([app.frozen === otro, app.drawn]).toEqual([true, null]);
+  });
+
+  it("lo que se mira de nuevo queda marcado mientras dura, y un premio nuevo no (#955)", async () => {
+    await sellarCon(3, TRES);
+    const { m } = await verShows(1);
+    const deNuevo = (): boolean => document.body.hasAttribute("data-de-nuevo");
+    m.verDeNuevo();
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(2));
+    expect(deNuevo()).toBe(true);
+    h.fin?.();
+    await vi.waitFor(() => expect(deNuevo()).toBe(false));
+    m.verDeNuevoElLugar(2);
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(3));
+    expect(deNuevo()).toBe(true);
+    h.fin?.();
+    await vi.waitFor(() => expect(deNuevo()).toBe(false));
+    m.siguientePremio();
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(4));
+    expect(deNuevo()).toBe(false);
+    h.fin?.();
+  });
+
   it("con un premio solo, las otras pestañas esperan a que termine el show (issue #663)", async () => {
     const clave = `tinkazo.lugares-por-ver.${V.list_hash}.${V.quicknet.round}`;
     h.drawOnChain.mockResolvedValue({ winners: [P1], randomness: V.quicknet.randomness, txHash: TX });
@@ -1695,8 +1825,14 @@ describe("con una sola persona en juego, gana sola (issue #630)", () => {
     app.frozen = { ...(app.frozen as object), names: ["Ana Rojas", "Beto Mamani", "Carla Quispe"] } as never;
     app.drawn = { beacon: { round: V.quicknet.round, randomness: V.quicknet.randomness, signature: V.quicknet.signature }, winners: [2, 0, 1], revelados: 2 } as never;
     const m = await import("./draw");
+    await import("./tres-dos-uno");
     m.siguientePremio();
-    await vi.waitFor(() => expect(app.drawn?.revelados).toBe(3));
+    // No sale de golpe (#955): primero 3, 2, 1.
+    await vi.waitFor(() => expect(document.querySelector(".cortina h2")?.textContent).toBe("3"));
+    const vistos = (): unknown => (app.drawn as { revelados?: number } | null)?.revelados;
+    expect(vistos()).toBe(2);
+    await vi.waitFor(() => expect(vistos()).toBe(3), { timeout: 8_000 });
+    expect(document.querySelector(".cortina")).toBeNull();
     // Sin juego ni tarjeta: no hay con quién competir, y quien ya ganó no vuelve.
     expect(h.juego).not.toHaveBeenCalled();
     expect(h.tarjeta).not.toHaveBeenCalled();

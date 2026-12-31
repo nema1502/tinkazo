@@ -19,7 +19,8 @@ import { aQuienesSeReemplaza, avisoDeLaMesa, avisoDelReemplazo, botonDeSortearDe
 import { montarQuienVuelve } from "../quien-vuelve";
 import { ts } from "../show/textos";
 import { sorteoEnMarcha } from "../sorteo-en-marcha";
-import { laSalaMira } from "../tapa-la-sala";
+import { hayShowAparte } from "../show-aparte";
+import { APARTE, laSalaMira } from "../tapa-la-sala";
 import { estadoDeLaCuenta } from "../wallet-ui";
 import { montarSalieron } from "./al-llegar";
 import { faltaComprobar, loQueSale, oirLaNoche, quienesPuedenVolver, recordarLaNoche, seEstaReponiendo } from "./noche";
@@ -80,6 +81,7 @@ export function leerElSorteo(): Lectura {
     clase,
     varios: salidas.length > 1 || (app.drawn?.winners.length ?? 0) > 1,
     lanzar: { texto: lanzar?.textContent?.trim() ?? "", apagado: lanzar?.disabled !== false, deSiempre: lanzar?.dataset.i === "draw" && lanzar.textContent?.trim() === t("draw") },
+    aparte: hayShowAparte(),
     falta: secondsToRound() > 0 && lanzar?.disabled !== false,
     reponiendo: seEstaReponiendo(),
     volviendo: app.frozen?.raffleId !== undefined && estadoDeLaCuenta().estado === "retomando",
@@ -328,6 +330,7 @@ export function montarDespues(op: {
   const dejarDeOir = oirLaNoche(op.pedir);
   // Lo que cambia solo en los botones y las líneas de la página, con la lista sellada.
   const ojo = new MutationObserver(op.pedir);
+  ojo.observe(document.body, { attributes: true, attributeFilter: [APARTE] });
   // El QR sale cuando el resultado ya se puede comprobar.
   for (const id of ["btn-draw", "btn-espera", "btn-again-sin", "btn-proof", "btn-devolver", "qr-box", "grab-estado", "draw-status", "winner-box", "pagos-box"]) {
     const el = $(id);

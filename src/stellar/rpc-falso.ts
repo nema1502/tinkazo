@@ -31,6 +31,8 @@ export interface SelloFalso {
   prize?: string;
   /** Puestos ganadores: si están, el sorteo figura como sorteado y existe su `Draw(id)`. */
   winners?: number[];
+  /** Momento en que se guardó el sorteo, en segundos. */
+  drawnAt?: number;
 }
 
 export interface ContratoFalso {
@@ -92,6 +94,7 @@ function drawDe(s: SelloFalso): xdr.ScVal {
   return mapa({
     raffle_id: u64(s.id),
     winners: xdr.ScVal.scvVec((s.winners ?? []).map(u32)),
+    ...(s.drawnAt !== undefined ? { drawn_at: u64(s.drawnAt) } : {}),
   });
 }
 

@@ -100,6 +100,12 @@ async function sellada(o: { conLlave?: boolean } = {}): Promise<void> {
   app.frozen = { names: ["Ana", "Beto"], listHash: "00".repeat(32), ts: 1, at: "", prize: "Una pizza", round: 1, raffleId: 1n, ...(o.conLlave ? { selladaConLlave: true } : {}) } as never;
 }
 
+/** El show que no llega cuenta 3, 2, 1 antes de decir quién ganó (#955). Acá no se mira esa espera: se la da por hecha. */
+document.addEventListener("tinkazo:contar", (e) => {
+  e.preventDefault();
+  (e as CustomEvent<() => void>).detail();
+});
+
 beforeEach(() => {
   vi.resetModules();
   vi.stubEnv("VITE_ALTA", "1");

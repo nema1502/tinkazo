@@ -1,3 +1,5 @@
+import { APARTE, vaAparte } from "./tapa-la-sala";
+
 /**
  * Con el juego o quien ganó a pantalla completa, la página de atrás no existe para el teclado ni para el lector (`inert`). Con Tab se
  * llegaba a Detalles o a la cuenta, tapados por el juego, y un Enter ahí sacaba del sorteo en pleno sorteo (#593). Al cerrarse todo
@@ -33,7 +35,7 @@ export function cuidarLoTapado(): () => void {
     apagados = null;
   };
   const mirar = (): void => {
-    const tapada = estadio?.style.display === "block" || document.querySelector(tapa) !== null;
+    const tapada = !vaAparte() && (estadio?.style.display === "block" || document.querySelector(tapa) !== null);
     if (!tapada) return soltar();
     // Lo que se abre después va encima: se apaga solo lo que ya estaba.
     if (apagados) return;
@@ -41,7 +43,7 @@ export function cuidarLoTapado(): () => void {
     for (const e of apagados) e.setAttribute("inert", "");
   };
   const mo = new MutationObserver(mirar);
-  mo.observe(document.body, { childList: true });
+  mo.observe(document.body, { childList: true, attributes: true, attributeFilter: [APARTE] });
   if (estadio) mo.observe(estadio, { attributes: true, attributeFilter: ["style"] });
   // Quien cierra una de esas pantallas y devuelve el foco en el mismo instante avisa antes: en lo apagado el foco no cae.
   document.addEventListener("tinkazo:destapar", mirar);

@@ -23,8 +23,9 @@ export const EN_EL_MOMENTO = "data-sorteando";
 /** El aviso de que hay que recargar porque una parte de la página no bajó (`wallet-ui.ts`). */
 export const FALTA_UNA_PARTE = "falta-una-parte";
 
-/** Se lo dice a la tarjeta del juego quien vuelve a la página con Atrás (`lo-de-encima.ts`): se aparta y devuelve la página, sin cortar el sorteo. Con `REPONER`, vuelve. */
-export const APARTAR = "tinkazo:apartar", REPONER = "tinkazo:reponer";
+/** La marca del cuerpo mientras el show sigue sin verse porque la persona volvió a la página con Atrás (`show-aparte.ts`). Sacarla lo muestra. */
+export const APARTE = "data-show-aparte";
+export const vaAparte = (): boolean => document.body.hasAttribute(APARTE);
 
 /** Lo más que dura la marca: si el módulo nunca contesta, la página no queda tapada para siempre. */
 export const EN_CAMINO_MAX_MS = 20_000;
