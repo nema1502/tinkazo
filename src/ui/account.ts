@@ -17,6 +17,7 @@ import { duracionDicha } from "./duracion";
 import { conMundo } from "./espera-viva/eleccion";
 import type { Entry } from "./history";
 import { CAMBIARON_LOS_LUGARES, faltanLugaresDe } from "./lugares-por-ver";
+import { calla } from "./show-por-ver";
 import { contextoHorizon, revisarCarga } from "../stellar/carga";
 import { leerCuenta } from "../stellar/cuenta-api";
 import { modoDeRampa, planDelEquipo, urlDeCuenta } from "../stellar/cuenta-config";
@@ -757,8 +758,8 @@ function drawsHtml(list: Entry[]): string {
   const rows = list
     .slice(0, LAST_DRAWS)
     // El sorteo en pantalla con lugares por mostrar no ofrece su comprobante, que nombra a todos (issue #641). En duda sí:
-    // esos lugares ya no se muestran, y con él se revisa (issue #663).
-    .map((e) => (faltanLugaresDe(e) && !e.noCoincide ? { ...drawRow(e), proof: null } : drawRow(e)))
+    // esos lugares ya no se muestran, y con él se revisa (issue #663). Tampoco el del show que no se terminó de ver (#955).
+    .map((e) => (calla(e) || (faltanLugaresDe(e) && !e.noCoincide) ? { ...drawRow(e), proof: null } : drawRow(e)))
     .map((r) => {
       const proof = r.proof
         ? `<a class="acct-proof" href="${esc(r.proof)}" target="_blank" rel="noopener" aria-label="${esc(t("acctProofOf").replace("{sorteo}", r.title))}">${esc(t("histProof"))} ↗</a>`

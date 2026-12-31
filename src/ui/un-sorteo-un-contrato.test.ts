@@ -119,6 +119,12 @@ vi.mock("../enlace-corto", () => ({ acortar: async (enlace: string) => anota("ac
 const pagina = readFileSync(join(process.cwd(), "index.html"), "utf8");
 const el = (id: string): HTMLElement => document.getElementById(id) as HTMLElement;
 
+/** El show que no llega cuenta 3, 2, 1 antes de decir quién ganó (#955). Acá no se mira esa espera: se la da por hecha. */
+document.addEventListener("tinkazo:contar", (e) => {
+  e.preventDefault();
+  (e as CustomEvent<() => void>).detail();
+});
+
 beforeEach(() => {
   vi.resetModules();
   h.llamadas.length = 0;
@@ -229,9 +235,10 @@ const CON_SELLO = {
   fetchRound: [[RONDA]],
   drawOnChain: [["7n", "bytes(96)", { pagarConMiCuenta: false }]],
   remember: [
-    [{ ...FILA, ...CON_NUMERO, porGrabar: true }],
+    [{ ...FILA, ...CON_NUMERO, porGrabar: true, vistos: 0 }],
     [{ ...FILA, ...CON_NUMERO, porGrabar: false, drawTx: TX }],
-    ...veces(3, [{ ...FILA, ...CON_NUMERO, porGrabar: false, drawTx: TX, proof: ENLACE }]),
+    // Cuántos premios vio la sala: uno más con cada show (#955).
+    ...[1, 2, 3].map((vistos) => [{ ...FILA, ...CON_NUMERO, porGrabar: false, drawTx: TX, proof: ENLACE, vistos }]),
   ],
   renderHistory: veces(3, ["GAAA"]),
   proofUrl: enlaces({ ...COMPROBANTE, ...ANCLADO, stx: SELLO, dtx: TX }),
@@ -252,7 +259,7 @@ const CON_SELLO = {
 /** Un sorteo que siguió sin sello: nada va al contrato, y todo lo demás lo dice. */
 const SIN_SELLO = {
   fetchRound: [[RONDA]],
-  remember: veces(3, [{ ...FILA, sinSello: true, proof: ENLACE }]),
+  remember: [1, 2, 3].map((vistos) => [{ ...FILA, sinSello: true, proof: ENLACE, vistos }]),
   renderHistory: veces(3, ["GAAA"]),
   // Sin contrato, cuántos ganaron lo lleva el comprobante.
   proofUrl: enlaces({ ...COMPROBANTE, sinSello: true, numWinners: 3 }),
@@ -268,7 +275,7 @@ const SIN_SELLO = {
 /** Con la billetera propia, antes de tocar Guardar el sorteo. */
 const A_MANO = {
   fetchRound: [[RONDA]],
-  remember: [[{ ...FILA, ...CON_NUMERO, porGrabar: true }], ...veces(3, [{ ...FILA, ...CON_NUMERO, porGrabar: true, proof: ENLACE }])],
+  remember: [[{ ...FILA, ...CON_NUMERO, porGrabar: true, vistos: 0 }], ...[1, 2, 3].map((vistos) => [{ ...FILA, ...CON_NUMERO, porGrabar: true, proof: ENLACE, vistos }])],
   renderHistory: veces(3, ["GAAA"]),
   proofUrl: enlaces({ ...COMPROBANTE, ...ANCLADO }),
   refDe: veces(3, [REF]),
@@ -305,7 +312,7 @@ describe("con la v2, las llamadas son las de siempre, una por una", () => {
       proofUrl: [[{ ...COMPROBANTE, ...ANCLADO, dtx: TX, ...SHOW }]],
       refDe: [[REF]],
       pintarQrDelComprobante: [[ENLACE]],
-      remember: [[{ ...FILA, ...CON_NUMERO, porGrabar: false, drawTx: TX, proof: ENLACE }]],
+      remember: [[{ ...FILA, ...CON_NUMERO, porGrabar: false, drawTx: TX, proof: ENLACE, vistos: 3 }]],
       renderHistory: [["GAAA"]],
     };
     expect(await porDestino(cuantasSon(GUARDA))).toEqual(GUARDA);

@@ -54,6 +54,12 @@ vi.mock("../../video", () => ({ armarVideo: (_s: unknown, o: { senal: AbortSigna
 
 const PEDIDO: Pedido = { clave: "a", forma: "vertical", conJuego: true, sorteo: {} as SorteoDelVideo };
 
+/** El show que no llega cuenta 3, 2, 1 antes de decir quién ganó (#955). Acá no se mira esa espera: se la da por hecha. */
+document.addEventListener("tinkazo:contar", (e) => {
+  e.preventDefault();
+  (e as CustomEvent<() => void>).detail();
+});
+
 beforeEach(() => {
   vi.resetModules();
   vi.useFakeTimers();

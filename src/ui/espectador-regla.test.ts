@@ -60,6 +60,7 @@ describe("cuándo arranca el show del espectador", () => {
     expect(draw).toMatch(/hayResultado\(terminaEn !== null \? \{ terminaEn \} : undefined\);[\s\S]*?if \(graba && !despuesDelShow\) grabando = grabarAparte\(graba, puerta\);[\s\S]*?playGame\(names, delShow, beacon, finish, orden, tarjeta, /);
     // Con la billetera propia, la grabación queda esperando su toque antes de que se abra el resultado en grande: la
     // pantalla grande nace con su línea calma.
+    // Si la pantalla pasó a otro sorteo mientras el show iba, no escribe nada en ella (#955), y la grabación que esperaba sale igual.
     // El cuerpo de finish se lee sin sus renglones de comentario: así la expresión no tiene que saltarlos y corre en un
     // solo paso, sin volver atrás.
     const finish = draw.indexOf("const finish = (): void => {");
@@ -69,7 +70,7 @@ describe("cuándo arranca el show del espectador", () => {
       .split("\n")
       .filter((renglon) => !renglon.trimStart().startsWith("//"))
       .join("\n");
-    expect(finishSinComentarios).toMatch(/^const finish = \(\): void => \{\s*if \(graba && despuesDelShow\) esperarElToqueParaAprobar\(graba\);\s*reveal\(names, winners, beacon, listHash\);\s*coronar\(\);/);
+    expect(finishSinComentarios).toMatch(/^const finish = \(\): void => \{\s*if \(app\.frozen === sello && app\.drawn\?\.beacon === beacon\) \{\s*if \(graba && despuesDelShow\) esperarElToqueParaAprobar\(graba\);\s*reveal\(names, winners, beacon, listHash\);\s*\}\s*coronar\(\);/);
     // Ningún otro lugar de la sala graba el sorteo. Las siete: la declaración, el reintento del botón con el sorteo ya
     // jugado (que es también el toque de la billetera propia), la de arriba, la del show que falla con el resultado fijado,
     // la de después de proteger la cuenta, la que vuelve a probar sola cada minuto lo que quedó por guardar (issue 482),

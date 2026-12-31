@@ -247,6 +247,15 @@ describe("cada sorteo vuelve solo a su cuenta", () => {
     expect(p.app.frozen).not.toBeNull();
   });
 
+  it("si se recarga a mitad de Ver el show, el sorteo vuelve sabiendo que ya estaba guardado y cuánto se vio (#955)", async () => {
+    h.cuenta = ANA;
+    const deAntes = { vistos: 0, grabado: { drawTx: "cd" } };
+    guardar({ sello: sello({ deAntes }) });
+    const p = await cargar();
+    await puesto(p);
+    expect(p.app.frozen?.deAntes).toEqual(deAntes);
+  });
+
   it("lo que espera a su cuenta no pisa otra lista que ya se escribió", async () => {
     h.cuenta = BETO;
     guardar(SELLADO);

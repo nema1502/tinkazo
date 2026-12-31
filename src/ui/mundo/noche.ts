@@ -237,6 +237,7 @@ function ponerElSello(f: Frozen): boolean {
   if (f.sinCuenta) app.frozen.sinCuenta = true;
   if (f.selladaConLlave) app.frozen.selladaConLlave = true;
   if (f.evento !== undefined) app.frozen.evento = f.evento;
+  if (f.deAntes) app.frozen.deAntes = f.deAntes;
   return true;
 }
 
