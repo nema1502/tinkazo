@@ -118,11 +118,20 @@ beforeEach(() => {
 afterEach(todoQuieto);
 
 describe("con la billetera propia, el show falla después de fijar el resultado", () => {
-  it("el sorteo se graba igual y el resultado se ve, sin show", async () => {
+  it("el sorteo se graba igual y el resultado sale con su 3, 2, 1", async () => {
     h.drawOnChain.mockResolvedValue({ winners: ESPERADOS, randomness: V.quicknet.randomness, txHash: TX });
     const { app } = await sellar();
     const { draw } = await import("./draw");
-    await draw();
+    await import("./tres-dos-uno");
+    const termino = draw(), cuenta = (): string | undefined => document.querySelector(".cortina h2")?.textContent ?? undefined, caja = document.getElementById("winner-box") as HTMLElement;
+    // Quién ganó no sale de golpe (#955): tiene su momento, y hasta ahí nada lo dice.
+    for (const n of ["3", "2", "1"]) {
+      await vi.waitFor(() => expect(cuenta()).toBe(n), { timeout: 5_000, interval: 10 });
+      expect(caja.style.display).not.toBe("block");
+      expect(document.querySelectorAll("#winner-cards .winner-card")).toHaveLength(0);
+    }
+    await termino;
+    expect(cuenta()).toBeUndefined();
     expect(h.juego).not.toHaveBeenCalled();
     // La aprobación no se abre sola: la pide Guardar el sorteo, que aparece con la página quieta (issue 573).
     expect(grab().dataset.grabacion).toBe("aprobar");
