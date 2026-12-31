@@ -19,6 +19,7 @@ import {
   SE_CERRO_EL_PROVEEDOR,
   alCumplirElSalir,
   anotarSalirPendiente,
+  cambioDeLaPagina,
   cerrarElProveedorDeEsteNavegador,
   cumplirElSalirCuandoSePueda,
   haySesionDelKitGuardada,
@@ -680,8 +681,14 @@ let ultimoToque: number | null = null;
 const nadieLaToca = (): boolean => ultimoToque !== null && Date.now() - ultimoToque >= TOPE_DE_LA_ESPERA_MS;
 
 /** La cabecera ya no muestra la cuenta de quien salió, ni nada de la página (`cuenta-tapada.ts`). Una vez tapada, sigue tapada aunque empiece el sorteo. */
-const cuentaTapada = (): boolean =>
-  (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && taparLaCuenta(laCuentaYaSalio() && (laCuentaEstaTapada() || !momentoALaVista()));
+const cuentaTapada = (): boolean => {
+  if (!(import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) return false;
+  if (!laCuentaYaSalio()) return taparLaCuenta(false);
+  if (laCuentaEstaTapada()) return true;
+  // El cambio afecta solo a la cabecera: la cuenta sigue reservada para terminar el sorteo, no para abrir el panel ni usarla.
+  const cambio = sesionPropiaAdentro() ? null : cambioDeLaPagina();
+  return taparLaCuenta(cambio ? cambio === "con-relevo" : !momentoALaVista());
+};
 
 /** Los botones de Mis sorteos que mandan o copian un enlace público de un sorteo o de un evento: no usan la cuenta. */
 const SOLO_MANDAN = "[data-compartir], [data-evento], [data-evento-compartir], [data-compartir-enlace], [data-amigo-mandar], [data-amigo-copiar]";
@@ -723,17 +730,19 @@ function oirQueLaCuentaYaSalio(): void {
       return;
     }
     ultimoToque ??= volviendo || document.visibilityState !== "visible" ? 0 : Date.now();
-    if (!cuentaTapada()) {
+    if (cuentaTapada()) {
+      if (document.querySelector<HTMLElement>("#wallet-box .cuenta-chip")?.dataset.estado !== "cerrada") pintarCuenta();
+    } else if (sesionPropiaAdentro() || cambioDeLaPagina() !== "sin-relevo") {
       reloj = setTimeout(mirar, ESPERA_ENTRE_MIRADAS_MS);
       return;
     }
-    if (document.querySelector<HTMLElement>("#wallet-box .cuenta-chip")?.dataset.estado !== "cerrada") pintarCuenta();
+    // También al cambiar de cuenta se cierra el panel que ya estuviera abierto, aunque el chip no cambie.
     if (!document.querySelector(".acct-body")) return;
     if (!sesionPropiaAdentro() && estaOcupada(true)) reloj = setTimeout(mirar, ESPERA_ENTRE_MIRADAS_MS);
     else cerrarTuCuenta();
   };
   addEventListener("storage", (ev) => {
-    if ((ev.key === SALIR_PENDIENTE || ev.key === SE_CERRO_EL_PROVEEDOR) && ev.newValue !== null) mirar();
+    if ((ev.key === SALIR_PENDIENTE || ev.key === SE_CERRO_EL_PROVEEDOR || (ev.key?.startsWith("pollar:") && ev.key.endsWith(":session"))) && ev.newValue !== null) mirar();
     // La sesión propia se borró, o ahora es la de otra persona.
     else if (ev.key === null || ev.key === claveDeLaSesionPropia(network.name === "mainnet" ? "mainnet" : "testnet")) mirar();
   });
