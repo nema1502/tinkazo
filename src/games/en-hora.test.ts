@@ -293,6 +293,44 @@ describe("el reloj del show con horario", () => {
     expect(dice).toEqual([[true, 1], [false, 0], [true, 12]]);
   });
 
+  describe("ponerse al día no se come a quien gana (#955)", () => {
+    /** Un juego donde se ve quién gana a los 20 segundos y que en la sala dura 28. Se va a los 5 y vuelve en `vuelve`. */
+    const volver = (vuelve: number, ritmo = 1) => {
+      const j = juego(), dice: boolean[] = [], r = relojDelShow({ inicio: 0, alcanzar: true, dura: 28 }, { ritmo, avisos: { alPonerseAlDia: (en) => dice.push(en) } });
+      let now = 0;
+      const corre = (s: number): void => {
+        for (const h = now + s * 1000; now < h; ) r.cuadro((now += 16), j.paso, () => false, () => 20 / ritmo - j.t());
+      };
+      corre(5);
+      r.esconder(now);
+      r.mostrar((now = vuelve * 1000));
+      return { j, r, corre, dice };
+    };
+    it.each([1, 1.5])("si volvió cuando en la sala ya se vio, corre hasta unos segundos antes y desde ahí a su velocidad, con el ritmo %s", (ritmo) => {
+      const { j, corre } = volver(23, ritmo);
+      corre(0.5);
+      expect(j.t() * ritmo).toBeGreaterThan(15);
+      expect(j.t() * ritmo).toBeLessThan(17.2);
+      const antes = j.t();
+      corre(2);
+      expect((j.t() - antes) * ritmo).toBeCloseTo(2, 1);
+    });
+    it("si en la sala ese juego ya terminó sigue desde donde lo dejó, sin saltarse nada, y si recién entra lo ve desde el principio", () => {
+      const { j, r, corre, dice } = volver(60);
+      corre(2);
+      expect(j.t()).toBeCloseTo(7, 1);
+      expect([r.estado.sigueSolo, dice]).toEqual([true, []]);
+      const otro = juego(), nuevo = relojDelShow({ inicio: 0, alcanzar: true, dura: 28 }, { ritmo: 1 });
+      for (let now = 60_000; now < 61_000; now += 16) nuevo.cuadro(now, otro.paso, () => false, () => 20 - otro.t());
+      expect(otro.t()).toBeLessThan(1.1);
+    });
+    it("si volvió con tiempo, entra donde va la sala", () => {
+      const { j, corre } = volver(12);
+      corre(1);
+      expect(j.t()).toBeCloseTo(13, 1);
+    });
+  });
+
   it("el 3D dibuja una vez por cuadro: los pasos de en medio no lo dibujan", () => {
     const vistos: boolean[] = [];
     const r = relojDelShow({ inicio: 0 }, { ritmo: 1 });

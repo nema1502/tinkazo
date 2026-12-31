@@ -9,6 +9,7 @@ import { esResultadoDeTurnos } from "../../modos/turnos";
 import { descartar } from "../../otra-vez";
 import { enStand } from "../../ensayo-modo";
 import { clavesDeLasLineas } from "../../quien-es-quien";
+import { showTranquilo } from "../../solo-mirar";
 import { numeroDelPremio, type Game } from "../../state";
 import { juegoBase } from "../ediciones";
 import { cuantosSeNombran, envolver, nombresDelJuego } from "../nombres";
@@ -106,7 +107,7 @@ export function crearMundo(donde: HTMLElement, o: OpcionesDelMundo): Mundo {
   const munecos = quienes.some((k) => k !== null) && quienes.every((k) => k === null || Boolean(retratoListo(k)?.width));
   /** Solo la carrera de llamas: los demás juegos quedan como siempre. */
   const enLlamas = juegoBase(o.juego as Game) === "race";
-  const capa = nodo("div", `mundo-show${o.oscuro ? "" : " mundo-dia"}${enLlamas ? " mundo-llamas" : ""}`);
+  const capa = nodo("div", `mundo-show${o.oscuro ? "" : " mundo-dia"}${enLlamas ? " mundo-llamas" : ""}${showTranquilo() ? " mundo-tranquilo" : ""}`);
   capa.setAttribute("aria-hidden", "true");
   const fondo = nodo("img", "mundo-fondo");
   fondo.alt = "";
@@ -154,7 +155,8 @@ export function crearMundo(donde: HTMLElement, o: OpcionesDelMundo): Mundo {
     return dormida.ven;
   };
 
-  const pantalla = (): Pantalla => pantallaDelMundo(donde.clientWidth || innerWidth, donde.clientHeight || innerHeight);
+  // La de esta capa y no la del estadio: en el celular de quien mira, abajo queda su nombre, y nadie corre detrás de él.
+  const pantalla = (): Pantalla => pantallaDelMundo(capa.clientWidth || innerWidth, capa.clientHeight || innerHeight);
 
   const LETRA_MEDIDA = 20;
   /** El ancho de un texto con la letra de los nombres, en letras. */

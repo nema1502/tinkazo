@@ -6,11 +6,15 @@ import { nombreDePersona } from "../../participaciones";
 import { app } from "../../state";
 import { lugaresVistos, lugarRecienVisto } from "../../ui/orden-de-premios";
 import { premioDeLugarEn } from "../../ui/lugares-de-meta";
-import { nodo, quieto } from "../../ui/mundo/piezas";
+import { dibujar, nodo, quieto } from "../../ui/mundo/piezas";
+import { SOMBRA } from "../../personajes/sombra";
+import { cualPremio } from "../../premios-vivos/cual";
+import { premioSvg } from "../../premios-vivos/svg";
 import type { Disposicion, Medir } from "../../ui/show/disposicion";
 import type { Ganador } from "../../ui/show/ganaron";
 import { ts } from "../../ui/show/textos";
 import type { Salio } from "../pizarra";
+import { deSinVer } from "../sin-ver";
 import { bailar } from "./baile";
 
 /**
@@ -29,6 +33,8 @@ export interface LoQueSalio {
   /** Los lugares que ya se vieron, desde cero, y el último. Sin uno último, salieron todos juntos. */
   readonly vistos: readonly number[];
   readonly recien: number | null;
+  /** Los que la sala ya mostró y acá no se vieron (#955). Se ven cerrados: quién los ganó no se dice. */
+  readonly cerrados: readonly number[];
   readonly total: number;
   readonly turnos: boolean;
   readonly premio: string;
@@ -36,24 +42,26 @@ export interface LoQueSalio {
   readonly personas?: number;
 }
 
-export function loQueSalio(): LoQueSalio | null {
+export function loQueSalio(cerrados: readonly number[] = []): LoQueSalio | null {
   const { frozen, drawn } = app;
   if (!frozen || !drawn) return null;
   const total = drawn.winners.length, turnos = isTurnOrder(frozen.names.length, total, frozen.prize), de = turnos ? undefined : drawn.revelados;
+  const recien = total === 1 && !turnos ? 0 : lugarRecienVisto(total, de, frozen.prize);
   return {
     ronda: frozen.round,
     nombres: paraMostrar(frozen.names),
     ganadores: drawn.winners,
-    vistos: lugaresVistos(total, de, frozen.prize),
-    recien: total === 1 && !turnos ? 0 : lugarRecienVisto(total, de, frozen.prize),
+    vistos: lugaresVistos(total, de, frozen.prize).filter((k) => !cerrados.includes(k)),
+    recien: recien !== null && cerrados.includes(recien) ? null : recien,
+    cerrados,
     total, turnos, premio: frozen.prize,
   };
 }
-/** Lo mismo del sorteo de antes, con lo que dice la pizarra: solo quienes ganaron y quienes se llaman igual. */
-export function loDeAntes(d: Salio): LoQueSalio {
+/** Lo mismo del sorteo de antes, con lo que dice la pizarra: solo quienes ganaron y quienes se llaman igual. `sinVer`: los lugares que acá no se vieron ganar. */
+export function loDeAntes(d: Salio, sinVer: readonly number[] = []): LoQueSalio {
   const ganadores = Array.from({ length: d.w }, () => -1);
   d.g.forEach(([k], i) => (ganadores[k] = i));
-  return { ronda: d.r, nombres: [...d.g.map(([, n]) => n), ...(d.n ?? [])], ganadores, vistos: d.g.map(([k]) => k).sort((a, b) => a - b), recien: null, total: d.w, turnos: false, premio: d.z ?? "", personas: d.q };
+  return { ronda: d.r, nombres: [...d.g.map(([, n]) => n), ...(d.n ?? [])], ganadores, vistos: d.g.map(([k]) => k).filter((k) => !sinVer.includes(k)).sort((a, b) => a - b), cerrados: sinVer, recien: null, total: d.w, turnos: false, premio: d.z ?? "", personas: d.q };
 }
 
 export const premioDe = (s: LoQueSalio, k: number): string => (s.turnos ? "" : (premioDeLugarEn(s.premio, k + 1) ?? s.premio));
@@ -185,6 +193,27 @@ export async function pintarAQuienGano(caja: HTMLElement, s: LoQueSalio, k: numb
   document.addEventListener("visibilitychange", () => document.hidden || baile.volver(), { signal: fin.signal });
 }
 
+/**
+ * Un lugar que la sala ya mostró y acá no se vio, en su puesto: la sombra de alguien y qué se llevó. Quién fue se ve en el show.
+ */
+export function ponerLosCerrados(lista: HTMLOListElement, s: LoQueSalio): HTMLOListElement {
+  const van = [...s.vistos, ...s.cerrados].sort((a, b) => a - b);
+  for (const k of van.filter((x) => s.cerrados.includes(x))) {
+    const premio = premioDe(s, k), li = nodo("li", "vv-cerrado"), figura = nodo("span", "sg-quien vv-nadie"), dice = nodo("div", "sg-dice");
+    dibujar(figura, SOMBRA);
+    li.append(figura);
+    if (premio) {
+      const cosa = nodo("span", "sg-cosa");
+      dibujar(cosa, premioSvg(cualPremio(premio, getLang())));
+      li.append(cosa);
+    }
+    dice.append(nodo("b", "", premio || "?"), nodo("span", "sr-only", deSinVer("cerrado")));
+    li.append(dice);
+    lista.insertBefore(li, lista.children[van.indexOf(k)] ?? null);
+  }
+  return lista;
+}
+
 /** Lo mismo que la tabla de abajo, escrito y sin bajar nada: quién ganó se sabe aunque el show no haya llegado. */
 export function listaDeTexto(s: LoQueSalio, yo: string | null): HTMLOListElement {
   const lista = nodo("ol", "vv-llana espectador-ganadores");
@@ -194,7 +223,7 @@ export function listaDeTexto(s: LoQueSalio, yo: string | null): HTMLOListElement
     if (premio) li.append(" ", nodo("span", "", premio));
     lista.append(li);
   }
-  return lista;
+  return ponerLosCerrados(lista, s);
 }
 
 /** Todos los que salieron, cada quien con lo suyo. Quien mira va marcado. */
@@ -210,7 +239,7 @@ export async function tablaDeTodos(s: LoQueSalio, yo: string | null): Promise<HT
   munecosEnLaTabla(tabla, ganadores.map((g) => g.clave), 0, !s.turnos);
   tabla.classList.add("espectador-ganadores");
   [...tabla.children].forEach((li, i) => li.classList.toggle("soy", yo !== null && ganadores[i]?.nombre === yo));
-  return tabla;
+  return ponerLosCerrados(tabla, s);
 }
 
 /**

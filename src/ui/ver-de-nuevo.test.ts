@@ -150,6 +150,15 @@ describe("al terminar, el teclado vuelve a la página que el juego tapaba", () =
     }
   });
 
+  it("a quien lo pidió le avisa una vez, cuando ya se puede jugar otro (#955)", async () => {
+    await prepararEstado();
+    const { verDeNuevo } = await import("./draw"), listo = vi.fn(() => h.orden.includes("fin"));
+    verDeNuevo("sapo", listo);
+    expect(listo).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(listo).toHaveBeenCalledTimes(1));
+    expect(listo).toHaveReturnedWith(true);
+  });
+
   it("lo que sigue a un juego encuentra la página ya encendida", async () => {
     await prepararEstado();
     const { showDelEspectador } = await import("./draw");

@@ -60,12 +60,15 @@ import {
 import { contratoDelEnlace, datosDelEnlace, refDelEnlace, sinPersonajes, type DatosEspectador } from "./espectador-enlace";
 import type { ShowALaPar, ShowDelEspectador } from "./draw";
 import { mirarElDeOtro } from "./lugares-de-meta";
-import { lugaresVistos, premiosEnLaEspera } from "./orden-de-premios";
+import { lugaresVistos, ordenDeMuestra, premiosEnLaEspera } from "./orden-de-premios";
 import { ANCLA_ANTES_S, anclaDeLaRondaUnaVez, anclaVirtual, horaDeLaRonda, medirElReloj, type Ancla } from "../reloj-de-la-ronda";
 import { soltarElFinal } from "../games/en-hora";
 import { releerCorto } from "../enlace-corto";
 import { mantenerDespierta, soltarDespierta } from "./despierta";
 import { vieneUnShow } from "./show/enganche";
+import { anotarQueVi, loQueVi } from "../lo-que-vi";
+import { horaDelShow } from "../juntos/puente";
+import { cortarLaCuenta, tresDosUno } from "../juntos/tres-dos-uno";
 import { irAPagina, recargarPagina } from "../se-va";
 
 export { datosDelEnlace, enlaceEspectador, type DatosEspectador } from "./espectador-enlace";
@@ -88,7 +91,9 @@ export { datosDelEnlace, enlaceEspectador, type DatosEspectador } from "./espect
  * (`espectador-cadena.ts`): la sala, con celulares mirando, graba mientras juega solo si va a la par, y si no, después
  * de mostrar quién gana. Mientras retiene, la pantalla dice que espera a la de la sala. Si la sala cambió el juego con el
  * QR a la vista, el celular lo vuelve a leer antes de su tarjeta (`releerCorto`). Quien entra con el show empezado se pone
- * al día. Sin show (menos movimiento, sin el motor nuevo), Lo que salió espera lo grabado y el final del juego.
+ * al día, y quien entra con el show terminado lo ve desde el principio. Con los premios de a uno, cada uno tiene su show antes de que se lea
+ * quién lo ganó (#955, `mostrarLosQueSiguen`), y lo que ya se vio en este aparato no se repite (`lo-que-vi.ts`). Con menos movimiento va la
+ * versión tranquila. Si el show no puede salir, Lo que salió espera lo grabado y el final del juego, y se dice después de contar tres.
  *
  * **El camino de antes** (un enlace sin `h`, de una sala con el sitio de antes): espera lo grabado, y después lo que
  * dice la regla, y arranca el show desde el principio.
@@ -505,6 +510,7 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
     fijarVersionDelEnlace(null);
     soltarDespierta("espectador");
     cortarLaCadena();
+    cortarLaCuenta();
     window.clearInterval(timer);
     for (const p of pendientes) window.clearTimeout(p);
     destapar();
@@ -519,16 +525,71 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
     // no deben sacar de la vista en vivo. Para salir hay que soltarla y apretarla de nuevo.
     if (e.repeat) return;
     // Mientras corre el show, Escape no cierra la vista (ni salta el juego: el show se mira entero).
-    if (fase === "show" || fase === "numero" || fase === "grabando") return;
+    if (fase === "show" || fase === "numero" || fase === "grabando" || jugandoOtro) return;
     // Con el diálogo de compartir abierto, Escape lo cierra a él: al cerrarse, la vista en vivo sigue como estaba.
     if (document.querySelector("dialog.cmp-dlg[open]")) return;
     salir();
   };
   addEventListener("keydown", tecla);
 
+  /** Cuántos premios ya mostró la sala. Acá se leen recién los que tuvieron su show (`app.drawn.revelados`). */
+  let hasta = 1;
+  let jugandoOtro = false;
+  /** Corre Ver de nuevo: el premio que sigue espera a que termine, que hay un solo estadio. */
+  let repitiendo = false;
+  /** Los lugares de los primeros `n` shows, en el orden en que la sala los muestra. Sin ir de a uno hay un show solo, con todos. */
+  const lugaresDe = (n: number): number[] => (deAUno ? ordenDeMuestra(datos.w, datos.z ?? "").slice(0, n) : Array.from({ length: datos.w }, (_, k) => k));
+  /**
+   * Los premios que la sala ya mostró y acá todavía no: cada uno con su juego, y recién cuando termina se lee quién lo ganó (#955). Los que la
+   * sala sacó juntos salen juntos.
+   */
+  const mostrarLosQueSiguen = async (): Promise<void> => {
+    const d = app.drawn, este = intento;
+    if (!deAUno || !d || d.revelados === undefined || d.revelados >= hasta || jugandoOtro || repitiendo || fase !== "fin") return;
+    jugandoOtro = true;
+    const antes = d.revelados, todos = d.juntosDesde === antes && datos.w - antes > 1;
+    let conShow = false;
+    try {
+      const { showALaPar } = await import("./draw");
+      if (este !== intento || !capa.isConnected) return;
+      setSoloMirar(true);
+      document.getElementById("st-skip")?.setAttribute("hidden", "");
+      setCadenaEnElShow(todos);
+      const inicio = horaDelShow(performance.now());
+      conShow = await new Promise<boolean>((listo) =>
+        showALaPar({ personas: datos.n.length, premios: datos.w, orden, resultado: Promise.resolve({ terminaEn: inicio }), deAUno, premio: datos.z ?? "", antes, ...(todos ? { todos: true } : {}) })
+          .jugar({ horario: { inicio }, avisos: {} }, listo));
+    } catch (e) {
+      console.warn("[tinkazo] el show del premio que sigue no arrancó", e);
+    } finally {
+      jugandoOtro = false;
+      setSoloMirar(false);
+      document.getElementById("st-skip")?.removeAttribute("hidden");
+      setCadenaEnElShow(datos.c === 1 || d.juntosDesde !== undefined);
+    }
+    if (este !== intento || app.drawn !== d) return;
+    // Acá no pudo salir: igual tiene su momento.
+    if (!conShow) {
+      jugandoOtro = true;
+      const entera = await tresDosUno(capa);
+      jugandoOtro = false;
+      if (!entera) return;
+    }
+    d.revelados = todos ? datos.w : antes + 1;
+    anotarQueVi(datos, lugaresDe(d.revelados));
+    if (faltanLugares() === 0) soltarDespierta("espectador");
+    correr();
+    pintarLugares();
+    // El show tapó todo: al volver, el teclado y el lector siguen en lo que hay para hacer.
+    const foco = document.activeElement;
+    if (!foco || foco === document.body || sigue?.contains(foco)) seguirConElFoco();
+    void mostrarLosQueSiguen();
+  };
+
   /** Lo que salió, con un modo de volver a verlo. */
   const terminar = (): void => {
     fase = "fin";
+    anotarQueVi(datos, lugaresDe(app.drawn?.revelados ?? datos.w));
     // Con lugares que faltan sigue esperando a la sala: la pantalla se queda prendida mientras los mira (`mirarLosLugares`).
     if (faltanLugares() === 0 || !ref) soltarDespierta("espectador");
     // Sin show no hubo tarjeta que cerrara el viaje: lo que salió se lee sobre la capa de siempre.
@@ -563,12 +624,19 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
     );
     const otraVez = sigue?.querySelector<HTMLButtonElement>("[data-otra-vez]");
     otraVez?.addEventListener("click", () => {
-      void import("./draw").then((m) => m.verDeNuevo());
+      if (jugandoOtro || repitiendo) return;
+      repitiendo = true;
+      const listo = (): void => {
+        repitiendo = false;
+        void mostrarLosQueSiguen();
+      };
+      void import("./draw").then((m) => m.verDeNuevo(undefined, listo)).catch(listo);
     });
     // Lo que ya se sabe del enlace (las lecturas de antes del show): no se promete algo que no puede llegar (issue 632).
     prometiendo = enlaceCambia;
     pintarLugares();
     otraVez?.focus({ preventScroll: true });
+    void mostrarLosQueSiguen();
     void mirarLosLugares();
   };
 
@@ -637,7 +705,7 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
   };
 
   /**
-   * Ver todos los premios: cuando el celular ya no se entera solo de los lugares que faltan (sin un enlace que la sala
+   * Ver todos los premios, cada uno con su show: cuando el celular ya no se entera solo de los lugares que faltan (sin un enlace que la sala
    * pueda escribir, o sin novedades en mucho rato), quien mira decide verlos. Nunca sale solo: la línea de arriba dice que
    * se ven en la pantalla de la sala. Con todos a la vista, Compartir.
    */
@@ -652,11 +720,11 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
     b.addEventListener("click", () => {
       const d = app.drawn;
       if (!d || d.revelados === undefined || fase !== "fin") return;
-      d.revelados = d.winners.length;
-      soltarDespierta("espectador");
-      pintarLugares();
-      // El botón se fue: el foco no se pierde, pasa a lo que sigue (también donde tocar un botón no le da el foco).
+      hasta = d.winners.length;
+      // El botón se va: el foco no se pierde, pasa a lo que sigue (también donde tocar un botón no le da el foco).
+      b.remove();
       seguirConElFoco();
+      void mostrarLosQueSiguen();
     });
     // En su lugar reservado: aparecer o irse solo no corre los botones que ya estaban, donde quien mira pudo ir a tocar.
     lugar.append(b);
@@ -746,8 +814,11 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
     const hash = bytesToHex(listHash(datos.n));
     const winners = select(hexToBytes(beacon.randomness), hexToBytes(hash), datos.n.length, datos.w);
     app.frozen = { names: datos.n, listHash: hash, ts: roundTime(datos.r), at: "-", prize: datos.z ?? "", round: datos.r, ...(juntos.todos ? { enUnJuego: true } : {}) };
-    // De a uno, los lugares que la sala ya mostró: el primero, o los que dice el enlace (el QR del resultado los lleva).
-    app.drawn = { beacon, winners, ...(deAUno ? { revelados: Math.min(winners.length, Math.max(1, datos.l ?? 1)) } : {}) };
+    // De a uno, los lugares que la sala ya mostró: el primero, o los que dice el enlace (el QR del resultado los lleva). Acá se cuentan
+    // desde el primero, a medida que cada uno tiene su show, salvo los que en este aparato ya se vieron.
+    hasta = Math.min(winners.length, Math.max(1, datos.l ?? 1));
+    const vi = loQueVi(datos), yaVistos = lugaresDe(hasta).findIndex((k) => !vi.has(k));
+    app.drawn = { beacon, winners, ...(deAUno ? { revelados: Math.max(1, yaVistos < 0 ? hasta : yaVistos) } : {}) };
     salieronJuntos(datos.y);
     return winners;
   };
@@ -867,6 +938,8 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
    * la página (`alVolver`): un evento que reparte los premios a lo largo de la noche.
    */
   let mirandoLosLugares = false;
+  /** La sala todavía tiene premios por mostrar. */
+  const faltanPorSaber = (): boolean => faltanLugares() > 0 && hasta < datos.w;
   /** Corta la espera de `mirarLosLugares` para que lea ya: la persona volvió a la página. Null si no está esperando. */
   let despertar: (() => void) | null = null;
   /** Lo mismo para la espera de la corona (`mirarLaSala`): al volver a la página lee en el acto. Null si no está esperando. */
@@ -883,7 +956,7 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
     });
   const mirarLosLugares = async (deInmediato = false): Promise<void> => {
     // Una vista que ya no está en la página no lee nada: los lugares del sorteo son de la que está a la vista.
-    if (mirandoLosLugares || faltanLugares() === 0 || !ref || !capa.isConnected) return;
+    if (mirandoLosLugares || !faltanPorSaber() || !ref || !capa.isConnected) return;
     mirandoLosLugares = true;
     mantenerDespierta("espectador");
     const este = intento;
@@ -897,7 +970,7 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
       pintarLugares();
     };
     try {
-      while (este === intento && fase === "fin" && faltanLugares() > 0 && esperado < MIRAR_LOS_LUGARES_HASTA_MS) {
+      while (este === intento && fase === "fin" && faltanPorSaber() && esperado < MIRAR_LOS_LUGARES_HASTA_MS) {
         if (!leerYa) {
           if (esperado >= MIRAR_LA_SALA_RAPIDO_MS) pausa = Math.min(pausa * 2, MIRAR_LOS_LUGARES_MAX_MS);
           // Sin saber todavía qué prometer, la primera lectura sale enseguida: solo su azar, para no leer todos juntos.
@@ -914,14 +987,14 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
         const nuevos = r ? datosDelEnlace(r.ruta.slice(1)) : null;
         const d = app.drawn;
         if (este !== intento || fase !== "fin" || !d || d.revelados === undefined || !capa.isConnected) return;
-        if (nuevos?.l !== undefined && mismoSorteo(datos, nuevos) && nuevos.l > d.revelados) {
-          d.revelados = Math.min(nuevos.l, d.winners.length);
+        if (nuevos?.l !== undefined && mismoSorteo(datos, nuevos) && nuevos.l > hasta) {
+          hasta = Math.min(nuevos.l, d.winners.length);
           salieronJuntos(nuevos.y);
-          if (faltanLugares() === 0) soltarDespierta("espectador");
           esperado = 0;
           pausa = MIRAR_LA_SALA_MS;
           prometiendo = true;
           pintarLugares();
+          void mostrarLosQueSiguen();
         } else if (r && !r.cambia) {
           // El servicio ya no deja cambiar este enlace: la sala no puede escribir nada más. No se promete ni se sigue leyendo.
           prometer(false);
@@ -929,11 +1002,11 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
         } else if (esperado >= PROMETER_LOS_LUGARES_MS) prometer(false);
         else if (prometiendo === null) prometer(true);
       }
-      if (este === intento && fase === "fin" && faltanLugares() > 0) prometer(false);
+      if (este === intento && fase === "fin" && faltanPorSaber()) prometer(false);
     } finally {
       mirandoLosLugares = false;
-      // Ya no espera nada de la sala: la pantalla se puede apagar.
-      if (este === intento && fase === "fin") soltarDespierta("espectador");
+      // Ya no espera nada de la sala: la pantalla se puede apagar, salvo que todavía haya un show por ver.
+      if (este === intento && fase === "fin" && !(app.drawn && (app.drawn.revelados ?? datos.w) < hasta)) soltarDespierta("espectador");
     }
   };
   /** La lectura que quedó para dentro de un rato, porque la persona volvió enseguida de la última. Null si no hay. */
@@ -972,7 +1045,7 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
     despertarLaCorona?.();
     // Si el celular ya estaba mirando, deja de esperar y lee ahora: lo que la sala mostró mientras tanto llega enseguida.
     if (despertar) despertar();
-    else if (fase === "fin" && faltanLugares() > 0) void mirarLosLugares(true);
+    else if (fase === "fin" && faltanPorSaber()) void mirarLosLugares(true);
   };
   document.addEventListener("visibilitychange", alVolver);
   addEventListener("focus", alVolver);
@@ -1043,7 +1116,10 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
       const winners = fijarResultado(beacon);
       // La hora cero de este celular: la llegada más temprana que tiene. Ninguna es antes de que nazca el número.
       const llegada = anclaDelCelular(ancla?.firma ? ancla.llegada : null, trajo, anclaVirtual(datos.r)) ?? performance.now();
-      const inicio = juegoDelCelular(llegada, cuenta());
+      const segundos = segundosDelJuego(paceSeconds(datos.p), cuenta()), aSuHora = juegoDelCelular(llegada, cuenta());
+      // Con el show de la sala ya terminado, el de acá sale desde el principio: no se pasa de largo hasta el final.
+      const inicio = performance.now() > aSuHora + segundos * 1000 ? horaDelShow(performance.now()) : aSuHora;
+      const vi = loQueVi(datos), yaLoVi = tarde && lugaresDe(1).every((k) => vi.has(k));
       const calculado = { randomness: beacon.randomness, winners };
       let grabadoEn: number | null = null;
       // Quien llega con el número ya nacido: con lugar para la cuenta, la tarjeta; si no, se pone al día sin ella.
@@ -1054,15 +1130,17 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
       darHora({ terminaEn: inicio });
       fase = "show";
       jugando = true;
-      const segundos = segundosDelJuego(paceSeconds(datos.p), cuenta());
       let terminoSinShow = false;
       const loQueSalio = (): void => {
         if (este !== intento) return;
-        const h = horaDeLoQueSalioSinShow(inicio, segundos, grabadoEn);
+        // La hora es la de la sala: quien llegó con todo terminado no espera otra vez lo que dura un juego que acá no sale.
+        const h = horaDeLoQueSalioSinShow(aSuHora, segundos, grabadoEn);
         if (h === null) return;
+        // Acá no se pudo ver: se dice igual, después de contar tres.
+        const contar = (): void => void (este === intento && tresDosUno(capa).then((entera) => entera && este === intento && terminar()));
         const falta = h - performance.now();
-        if (falta <= 0) terminar();
-        else pendientes.push(window.setTimeout(() => este === intento && terminar(), falta));
+        if (falta <= 0) contar();
+        else pendientes.push(window.setTimeout(contar, falta));
       };
       /**
        * Retenido en el momento decisivo, si la sala ya tarda en guardar y si la cadena no le contesta a este celular
@@ -1148,9 +1226,15 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
           }
         }
       };
-      show.jugar(
+      if (yaLoVi) {
+        // Quien recarga después de haberlo visto no lo ve otra vez, y ya sabe quién ganó: no espera a la sala ni a la cadena. Lo tiene en Ver de
+        // nuevo, y Compartir sale al verlo grabado. Si lo grabado fuera otra cosa, se saca de la vista (abajo).
+        show.cancelar();
+        faltaGuardarlo = true;
+        terminar();
+      } else show.jugar(
         {
-          horario: { inicio, retener: true, alcanzar: true },
+          horario: { inicio, retener: true, alcanzar: true, dura: segundos },
           avisos: {
             alRetener: () => {
               retenido = true;
@@ -1222,6 +1306,7 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
       faltaGuardarlo = visto === "corona";
       soltarElFinal();
       if (terminoSinShow) loQueSalio();
+      else if (yaLoVi) pintarLugares();
       // Soltado con la marca de la sala: se sigue mirando la cadena hasta verlo grabado, y ahí se ofrece Compartir. Si lo
       // grabado no es lo que calculó, no queda a la vista. Como mucho `MIRAR_LA_SALA_HASTA_MS` más con la página a la vista:
       // después la lee una vez en cada vuelta, y mientras no lo vea grabado Lo que salió queda sin Compartir.

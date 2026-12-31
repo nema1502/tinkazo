@@ -501,6 +501,22 @@ describe("mundoShow", () => {
     expect(document.querySelector(".mundo-show")).toBeNull();
   });
 
+  it("el mundo quieto es el del celular de quien pidió menos movimiento: la pantalla de la sala festeja igual (#955)", async () => {
+    reducido = true;
+    const [{ crearMundo }, { setMiraEnSuCelular }] = await Promise.all([import("./vista"), import("../../solo-mirar")]);
+    const quieto = (enSuCelular: boolean): boolean | undefined => {
+      setMiraEnSuCelular(enSuCelular);
+      const m = crearMundo(estadio(), { juego: "sapo", nombres: NOMBRES, ganadores: [2], oscuro: true, semilla: 7 }), es = document.querySelector(".mundo-show")?.classList.contains("mundo-tranquilo");
+      m.soltar();
+      return es;
+    };
+    expect([quieto(true), quieto(false)]).toEqual([true, false]);
+    // Lo que el sistema apaga por su cuenta alcanza también a la sala: ahí no van el papel picado, los rayos ni quien gana.
+    const css = readFileSync("src/games/mundo/mundo.css", "utf8"), porSuCuenta = css.split("@media (prefers-reduced-motion: reduce) {").slice(1).map((x) => x.split(/\r?\n\}/)[0]).join();
+    expect(porSuCuenta).not.toMatch(/mundo-(?:papel|rayos|figuras|podio|cartel|show)/);
+    expect(css).toMatch(/\.mundo-tranquilo :is\([^)]*\.mundo-papel\)/);
+  });
+
   it("en el celular de quien mira no pasa del momento decisivo hasta que la sala llega", async () => {
     const [{ mundoShow }, hora] = await Promise.all([import("./index"), import("../en-hora")]);
     hora.pedirHorario({ inicio: ahora, retener: true, alcanzar: true });
@@ -535,6 +551,21 @@ describe("mundoShow", () => {
     puede = true;
     correr(15);
     expect(listo).toBe(1);
+  });
+
+  it.each([["pinata", [3]], ["race", [3]], ["toborochi", [3, 5]]] as const)("%s dice cuánto le falta para que se vea quién gana: si la sala lo saltó, el celular corre hasta cuatro segundos antes (#955)", async (juego, ganan) => {
+    const [{ mundoShow }, hora] = await Promise.all([import("./index"), import("../en-hora")]);
+    const inicio = ahora;
+    let corono = 0;
+    hora.pedirHorario({ inicio, alcanzar: true }, { alCoronar: () => (corono = ahora) });
+    await mundoShow(juego, NOMBRES, ganan, beacon, () => undefined);
+    correr(5);
+    const falta = hora.estadoDelShow()?.falta ?? 0;
+    expect(falta).toBeGreaterThan(6);
+    hora.ponerElHorario(inicio - (falta - 4) * 1000);
+    const salto = ahora;
+    correr(15);
+    expect(Math.abs(corono - salto - 4_000)).toBeLessThan(400);
   });
 
   it("dura lo mismo a 60 y a 8 cuadros por segundo", async () => {

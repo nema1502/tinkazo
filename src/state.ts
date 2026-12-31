@@ -6,6 +6,7 @@ import { motorPedido } from "./games/permite3d";
 import { hasWebGL } from "./games/webgl";
 import { juegoBase } from "./games/ediciones";
 import type { JuegoKit } from "./games/pixi/kit/catalogo";
+import { miraSuCelular, motionReduced, setMiraEnSuCelular, showTranquilo } from "./solo-mirar";
 import { laListaDeLaPantallaEs, type TandaSellada } from "./sorteo-clave";
 
 /**
@@ -320,10 +321,7 @@ export function setParaCompartir(on: boolean): void {
 
 if (params.get("compartir") === "1") setParaCompartir(true);
 
-/** `true` si el sistema pide menos movimiento. Seguro sin `matchMedia`. */
-export function motionReduced(): boolean {
-  return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
+export { motionReduced, setMiraEnSuCelular, showTranquilo };
 
 let motionForced = false;
 
@@ -332,25 +330,15 @@ export function forceMotion(on: boolean): void {
   motionForced = on;
 }
 
-let miraEnSuCelular = false;
-
-/**
- * El show que viene es el del celular de quien mira o participa (`showALaPar` y `showDelEspectador`, en `ui/draw.ts`), y no el de la
- * sala. Quien toca Sortear en esta misma página lo devuelve a la sala.
- */
-export function setMiraEnSuCelular(si: boolean): void {
-  miraEnSuCelular = si;
-}
-
 /**
  * Con la cara nueva, el show de la sala se juega siempre, también en una compu con las animaciones apagadas (muy común en las laptops
  * flojas): tocar Sortear es pedirlo, la sala está mirando y tiene su botón de Saltar. Lo que se calma solo (`motionReduced`) sigue
- * calmado. En su propio celular, quien mira ve lo que eligió para su aparato: el resultado, a la hora de la sala.
+ * calmado. En el celular de quien mira también, en su versión tranquila (`showTranquilo`).
  */
-const laSalaLoJuega = (): boolean => import.meta.env.VITE_MUNDO === "1" && !miraEnSuCelular;
+const seJuegaIgual = (): boolean => import.meta.env.VITE_MUNDO === "1" || miraSuCelular();
 
 /** El juego se salta por la preferencia del sistema, y no por `?instant=1`. */
-export const skippedForReducedMotion = (): boolean => !instantMode && motionReduced() && !motionForced && !laSalaLoJuega();
+export const skippedForReducedMotion = (): boolean => !instantMode && motionReduced() && !motionForced && !seJuegaIgual();
 
 /** Si los juegos deben saltarse su animación y entregar el resultado de una. */
 export const skipMotion = (): boolean => instantMode || skippedForReducedMotion();
