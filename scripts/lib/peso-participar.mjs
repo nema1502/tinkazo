@@ -13,6 +13,8 @@
  *    la lista y la campaña terminada). El HTML no lo pide: la página lo pide sola apenas quedó pintada, así que lo baja todo
  *    celular, una vez, y tiene su propio tope. Además se comprueba que esté aparte: si un import estático lo metiera en la
  *    entrada o en lo que el HTML precarga, esta prueba falla aunque los pesos entren.
+ *  - `momento`: el trozo del momento de saber quién ganó (`src/campana/momento.ts`), con lo que trae y nadie más usa. Es el que la
+ *    página pide, y viene con el de arriba: lo baja todo celular, una vez, después de pintar.
  *  - `html`: participar.html con los textos que lleva adentro, en español y en inglés.
  *  - `hoja`: la hoja de estilos de la campaña (la que trae las reglas de `.cmp-hero`), que la página pide aparte.
  *  - `comun`: solo con la cara nueva. Las demás hojas que pide el HTML, que son los cimientos de la página
@@ -103,6 +105,8 @@ const KB = 1024;
  * lo baja todo celular con sus datos: lo que se le sume reemplaza a algo que salga. El de las demás hojas de esa cara, 1,9 KB medidos y
  * 2,1 de tope, es para que la de la herramienta, que pesa más de 30 KB comprimida, no vuelva sin que nadie se entere.
  *
+ * El del momento (issue 955) nació con 1,3 KB medidos y un margen chico: 1,4 KB. Los demás no se movieron.
+ *
  * El de los muñecos nació con sus 207 KB medidos y un 3 % de margen. Hasta ese día no lo contaba nadie: 133 son de three.js, 29 de la foto de la
  * gente de atrás y el resto, los moldes. No frenan nada de lo que se toca, pero una pieza nueva de ropa la paga cada celular.
  */
@@ -110,6 +114,7 @@ export const TOPES = {
   entrada: 15.8 * KB,
   celular: 29.9 * KB,
   despues: 1.4 * KB,
+  momento: 1.4 * KB,
   html: 8 * KB,
   hoja: 5 * KB,
   comun: 2.1 * KB,
@@ -119,6 +124,9 @@ export const TOPES = {
 
 /** El módulo de las pantallas de después del sorteo, que baja en su propio trozo (ver `despues` arriba). */
 export const MODULO_DE_DESPUES = "src/campana/despues.ts";
+
+/** El momento de saber quién ganó, que la página pide y trae a las de después (ver `momento` arriba). */
+export const MODULO_DEL_MOMENTO = "src/campana/momento.ts";
 
 /** La gente y los premios dibujados de la cara nueva, que bajan con la página ya pintada (ver `cara` arriba). */
 export const MODULO_DE_LA_CARA = "src/campana/cara/cara.ts";
@@ -214,6 +222,15 @@ function trozoDeDespues(dist, delHtml) {
   return { ruta, peso: comprimido(readFileSync(join(dist, ruta.replace(/^\//u, "")))), problemas: [] };
 }
 
+/** Lo que pesa el momento, y lo mismo que se mira en las de después: aparte, y nunca al abrir. */
+function trozoDelMomento(dist, delHtml) {
+  const [ruta, ...mas] = trozosQueTraen(dist, MODULO_DEL_MOMENTO);
+  if (!ruta) return { peso: 0, problemas: [`Ningún trozo trae ${MODULO_DEL_MOMENTO}: quién ganó sale de golpe en el celular (o el sitio se construyó sin mapas).`] };
+  if (mas.length) return { peso: 0, problemas: [`${MODULO_DEL_MOMENTO} está en más de un trozo: ${[ruta, ...mas].join(", ")}.`] };
+  if (delHtml.includes(ruta)) return { peso: 0, problemas: [`participar.html baja ${ruta} al abrir: el momento de saber quién ganó tiene que bajar aparte, con import().`] };
+  return { peso: comprimido(readFileSync(join(dist, ruta.replace(/^\//u, "")))), problemas: [] };
+}
+
 /** Los archivos que el navegador baja con un import() del trozo `codigo`, como los deja escritos el armado, o null si no está. */
 export function loQueBajaCon(codigo, ruta) {
   const pedido = codigo.indexOf(`./${ruta.split("/").pop()}`);
@@ -288,7 +305,7 @@ export function medir(dist, { conLaCara = false } = {}) {
     detalle.push({ ruta, crudo: contenido.length, comprimido: comprimido(contenido), delCelular });
   }
   const propios = detalle.filter((d) => d.delCelular);
-  const despues = trozoDeDespues(dist, js);
+  const despues = trozoDeDespues(dist, js), momento = trozoDelMomento(dist, js);
   const conCara = tieneLaCaraNueva(html.toString("utf8"));
   // La hoja de la campaña es la que trae `.cmp-hero` (el bloque de color de sus pantallas): las demás son de todo el sitio.
   // Con la cara nueva también se miden, porque la página no comparte ninguna con la herramienta.
@@ -307,6 +324,7 @@ export function medir(dist, { conLaCara = false } = {}) {
     entrada: propios.find((d) => d.ruta === entrada)?.comprimido ?? 0,
     celular: propios.reduce((suma, d) => suma + d.comprimido, 0),
     despues: despues.peso,
+    momento: momento.peso,
     html: comprimido(html),
     hoja,
     comun,
@@ -317,13 +335,13 @@ export function medir(dist, { conLaCara = false } = {}) {
     trozosDeLaCara: laCara.trozosDeLaCara,
     munecos: deLosMunecos.munecos,
     trozosDeLosMunecos: deLosMunecos.trozosDeLosMunecos,
-    problemas: [...despues.problemas, ...laCara.problemas, ...deLosMunecos.problemas, ...sdkAlAbrir(dist)],
+    problemas: [...despues.problemas, ...momento.problemas, ...laCara.problemas, ...deLosMunecos.problemas, ...sdkAlAbrir(dist)],
   };
 }
 
 /** Qué números pasan de su tope. Lista vacía si todo entra. */
 export function excesos(medida, topes = TOPES) {
-  return ["entrada", "celular", "despues", "html", "hoja", "comun", "cara", "munecos"]
+  return ["entrada", "celular", "despues", "momento", "html", "hoja", "comun", "cara", "munecos"]
     .filter((nombre) => medida[nombre] > topes[nombre])
     .map((nombre) => ({ nombre, medida: medida[nombre], tope: topes[nombre] }));
 }
@@ -336,6 +354,7 @@ export function informe(medida, topes = TOPES) {
     `Entrada (participar-*.js): ${enKb(medida.entrada)} de ${enKb(topes.entrada)}`,
     `Código solo del celular, en todos sus trozos: ${enKb(medida.celular)} de ${enKb(topes.celular)}`,
     `Pantallas de después del sorteo (${medida.trozoDeDespues ?? "sin trozo"}), que la página pide sola al pintar: ${enKb(medida.despues)} de ${enKb(topes.despues)}`,
+    `El momento de saber quién ganó, que viene con ellas: ${enKb(medida.momento)} de ${enKb(topes.momento)}`,
     `participar.html con sus textos: ${enKb(medida.html)} de ${enKb(topes.html)}`,
     `Hoja de estilos de la campaña: ${enKb(medida.hoja)} de ${enKb(topes.hoja)}`,
     ...(medida.conCara ? [`Las demás hojas que pide el HTML: ${enKb(medida.comun)} de ${enKb(topes.comun)}`] : []),

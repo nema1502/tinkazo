@@ -216,6 +216,25 @@ describe("volver a lo suyo con la lista cerrada", () => {
     expect(google.montados).toBe(1);
   });
 
+  it("mientras el celular cuenta 3, 2, 1 no aparece nada para tocar, y cuando dice cómo salió sí", async () => {
+    for (const [volvio, boton] of [[false, "No soy yo"], [true, TEXTOS_DE_VOLVER.es.sacar]] as const) {
+      if (volvio) localStorage.setItem(`tinkazo.volvio.${SALA}`, "");
+      for (const pantalla of ["gano", "otra"]) {
+        // La campaña se abre por primera vez cuando el sorteo ya se hizo: esta pestaña nunca lo esperó.
+        sessionStorage.clear();
+        document.body.innerHTML = '<main><section id="cmp-estado" hidden></section><section id="cmp-adentro" class="cmp-adentro cmp-regresiva cmp-momento"></section></main>';
+        raiz = document.querySelector("main") as HTMLElement;
+        const { deps, pintar } = montar(), cuenta = raiz.querySelector("#cmp-adentro") as HTMLElement;
+        await deps.publico();
+        await pintar(pantalla);
+        expect(raiz.querySelectorAll("button"), pantalla).toHaveLength(0);
+        cuenta.hidden = true;
+        await pintar(pantalla);
+        expect(botones().map((b) => b.textContent), pantalla).toEqual([boton]);
+      }
+    }
+  });
+
   it("durante el anuncio no aparece nada, tampoco al recargar, y cuando termina sí", async () => {
     vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
     for (const [antes, pantalla] of [["adentro", "gano"], ["adentro", "otra"], ["previa", "sorteada"]] as const) {
@@ -409,8 +428,11 @@ describe("volver a lo suyo con la lista cerrada", () => {
       expect(raiz.textContent).toContain(resultado === "gano" ? premio : TEXTOS_CAMPANA.es.cpOtraPersona);
       vuelve = "premio";
       // Antes de mostrar lo que recuerda, la página ya sabe que no: el premio no se ve ni un momento.
+      expect(deps.persona?.tapado?.()).toBe(false);
       expect(await deps.publico()).toBe("terminada");
+      expect(deps.persona?.tapado?.()).toBe(true);
       expect(await deps.yo()).toBe("terminada");
+      expect(deps.persona?.tapado?.()).toBe(true);
       await pinta();
       expect(raiz.querySelector("h1")?.textContent).toBe(TEXTOS_CAMPANA.es.cpTermino);
       expect(raiz.textContent).not.toMatch(/Ganaste\b(?! y)|dólares|Salió otra/u);
@@ -421,6 +443,7 @@ describe("volver a lo suyo con la lista cerrada", () => {
       // Mientras su premio espera, la sala la reconoce y sigue todo igual.
       yo = { anotada: true, gano: true, puesto: 0 };
       expect(await deps.publico()).toMatchObject({ vuelve: "premio" });
+      expect(deps.persona?.tapado?.()).toBe(false);
       expect((await deps.yo()) as EstadoPropio).toMatchObject({ gano: true });
       await pinta();
       expect(raiz.textContent).toContain(resultado === "gano" ? premio : TEXTOS_CAMPANA.es.cpOtraPersona);

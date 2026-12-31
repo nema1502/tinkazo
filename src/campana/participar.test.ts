@@ -635,7 +635,10 @@ describe("participar.html: la demostración", () => {
 
   it("prepara la pantalla pedida por la dirección", async () => {
     await abrir("?demo=campana&estado=ganaste");
-    await hasta(() => texto("#cmp-estado h1") !== undefined);
+    // También acá se vive: primero la espera, y después del 3, 2, 1 se dice.
+    await hasta(() => texto("#cmp-adentro h1") === "¿Quién ganó?");
+    expect(texto("#cmp-estado h1")).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(5_000);
     expect(texto("#cmp-estado h1")).toBe("Ganaste");
     expect(texto("#cmp-estado .primary")).toBe("Recibir mi premio");
   });

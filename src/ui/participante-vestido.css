@@ -14,6 +14,9 @@
 #vivo.participa .vv-dice-hola .pv-largo { font-size: clamp(30px, 9.4vw, 64px); font-size: clamp(26px, min(9.4vw, 5.4dvh), 64px); }
 #vivo.participa .pv-largo small { font-size: 19px; }
 #vivo.participa .vv-dice-hola .pv-tarde { font-size: clamp(27px, min(8.6vw, 8.4vh), 56px); line-height: 1.02; }
+/* El 3, 2, 1 de antes de saber a quién le tocó. */
+#vivo.participa .pv-tres { margin: 0; color: #ffd24d; font-size: clamp(84px, min(30vw, 22vh), 190px); font-weight: 900; font-variant-numeric: tabular-nums; letter-spacing: -.04em; line-height: .92; }
+#vivo.participa .vv-dice-hola:has(> .pv-tres) { overflow: visible; }
 #vivo.participa .vv-grupo { z-index: 0; }
 #vivo.participa .vv-yo { z-index: 1; width: min(66vw, 34vh); height: min(66vw, 34vh); margin-left: calc(min(66vw, 34vh) / -2); cursor: default; }
 #vivo.participa[data-cara="hola"] .vv-grupo { bottom: calc(66px + 17vh + env(safe-area-inset-bottom, 0px)); height: 24vh; }

@@ -50,7 +50,6 @@ import { initLumaAyuda } from "./ui/luma-ayuda";
 import { initEnsayo, salirDelEnsayo } from "./ui/ensayo";
 import { initStand, salirDelStand } from "./ui/stand";
 import { haySalaGuardada, initStandSala } from "./ui/stand-sala";
-import { initOrganizadorInteractivo } from "./sala/organizador";
 import { equiposActivo } from "./equipos/bandera";
 import { abreLaHerramienta } from "./modos/bandera";
 import { reponerEtiquetas } from "./equipos/etiquetas";
@@ -226,6 +225,8 @@ salaSellada.addEventListener("click", () => void import("./ui/sala").then((m) =>
 setTimeout(() => {
   void import("./ui/sala").catch(() => undefined);
   void import("./juntos/invitar").catch(() => undefined);
+  // El panel de Jugar en celulares: con la red lenta, su primer toque tampoco espera.
+  void import("./sala/organizador").catch(() => undefined);
   // Con la pantalla del mundo, las dos abren esta.
   if (conMundo) void import("./juntos/mundo/pantalla").catch(() => undefined);
 }, 4000);
@@ -341,8 +342,13 @@ alAbrir.escuchando?.();
 initEnsayo();
 // El modo stand, si se recargó en él.
 initStandSala();
-// Los juegos interactivos (botón de la portada: src/sala/organizador.ts).
-initOrganizadorInteractivo();
+// Jugar en celulares (src/sala/organizador.ts): su panel baja con la página quieta o al primer toque, y desde ahí el botón es suyo. Sin internet no hay sala que abrir.
+const celulares = document.getElementById("btn-interactivos");
+const alPrimerToque = (): void => celulares?.addEventListener("click", () => void conSalida(import("./sala/organizador"), (m) => {
+  m.initOrganizadorInteractivo();
+  celulares.click();
+}, () => (alPrimerToque(), avisarQueNoCargo())), { once: true });
+alPrimerToque();
 // Los equipos con cupón (bandera VITE_EQUIPOS, prendida por defecto desde el cambio 7e414660): sin la bandera no se agrega nada.
 let losEquipos: Promise<void> | null = null;
 if (equiposActivo()) {

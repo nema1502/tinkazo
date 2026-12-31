@@ -14,6 +14,7 @@ const h = vi.hoisted(() => ({
   alista: 0,
   busca: 0,
   frena: null as Promise<unknown> | null,
+  cuenta: "ya" as "ya" | "de verdad",
   prepara: vi.fn((..._a: unknown[]): any => undefined),
   pone: vi.fn((..._a: unknown[]): any => undefined),
 }));
@@ -26,6 +27,11 @@ vi.mock("../sala/participante", async (orig) => ({
 vi.mock("./show/cuadritos", () => ({ pasarEnCuadritos: (alCubrir: () => void) => (alCubrir(), Promise.resolve()) }));
 vi.mock("./mundo/retratos", async (orig) => ({ ...(await orig<typeof import("./mundo/retratos")>()), prepararRetratos: () => undefined, ponerPersona: (caja: HTMLElement, clave: unknown) => void h.pone(caja.className, clave), ponerEntero: () => undefined }));
 vi.mock("../personajes/retrato", async (orig) => ({ ...(await orig<typeof import("../personajes/retrato")>()), prepararRetratosDe: (claves: readonly unknown[]) => void h.prepara(claves.length) }));
+// El 3, 2, 1 tiene sus pruebas abajo: en las demás pasa en el acto.
+vi.mock("../momento/tres-dos-uno", async (orig) => {
+  const m = await orig<typeof import("../momento/tres-dos-uno")>();
+  return { ...m, contarTresDosUno: (o: Parameters<typeof m.contarTresDosUno>[0]) => (h.cuenta === "ya" ? queueMicrotask(o.alTerminar) : m.contarTresDosUno(o)) };
+});
 // El lienzo de quien ganó se mira en un navegador de verdad: acá, a quién pinta.
 vi.mock("../juntos/mundo/gano", async (orig) => ({
   ...(await orig<typeof import("../juntos/mundo/gano")>()),
@@ -48,6 +54,7 @@ import { elegir } from "../personajes/motor";
 import { bytesToHex, hexToBytes } from "../protocol/quicknet";
 import { listHash } from "../protocol/canonical";
 import { select } from "../protocol/select";
+import { ANTES_DEL_TRES_MS, CADA_NUMERO_MS } from "../momento/tres-dos-uno";
 import type { DatosParticipante, EscuchaDeParticipante } from "../sala/participante";
 import { abrirAlParticipante, correrLaPagina } from "./participante-arranque";
 import { abrirParticipanteVestido } from "./participante-vestido";
@@ -94,6 +101,7 @@ beforeEach(() => {
   h.alista = 0;
   h.busca = 0;
   h.frena = null;
+  h.cuenta = "ya";
   let n = 100;
   h.escenaBaja = "si";
   h.escena.mockReset();
@@ -591,6 +599,79 @@ describe("cómo le fue", () => {
     expect(h.seguir).not.toHaveBeenCalled();
     expect(capa().textContent).toContain(T.es.espEnlaceRoto);
     expect(capa().querySelector("a.vv-tecla")?.textContent).toBe(T.es.espIrALaPagina);
+  });
+});
+
+describe("a quién le tocó se descubre", () => {
+  const salio = ronda(NOMBRES).salen[0] as string, TODO_MS = ANTES_DEL_TRES_MS + 3 * CADA_NUMERO_MS;
+  const llegan = (): void => NOMBRES.forEach((x, i) => escucha().alNombre(i + 1, x));
+  const nadaDicho = (): void => {
+    expect(["hola", "mira"]).toContain(cara());
+    for (const x of [T.es.jiPTeToco, T.es.jiPNoGano, T.es.jiPGanadores, T.es.jiPTarde]) expect(capa().textContent).not.toContain(x);
+    expect(capa().querySelector(".vv-tabla, .pv-salio, .pv-marca, .vv-lienzo")).toBeNull();
+  };
+  const tres = (): string => (capa().querySelector(".pv-tres")?.textContent ?? "").trim();
+
+  it.each([["quien salió", salio, "gano", "jiPTeToco"], ["quien no salió", NOMBRES.find((x) => x !== salio) as string, "todos", "jiPNoGano"]] as const)("%s cuenta 3, 2, 1 con su muñeco y recién ahí lo sabe", async (_, yo, queda, dice) => {
+    h.cuenta = "de verdad";
+    abrirParticipanteVestido(P);
+    h.anotarse.mockResolvedValue({ ok: true, n: NOMBRES.indexOf(yo) + 1 });
+    await suma(yo);
+    await llego(() => (llegan(), escucha().alCierre?.(), escucha().alRonda?.(ronda(NOMBRES).r)));
+    expect(capa().querySelector(".vv-escena h1")?.textContent).toBe(T.es.jiQuien);
+    expect(capa().querySelector(".vv-yo")).not.toBeNull();
+    expect(capa().querySelector(".pv-oir")?.textContent).toBe(T.es.jiQuien);
+    nadaDicho();
+    await vi.advanceTimersByTimeAsync(ANTES_DEL_TRES_MS - 100);
+    for (const n of ["3", "2", "1"]) {
+      await vi.advanceTimersByTimeAsync(n === "3" ? 100 : CADA_NUMERO_MS);
+      expect(tres()).toBe(n);
+      // La señal va y viene en el medio: ni se adelanta ni empieza de nuevo.
+      escucha().alReconectando?.(1);
+      escucha().alReconecto?.();
+      nadaDicho();
+    }
+    await vi.advanceTimersByTimeAsync(CADA_NUMERO_MS);
+    expect(cara()).toBe(queda);
+    expect(capa().querySelector("h1:not([hidden])")?.textContent).toBe(T.es[dice]);
+  });
+
+  it("quien abre el enlace cuando ya se jugó también lo vive, una vez: la siguiente lo ve directo", async () => {
+    h.cuenta = "de verdad";
+    abrirParticipanteVestido(P);
+    await llego(() => (llegan(), escucha().alCierre?.(), escucha().alRonda?.(ronda(NOMBRES).r)));
+    nadaDicho();
+    await vi.advanceTimersByTimeAsync(TODO_MS);
+    expect(cara()).toBe("todos");
+    expect(capa().textContent).toContain(salio);
+    capa().remove();
+    abrirParticipanteVestido(P);
+    await llego(() => (llegan(), escucha().alCierre?.(), escucha().alRonda?.(ronda(NOMBRES).r)));
+    expect(cara()).toBe("todos");
+  });
+
+  it("si cierra en el medio lo vive al volver, y con la pantalla apagada la cuenta espera", async () => {
+    h.cuenta = "de verdad";
+    abrirParticipanteVestido(P);
+    await llego(() => (llegan(), escucha().alRonda?.(ronda(NOMBRES).r)));
+    await vi.advanceTimersByTimeAsync(ANTES_DEL_TRES_MS + CADA_NUMERO_MS);
+    capa().remove();
+    abrirParticipanteVestido(P);
+    await llego(() => (llegan(), escucha().alRonda?.(ronda(NOMBRES).r)));
+    nadaDicho();
+    const escondida = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    await vi.advanceTimersByTimeAsync(60_000);
+    nadaDicho();
+    escondida.mockRestore();
+    await vi.advanceTimersByTimeAsync(TODO_MS + 1_000);
+    expect(cara()).toBe("todos");
+  });
+
+  it("una lista que no cuadra se dice enseguida, sin cuenta", async () => {
+    h.cuenta = "de verdad";
+    abrirParticipanteVestido(P);
+    await llego(() => (escucha().alNombre(1, "Ana"), escucha().alNombre(2, "Beto"), escucha().alRonda?.({ r: 1, randomness: "ab".repeat(32), listHash: "b".repeat(64), k: 1 })));
+    expect(cara()).toBe("aviso");
   });
 });
 

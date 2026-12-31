@@ -50,9 +50,11 @@
 :is(.cara-yo, .lst-nace) > .cara-aparece { animation: cara-aparece .26s ease-out both, cara-mece 3.6s ease-in-out infinite; }
 @keyframes cara-mece { 0%, 100% { transform: rotate(-1.5deg); } 50% { transform: rotate(1.5deg); } }
 .cara-empieza :is(.cara-yo, .cara-fila .cara-p) { animation: cara-salta 1.1s ease-in-out calc(var(--n, 0) * -.19s) infinite; }
+/* Salió otra persona: la gente que está con ella festeja unos segundos, y después respira como siempre. */
+.cara-festejan .cara-fila .cara-p { animation: cara-salta 1.1s ease-in-out calc(var(--n, 0) * .07s) 5, cara-respira 1.9s ease-in-out 6s infinite; }
 @keyframes cara-salta { 0%, 44%, 100% { transform: none; } 20% { transform: translateY(-9%); } }
 /* Los de muestra llegan hasta el pecho: van un poco más abajo, y al saltar no se les ve dónde terminan. */
-.cara-empieza .cara-gente { bottom: -4.3%; }
+.cara-festejan .cara-gente, .cara-empieza .cara-gente { bottom: -4.3%; }
 
 /* El premio flota sobre la gente, y en las manos de quien ganó. */
 /* Del tamaño justo para no apoyarse en la cabeza de nadie, y ya de frente cuando llega (`--pv-pausa`): si no, un instante no había nada. */
@@ -61,6 +63,8 @@
 /* Hasta que llega el muñeco de la persona, y si no llega nunca, en su lugar está el premio: nadie se ve sin cara. */
 .cara-mientras { position: absolute; left: 21%; top: 1%; margin: 0; }
 .cara-yo:not(:empty) ~ .cara-mientras { display: none; }
+/* Justo antes de saber quién ganó, el premio está ahí, al lado de la persona. */
+.cmp-momento .cara-yo:not(:empty) ~ .cara-mientras { display: block; left: 73%; top: 0; height: 40%; }
 /* En la primera pantalla la moneda ya se veía: no se vuelve a fundir. */
 .cmp-en-dolares .cara-premio image { opacity: 1 !important; }
 @keyframes cara-flota { 0%, 100% { transform: translateY(0) rotate(-2.5deg); } 50% { transform: translateY(-6%) rotate(2.5deg); } }

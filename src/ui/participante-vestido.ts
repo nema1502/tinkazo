@@ -1,6 +1,6 @@
 /**
  * El celular de quien juega en la sala (`#participante=`), con la pantalla del mundo (#773): anotarse con su nombre y su personaje, esperar
- * viendo a la gente que llega y enterarse de cómo le fue. Es la cara de quien sigue un sorteo en vivo (`juntos/mundo`), con sus mismas
+ * viendo a la gente que llega, contar 3, 2, 1 y enterarse de cómo le fue. Es la cara de quien sigue un sorteo en vivo (`juntos/mundo`), con sus mismas
  * piezas. Lo que pasa es lo de siempre (`espectador.ts`, `abrirParticipante`): se lee la sala, se manda el nombre cifrado y el resultado
  * sale de la lista de este celular. Si esa lista no es la que se cerró, no se afirma nada.
  *
@@ -13,6 +13,7 @@ import { t } from "../i18n";
 import { crearGrupo, type Grupo } from "../juntos/mundo/grupo";
 import { type LoQueSalio, pintarAQuienGano } from "../juntos/mundo/gano";
 import { abrirVestibulo, type Vestibulo } from "../juntos/mundo/vestibulo";
+import { contarTresDosUno } from "../momento/tres-dos-uno";
 import { nombreDePersona } from "../participaciones";
 import type { Clave } from "../personajes/clave";
 import { despierta } from "../personajes/despierta";
@@ -215,6 +216,53 @@ export function abrirParticipanteVestido(d: DatosParticipante | null): boolean {
     suMuneco();
   }
 
+  /* ---------------------------------------------------------------- el momento de saberlo */
+
+  /** La ronda que este celular ya vivió. Quien vuelve a abrir después ve directo cómo le fue. */
+  const VIVIDA = `tk-participante-vio:${sala}`;
+  let vivida: string | null = null, contando = "";
+  try {
+    vivida = localStorage.getItem(VIVIDA);
+  } catch {
+    /* sin almacenamiento, vale mientras la página está abierta */
+  }
+
+  /**
+   * La pantalla ya dijo quién salió, y este celular todavía no: 3, 2, 1 con su muñeco y la gente que ya estaban a la vista. Dice que sí
+   * mientras dura. Una vez por ronda, también para quien abre el enlace cuando ya se jugó.
+   */
+  function viveElMomento(id: string): boolean {
+    if (vivida === id) return false;
+    if (contando === id) return true;
+    contando = id;
+    const cual: Cara = miNombre === null ? "mira" : "hola", tres = nodo("p", "pv-tres", "\u00a0");
+    tres.setAttribute("aria-hidden", "true");
+    poner(cual, `momento:${id}`, () => {
+      armarEspera(nodo("h1", "pv-tarde", t("jiQuien")), "");
+      // En el lugar de la lista de nombres, que ahora no viene al caso.
+      escena.querySelector(".pv-lista")?.replaceWith(tres);
+    });
+    decir(t("jiQuien"));
+    contarTresDosUno({
+      visible: () => !document.hidden,
+      sigue: () => capa.isConnected,
+      alDecir: (n) => {
+        tres.textContent = String(n);
+        pum(tres);
+      },
+      alTerminar: () => {
+        vivida = id;
+        try {
+          localStorage.setItem(VIVIDA, id);
+        } catch {
+          /* vale mientras la página está abierta */
+        }
+        pintar();
+      },
+    });
+    return true;
+  }
+
   /* ---------------------------------------------------------------- cómo le fue */
 
   /** Nada termina sin algo para hacer: hacer el suyo, o ir a la página. */
@@ -228,7 +276,9 @@ export function abrirParticipanteVestido(d: DatosParticipante | null): boolean {
   function verResultado(r: RondaViva): void {
     // Por número, como lo cierra la pantalla: el propio nombre entra al mapa antes que los que llegaron un instante antes.
     const lista = listaEnOrden(nombres), salieron = ganadoresDe(lista, r);
+    // Una lista que no cuadra se dice, y no se festeja.
     if (!salieron) return verAviso("jiPNoSePudo", null, "espIrALaPagina");
+    if (viveElMomento(`${r.r}:${r.randomness}`)) return;
     const leidos = lista.map(sinSeparadores), mio = miNombre === null ? null : sinSeparadores(miNombre), gano = miNombre !== null && resultadoPersonal(lista, r, miNombre) === "te-toco";
     // En el orden en que salieron, que es el de la pantalla de la sala.
     const quienes = salieron.map((g) => leidos.indexOf(sinSeparadores(g))).filter((i) => i >= 0);

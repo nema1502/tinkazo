@@ -1121,6 +1121,9 @@
   .ji-cerrada[hidden] { display: none; }
   .ji-resultado { display: grid; gap: 8px; justify-items: start; padding: 14px; border: var(--bw) dashed var(--ink2); background: var(--card); }
   .ji-resultado[hidden] { display: none; }
+  /* Sin show (donde los juegos no se muestran, o uno que no se pudo armar), el 3, 2, 1 va acá. */
+  .ji-tres { font-size: clamp(64px, 12vw, 120px); font-weight: 900; line-height: 1; margin: 0; }
+  .ji-tres[hidden] { display: none; }
   .ji-res-t { font-size: 18px; font-weight: 800; margin: 0; }
   .ji-res-nombres li { font-size: clamp(22px, 3vw, 34px); font-weight: 900; }
   .ji-ejemplo { margin: 0; }
@@ -2400,8 +2403,8 @@
   /* El cuadro se lee, pero no se escribe. */
   body[data-ensayo="1"] #ta { cursor: default; background: var(--field); }
   /* En el estadio, donde va el número público. Grande y en amarillo: se lee desde el fondo. */
-  body[data-ensayo="1"] #st-round, body[data-stand="1"] #st-round { font-size: 0; padding: 0; border: 0; box-shadow: none; background: none; }
-  body[data-ensayo="1"] #st-round::after, body[data-stand="1"] #st-round::after {
+  body[data-ensayo="1"] #st-round, body[data-de-ejemplo="1"] #st-round, body[data-stand="1"] #st-round { font-size: 0; padding: 0; border: 0; box-shadow: none; background: none; }
+  body[data-ensayo="1"] #st-round::after, body[data-de-ejemplo="1"] #st-round::after, body[data-stand="1"] #st-round::after {
     content: attr(data-ens); display: inline-block; font-size: clamp(14px, 1.9vw, 26px); font-weight: 900; letter-spacing: 0.08em;
     background: var(--yellow); color: #191919; border: 2px solid #191919; box-shadow: 3px 3px 0 #191919; padding: 6px 14px;
   }
@@ -3121,10 +3124,10 @@
   .stadium canvas { touch-action: none; }
   #st-round { display: none; }
   /* "EJEMPLO: no se guarda" es una etiqueta chica, en la esquina de la marca: lo grande de la pantalla es el juego. */
-  body[data-ensayo="1"] #st-round, body[data-stand="1"] #st-round { display: inline-block; margin-right: auto; margin-left: 10px; }
-  body[data-ensayo="1"] #st-round::after, body[data-stand="1"] #st-round::after { font-size: clamp(14px, 1vw, 16px); padding: 3px 9px; letter-spacing: 0.05em; }
+  body[data-ensayo="1"] #st-round, body[data-de-ejemplo="1"] #st-round, body[data-stand="1"] #st-round { display: inline-block; margin-right: auto; margin-left: 10px; }
+  body[data-ensayo="1"] #st-round::after, body[data-de-ejemplo="1"] #st-round::after, body[data-stand="1"] #st-round::after { font-size: clamp(14px, 1vw, 16px); padding: 3px 9px; letter-spacing: 0.05em; }
   @media (min-width: 900px) {
-    body[data-stand="1"] #st-round::after { font-size: clamp(14px, 2.6vh, 28px); }
+    body[data-de-ejemplo="1"] #st-round::after, body[data-stand="1"] #st-round::after { font-size: clamp(14px, 2.6vh, 28px); }
   }
   .st-brand > span:last-child { display: none; }
   .st-brand { padding: 4px 6px; }
@@ -3152,14 +3155,14 @@
     /* El ensayo lleva su rótulo en un renglón propio, centrado, debajo de la marca y los botones: apretado entre los
        dos se partía en cuatro renglones ("ENSAYO: / NO / SE / GRABA"), y en uno solo dejaba Saltar cortado afuera de la pantalla. */
     body[data-ensayo="1"] .st-top { flex-wrap: wrap; row-gap: 8px; }
-    body[data-ensayo="1"] #st-round, body[data-stand="1"] #st-round { flex: 0 1 auto; order: 0; text-align: left; margin-left: 6px; }
+    body[data-ensayo="1"] #st-round, body[data-de-ejemplo="1"] #st-round, body[data-stand="1"] #st-round { flex: 0 1 auto; order: 0; text-align: left; margin-left: 6px; }
     body[data-ensayo="1"] #st-round { flex: 1 0 100%; order: 3; margin: 0; text-align: center; }
-    body[data-ensayo="1"] #st-round::after, body[data-stand="1"] #st-round::after { white-space: nowrap; font-size: 14px; padding: 3px 7px; letter-spacing: 0.02em; }
+    body[data-ensayo="1"] #st-round::after, body[data-de-ejemplo="1"] #st-round::after, body[data-stand="1"] #st-round::after { white-space: nowrap; font-size: 14px; padding: 3px 7px; letter-spacing: 0.02em; }
     /* En el stand los botones ceden una fila: el rótulo usa el ancho y queda en dos renglones como mucho. */
-    body[data-stand="1"] .st-top { flex-wrap: wrap; row-gap: 6px; }
-    body[data-stand="1"] #st-round { flex: 1 1 0; min-width: 0; }
-    body[data-stand="1"] .st-actions { order: 3; flex: 1 0 100%; justify-content: flex-end; }
-    body[data-stand="1"] #st-round::after { white-space: normal; }
+    body:is([data-de-ejemplo="1"], [data-stand="1"]) .st-top { flex-wrap: wrap; row-gap: 6px; }
+    body[data-de-ejemplo="1"] #st-round, body[data-stand="1"] #st-round { flex: 1 1 0; min-width: 0; }
+    body:is([data-de-ejemplo="1"], [data-stand="1"]) .st-actions { order: 3; flex: 1 0 100%; justify-content: flex-end; }
+    body[data-de-ejemplo="1"] #st-round::after, body[data-stand="1"] #st-round::after { white-space: normal; }
   }
 
   /* La tarjeta de "cómo se juega" y la cortina, que también se proyectan. */

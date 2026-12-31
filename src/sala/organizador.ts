@@ -21,6 +21,7 @@ import { enlaceDeParticipante, ganadoresDe } from "./participante";
 import type { RondaDeSala } from "../../workers/sala/src/logica";
 import { avisarError } from "../errores/aviso";
 import { mantenerDespierta, soltarDespierta } from "../ui/despierta";
+import { contarTresDosUno } from "../momento/tres-dos-uno";
 
 /** Lo que mantiene la pantalla encendida mientras se muestra el QR de la sala. */
 const MOTIVO = "sala-interactiva";
@@ -30,9 +31,11 @@ const MOTIVO = "sala-interactiva";
  * (`workers/sala`, nombres cifrados con la clave del QR) usada para el flujo
  * completo. Quien organiza abre la sala, muestra el QR del participante (el
  * enlace de esta misma página, con el id y la clave en el fragmento), ve la
- * lista en vivo, cierra la lista desde acá y, al sellar, comparte la ronda que
- * decide (el número y la huella de la lista) para que cada celular calcule y
- * vea su resultado personal (`sala/participante.ts`).
+ * lista en vivo, cierra la lista desde acá y sortea. La pantalla juega de
+ * verdad (`ui/show-de-ejemplo.ts`) y, recién cuando dice quién salió, comparte
+ * la ronda que decide (el número y la huella de la lista) para que cada celular
+ * calcule y vea su resultado personal (`sala/participante.ts`): nadie se entera
+ * por su celular antes que por la pantalla.
  *
  * Es una ronda de ejemplo, como el modo stand: el número no es público y no
  * queda comprobante — el panel lo dice cuando anuncia. La lista que se sella
@@ -57,7 +60,20 @@ export interface DepsDePanel {
   servicio?: string;
   /** Las dependencias de la sala: en las pruebas, la sala de mentira. */
   dep?: Dependencias;
+  /**
+   * El show de la ronda. `alCoronar` corre cuando la pantalla dice quién salió, y contesta si llegó a decirlo. Sin esto, o si dice que no
+   * (donde los juegos no se muestran, o uno que no bajó), el panel cuenta 3, 2, 1 y lo dice él. `alEmpezar` corre cuando el show va a tapar
+   * la pantalla, y contesta si todavía va: hasta ahí el panel sigue a la vista y dice que lo está preparando.
+   */
+  jugar?: (nombres: readonly string[], ganadores: readonly number[], ronda: RondaDeSala, alCoronar: () => void, alEmpezar: () => boolean) => Promise<boolean>;
+  /** La lista se cerró: se puede ir bajando el show. */
+  preparar?: (nombres: readonly string[]) => void;
 }
+
+/** Cuántas veces le avisa sola a la sala antes de pedir un toque, y cada cuánto: en el salón la red va y viene. */
+export const VECES_QUE_AVISA = 4, ENTRE_AVISOS_MS = 1_500;
+/** Lo más que se espera al código del show, que baja desde que se cierra la lista. Si no llega, el panel cuenta 3, 2, 1. */
+export const TOPE_DE_LA_BAJADA_MS = 8_000;
 
 export interface PanelInteractivo {
   raiz: HTMLElement;
@@ -101,9 +117,9 @@ export function crearPanelInteractivo(deps: DepsDePanel): PanelInteractivo {
     `<p class="note">${esc(tx("standSalaRevisarB"))}</p><ol class="ji-revisar-lista"></ol></div>` +
     `<p class="ji-error" hidden></p>` +
     `<div class="ji-acciones"><button class="ghost ji-cerrar-lista" type="button">${esc(tx("jiCerrarLista"))}</button>` +
-    `<button class="primary ji-sellar" type="button">${esc(tx("jiSellar"))}</button></div>` +
+    `<button class="primary ji-sellar" type="button" aria-live="polite">${esc(tx("jiSellar"))}</button></div>` +
     `<p class="ji-cerrada" hidden>${esc(tx("jiListaCerrada"))}</p>` +
-    `<div class="ji-resultado" hidden><p class="ji-res-t"></p><ul class="ji-res-nombres"></ul>` +
+    `<div class="ji-resultado" hidden><p class="ji-res-t" role="status" tabindex="-1"></p><p class="ji-tres" aria-hidden="true" hidden></p><ul class="ji-res-nombres"></ul>` +
     `<p class="note ji-ejemplo">${esc(tx("jiRondaEjemplo"))}</p></div>` +
     `</div></div>` +
     `<div class="ji-pie"><button class="ghost ji-cerrar-sala" type="button">${esc(tx("standSalaCerrar"))}</button></div>` +
@@ -122,8 +138,15 @@ export function crearPanelInteractivo(deps: DepsDePanel): PanelInteractivo {
   let volverA: HTMLElement | null = null;
   let cerrada = false;
   let compartida: RondaDeSala | null = null;
+  /** Quiénes salieron, desde que la pantalla lo dijo: antes no están en ningún lado de la página. */
   let resultado: string[] | null = null;
+  /** La ronda que la pantalla ya mostró. Si no llegó a los celulares, es la que se les vuelve a mandar. */
+  let ronda: RondaDeSala | null = null;
   let sellando = false;
+  /** Se está preparando el show, o ya tapa todo. El panel no se cierra: atrás está la herramienta, y no es momento de tocarla. */
+  let jugando = false;
+  /** Sin show: el número del 3, 2, 1, o cero antes de que empiece. */
+  let contando: number | null = null;
   let mensajeError = "";
   let siguienteRonda = 1;
   let qrDe = "";
@@ -208,9 +231,9 @@ export function crearPanelInteractivo(deps: DepsDePanel): PanelInteractivo {
           pintar();
         },
         alRonda: (r) => {
-          // La compartió otra pestaña: el resultado es el mismo, la lista no cambió.
+          // La que se acaba de compartir, que vuelve, o la de otra pestaña. Lo que esta pantalla está por mostrar no se adelanta.
           compartida = r;
-          resultado = ganadoresDe(nombresEnLista(), r);
+          if (!sellando) resultado ??= ganadoresDe(nombresEnLista(), r);
           pintar();
         },
         alCierreLista: () => {
@@ -232,7 +255,9 @@ export function crearPanelInteractivo(deps: DepsDePanel): PanelInteractivo {
     cerrada = false;
     compartida = null;
     resultado = null;
+    ronda = null;
     sellando = false;
+    contando = null;
     siguienteRonda = 1;
     qrDe = "";
     sinJuego = false;
@@ -283,6 +308,7 @@ export function crearPanelInteractivo(deps: DepsDePanel): PanelInteractivo {
       return;
     }
     cerrada = true;
+    deps.preparar?.(canonicalList(nombresEnLista().join("\n")));
     pintar();
   }
 
@@ -294,6 +320,8 @@ export function crearPanelInteractivo(deps: DepsDePanel): PanelInteractivo {
   async function sellar(): Promise<void> {
     const s = sala;
     if (!s || !cerrada || compartida || sellando || sinJuego) return;
+    // Ya se jugó y los celulares no se enteraron: se les vuelve a mandar la misma, sin sortear otra vez.
+    if (ronda) return avisarALosCelulares(s, ronda);
     const lista = canonicalList(nombresEnLista().join("\n"));
     if (lista.length < 2) {
       mensajeError = tx("jiPocos");
@@ -317,28 +345,90 @@ export function crearPanelInteractivo(deps: DepsDePanel): PanelInteractivo {
       }
       alQuitado(n);
     }
-    const ronda: RondaDeSala = {
+    const nueva: RondaDeSala = {
       r: siguienteRonda++,
       randomness: semillaNueva(),
       listHash: Array.from(listHash(lista), (b) => b.toString(16).padStart(2, "0")).join(""),
       k: 1,
     };
-    const bien = await compartirRonda(s, ronda, deps.dep);
+    const salen = ganadoresDe(lista, nueva) ?? [];
+    /** La pantalla lo dijo: recién ahora lo saben el panel y los celulares. */
+    const seDijo = (): void => {
+      if (ronda || sala !== s) return;
+      ronda = nueva;
+      resultado = salen;
+      void avisarALosCelulares(s, nueva);
+    };
+    // Mientras juega el panel no está: el show es la pantalla entera. Hasta que empieza queda, y dice Preparando el show.
+    const alEmpezar = (): boolean => {
+      if (sala === s) raiz.hidden = true;
+      return sala === s;
+    };
+    const alIrse = (): void => despedirse(s, nueva);
+    addEventListener("pagehide", alIrse);
+    ponerJugando(true);
+    const seVio = await (deps.jugar?.(lista, salen.map((n) => lista.indexOf(n)), nueva, seDijo, alEmpezar) ?? Promise.resolve(false)).catch(() => false);
+    ponerJugando(false);
+    raiz.hidden = !abierta;
+    if (sala === s && !seVio && !ronda) await contarAca(s);
+    removeEventListener("pagehide", alIrse);
+    if (sala !== s) return;
     sellando = false;
-    if (bien === "no-existe") {
-      // La ronda no llegó a nadie: no existe, y reintentar daría el mismo 404.
-      siguienteRonda--;
-      return noDisponible();
+    contando = null;
+    seDijo();
+    pintar();
+    if (abierta) q<HTMLElement>(".ji-res-t").focus({ preventScroll: true });
+  }
+
+  function ponerJugando(si: boolean): void {
+    jugando = si;
+    for (const b of raiz.querySelectorAll<HTMLButtonElement>(".ji-panel-cerrar, .ji-cerrar-sala")) b.disabled = si;
+  }
+
+  /**
+   * La página se va con la ronda sorteada. La sala vive en ella y no se puede retomar: sin esto los celulares esperaban diez horas. Si la
+   * pantalla ya dijo quién salió, se les manda. Si no llegó, la sala se cierra: ven que terminó, y nadie se entera por su celular.
+   */
+  function despedirse(s: Sala, r: RondaDeSala): void {
+    if (sala !== s || compartida) return;
+    const pedir = deps.dep?.fetch ?? fetch, dep: Dependencias = { fetch: (a, b) => pedir(a, { ...b, keepalive: true }) };
+    void (ronda ? compartirRonda(s, r, dep) : cerrarSala(s, dep));
+  }
+
+  /** Sin show, el 3, 2, 1 en el panel: quieto, y se vive igual. */
+  function contarAca(s: Sala): Promise<void> {
+    contando = 0;
+    pintar();
+    return new Promise((listo) => contarTresDosUno({
+      // Si la sala se va en el medio no queda nada que contar. Con el panel cerrado o la pestaña escondida, espera.
+      sigue: () => sala === s || (listo(), false),
+      visible: () => abierta && !document.hidden,
+      alDecir: (n) => {
+        contando = n;
+        pintar();
+      },
+      alTerminar: listo,
+    }));
+  }
+
+  /** Comparte la ronda ya jugada. Si la red falla prueba sola unas veces, y después queda el botón. */
+  async function avisarALosCelulares(s: Sala, r: RondaDeSala): Promise<void> {
+    mensajeError = "";
+    pintar();
+    for (let vez = 1; ; vez++) {
+      const bien = await compartirRonda(s, r, deps.dep);
+      if (sala !== s || compartida) return;
+      // La sala no tiene este paso: reintentar daría lo mismo. Lo que la pantalla ya mostró queda a la vista.
+      if (bien === "no-existe") return noDisponible();
+      if (bien) {
+        compartida = r;
+        return pintar();
+      }
+      if (vez >= VECES_QUE_AVISA) break;
+      await new Promise((ya) => setTimeout(ya, ENTRE_AVISOS_MS));
+      if (sala !== s || compartida) return;
     }
-    if (!bien) {
-      // Reintenta con el mismo botón: la ronda que no se compartió no existe para nadie.
-      siguienteRonda--;
-      mensajeError = tx("jiErrRonda");
-      pintar();
-      return;
-    }
-    compartida = ronda;
-    resultado = ganadoresDe(lista, ronda);
+    mensajeError = tx("jiErrRonda");
     pintar();
   }
 
@@ -383,13 +473,13 @@ export function crearPanelInteractivo(deps: DepsDePanel): PanelInteractivo {
         m.addEventListener("click", () => mostrar(n));
         li.append(m);
       }
-      // Sellada la lista no se quita nadie: los celulares ya calcularon con ella.
-      if (!compartida) {
+      // Sellada la lista no se quita nadie: los celulares calculan con ella.
+      if (!compartida && !ronda && !sellando) {
         const bq = document.createElement("button");
         bq.type = "button";
         bq.className = "mini ji-quitar";
         bq.textContent = tx("standSalaQuitar");
-        bq.setAttribute("aria-label", `${tx("standSalaQuitar")}: ${e.nombre}`);
+        bq.setAttribute("aria-label", tx("standSalaQuitarAria").replace("{nombre}", e.nombre));
         bq.addEventListener("click", () => void quitar(n));
         li.append(bq);
       }
@@ -427,16 +517,20 @@ export function crearPanelInteractivo(deps: DepsDePanel): PanelInteractivo {
     fila(q<HTMLOListElement>(".ji-revisar-lista"), revisar, true);
     q<HTMLButtonElement>(".ji-cerrar-lista").disabled = cerrada || !!compartida || sinJuego;
     const sellar = q<HTMLButtonElement>(".ji-sellar");
-    sellar.disabled = !cerrada || !!compartida || sellando || sinJuego;
-    sellar.textContent = tx(sellando ? "jiAnunciando" : "jiSellar");
-    q<HTMLElement>(".ji-cerrada").hidden = !cerrada || !!compartida;
-    const cajaRes = q<HTMLElement>(".ji-resultado");
-    cajaRes.hidden = compartida === null;
-    if (compartida) {
+    // Con el resultado a la vista el botón sirve solo si los celulares no se enteraron.
+    sellar.disabled = !cerrada || !!compartida || sellando || sinJuego || (ronda !== null && !mensajeError);
+    sellar.textContent = tx(ronda && mensajeError && !sinJuego ? "jiAvisar" : sellando ? "jiAnunciando" : "jiSellar");
+    q<HTMLElement>(".ji-cerrada").hidden = !cerrada || resultado !== null || contando !== null;
+    const cajaRes = q<HTMLElement>(".ji-resultado"), tres = q<HTMLElement>(".ji-tres");
+    cajaRes.hidden = resultado === null && contando === null;
+    tres.hidden = contando === null;
+    tres.textContent = contando ? String(contando) : "\u00a0";
+    if (contando !== null) q<HTMLElement>(".ji-res-t").textContent = tx("jiQuien");
+    else if (resultado) {
       const lista = canonicalList(nombresEnLista().join("\n"));
       q<HTMLElement>(".ji-res-t").textContent = tx("jiResultadoT").replace("{n}", String(lista.length));
       const ul = q<HTMLUListElement>(".ji-res-nombres");
-      ul.replaceChildren(...(resultado ?? []).map((nombre) => {
+      ul.replaceChildren(...resultado.map((nombre) => {
         const li = document.createElement("li");
         li.textContent = nombre;
         return li;
@@ -445,7 +539,7 @@ export function crearPanelInteractivo(deps: DepsDePanel): PanelInteractivo {
   }
 
   const tecla = (ev: KeyboardEvent): void => {
-    if (ev.key === "Escape" && abierta) cerrar();
+    if (ev.key === "Escape" && abierta && !jugando) cerrar();
   };
 
   function abrir(desde: HTMLElement | null = null): void {
@@ -471,6 +565,8 @@ export function crearPanelInteractivo(deps: DepsDePanel): PanelInteractivo {
     destinoDelFoco(volverA)?.focus({ preventScroll: true });
   }
 
+  // El foco llega ahí para que el lector de pantalla siga desde quién salió. No es algo para tocar, y no lleva el recuadro de los botones.
+  Object.assign(q<HTMLElement>(".ji-res-t").style, { outline: "none", boxShadow: "none" });
   q<HTMLButtonElement>(".ji-abrir").addEventListener("click", () => void abrirSala());
   q<HTMLButtonElement>(".ji-cerrar-lista").addEventListener("click", () => void cerrarLaLista());
   q<HTMLButtonElement>(".ji-sellar").addEventListener("click", () => void sellar());
@@ -499,7 +595,16 @@ export function initOrganizadorInteractivo(deps: Partial<DepsDePanel> = {}): voi
   let panel: PanelInteractivo | null = null;
   boton.addEventListener("click", () => {
     if (!panel) {
-      panel = crearPanelInteractivo({ tx: t, qr: pintarQr, ...deps });
+      panel = crearPanelInteractivo({
+        tx: t,
+        qr: pintarQr,
+        jugar: async (nombres, ganadores, { r, randomness }, alCoronar, alEmpezar) => {
+          const m = await Promise.race([import("../ui/show-de-ejemplo"), new Promise<null>((ya) => setTimeout(ya, TOPE_DE_LA_BAJADA_MS, null))]);
+          return m !== null && m.showDeEjemplo(nombres, ganadores, { round: r, randomness, signature: "0".repeat(96) }, alCoronar, alEmpezar);
+        },
+        preparar: (nombres) => void import("../ui/show-de-ejemplo").then((m) => m.prepararElShowDeEjemplo(nombres)).catch(() => undefined),
+        ...deps,
+      });
       onLangChange(() => panel?.pintar());
     }
     panel.abrir(boton);

@@ -142,7 +142,11 @@ export function montarVistaPrevia(o: OpcionesDeLaVista): () => void {
       // Con festejar en falso el festejo grande solo pone la tilde: escribir en la pestaña Ganó no tira papel picado.
       movimientoReducido: () => !m.festejar || o.base.movimientoReducido(),
     };
-    const demostracion = depsDeDemostracion(base, lectura.campana, ESTADO_DE_PANTALLA[m.pantalla]);
+    const demostracion: DepsDelCelular = {
+      ...depsDeDemostracion(base, lectura.campana, ESTADO_DE_PANTALLA[m.pantalla]),
+      // Quien arma la campaña mira cómo queda la pestaña Ganó, y la vuelve a ver con cada letra que escribe: sin la cuenta de antes.
+      bajarDespues: () => import("./despues"),
+    };
     vista = montarCelular(
       o.raiz,
       lectura.campana.identidad === "persona"

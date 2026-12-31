@@ -118,6 +118,7 @@ const sinLaCara = (raiz: HTMLElement): string => {
 };
 const adentro = { sesion: async () => SESION, yo: async () => propio() } satisfies Partial<DepsDelCelular>;
 const gano = { sesion: async () => SESION, yo: async () => ({ ...propio("sorteada"), gano: true }) } satisfies Partial<DepsDelCelular>;
+const otra = { sesion: async () => SESION, yo: async () => ({ ...propio("sorteada"), gano: false }), resultado: async () => ({ ganadoras: ["G"], comprobante: null }) } satisfies Partial<DepsDelCelular>;
 
 beforeEach(() => {
   sessionStorage.clear();
@@ -466,6 +467,35 @@ describe("la fiesta", () => {
     vestir(raiz);
     vestir(raiz);
     expect(raiz.querySelectorAll(".cara-papelitos")).toHaveLength(1);
+  });
+
+  it.each([["con su muñeco", true], ["sin que llegue ninguno", false]] as const)("quien no ganó se ve a sí misma con la gente que festeja, %s: ni el premio ni un ganador inventado", async (_, llega) => {
+    if (!llega) contesta = async () => null;
+    // Otra persona en cada vuelta: la página recuerda los dibujos de quien ya estaba.
+    const nombre = llega ? "Nora Q." : "Beto R.";
+    const { raiz } = await montar({ ...otra, sesion: async () => ({ ...SESION, nombre }) }), seccion = raiz.querySelector<HTMLElement>("#cmp-estado") as HTMLElement;
+    // Lo que deja dicho el momento de saber quién ganó (`campana/momento.ts`).
+    seccion.dataset.fiesta = "1";
+    for (let vez = 0; vez < 2; vez++) {
+      // Repintar la misma pantalla no tira más papelitos.
+      vestir(raiz);
+      await asentar();
+      expect(escenaDe(raiz)?.escena).toBe("otra");
+      expect(raiz.querySelector(".cara-otra")).not.toBeNull();
+      expect(raiz.querySelector(".cara.cara-festejan .cara-fila")).not.toBeNull();
+      expect(raiz.querySelectorAll(".cara-papelitos")).toHaveLength(1);
+      // Ni el premio en grande, que se leía como Ganaste, ni el gesto de quien gana. Lo que Comprobar yo copia de acá es su persona.
+      expect(raiz.querySelector(".cara-premio, .cara-gano")).toBeNull();
+      expect(raiz.querySelectorAll(".cara-yo img")).toHaveLength(llega ? 1 : 0);
+    }
+    expect(new Set(pedidos.map((p) => p.quien))).toEqual(new Set([nombre]));
+    expect(pedidos.map((p) => p.gesto)).not.toContain("gana");
+  });
+
+  it("quien vuelve a abrir la campaña y no ganó se ve a sí misma, sin la fiesta de antes", async () => {
+    const { raiz } = await montar(otra);
+    expect(escenaDe(raiz)?.escena).toBe("otra");
+    expect(raiz.querySelector(".cara-festejan, .cara-papelitos, .cara-premio")).toBeNull();
   });
 
   it("con movimiento reducido no cae nada, y al anotarse tampoco", async () => {

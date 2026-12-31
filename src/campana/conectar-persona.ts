@@ -178,6 +178,10 @@ export function depsDePersona(p: PiezasDeLaPersona): DepsDelCelular {
   const estaVolviendo = (): boolean => volviendoDesde !== null && Math.abs(ahora() - volviendoDesde) < ENTRADA_EN_CURSO_MS;
   /** La lista se borró y la sala no reconoce a quien este celular recuerda: quien lo tiene ahora puede ser otra persona. */
   let recuerdoSuelto = false;
+  /** Lo último que contestó la sala es que ya no está. */
+  let termino = false;
+  /** Con la sala terminada, lo que recuerda este celular no se muestra: puede no ser de quien lo tiene. */
+  const tapado = (): boolean => recuerdoSuelto || (termino && hayAlguienQueVolvio(almacenDeLlaves, p.sala));
   /** Si esta pestaña está mirando el sorteo mientras pasa. */
   const enVivo = crearEnVivo(p.sala, ahora);
   /** Cómo poner y sacar la entrada de después del cierre. Baja sola la primera vez que hace falta (`volver-con-google.ts`). */
@@ -356,6 +360,7 @@ export function depsDePersona(p: PiezasDeLaPersona): DepsDelCelular {
       }
     }
     laSalaDijo(r);
+    termino = r === "terminada";
     if (r !== "red" && r !== "terminada") {
       salaGuardaPerfil = r.perfil === true;
       salaDejaVolver = r.vuelve;
@@ -426,6 +431,7 @@ export function depsDePersona(p: PiezasDeLaPersona): DepsDelCelular {
   async function loPropio(): Promise<EstadoPropio | "red" | "terminada"> {
     const r = await miEstadoDePersona(p.servicio, p.sala, llave(), dep);
     if (typeof r !== "string") laSalaDijo(r);
+    termino = r === "terminada";
     recuerdoSuelto = false;
     if (typeof r === "string" || r.anotada || r.fase !== "sorteada" || !loQueRecuerda()) return r;
     // Este celular ya sabía cómo le fue, y la sala no la reconoce. Si es porque la lista ya se borró, para ella el sorteo terminó. A quien le
@@ -468,7 +474,10 @@ export function depsDePersona(p: PiezasDeLaPersona): DepsDelCelular {
     persona: {
       pantallas: PANTALLAS_DE_PERSONA,
       visto: () => miCodigoVisto(p.servicio, p.sala, llave(), dep),
+      tapado,
       alPintar: (raiz, pantalla) => {
+        // Mientras se cuenta el 3, 2, 1 no aparece nada para tocar. Al decirse se pinta de nuevo, y ahí se mira qué va.
+        if (raiz.querySelector("#cmp-adentro.cmp-momento:not([hidden])")) return ofrecerVolver(raiz, "inicial");
         // Quien miraba Ganaste cuando la sala terminó lo conserva: esa pantalla es otra.
         const recuerda = raiz.querySelector<HTMLElement>("#cmp-estado.cmp-termino");
         if (pantalla === "termino" && recuerda && (recuerdoSuelto || hayAlguienQueVolvio(almacenDeLlaves, p.sala))) taparElRecuerdo(raiz);

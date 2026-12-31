@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { crearPanelInteractivo, initOrganizadorInteractivo } from "./organizador";
+import { crearPanelInteractivo, ENTRE_AVISOS_MS, initOrganizadorInteractivo, TOPE_DE_LA_BAJADA_MS, VECES_QUE_AVISA, type DepsDePanel } from "./organizador";
 import { anotarseEnSala, ganadoresDe, listaEnOrden, resultadoPersonal, seguirVivo } from "./participante";
 import { bytesToHex } from "../protocol/quicknet";
 import { listHash } from "../protocol/canonical";
 import { t, T } from "../i18n";
 import { despiertaPedida, soltarDespierta } from "../ui/despierta";
+import { ANTES_DEL_TRES_MS, CADA_NUMERO_MS } from "../momento/tres-dos-uno";
 
 /**
  * El panel del organizador de los juegos interactivos (`sala/organizador.ts`): abre la sala, muestra
@@ -200,8 +202,14 @@ const celular = (sala: ReturnType<typeof salaDeMentira>, i: number) => ({
   llave: `celular${i}`.padEnd(22, "x"),
 });
 
+/** Un show que se ve en el acto: para las pruebas que miran lo que pasa después. */
+const showAlToque: NonNullable<DepsDePanel["jugar"]> = async (_nombres, _ganadores, _ronda, alCoronar) => {
+  alCoronar();
+  return true;
+};
+
 /** El panel, con la sala de mentira por detrás. Devuelve también la clave que salió en el QR. */
-function panelDe(sala: ReturnType<typeof salaDeMentira>) {
+function panelDe(sala: ReturnType<typeof salaDeMentira>, cambios: Partial<DepsDePanel> = {}) {
   const claves: { id: string; clave: string }[] = [];
   const panel = crearPanelInteractivo({
     tx: (k) => t(k),
@@ -215,6 +223,8 @@ function panelDe(sala: ReturnType<typeof salaDeMentira>) {
     },
     servicio: SERVICIO,
     dep: { fetch: sala.router as unknown as typeof fetch, socket: (u) => new sala.SocketDeMentira(u) as unknown as WebSocket },
+    jugar: showAlToque,
+    ...cambios,
   });
   return { panel, clave: () => claves[0]?.clave ?? "" };
 }
@@ -491,7 +501,7 @@ describe("el panel del organizador", () => {
     expect(panel.raiz.textContent).toContain(T.es.jiPocos);
   });
 
-  it("si no se pudo compartir el número, lo dice y «Sellar» reintenta", async () => {
+  it("si no se pudo compartir el número prueba sola, después lo dice, y el botón manda la misma ronda sin sortear otra vez", async () => {
     const sala = salaDeMentira();
     const { panel, clave } = panelDe(sala);
     panel.abrir();
@@ -505,14 +515,25 @@ describe("el panel del organizador", () => {
     await hasta(() => panel.raiz.querySelectorAll(".ji-nombres li").length === 2);
     boton(panel.raiz, ".ji-cerrar-lista").click();
     await vi.advanceTimersByTimeAsync(0);
-    sala.router.mockImplementationOnce(async () => new Response("no", { status: 500 }));
+    const mandadas = (): unknown[] => sala.router.mock.calls.filter(([url]) => String(url).endsWith("/ronda")).map(([, init]) => JSON.parse(String(init?.body)));
+    for (let i = 0; i < VECES_QUE_AVISA; i++) sala.router.mockImplementationOnce(async () => new Response("no", { status: 500 }));
     boton(panel.raiz, ".ji-sellar").click();
     await vi.advanceTimersByTimeAsync(0);
+    // La pantalla ya lo dijo: eso no se pierde. Los celulares, todavía no.
+    const salio = panel.raiz.querySelector(".ji-res-nombres")?.textContent;
+    expect(["Ana", "Beto"]).toContain(salio);
+    expect(panel.raiz.textContent).not.toContain(T.es.jiErrRonda);
+    expect(boton(panel.raiz, ".ji-sellar").disabled).toBe(true);
+    await vi.advanceTimersByTimeAsync(VECES_QUE_AVISA * ENTRE_AVISOS_MS);
     expect(panel.raiz.textContent).toContain(T.es.jiErrRonda);
+    expect(mandadas()).toHaveLength(VECES_QUE_AVISA);
     expect(sala.st.ronda).toBeNull();
+    expect(boton(panel.raiz, ".ji-sellar").textContent).toBe(T.es.jiAvisar);
     boton(panel.raiz, ".ji-sellar").click();
     await vi.advanceTimersByTimeAsync(0);
-    expect(sala.st.ronda).not.toBeNull();
+    expect(sala.st.ronda).toEqual(mandadas()[0]);
+    expect(ganadoresDe(["Ana", "Beto"], sala.st.ronda as never)).toEqual([salio]);
+    expect(panel.raiz.querySelector(".ji-res-nombres")?.textContent).toBe(salio);
     expect(panel.raiz.textContent).not.toContain(T.es.jiErrRonda);
   });
 
@@ -603,6 +624,13 @@ describe("el panel del organizador", () => {
     expect(panel.raiz.querySelectorAll(".ji-nombres li").length).toBe(1);
   });
 
+  it("todo lo que dice el panel tiene su texto, en los dos idiomas", () => {
+    // Una clave sin texto se vería tal cual: así estaba el botón de quitar a alguien.
+    const claves = [...new Set([...readFileSync("src/sala/organizador.ts", "utf8").matchAll(/"((?:ji|standSala|sala)[A-Z]\w*)"/g)].map((m) => m[1] as string))];
+    expect(claves.length).toBeGreaterThan(20);
+    for (const clave of claves) for (const l of ["es", "en"] as const) expect(T[l][clave], `${l} ${clave}`).toBeTruthy();
+  });
+
   it("el botón de la portada abre el panel", async () => {
     document.body.innerHTML = `<button class="enlace" type="button" id="btn-interactivos">Juegos interactivos</button>`;
     const sala = salaDeMentira();
@@ -640,6 +668,196 @@ describe("el panel del organizador", () => {
     (document.getElementById("mas-formas") as HTMLElement).hidden = true;
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     expect(document.activeElement?.id).toBe("btn-mas-formas");
+  });
+});
+
+describe("quién salió se descubre en la pantalla", () => {
+  /** Con la lista cerrada y dos personas adentro, listo para sortear. */
+  async function listo(cambios: Partial<DepsDePanel>) {
+    const sala = salaDeMentira(), { panel, clave } = panelDe(sala, cambios);
+    panel.abrir();
+    boton(panel.raiz, ".ji-abrir").click();
+    await vi.advanceTimersByTimeAsync(0);
+    (sala.sockets.at(-1) as InstanceType<typeof sala.SocketDeMentira>).emitir("open");
+    await vi.advanceTimersByTimeAsync(0);
+    for (const [i, nombre] of ["Ana", "Beto"].entries()) await anotarseEnSala(sala.st.id, clave(), nombre, SERVICIO, celular(sala, i + 1));
+    await hasta(() => panel.raiz.querySelectorAll(".ji-nombres li").length === 2);
+    boton(panel.raiz, ".ji-cerrar-lista").click();
+    await vi.advanceTimersByTimeAsync(0);
+    const salio = (): string => panel.raiz.querySelector(".ji-res-nombres")?.textContent ?? "";
+    return { sala, panel, salio, res: (): HTMLElement => panel.raiz.querySelector(".ji-resultado") as HTMLElement };
+  }
+
+  it("la ronda sale a los celulares recién cuando la pantalla corona, y el panel tampoco lo dice antes", async () => {
+    let coronar = (): void => undefined, cerrar = (_: boolean): void => undefined;
+    const jugar = vi.fn<NonNullable<DepsDePanel["jugar"]>>((_n, _g, _r, alCoronar, alEmpezar) => (alEmpezar(), (coronar = alCoronar), new Promise((r) => (cerrar = r)))), preparar = vi.fn();
+    const { sala, panel, salio, res } = await listo({ jugar, preparar });
+    // El show baja desde que se cierra la lista.
+    expect(preparar).toHaveBeenCalledWith(["Ana", "Beto"]);
+    boton(panel.raiz, ".ji-sellar").click();
+    await vi.advanceTimersByTimeAsync(30_000);
+    // El juego está corriendo: tapa todo, y nadie sabe nada.
+    expect(panel.raiz.hidden).toBe(true);
+    expect(sala.st.ronda).toBeNull();
+    expect(res().hidden).toBe(true);
+    expect(salio()).toBe("");
+    // Escape es del show, y no cierra el panel que está atrás.
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    expect(panel.abierta()).toBe(true);
+    coronar();
+    await vi.advanceTimersByTimeAsync(0);
+    const [nombres, ganadores] = jugar.mock.calls[0] as Parameters<typeof jugar>;
+    expect(sala.st.ronda).toEqual(jugar.mock.calls[0]?.[2]);
+    expect(panel.raiz.hidden).toBe(true);
+    cerrar(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(panel.raiz.hidden).toBe(false);
+    expect(salio()).toBe(nombres[ganadores[0] as number]);
+    expect(document.activeElement).toBe(panel.raiz.querySelector(".ji-res-t"));
+    expect(jugar).toHaveBeenCalledTimes(1);
+    expect(sala.router.mock.calls.filter(([url]) => String(url).endsWith("/ronda"))).toHaveLength(1);
+  });
+
+  it("hasta que el show tapa la pantalla el panel sigue, dice que lo prepara y no se cierra: atrás está la herramienta", async () => {
+    let empezar = (): boolean => false, cerrar = (_: boolean): void => undefined;
+    const { sala, panel } = await listo({ jugar: (_n, _g, _r, _c, alEmpezar) => ((empezar = alEmpezar), new Promise((r) => (cerrar = r))) });
+    boton(panel.raiz, ".ji-sellar").click();
+    await vi.advanceTimersByTimeAsync(12_000);
+    expect(panel.raiz.hidden).toBe(false);
+    expect(boton(panel.raiz, ".ji-sellar").textContent).toBe(T.es.jiAnunciando);
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    boton(panel.raiz, ".ji-panel-cerrar").click();
+    boton(panel.raiz, ".ji-cerrar-sala").click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(panel.abierta()).toBe(true);
+    expect(panel.raiz.hidden).toBe(false);
+    expect(sala.st.borrada).toBe(false);
+    expect(empezar()).toBe(true);
+    expect(panel.raiz.hidden).toBe(true);
+    cerrar(false);
+    await vi.advanceTimersByTimeAsync(0);
+    // Terminado, se cierra como siempre.
+    boton(panel.raiz, ".ji-panel-cerrar").click();
+    expect(panel.abierta()).toBe(false);
+  });
+
+  it("si el código del show no termina de bajar, el panel no espera para siempre: cuenta él, y el que llega tarde no juega", async () => {
+    let llego = (_: unknown): void => undefined;
+    const carga = new Promise((r) => (llego = r)), tarde = vi.fn(async () => true);
+    vi.doMock("../ui/show-de-ejemplo", () => carga);
+    document.body.innerHTML = `<button type="button" id="btn-interactivos">Jugar en celulares</button>`;
+    const sala = salaDeMentira();
+    let clave = "";
+    initOrganizadorInteractivo({
+      qr: async () => true,
+      enlaceDeParticipante: (d) => ((clave = d.clave), `${SERVICIO}/${d.id}`),
+      servicio: SERVICIO,
+      dep: { fetch: sala.router as unknown as typeof fetch, socket: (u) => new sala.SocketDeMentira(u) as unknown as WebSocket },
+    });
+    document.getElementById("btn-interactivos")?.click();
+    const raiz = document.querySelector(".ji-capa") as HTMLElement;
+    boton(raiz, ".ji-abrir").click();
+    await vi.advanceTimersByTimeAsync(0);
+    (sala.sockets.at(-1) as InstanceType<typeof sala.SocketDeMentira>).emitir("open");
+    await vi.advanceTimersByTimeAsync(0);
+    for (const [i, nombre] of ["Ana", "Beto"].entries()) await anotarseEnSala(sala.st.id, clave, nombre, SERVICIO, celular(sala, i + 1));
+    await hasta(() => raiz.querySelectorAll(".ji-nombres li").length === 2);
+    boton(raiz, ".ji-cerrar-lista").click();
+    await vi.advanceTimersByTimeAsync(0);
+    boton(raiz, ".ji-sellar").click();
+    await vi.advanceTimersByTimeAsync(TOPE_DE_LA_BAJADA_MS - 1);
+    expect(raiz.querySelector<HTMLElement>(".ji-resultado")?.hidden).toBe(true);
+    await vi.advanceTimersByTimeAsync(1 + ANTES_DEL_TRES_MS);
+    expect(raiz.querySelector(".ji-tres")?.textContent).toBe("3");
+    llego({ showDeEjemplo: tarde, prepararElShowDeEjemplo: () => undefined });
+    await vi.advanceTimersByTimeAsync(3 * CADA_NUMERO_MS);
+    expect(["Ana", "Beto"]).toContain(raiz.querySelector(".ji-res-nombres")?.textContent);
+    await vi.dynamicImportSettled();
+    expect(tarde).not.toHaveBeenCalled();
+    vi.doUnmock("../ui/show-de-ejemplo");
+  });
+
+  it("si la página se cierra en pleno show, la sala se cierra: los celulares no esperan horas ni se enteran de quién salió", async () => {
+    const { sala, panel } = await listo({ jugar: (_n, _g, _r, _c, alEmpezar) => (alEmpezar(), new Promise(() => undefined)) });
+    boton(panel.raiz, ".ji-sellar").click();
+    await vi.advanceTimersByTimeAsync(0);
+    dispatchEvent(new Event("pagehide"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sala.router.mock.calls.at(-1)?.[1]).toMatchObject({ method: "DELETE", keepalive: true });
+    expect(sala.st.borrada).toBe(true);
+    expect(sala.st.ronda).toBeNull();
+  });
+
+  it("si se cierra cuando la pantalla ya lo dijo y la red falló, los celulares reciben la ronda, y después cerrarla no cambia nada", async () => {
+    let cerrar = (_: boolean): void => undefined;
+    const { sala, panel } = await listo({ jugar: (_n, _g, _r, alCoronar) => {
+      sala.router.mockImplementationOnce(async () => new Response("no", { status: 500 }));
+      alCoronar();
+      return new Promise((r) => (cerrar = r));
+    } });
+    boton(panel.raiz, ".ji-sellar").click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sala.st.ronda).toBeNull();
+    dispatchEvent(new Event("pagehide"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sala.router.mock.calls.at(-1)?.[1]).toMatchObject({ method: "PUT", keepalive: true });
+    expect(sala.st.ronda).not.toBeNull();
+    cerrar(true);
+    await vi.advanceTimersByTimeAsync(VECES_QUE_AVISA * ENTRE_AVISOS_MS);
+    const van = sala.router.mock.calls.length;
+    dispatchEvent(new Event("pagehide"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sala.router.mock.calls).toHaveLength(van);
+    expect(sala.st.borrada).toBe(false);
+  });
+
+  it("mientras la pantalla juega, el celular dice que se la mire y no que espere un número", () => {
+    expect(T.es.jiPCerrada).toContain("mirá la pantalla");
+    expect(T.en.jiPCerrada).toContain("watch the screen");
+  });
+
+  it("la herramienta baja el panel con la página quieta: el primer toque no espera a la red", () => {
+    const main = readFileSync("src/main.ts", "utf8"), quieta = main.slice(main.indexOf("setTimeout(() => {"), main.indexOf("}, 4000);"));
+    expect(quieta).toContain('void import("./sala/organizador").catch(() => undefined);');
+  });
+
+  it.each([
+    ["con menos movimiento o sin cómo armar el juego", async () => false],
+    ["si el show no baja", async () => { throw new TypeError("sin red"); }],
+    ["sin show", undefined],
+  ] as [string, DepsDePanel["jugar"]][])("%s, el panel cuenta 3, 2, 1 y recién ahí lo dice", async (_, jugar) => {
+    const { sala, panel, salio, res } = await listo({ jugar }), tres = panel.raiz.querySelector(".ji-tres") as HTMLElement;
+    boton(panel.raiz, ".ji-sellar").click();
+    await vi.advanceTimersByTimeAsync(ANTES_DEL_TRES_MS);
+    for (const n of ["3", "2", "1"]) {
+      expect(res().hidden).toBe(false);
+      expect(res().querySelector(".ji-res-t")?.textContent).toBe(T.es.jiQuien);
+      expect(tres.textContent).toBe(n);
+      expect(salio()).toBe("");
+      expect(sala.st.ronda).toBeNull();
+      await vi.advanceTimersByTimeAsync(CADA_NUMERO_MS);
+    }
+    expect(["Ana", "Beto"]).toContain(salio());
+    expect(tres.hidden).toBe(true);
+    expect(sala.st.ronda).not.toBeNull();
+  });
+
+  it("si la sala se cierra con el show en marcha, no queda ninguna ronda a medio decir", async () => {
+    let coronar = (): void => undefined, cerrar = (_: boolean): void => undefined, empezar = (): boolean => true;
+    const { sala, panel, res } = await listo({ jugar: (_n, _g, _r, alCoronar, alEmpezar) => ((coronar = alCoronar), (empezar = alEmpezar), new Promise((r) => (cerrar = r))) });
+    boton(panel.raiz, ".ji-sellar").click();
+    await vi.advanceTimersByTimeAsync(0);
+    (sala.sockets.at(-1) as InstanceType<typeof sala.SocketDeMentira>).emitir("close", { code: 1000 });
+    // El show que todavía no había empezado ya no empieza.
+    expect(empezar()).toBe(false);
+    expect(panel.raiz.hidden).toBe(false);
+    coronar();
+    cerrar(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(panel.raiz.hidden).toBe(false);
+    expect(panel.raiz.querySelector<HTMLElement>(".ji-viva")?.hidden).toBe(true);
+    expect(res().hidden).toBe(true);
+    expect(sala.st.ronda).toBeNull();
   });
 });
 
