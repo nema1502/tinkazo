@@ -3969,6 +3969,12 @@ export function showALaPar(o: { personas: number; premios: number; orden: boolea
   };
 }
 
+/** El juego de una ronda que no es un sorteo de esta página (`show-de-ejemplo.ts`): solo el show, con el juego elegido. No sella, no graba ni deja un resultado. */
+export function jugarUnaDeEjemplo(nombres: readonly string[], ganadores: readonly number[], beacon: Beacon, alTerminar: () => void): void {
+  setResultadoDeTurnos(false);
+  playGame([...nombres], [...ganadores], beacon, alTerminar, false, null, { sinResultado: true });
+}
+
 /** Lo que la vista de espectador hace con su show: lanzarlo cuando la sala también lo lanza, o sacar la tarjeta. */
 export interface ShowDelEspectador {
   /** El juego, con lo que ya decidió la ronda. Una sola vez: para repetirlo está `verDeNuevo`. */

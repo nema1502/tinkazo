@@ -270,8 +270,9 @@ export function vestir(raiz: HTMLElement): void {
   cartel.classList.toggle("con-cara", (escena !== "otra" && escena !== "salio") || !!puesta.yo?.childElementCount);
   const seccion = cartel.closest<HTMLElement>("[data-fiesta]");
   if (seccion) {
-    // La fiesta es una sola vez, y solo de quien ganó.
-    if (escena === "gano") raiz.append(papelitos());
+    // La fiesta es una sola vez, y siempre de quien ganó. Quien no, se sigue viendo como es: festeja la gente, y el premio no está.
+    if (escena === "gano" || escena === "otra") raiz.append(papelitos());
+    if (escena === "otra") puesta.el.classList.add("cara-festejan");
     delete seccion.dataset.fiesta;
   }
 }

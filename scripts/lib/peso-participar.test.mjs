@@ -13,13 +13,13 @@ afterEach(() => {
  * Un dist de mentira: el HTML, los trozos y, si se pide, el mapa de cada uno. Los de `aparte` están en el sitio pero el HTML no
  * los pide: son los que la página baja con import(). `atributos`, los que lleva la etiqueta de la página.
  */
-function armarDist(trozos, entrada = "/assets/participar-a.js", aparte = [], atributos = "") {
+function armarDist(trozos, entrada = "/assets/participar-a.js", aparte = [], atributos = "", momento = [momentoAparte()]) {
   const dist = mkdtempSync(join(tmpdir(), "peso-"));
   carpetas.push(dist);
   mkdirSync(join(dist, "assets"));
   const precargas = trozos.filter((t) => `/assets/${t.nombre}` !== entrada).map((t) => `<link rel="modulepreload" crossorigin href="/assets/${t.nombre}">`);
   writeFileSync(join(dist, "participar.html"), `<html${atributos}><head><script type="module" crossorigin src="${entrada}"></script>${precargas.join("")}</head></html>`);
-  for (const t of [...trozos, ...aparte]) {
+  for (const t of [...trozos, ...aparte, ...momento]) {
     writeFileSync(join(dist, "assets", t.nombre), t.codigo);
     if (t.fuentes) writeFileSync(join(dist, "assets", `${t.nombre}.map`), JSON.stringify({ sources: t.fuentes }));
   }
@@ -30,6 +30,8 @@ const ruido = (n) => Array.from({ length: n }, (_, i) => String((i * 2654435761)
 
 /** El trozo de las pantallas de después, como lo deja el armado: aparte, con su mapa. */
 const despuesAparte = (n = 300) => ({ nombre: "despues-d.js", codigo: ruido(n), fuentes: ["../src/campana/despues.ts"] });
+/** Y el del momento de saber quién ganó, que las trae. */
+const momentoAparte = (n = 100) => ({ nombre: "momento-m.js", codigo: ruido(n), fuentes: ["../src/campana/momento.ts", "../src/momento/tres-dos-uno.ts"] });
 
 describe("la prueba de peso de la página del celular", () => {
   it("lee el script de entrada y lo que precarga", () => {
@@ -154,6 +156,18 @@ describe("la prueba de peso de la página del celular", () => {
     expect(excesos(medida).map((e) => e.nombre)).toEqual(["despues"]);
   });
 
+  it("el momento de saber quién ganó baja aparte, en un solo trozo y con su propio tope", () => {
+    const con = (momento, enLaPagina = []) => medir(armarDist([{ nombre: "participar-a.js", codigo: ruido(500), fuentes: ["../src/participar.ts"] }, ...enLaPagina], undefined, [despuesAparte()], undefined, momento));
+    const bien = con([momentoAparte()]);
+    expect(bien.problemas).toEqual([]);
+    expect(bien.momento).toBeGreaterThan(0);
+    expect(bien.celular).toBe(bien.entrada);
+    expect(excesos(con([momentoAparte(60000)])).map((e) => e.nombre)).toEqual(["momento"]);
+    expect(con([]).problemas[0]).toContain("Ningún trozo trae src/campana/momento.ts");
+    expect(con([momentoAparte(), { ...momentoAparte(), nombre: "momento-n.js" }]).problemas[0]).toContain("está en más de un trozo");
+    expect(con([], [momentoAparte()]).problemas[0]).toContain("participar.html baja /assets/momento-m.js al abrir");
+  });
+
   it("los topes bajaron con la entrada partida y nunca suben", () => {
     const KB = 1024;
     // La entrada es lo que baja un celular antes de mostrar nada: ese tope es el que manda.
@@ -161,6 +175,7 @@ describe("la prueba de peso de la página del celular", () => {
     expect(TOPES.celular).toBe(29.9 * KB);
     // Las pantallas de después del sorteo las baja todo celular, una vez, apenas pintó la primera.
     expect(TOPES.despues).toBe(1.4 * KB);
+    expect(TOPES.momento).toBe(1.4 * KB);
     expect(TOPES.html).toBe(8 * KB);
     expect(TOPES.hoja).toBe(5 * KB);
     expect(TOPES.cara).toBe(23 * KB);

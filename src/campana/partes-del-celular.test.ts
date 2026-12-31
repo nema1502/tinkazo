@@ -23,6 +23,9 @@ const ENTRADA = "src/participar.ts";
 const FUERA_DE_LA_ENTRADA = [
   // Ganaste, quien no ganó, quien salió de la lista y la campaña terminada con un resultado.
   "src/campana/despues.ts",
+  // El momento de saber quién ganó.
+  "src/campana/momento.ts",
+  "src/momento/tres-dos-uno.ts",
   // La cuenta regresiva del sorteo y su ritmo de consultas.
   "src/campana/empieza.ts",
   // Ganaste según la cuenta, y lo de los dólares de una campaña de personas.
@@ -108,7 +111,10 @@ describe("las partes de la página del celular", () => {
   });
 
   it("las pantallas de después del sorteo las pide la página del celular con import(), y solo así", () => {
-    expect(aPedido.get("src/campana/despues.ts")).toEqual(["src/campana/celular.ts"]);
+    // Vienen con el momento de saber quién ganó: ninguna se puede mostrar sin él.
+    expect(aPedido.get("src/campana/momento.ts")).toEqual(["src/campana/celular.ts"]);
+    expect(estaticos("src/campana/momento.ts").has("src/campana/despues.ts")).toBe(true);
+    expect(aPedido.has("src/campana/despues.ts")).toBe(false);
   });
 
   it("lo que baja aparte con los textos de la página existe, la página lo baja con import() y no está en la entrada", () => {

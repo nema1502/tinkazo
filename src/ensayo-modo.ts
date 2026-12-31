@@ -99,6 +99,15 @@ const CLAVE_STAND = "tinkazo.stand";
 export const STAND_ESPERA_S = 3;
 
 let standEnMemoria = false;
+let vozPrestada = false;
+
+/**
+ * La ronda de Jugar en celulares dice lo mismo que una del stand (Salió, sin premio ni sello) y tampoco graba nada, mientras dura su show
+ * (`ui/show-de-ejemplo.ts`). No es el modo stand: no se marca en la pestaña ni se avisa, y la herramienta de atrás no cambia.
+ */
+export function prestarLaVozDelStand(si: boolean): void {
+  vozPrestada = si;
+}
 
 /**
  * Si esta pestaña está en el modo stand: rondas de ejemplo para una feria, con
@@ -107,7 +116,7 @@ let standEnMemoria = false;
  * sortea en serio desde la misma compu. Nunca toca la red para elegir.
  */
 export function enStand(): boolean {
-  if (standEnMemoria) return true;
+  if (standEnMemoria || vozPrestada) return true;
   try {
     return sessionStorage.getItem(CLAVE_STAND) === "1";
   } catch {
