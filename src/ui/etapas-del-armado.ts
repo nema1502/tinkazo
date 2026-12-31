@@ -1,3 +1,4 @@
+import { alSalirDelMomento } from "./al-salir-del-momento";
 import { cederElTurno } from "./barra-despues";
 
 /**
@@ -14,14 +15,17 @@ export function lasEtapas(
   etapas: readonly (() => void)[],
   enSorteo: () => boolean,
   alTocarSellar: (fn: () => void) => () => void,
+  sigueEnSorteo: () => boolean = enSorteo,
 ): Promise<void> {
   return new Promise((cumplida) => {
     let siguiente = 0;
     let terminado = false;
     let dejarDeOir: (() => void) | null = null;
+    let cancelarEspera: (() => void) | undefined;
     const todas = (): void => {
       if (terminado) return;
       terminado = true;
+      cancelarEspera?.();
       dejarDeOir?.();
       dejarDeOir = null;
       while (siguiente < etapas.length) etapas[siguiente++]!();
@@ -34,7 +38,12 @@ export function lasEtapas(
       if (siguiente >= etapas.length) return todas();
       void cederElTurno().then(() => {
         if (terminado) return;
-        if (enSorteo()) return todas();
+        // Retomar una lista no pasa por Sellar. El mundo espera esta promesa: no abandonar el armado
+        // si el sorteo dura más que el tope habitual de alSalirDelMomento.
+        if (sigueEnSorteo()) {
+          cancelarEspera = alSalirDelMomento(sigueEnSorteo, todas, 1000, Infinity);
+          return;
+        }
         etapas[siguiente++]!();
         seguir();
       });

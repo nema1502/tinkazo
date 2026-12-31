@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { lasEtapas } from "./etapas-del-armado";
 
 describe("las etapas del armado (#1000, segunda parte)", () => {
@@ -14,6 +14,30 @@ describe("las etapas del armado (#1000, segunda parte)", () => {
     expect(hechas).toEqual([]);
     await armado;
     expect(hechas).toEqual(["uno", "dos", "tres"]);
+  });
+
+  it("si se retoma sin tocar Sellar al ceder el turno, espera el resultado aunque la lista siga sellada", async () => {
+    vi.useFakeTimers();
+    try {
+      let sellada = false, resultado = false;
+      const hechas: string[] = [];
+      const armado = lasEtapas(
+        [() => hechas.push("uno"), () => hechas.push("dos")],
+        () => sellada,
+        () => () => undefined,
+        () => sellada && !resultado,
+      );
+      sellada = true;
+      await vi.advanceTimersByTimeAsync(6000);
+      expect(hechas).toEqual([]);
+      resultado = true;
+      await vi.advanceTimersByTimeAsync(6000);
+      expect(hechas).toEqual(["uno", "dos"]);
+      await armado;
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("con un sorteo ya en marcha corre todo en el acto, como la barra", async () => {
@@ -73,12 +97,7 @@ describe("main.ts arma la herramienta por etapas y no repite las visuales suelta
   it("las visuales que se fueron a su archivo ya no se llaman en main.ts", () => {
     for (const suelta of [
       "\niniciarControlesDelEstadio();",
-      "\niniciarLaMarcaSiHay();",
       "\niniciarLogoEnElEstadio();",
-      "\nmontarAvisoDePlata();",
-      "\ninitOrganizadorInteractivo();",
-      "\niniciarFeedback(",
-      "\ninitLumaAyuda();",
       "\nconectarVitrina(",
       "\niniciarFicha();",
       "\nponerPaginaDeLaMesa(",
@@ -88,10 +107,19 @@ describe("main.ts arma la herramienta por etapas y no repite las visuales suelta
     }
   });
 
-  it("la sala, el aviso de versión y los términos no esperan las etapas visuales", () => {
+  it("los controles de la herramienta y los avisos no esperan las etapas visuales", () => {
     const inicio = main.slice(0, main.indexOf("const armado = lasEtapas("));
     const visual = readFileSync(join(process.cwd(), "src/ui/arranque-visual.ts"), "utf8");
-    for (const llamada of ["initStandSala();", "installVersionNotice(", "iniciarTerminosAlSellar("]) {
+    for (const llamada of [
+      "iniciarLaMarcaSiHay();",
+      "montarAvisoDePlata();",
+      "initStandSala();",
+      "initOrganizadorInteractivo();",
+      "iniciarFeedback(",
+      "installVersionNotice(",
+      "iniciarTerminosAlSellar(",
+      "initLumaAyuda();",
+    ]) {
       expect(inicio).toContain("\n" + llamada);
       expect(visual).not.toContain(llamada);
     }

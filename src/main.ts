@@ -1,7 +1,8 @@
 import { alAbrir } from "./portada-carga";
 import { TEXTOS_DE_LA_PORTADA } from "./sitio/textos";
-import { cargaOpcional } from "./version-nueva";
+import { cargaOpcional, installVersionNotice } from "./version-nueva";
 import { armarLoVisual, armarLosMomentos } from "./ui/arranque-visual";
+import { sorteoSinTerminar } from "./ui/sorteo-sin-terminar";
 import { lasEtapas } from "./ui/etapas-del-armado";
 import { traerLoDelEnlace } from "./cura-de-la-carga";
 import { adelantarLaCarga, cargarEstilosDeLaHerramienta, entraDirecto } from "./herramienta-carga";
@@ -28,6 +29,7 @@ import { alCambiarElToqueDeSellar, seTocoSellar } from "./ui/logo-a-tiempo";
 import { hayToqueQueEspera } from "./ui/toque-que-espera";
 import { iniciarElMomento, tuListaSigue } from "./ui/momento-en-la-pagina";
 import { montarPremios } from "./ui/premios";
+import { montarAvisoDePlata } from "./ui/premio-plata";
 import { elegirComoSalen } from "./ui/como-salen";
 import { montarGanadores, ponerGanadores } from "./ui/ganadores";
 import { abrirConElModoPedido, montarTurnos } from "./ui/turnos";
@@ -44,12 +46,13 @@ import { hasWebGL } from "./games/webgl";
 import { tomarLoQuePedia } from "./ui/entrar-de-nuevo";
 import { cambiarDesdeUnaVentana } from "./ui/cambiar-de-cuenta";
 import { MARCA_INGRESAR, billeteraEnOtraRed, cerrarSesion, currentSession, entrar, estadoDeLaCuenta, initWalletUI, openPicker, otraPestanaFrenaElCambio, pedirEntrar, recargarEnSuLugar } from "./ui/wallet-ui";
+import { iniciarTerminosAlSellar } from "./ui/terminos-al-sellar";
 import { losAbreLaCuenta, verUnJuego } from "./ui/ver-un-juego";
+import { initLumaAyuda } from "./ui/luma-ayuda";
 import { initEnsayo, salirDelEnsayo } from "./ui/ensayo";
 import { initStand, salirDelStand } from "./ui/stand";
 import { haySalaGuardada, initStandSala } from "./ui/stand-sala";
-import { installVersionNotice } from "./version-nueva";
-import { iniciarTerminosAlSellar } from "./ui/terminos-al-sellar";
+import { initOrganizadorInteractivo } from "./sala/organizador";
 import { equiposActivo } from "./equipos/bandera";
 import { abreLaHerramienta } from "./modos/bandera";
 import { reponerEtiquetas } from "./equipos/etiquetas";
@@ -62,8 +65,10 @@ import { abrirTutorial, initTutorial } from "./ui/tutorial";
 import { cerrarSalidaDelStand, enEnsayo, enPractica, enStand } from "./ensayo-modo";
 import { musicOn, toggleMusic } from "./music";
 import { rotateWords } from "./ui/rotar";
+import { iniciarFeedback, origenDelResultado } from "./feedback";
 import { destrabarCtas, iniciarDestelloPie, iniciarHoverVivo } from "./estilos-atencion";
 import { logoParaSellar } from "./logo-guardado";
+import { iniciarLaMarcaSiHay } from "./marca-de-empresa/traer";
 import { setVibracion, vibracionDisponible, vibracionOn, vibrar } from "./vibrar";
 import { campanasActivo } from "./campana/bandera";
 import { aplicarFichaMomentos } from "./ui/momentos/bandera";
@@ -304,8 +309,11 @@ if (vibracionDisponible()) {
   onLangChange(vibrarLabel);
 }
 $("st-skip").addEventListener("click", skipGame);
+// Antes de ceder el turno: soltar un archivo fuera de la lista no debe sacar a la persona de la página.
+iniciarLaMarcaSiHay();
 bindParticipants();
 montarPremios();
+montarAvisoDePlata();
 montarGanadores();
 // «Orden de turnos»: a la vista con la bandera VITE_MODOS, prendida por defecto desde el cambio 7e414660, o con ?modo=turnos (src/modos/bandera.ts).
 montarTurnos();
@@ -327,14 +335,16 @@ iniciarCupon();
 // El ensayo, si se recargó en él, después de la cuenta (la puerta) y antes de los pasos.
 alAbrir.escuchando?.();
 initEnsayo();
+// El modo stand, si se recargó en él.
+initStandSala();
+// Los juegos interactivos (botón de la portada: src/sala/organizador.ts).
+initOrganizadorInteractivo();
 // Los equipos con cupón (bandera VITE_EQUIPOS, prendida por defecto desde el cambio 7e414660): sin la bandera no se agrega nada.
 let losEquipos: Promise<void> | null = null;
 if (equiposActivo()) {
   reponerEtiquetas();
   losEquipos = arrancarEquipos(conMundo);
 }
-// Al recargar, initStand avisa en el acto: la sala ya tiene que estar escuchando.
-initStandSala();
 initStand(haySalaGuardada);
 // La red a la vista antes de sellar: "¿La red está bien?" y el aviso cuando algo anda mal.
 iniciarRed({ sellar: (op) => freeze(op), firmaSola, selloEnDuda: algoDeLaListaSinResolver });
@@ -345,6 +355,10 @@ if (network.name === "testnet") limpiarPasoDelCupon();
 ingresarSiLoPidio();
 // Sumar eventos, desde la página de precios (`ui/sumar-desde-un-enlace.ts`).
 if (import.meta.env.VITE_PRECIO_EMPRESA === "1" && params.has("sumar")) void conSalida(import("./ui/sumar-desde-un-enlace"), (m) => m.sumarDesdeUnEnlace(enPlenoSorteo), () => (enPlenoSorteo() ? undefined : avisarQueNoCargo()));
+iniciarFeedback(
+  () => app.game,
+  () => origenDelResultado(new URLSearchParams(location.search).has("demo"), enEnsayo()),
+);
 refreshFreezeLabel();
 iniciarElMomento();
 installVersionNotice({ ademas: tuListaSigue, reload: recargarEnSuLugar });
@@ -357,7 +371,7 @@ if (desdePortada && document.querySelector("[data-tocado][data-cta-entrar]")) se
 else laBarraDespues(iniciarBarra, enPlenoSorteo, alCambiarElToqueDeSellar);
 // "¿Cómo se usa?", que mira en qué paso se está, y lo que se abre y se cierra en la ficha.
 initTutorial();
-// La vitrina de juegos (#626), solo con `?vitrina=1`: moverse en ella elige el juego.
+initLumaAyuda();
 /** Lo que verifica la cuenta (#849), una vez que bajó. Se la nombra solo detrás de su llave: apagada, el armado borra todo esto. */
 let laCuenta: typeof import("./confirmado/arranque") | null = null;
 async function traerLaCuenta(): Promise<typeof import("./confirmado/arranque")> {
@@ -378,7 +392,9 @@ async function traerLaCuenta(): Promise<typeof import("./confirmado/arranque")> 
 // Lo visual y el armado por momentos, en sus etapas (#1000, segunda parte): después de los botones, para que un toque no
 // espere a que termine todo el armado. Con la pantalla del mundo, la mesa todavía no se ve y el mundo espera a que estén
 // (`armado`, más abajo); en la mesa sin mundo se arman en el primer turno, como siempre.
-const armado = lasEtapas(elMundo ? [armarLoVisual, armarLosMomentos] : [armarLoVisual], enPlenoSorteo, alCambiarElToqueDeSellar);
+// Al retomar entre etapas, el sello puede seguir ahí con el resultado ya a la vista.
+const sigueEnSorteo = (): boolean => app.frozen ? sorteoSinTerminar() : enPlenoSorteo();
+const armado = lasEtapas(elMundo ? [armarLoVisual, armarLosMomentos] : [armarLoVisual], enPlenoSorteo, alCambiarElToqueDeSellar, sigueEnSorteo);
 if (!elMundo) armarLosMomentos();
 if (elMundo) {
   // La pantalla del mundo. Si no llega queda la mesa, que hace todo lo mismo, y si tarda, hasta que la persona salga de ella.
