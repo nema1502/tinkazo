@@ -48,6 +48,10 @@ it("recargar la página entre un premio y otro no pierde con qué juegos se vio"
   anotarEscena(d, "wheel", { lugar: 1, anteriores: [1] });
   d = guardar(d);
   expect(separarShow(await leer(await enlaceConShow(p, d, base))).show).toBe("1:race.1:wheel.0");
+  // Cuánto duró el show de la sala viaja al lado, y no queda en el comprobante. Normal no se escribe: es lo que se entiende sin nada.
+  const epico = separarShow(await leer(await enlaceConShow(p, d, base, undefined, "epico")));
+  expect([epico.ritmo, "ritmo" in epico.proof]).toEqual(["epico", false]);
+  expect(await enlaceConShow(p, d, base, undefined, "normal")).toBe(await enlaceConShow(p, d, base));
 });
 
 it("todos los juegos del selector se pueden volver a ver", () => {

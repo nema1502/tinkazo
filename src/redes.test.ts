@@ -14,6 +14,8 @@ const seals = vi.hoisted(() => ({ sealsOnChain: vi.fn(), sealsOf: vi.fn() }));
 const ejemplos = vi.hoisted(() => new Set<string>());
 vi.mock("./ejemplo", async (de) => ({ ...(await de<object>()), HUELLAS_DE_EJEMPLO: ejemplos }));
 vi.mock("./stellar/seals", async (de) => ({ ...(await de<object>()), ...seals }));
+// El show se da por visto: acá se mira lo que la página dice después (`siempre-el-show.test.ts` cuida lo de antes).
+vi.mock("./ui/reproducir-show", () => ({ reproducir: async () => true, adelantar: () => undefined }));
 vi.mock("./protocol/firma", async () => ({
   prepararFirma: () => undefined, verifyRoundAsync: (await import("./protocol/drand")).verifyRound,
 }));

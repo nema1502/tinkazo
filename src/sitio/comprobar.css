@@ -17,14 +17,57 @@
 .s-cara { display: grid; justify-items: center; padding: 14px 0 4px; }
 .s-cara > * { display: none; }
 .s-cara .s-icono { width: 190px; height: 190px; margin: 0; }
-.s-cb[data-estado="working"] .s-cara-duda, .s-cb[data-estado="duda"] .s-cara-duda, .s-cb[data-estado="partial"] .s-cara-casi, .s-cb[data-estado="bad"] .s-cara-mal { display: block; }
-.s-cb[data-estado="working"] .s-cara .s-icono { animation: s-flota 1.6s ease-in-out infinite; }
+.s-cb[data-estado="working"] .s-cara-gente, .s-cb[data-estado="duda"] .s-cara-duda, .s-cb[data-estado="partial"] .s-cara-casi, .s-cb[data-estado="bad"] .s-cara-mal { display: block; }
+/* Sin show que esperar (el enlace sin nombres, un orden de turnos, un Amigo secreto) mira la mascota, como siempre. */
+.s-sin-show .s-cb[data-estado="working"] .s-cara-gente { display: none; }
+.s-sin-show .s-cb[data-estado="working"] .s-cara-duda { display: block; }
+/* Mientras se espera, la gente del sorteo salta contenta: ahí no va ninguna cara seria. */
+[data-funcion="espera"] .s-cb[data-estado] .s-cara > * { display: none; }
+[data-funcion="espera"] .s-cb[data-estado] .s-cara > .s-cara-gente { display: block; }
+[data-funcion="espera"] .s-cb.s-cb { background: radial-gradient(circle at 50% 46%, #5b2a86, #2a1745 48%, #171126 80%); --fig-aire: #0d0916; --fig-sombra: .82; }
+[data-funcion="espera"] .verdict > .kicker { display: none; }
+.s-cara-gente { width: 100%; }
+.s-publico { display: flex; flex-wrap: wrap; justify-content: center; max-width: 490px; margin: 0 auto; padding: 22px 0 0; }
+.s-publico > span { flex: none; width: clamp(74px, 21vw, 128px); aspect-ratio: 1; margin: 0 -5px -3%; animation: s-salta .62s cubic-bezier(.35, 0, .4, 1) infinite alternate; }
+.s-publico > span > * { display: block; width: 100%; height: 100%; }
+.s-publico > :nth-child(3n + 2) { animation-duration: .54s; animation-delay: -.2s; }
+.s-publico > :nth-child(3n) { animation-duration: .7s; animation-delay: -.45s; }
+.s-publico > :nth-child(5n + 4) { animation-delay: -.33s; }
+@keyframes s-salta { 0%, 12% { transform: scale(1.05, .93); } 100% { transform: translateY(-20%) scale(.97, 1.04); } }
+
+/* El telón: nace puesto, así el primer cuadro ya tiene vida, y es de noche como el show que viene. Si nada corre, la hoja lo saca sola. */
+.s-telon { position: fixed; z-index: 60; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; overflow: hidden; background: radial-gradient(circle at 50% 78%, #5b2a86, #2a1745 46%, #171126 78%); color: #fff6e9; }
+/* La dirección no trae ningún sorteo: lo sabe el vigía de la carga, antes del primer cuadro (`src/vigia-de-carga.js`). */
+[data-trae]:not([data-trae="z"]):not([data-trae="r"]) .s-telon { display: none; }
+.s-telon:not([data-vivo]) { animation: s-telon-sale .01s 20s forwards; }
+@keyframes s-telon-sale { to { visibility: hidden; } }
+.s-telon > i { position: absolute; top: -12vh; width: 46vmax; height: 130vh; background: linear-gradient(rgba(255, 210, 77, .4), rgba(255, 92, 179, .06) 82%, transparent); clip-path: polygon(47% 0, 53% 0, 100% 100%, 0 100%); transform-origin: 50% 0; animation: s-foco 2.6s ease-in-out infinite alternate; }
+.s-telon > i:first-child { left: -8vmax; --va: -34deg; --viene: 4deg; }
+.s-telon > i:nth-child(2) { right: -8vmax; --va: 34deg; --viene: -4deg; animation-delay: -1.3s; }
+@keyframes s-foco { from { transform: rotate(var(--va)); } to { transform: rotate(var(--viene)); } }
+.s-telon > p, .s-telon > b { position: relative; margin: 0; font-weight: 900; letter-spacing: -.045em; line-height: 1; text-align: center; }
+.s-telon > p { margin-bottom: 5vh; font-size: clamp(50px, 13vw, 116px); }
+.s-telon > b { display: none; margin-bottom: 2vh; font-size: min(46vh, 60vw); color: #ffd24d; }
+/* Hasta que se lee el enlace no se sabe si trae un sorteo con show: el lugar está, y todavía no promete nada. */
+.s-telon:not([data-promete]) > p { visibility: hidden; }
+/* Lo que hay que saber antes es una frase entera. */
+.s-telon[data-avisa] > p { max-width: 16ch; padding: 0 20px; font-size: clamp(34px, 9vw, 76px); }
+.s-telon[data-cuenta] > b { display: block; }
+.s-telon[data-cuenta] > p { display: none; }
+.s-telon > .s-publico { --fig-aire: #0d0916; --fig-sombra: .82; position: relative; flex: none; max-width: 1180px; padding: 0 0 max(0px, env(safe-area-inset-bottom)); }
+.s-telon > .s-publico > span { width: clamp(92px, 27vw, 200px); }
+@media (max-height: 560px) { .s-telon > .s-publico > span { width: 27vh; } .s-telon > p { margin-bottom: 3vh; font-size: 13vh; } }
+@media (prefers-reduced-motion: reduce) { .s-publico > span, .s-telon > i, .s-cb #s-ganadores > .s-oro.s-oro { animation: none !important; } }
 /* Con quien ganó a la vista, la duda no lo tapa. */
 #sec-result[style*="block"] { display: block; }
 .s-quien:has(#sec-result[style*="block"]) .s-cara { display: none; }
 #sec-result { min-width: 0; }
 /* Parados sobre el cartel, con los pies a la vista. */
 .s-ganadores { display: flex; justify-content: center; margin-bottom: -1px; }
+/* Con todo comprobado, quien ganó festeja a los saltos con lo suyo en alto. */
+.s-cb[data-estado="ok"] #s-ganadores > .s-oro:has(> canvas) { transform-origin: 50% 100%; animation: s-festeja 1.1s ease-in-out infinite; }
+.s-cb[data-estado="ok"] #s-ganadores > .s-oro:nth-child(even) { animation-delay: -.4s; }
+@keyframes s-festeja { 0%, 56%, 100% { transform: none; } 8% { transform: scale(1.04, .94); } 28% { transform: translateY(-10%) scale(.98, 1.03); } 46% { transform: scale(1.03, .96); } }
 /* Mientras se arma la gente, su lugar ya está: lo de abajo no salta. */
 .s-ganadores[data-cuantos]:empty::before { content: ""; aspect-ratio: 1; }
 .s-ganadores .s-alza, .s-ganadores:empty::before { width: min(74vw, 330px); }
@@ -202,6 +245,7 @@
 .s-sin-sorteo .s-esc.s-cb { min-height: calc(100vh - 130px); min-height: calc(100svh - 130px); }
 
 @media print {
+  .s-telon { display: none !important; }
   .s-cara, .s-acciones, .s-carita, .s-busca > .s-titulo, .s-campo, .buscar-out, #confianza, .leyenda, .gan-barra, .winner-card img { display: none !important; }
   .s-quien, .s-tecnicos, .names, .winner-turnos { display: block; max-height: none; overflow: visible; }
   .names i { display: inline-block; max-width: 100%; min-height: 0; line-height: 1.5; }

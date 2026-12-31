@@ -14,6 +14,9 @@ import { roundTime } from "./protocol/quicknet";
  * celular arranca casi a la par y nunca antes, sin depender del reloj de ninguno de los dos.
  */
 
+/** Lo que dura el show de cada juego, con su tarjeta y quien ganó, en segundos: abierto en ese rato no es una repetición. */
+export const DURA_EL_SHOW_S = 75;
+
 /** Lo que dura la lectura de la tarjeta de cómo se juega. */
 export const LECTURA_DE_LA_TARJETA_S = 3.5;
 

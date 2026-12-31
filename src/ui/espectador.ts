@@ -5,7 +5,7 @@ import { app, conCuenta, forzarRitmo, juegoQueSeJuega, paceSeconds, setCadenaEnE
 import { dejoDeMirar, setSoloMirar } from "../solo-mirar";
 import { beep, note } from "../sound";
 import { bytesToHex, fetchRound, hexToBytes, randomnessOf, roundTime, roundUrl } from "../protocol/quicknet";
-import { PROOF_VERSION, proofUrl, type Proof } from "../protocol/proof";
+import { PROOF_VERSION, type Proof } from "../protocol/proof";
 import { verifyRoundAsync } from "../protocol/firma";
 import { select } from "../protocol/select";
 import { listHash } from "../protocol/canonical";
@@ -60,6 +60,7 @@ import {
 import { contratoDelEnlace, datosDelEnlace, refDelEnlace, sinPersonajes, type DatosEspectador } from "./espectador-enlace";
 import type { ShowALaPar, ShowDelEspectador } from "./draw";
 import { mirarElDeOtro } from "./lugares-de-meta";
+import { enlaceConShow } from "./repeticion-enlace";
 import { lugaresVistos, premiosEnLaEspera } from "./orden-de-premios";
 import { ANCLA_ANTES_S, anclaDeLaRondaUnaVez, anclaVirtual, horaDeLaRonda, medirElReloj, type Ancla } from "../reloj-de-la-ronda";
 import { soltarElFinal } from "../games/en-hora";
@@ -237,6 +238,7 @@ function mismoSorteo(a: DatosEspectador, b: DatosEspectador): boolean {
  * las transacciones (`stx` y `dtx`): solo los conoce la pantalla de quien organiza. Con el estado del contrato
  * vivo el enlace se verifica igual. Cuando ese estado vence, solo el enlace de quien organiza se sigue verificando por
  * el historial de la red.
+ * Lleva el juego y la duración de la sala: quien lo abre ve el mismo show, y por donde va.
  */
 export async function enlaceDelComprobante(datos: DatosEspectador, d: NonNullable<(typeof app)["drawn"]>): Promise<string> {
   // Un orden de turnos sin sello no tiene comprobante; pero un espectador siempre mira un sorteo sellado: no pasa.
@@ -257,7 +259,7 @@ export async function enlaceDelComprobante(datos: DatosEspectador, d: NonNullabl
   };
   try {
     // Sin los modos a la vista el enlace queda como siempre, también el de un orden de turnos.
-    return withMode(await proofUrl(proof), modoDelComprobante(datos.n, d.winners.length, datos.z ?? "", modesVisible()));
+    return await enlaceConShow(proof, d, location.origin, (url) => withMode(url, modoDelComprobante(datos.n, d.winners.length, datos.z ?? "", modesVisible())), datos.p);
   } catch {
     // Sin comprobante, el QR al menos lleva a la ronda del faro, como en la sala.
     return roundUrl(datos.r);

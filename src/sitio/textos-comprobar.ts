@@ -1,6 +1,8 @@
 /** Los textos propios de Comprobar, del comprobante y del evento con la cara nueva. Viajan en el HTML de la página que los usa (`textos.ts`). */
 export const TEXTOS_COMPROBAR = {
   es: {
+    // El telón: el mismo texto de `src/en-marcha-textos.ts`, escrito acá para que este archivo no arrastre nada al armado sin la cara nueva.
+    vYaEmpieza: "¡Ya empieza!",
     // El campo donde se pega el enlace. Qué pasó si no abre nada lo dice `src/pegar-comprobante.ts`
     sPegaL: "Pegá el enlace que te mandaron",
     sPegaIr: "Comprobar",
@@ -43,6 +45,7 @@ export const TEXTOS_COMPROBAR = {
     sTecnico: "Qué se comprueba",
   },
   en: {
+    vYaEmpieza: "Here we go!",
     sPegaL: "Paste the link you were sent",
     sPegaIr: "Check it",
     sP1: "The list closed first",
