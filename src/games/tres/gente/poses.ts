@@ -304,9 +304,12 @@ function ejes(hacia: Vector3, x: Vector3, largo = 1): void {
   giro.makeBasis(X, Y.clone().multiplyScalar(largo), X.clone().cross(Y));
 }
 
+/** Lo que se dice como si fuera de +x, en el lado que le toca. */
+const deSuLado = (l: number) => ([x, y, z]: P3): P3 => [x * l, y, z];
+
 /** Un brazo, del hombro a la mano. Devuelve cuánto se tiene que recoger el pelo que cuelga de ese lado. */
 function brazo(b: Brazo, l: 1 | -1, cabezal?: Cabezal): number {
-  const h = l > 0 ? 0 : 3, esp = ([x, y, z]: P3): P3 => [x * l, y, z], S = v(esp(HOMBRO)), W = v(esp(b.mano)), dedos = v(esp(b.dedos ?? DEDOS));
+  const h = l > 0 ? 0 : 3, esp = deSuLado(l), S = v(esp(HOMBRO)), W = v(esp(b.mano)), dedos = v(esp(b.dedos ?? DEDOS));
   // El hombro acompaña a la mano que sube.
   const alza = 1.6 * suave(24, 44, b.mano[1]);
   S.y += alza;
@@ -331,7 +334,7 @@ function brazo(b: Brazo, l: 1 | -1, cabezal?: Cabezal): number {
 }
 
 function pierna([muslo, canilla]: Pierna, l: 1 | -1): void {
-  const h = l > 0 ? 0 : 2, esp = ([x, y, z]: P3): P3 => [x * l, y, z], cadera = A[HUESO.cadera]!, x = v([1, 0, 0]);
+  const h = l > 0 ? 0 : 2, esp = deSuLado(l), cadera = A[HUESO.cadera]!, x = v([1, 0, 0]);
   const rodilla = v(esp(muslo)).normalize().multiplyScalar(INGLE[1] - RODILLA[1]);
   ejes(rodilla, x);
   ata(HUESO.pierna + h, cadera, esp(INGLE));
@@ -396,17 +399,19 @@ export function ponerHuesos(p: Postura, espejo: boolean, cara: { readonly ojos: 
   }
   pierna(piernas[0], 1);
   pierna(piernas[1], -1);
-  A[HUESO.dedo]!.copy(A[HUESO.mano]!);
   LADOS.forEach((l, k) => {
     giro.makeRotationZ(-2.05 * l * p.puno[k]!);
     ata(HUESO.dedos + k, A[HUESO.mano + 3 * k]!, [MUNECA[0] * l, NUDILLOS, 0]);
   });
-  for (let i = HUESO.ojos; i <= HUESO.bocaChica; i++) A[i]!.copy(A[HUESO.cabeza]!);
-  const visible = (i: number): boolean => (i === HUESO.dedo ? !!p.apunta : i === HUESO.mano || i === HUESO.dedos ? !p.apunta : i < HUESO.ojos || i > HUESO.bocaChica || i === cara.ojos[p.ojos] || i === cara.bocas[p.boca]);
+  const suyos = cara.ojos[p.ojos], suya = cara.bocas[p.boca], lado = espejo ? -1 : 1;
+  salida.fill(0, desde, desde + HUESOS * 12);
   for (let i = 0; i < HUESOS; i++) {
-    const m = A[i]!.elements, d = desde + i * 12, k = visible(i) ? 1 : 0;
+    const enLaCara = i >= HUESO.ojos && i <= HUESO.bocaChica;
+    if (enLaCara ? i !== suyos && i !== suya : i === HUESO.dedo ? !p.apunta : !!p.apunta && (i === HUESO.mano || i === HUESO.dedos)) continue;
+    // La cara va con la cabeza, y el dedo que apunta, con su mano.
+    const m = A[enLaCara ? HUESO.cabeza : i === HUESO.dedo ? HUESO.mano : i]!.elements, d = desde + i * 12;
     // En el espejo cambia de signo lo que cruza de x a otro eje.
-    for (let f = 0; f < 3; f++) for (let c = 0; c < 4; c++) salida[d + f * 4 + c] = m[c * 4 + f]! * (espejo && !f !== !c ? -k : k);
+    for (let c = 0; c < 4; c++) for (let f = 0; f < 3; f++) salida[d + 4 * f + c] = m[4 * c + f]! * (!f !== !c ? lado : 1);
   }
 }
 
@@ -420,14 +425,13 @@ export function conLaOtra(p: Postura): Postura {
 export function entrePosturas(a: Postura, b: Postura, k: number): Postura {
   const e = suave(0, 1, tope(k)), mezcla = (x: unknown, y: unknown): unknown => (typeof x === "number" && typeof y === "number" ? x + (y - x) * e : Array.isArray(x) && Array.isArray(y) ? x.map((q, i) => mezcla(q, y[i])) : (e < 0.5 ? x : y));
   const brazo = (i: 0 | 1): Brazo => {
-    const [p, q] = [a.brazos[i], b.brazos[i]], de = unidad([...(p.dedos ?? DEDOS)]), dedos = mezcla(de, unidad([...(q.dedos ?? DEDOS)])) as P3;
+    const [p, q] = [a, b].map((x) => ({ dedos: DEDOS, palma: PALMA, tira: RECTO, fija: 0, ...x.brazos[i] })) as [Required<Brazo>, Required<Brazo>], de = unidad([...p.dedos]), dedos = mezcla(de, unidad([...q.dedos])) as P3;
     // Una mano que se da vuelta pasa por adelante, y no por adentro de sí misma.
-    dedos[2] += 2.4 * e * (1 - e) * (1 - (q.dedos ?? DEDOS).reduce((s, x, k) => s + x * de[k]!, 0));
-    return { mano: mezcla(p.mano, q.mano) as P3, codo: mezcla(p.codo, q.codo) as P3, dedos, palma: mezcla(p.palma ?? PALMA, q.palma ?? PALMA) as P3, tira: mezcla(p.tira ?? RECTO, q.tira ?? RECTO) as number, fija: mezcla(p.fija ?? 0, q.fija ?? 0) as number, libre: p.libre || q.libre };
+    dedos[2] += 2.4 * e * (1 - e) * (1 - q.dedos.reduce((s, x, k) => s + x * de[k]!, 0));
+    for (const k of ["mano", "codo", "palma", "tira", "fija"] as const) p[k] = mezcla(p[k], q[k]) as never;
+    return { ...p, dedos, libre: p.libre || q.libre };
   };
-  const cara = e < 0.5 ? a : b;
-  return {
-    ...cara, y: mezcla(a.y, b.y) as number, estira: mezcla(a.estira, b.estira) as number, respira: mezcla(a.respira, b.respira) as number, alza: mezcla(a.alza, b.alza) as number, cuerpo: mezcla(a.cuerpo, b.cuerpo) as P3, pecho: mezcla(a.pecho, b.pecho) as P3,
-    cabeza: mezcla(a.cabeza, b.cabeza) as P3, brazos: [brazo(0), brazo(1)], piernas: mezcla(a.piernas, b.piernas) as Postura["piernas"], puno: mezcla(a.puno, b.puno) as Postura["puno"],
-  };
+  const p: Postura = { ...(e < 0.5 ? a : b), brazos: [brazo(0), brazo(1)] };
+  for (const k of ["y", "estira", "respira", "alza", "cuerpo", "pecho", "cabeza", "piernas", "puno"] as const) p[k] = mezcla(a[k], b[k]) as never;
+  return p;
 }

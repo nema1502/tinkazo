@@ -1,4 +1,4 @@
-import { Color, Line3, Matrix4, PerspectiveCamera, Vector3, type Material, type WebGLRenderer } from "three";
+import { Color, Line3, Matrix4, PerspectiveCamera, Vector3, type BufferAttribute, type Material, type WebGLRenderer } from "three";
 import { afterEach, describe, expect, it } from "vitest";
 import { clave, type Clave } from "../../../personajes/clave";
 import { elegir, PIEZAS, type Eleccion } from "../../../personajes/motor";
@@ -414,6 +414,54 @@ describe("la gente en 3D", () => {
     const bien = crearMuneco(k("Ana")), antes = bien.malla.material;
     bien.malla.onAfterRender({ capabilities: { maxVertexTextures: 16, maxTextureSize: 4096 }, info: { programs: [{ cacheKey: "vinilo" }] }, getContext: () => ({ isContextLost: () => false }) } as unknown as WebGLRenderer, null!, null!, null!, null!, null!);
     expect(bien.malla.material).toBe(antes);
+  });
+
+  it("sin el vinilo se mueve solo lo que se dibuja y solo quien cambió: tener más versiones listas no cuesta nada", () => {
+    const claves = NOMBRES.slice(0, 6).map(k), solo = crearGente(claves, { distancia: "muylejos" }), g = crearGente(claves, { distancia: "cerca", cambia: ["cerca", "lejos", "muylejos"] });
+    const dibujados = (x: Gente): number => new Set(Array.from({ length: x.malla.geometry.drawRange.count }, (_, i) => x.malla.geometry.index!.getX(i))).size;
+    for (const x of [solo, g]) x.malla.onAfterRender({ capabilities: { maxVertexTextures: 0 }, info: { programs: null }, getContext: () => ({ isContextLost: () => false }) } as unknown as WebGLRenderer, null!, null!, null!, null!, null!);
+    /** Cuántos puntos subiría la placa en este cuadro. Los da por subidos, como hace ella. */
+    const subio = new Map<Gente, number>(), suben = (x: Gente): number => {
+      const p = x.malla.geometry.getAttribute("position") as BufferAttribute, nuevo = p.version !== subio.get(x), cuantos = p.updateRanges.reduce((s, r) => s + r.count, 0) / 3;
+      subio.set(x, p.version);
+      for (const que of ["position", "normal", "color"]) (x.malla.geometry.getAttribute(que) as BufferAttribute).clearUpdateRanges();
+      return nuevo ? cuantos || p.count : 0;
+    };
+    const mover = (x: Gente, quienes = claves.map((_, i) => i)): number => { for (const i of quienes) posar(x, "alienta", 1 + subio.size + i / 9, i); x.fin(); return suben(x); };
+    for (const x of [solo, g]) suben(x);
+    expect(g.malla.geometry.getAttribute("position").count).toBeGreaterThan(dibujados(g) * 1.2);
+    expect(mover(g)).toBeLessThan(dibujados(g) * 1.02);
+    claves.forEach((_, i) => g.acercar(i, "muylejos"));
+    // Con todas las versiones armadas, de muy lejos sube lo mismo que una sala que tiene solo esa.
+    expect(mover(g)).toBe(mover(solo));
+    const uno = mover(g, [2]);
+    expect(uno).toBeGreaterThan(0);
+    expect(uno).toBeLessThan(mover(solo) / 3);
+    // Nadie cambió: no sube nada, y la gente sigue ahí.
+    const antes = Array.from(g.malla.geometry.getAttribute("position").array);
+    g.fin();
+    expect(suben(g)).toBe(0);
+    expect(Array.from(g.malla.geometry.getAttribute("position").array)).toEqual(antes);
+    // Si un cuadro no se llegó a dibujar, en el que sigue va lo de todos: a nadie le queda la pose de antes.
+    posar(g, "saluda", 3, 1);
+    g.fin();
+    posar(g, "saluda", 3, 4);
+    g.fin();
+    expect(suben(g)).toBe(mover(solo));
+  });
+
+  it("a quien no se vuelve a posar se lo ve igual, y sigue la luz, el dorado y el lugar que se le cambie", () => {
+    const claves = NOMBRES.slice(0, 3).map(k), g = crearGente(claves, { distancia: "lejos" }), de = (i: number): number[] => Array.from(datosDe(g).subarray(i * FILA * 4, (i + 1) * FILA * 4));
+    claves.forEach((_, i) => { g.poner(i, i * 30, 0, 0); posar(g, "festeja", 2, i); });
+    g.fin();
+    const antes = [0, 1, 2].map(de);
+    for (const cambia of [() => g.poner(1, 90, 0, 0), () => g.alumbrar(1, 1), () => g.oscurecer(1, 1), () => g.ganar(1), () => posar(g, "tira", 2, 1), () => g.sentar(1, 0, 40, 0)]) {
+      const suyo = de(1);
+      cambia();
+      g.fin();
+      expect(de(1)).not.toEqual(suyo);
+    }
+    expect([de(0), de(2)]).toEqual([antes[0], antes[2]]);
   });
 
   it("nadie lleva dorado hasta que gana", () => {

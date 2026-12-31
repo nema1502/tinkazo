@@ -5,7 +5,7 @@
  *
  * Los huesos y los colores de cada persona viajan en una textura, una fila por persona. Por eso doscientas se dibujan de una vez.
  */
-import { AdditiveBlending, BufferAttribute, DataTexture, FloatType, Mesh, MeshDepthMaterial, MeshLambertMaterial, NearestFilter, PlaneGeometry, RGBADepthPacking, RGBAFormat, ShaderChunk, ShaderMaterial, type BufferGeometry, type WebGLProgramParametersWithUniforms, type WebGLRenderer } from "three";
+import { AdditiveBlending, BufferAttribute, DataTexture, FloatType, Mesh, MeshDepthMaterial, MeshLambertMaterial, PlaneGeometry, RGBADepthPacking, RGBAFormat, ShaderChunk, ShaderMaterial, type BufferGeometry, type WebGLProgramParametersWithUniforms, type WebGLRenderer } from "three";
 import { HUESOS, TINTAS } from "./cosas";
 
 /** Lo que ocupa una persona en la textura, en casillas de cuatro números: tres por hueso, una por color y dos de luz. */
@@ -25,9 +25,12 @@ uniform highp sampler2D uGente;
 varying vec4 vTinte;
 varying float vLuz;
 varying vec2 vBrasa;
+vec4 suyo( int x ) {
+  return texelFetch( uGente, ivec2( x, int( quien + .5 ) ), 0 );
+}
 mat4 unHueso( float h ) {
-  ivec2 p = ivec2( int( h + .5 ) * 3, int( quien + .5 ) );
-  return transpose( mat4( texelFetch( uGente, p, 0 ), texelFetch( uGente, p + ivec2( 1, 0 ), 0 ), texelFetch( uGente, p + ivec2( 2, 0 ), 0 ), vec4( 0., 0., 0., 1. ) ) );
+  int x = int( h + .5 ) * 3;
+  return transpose( mat4( suyo( x ), suyo( x + 1 ), suyo( x + 2 ), vec4( 0., 0., 0., 1. ) ) );
 }
 mat4 losHuesos() {
   float k = hueso.z / 255.;
@@ -45,7 +48,7 @@ outgoingLight = outgoingLight * vBrasa.y + diffuseColor.rgb * vec3( ${BRASA.join
 {
   float mira = saturate( dot( normal, geometryViewDir ) );
   vec3 rebota = reflect( - geometryViewDir, normal ), cielo = ambientLightColor, sol = vec3( 0. );
-  float sombreado = 1., punta = 0.;
+  float punta = 0.;
   #if NUM_HEMI_LIGHTS > 0
     cielo += hemisphereLights[ 0 ].skyColor;
   #endif
@@ -69,7 +72,7 @@ outgoingLight = outgoingLight * vBrasa.y + diffuseColor.rgb * vec3( ${BRASA.join
 
 /** La luz de su vela, que le llega desde un punto y se apaga con la distancia, y la penumbra. */
 const LUZ_GLSL = /* glsl */ `vLuz = norma.w;
-  vec4 brasa = texelFetch( uGente, ivec2( ${LUZ}, int( quien + .5 ) ), 0 ), noche = texelFetch( uGente, ivec2( ${LUZ + 1}, int( quien + .5 ) ), 0 );
+  vec4 brasa = suyo( ${LUZ} ), noche = suyo( ${LUZ + 1} );
   vec3 haciaLaBrasa = brasa.xyz - transformed;
   float lejos = max( .001, length( haciaLaBrasa ) );
   vBrasa = vec2( brasa.w * max( 0., dot( normalize( objectNormal ), haciaLaBrasa / lejos ) * ( 1. - noche.z ) + noche.z ) / ( 1. + lejos * lejos * noche.y ), 1. - ${(1 - PENUMBRA).toFixed(2)} * noche.x );
@@ -92,16 +95,15 @@ export interface Vinilo {
 
 export function crearVinilo(personas: number): Vinilo {
   const datos = new Float32Array(FILA * 4 * personas), textura = new DataTexture(datos, FILA, personas, RGBAFormat, FloatType);
-  textura.minFilter = textura.magFilter = NearestFilter;
   textura.needsUpdate = true;
   const conHuesos = (s: WebGLProgramParametersWithUniforms): void => {
     s.uniforms.uGente = { value: textura };
     s.vertexShader = s.vertexShader.replace("#include <common>", HUESOS_GLSL).replace("#include <begin_vertex>", `vec3 transformed = ( losHuesos() * vec4( position, 1. ) ).xyz;
-vTinte = texelFetch( uGente, ivec2( ${HUESOS * 3} + int( hueso.w + .5 ), int( quien + .5 ) ), 0 );
+vTinte = suyo( ${HUESOS * 3} + int( hueso.w + .5 ) );
 vLuz = norma.w;`);
   };
   const material = new MeshLambertMaterial(), sombra = new MeshDepthMaterial({ depthPacking: RGBADepthPacking });
-  material.userData = { datos };
+  material.userData.datos = datos;
   sombra.onBeforeCompile = conHuesos;
   material.onBeforeCompile = (s) => {
     conHuesos(s);
@@ -119,11 +121,15 @@ vLuz = norma.w;`);
   return { datos, textura, material, sombra, anda };
 }
 
+/** Unos puntos seguidos de la geometría, todos de la misma persona: el primero, y el que sigue al último. */
+export type Tramo = readonly [desde: number, hasta: number];
+
 /**
  * La malla de unos muñecos, o de una cosa, con su vinilo. Si la placa no puede con él, desde el cuadro siguiente los huesos se mueven
- * sin ella (`mover`, que se llama en cada cuadro): es más lento y brilla menos, pero nadie desaparece.
+ * sin ella (`mover`, que se llama en cada cuadro): es más lento y brilla menos, pero nadie desaparece. `tramos` dice qué puntos cambiaron, de
+ * dónde a dónde, y con `todos`, cuáles se dibujan: se mueven y se suben a la placa solo esos. Sin decirlo, van todos.
  */
-export function vestir(geo: BufferGeometry, v: Vinilo): { readonly malla: Mesh<BufferGeometry>; readonly mover: () => void } {
+export function vestir(geo: BufferGeometry, v: Vinilo, tramos: (todos: boolean) => readonly Tramo[] = () => [[0, geo.attributes.quien!.count]]): { readonly malla: Mesh<BufferGeometry>; readonly mover: () => void } {
   const malla = new Mesh(geo, v.material), a = geo.attributes, d = v.datos;
   let mover = (): void => undefined;
   malla.customDepthMaterial = v.sombra;
@@ -133,30 +139,45 @@ export function vestir(geo: BufferGeometry, v: Vinilo): { readonly malla: Mesh<B
     if (renderer.getContext().isContextLost()) return;
     malla.onAfterRender = () => undefined;
     if (v.anda(renderer)) return;
-    let reposo!: Float32Array, norma!: Int8Array, hueso!: Uint8Array, quien!: Float32Array, salida!: [BufferAttribute, BufferAttribute, BufferAttribute];
-    const tomar = (): void => {
-      [reposo, norma, hueso, quien] = [a.position!, a.norma!, a.hueso!, a.quien!].map((x) => x.array) as [Float32Array, Int8Array, Uint8Array, Float32Array];
-      salida = ["position", "normal", "color"].map((que) => {
-        const x = new BufferAttribute(new Float32Array(quien.length * 3), 3);
-        geo.setAttribute(que, x);
-        return x;
-      }) as typeof salida;
-    };
-    tomar();
+    let reposo: ArrayLike<number>, norma: ArrayLike<number>, hueso: ArrayLike<number>, iguales: Uint32Array, quien: ArrayLike<number> | undefined, salida: BufferAttribute[];
+    /** Los dos huesos de un punto, ya mezclados. Los puntos que siguen suelen llevar los mismos, y el mismo color: no se mezclan otra vez. */
+    const m = new Float64Array(12);
     mover = () => {
-      // Con una versión más de alguien (`acercar`), los puntos son otros.
-      if (a.quien!.array !== quien) tomar();
-      const n = quien.length;
-      for (let i = 0; i < n; i++) {
-        const fila = quien[i]! * FILA * 4, k = hueso[4 * i + 2]! / 255, h = fila + hueso[4 * i]! * 12, o = fila + hueso[4 * i + 1]! * 12, tinta = fila + (HUESOS * 3 + hueso[4 * i + 3]!) * 4, luz = (norma[4 * i + 3]! / 127) * (1 - (1 - PENUMBRA) * d[fila + (LUZ + 1) * 4]!);
-        for (let f = 0; f < 3; f++) {
-          const en = (c: number): number => d[h + 4 * f + c]! * (1 - k) + d[o + 4 * f + c]! * k, por = (x: ArrayLike<number>, j: number): number => en(0) * x[j]! + en(1) * x[j + 1]! + en(2) * x[j + 2]!;
-          salida[0].array[3 * i + f] = por(reposo, 3 * i) + en(3);
-          salida[1].array[3 * i + f] = por(norma, 4 * i);
-          salida[2].array[3 * i + f] = d[tinta + f]! * (luz + d[fila + LUZ * 4 + 3]! * 0.3 * BRASA[f]!);
-        }
+      // La primera vez, y con una versión más de alguien (`acercar`), los puntos son otros.
+      const nuevos = a.quien!.array !== quien;
+      if (nuevos) {
+        [reposo, norma, hueso, quien] = ["position", "norma", "hueso", "quien"].map((x) => a[x]!.array) as [Float32Array, Int8Array, Uint8Array, Float32Array];
+        iguales = new Uint32Array((hueso as Uint8Array).buffer);
+        salida = ["position", "normal", "color"].map((que) => {
+          const x = new BufferAttribute(new Float32Array(quien!.length * 3), 3);
+          geo.setAttribute(que, x);
+          return x;
+        });
       }
-      for (const x of salida) x.needsUpdate = true;
+      // Si lo de antes no llegó a subir (la malla no se dibujó), va todo otra vez.
+      const van = tramos(nuevos || !!salida[0]!.updateRanges.length), [P, N, C] = salida.map((x) => x.array) as [Float32Array, Float32Array, Float32Array];
+      for (const x of salida) x.clearUpdateRanges();
+      for (const [desde, hasta] of van) {
+        const fila = quien![desde]! * FILA * 4, brasa = d[fila + LUZ * 4 + 3]! * 0.3, clara = 1 - (1 - PENUMBRA) * d[fila + (LUZ + 1) * 4]!;
+        let antes = -1, tinta = 0;
+        for (let v = desde; v < hasta; v++) {
+          const i = 3 * v, j = 4 * v;
+          if (iguales[v] !== antes) {
+            antes = iguales[v]!;
+            tinta = fila + (HUESOS * 3 + hueso[j + 3]!) * 4;
+            const k = hueso[j + 2]! / 255;
+            for (let c = 0; c < 12; c++) m[c] = d[fila + hueso[j]! * 12 + c]! * (1 - k) + d[fila + hueso[j + 1]! * 12 + c]! * k;
+          }
+          for (let f = 0; f < 3; f++) {
+            P[i + f] = m[4 * f]! * reposo[i]! + m[4 * f + 1]! * reposo[i + 1]! + m[4 * f + 2]! * reposo[i + 2]! + m[4 * f + 3]!;
+            N[i + f] = m[4 * f]! * norma[j]! + m[4 * f + 1]! * norma[j + 1]! + m[4 * f + 2]! * norma[j + 2]!;
+            C[i + f] = d[tinta + f]! * ((norma[j + 3]! / 127) * clara + brasa * BRASA[f]!);
+          }
+        }
+        for (const x of salida) x.addUpdateRange(3 * desde, 3 * (hasta - desde));
+      }
+      // Sin nada nuevo no se sube nada: sin tramos anotados subiría todo.
+      if (van.length) for (const x of salida) x.needsUpdate = true;
     };
     mover();
     malla.material = new MeshLambertMaterial({ vertexColors: true });

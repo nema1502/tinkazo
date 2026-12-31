@@ -10,7 +10,8 @@ import {
 } from "../pixi/pinata-ronda";
 import { PASE, conElPalo, type Pase } from "../pixi/pinata-plan";
 import { EN_PENUMBRA } from "../pixi/salida";
-import { crearGente, crearResplandor, girar, posar, ATRAPA, GOLPE, SUELTA, type ComoPosa, type Distancia, type Gente, type Pose } from "./gente/gente";
+import type { Nivel3D } from "./calidad";
+import { crearGente, crearResplandor, girar, piezasQueFaltan, posar, ATRAPA, GOLPE, SUELTA, type ComoPosa, type Distancia, type Gente, type OpcionesDeGente, type Pose } from "./gente/gente";
 import type { Postura } from "./gente/poses";
 import { crearPalo, crearVenda } from "./gente/utileria";
 import { hash } from "./ids";
@@ -29,11 +30,22 @@ import type { EntradaPinata } from "./pinata-3d-tipos";
  * corren al medio: ahí bajan las estrellas y el último dulce.
  *
  * Todo sale de la hora del juego y de las cuentas puras de `pixi/pinata-ronda.ts`, en unidades del patio. Nada se acumula: a la misma hora,
- * el mismo cuadro. Acá no se sabe quién gana: para quién es cada estrella lo dice el 2D cuando ya baja a sus manos.
+ * el mismo cuadro. En la calidad baja y en la mínima, quien solo espera puede ir un instante atrás (`RITMO`). Acá no se sabe quién gana: para quién es cada estrella lo dice el 2D cuando ya baja a sus manos.
  */
 
 /** Cuántas personas se ven en cada calidad, en una pantalla ancha y en una parada, sin contar a quien pega. */
 export const SE_VEN = { alta: [64, 18], media: [48, 18], baja: [20, 14], minima: [12, 9] } as const;
+/**
+ * Con qué calidad se armó el patio de cada lista. De ahí sale cuánta gente entra, y no cambia más en ese show, aunque la calidad baje o la
+ * vista se arme otra vez porque se perdió la placa de video: nadie que ya estaba desaparece a mitad del juego.
+ */
+const SE_ARMO = new WeakMap<readonly string[], Nivel3D>();
+/**
+ * En la calidad baja y en la mínima, si hay en el patio más gente de la que entra en esa calidad, cuántas veces por segundo se mueve cada
+ * quien: mientras espera, cuando ya abraza su dulce y casi no se mueve, y en el festejo. Primero las de adelante, y después quienes no
+ * entraban si el patio se armaba así. Quien salta, corre, pega o tiene una luz se mueve en cada cuadro, y las de adelante, también al festejar.
+ */
+const RITMO = { baja: [[Infinity, 8, Infinity], [10, 5, 15]], minima: [[12, 4, Infinity], [6, 3, 12]] } as const;
 /** Cuántas de adelante van con todo el detalle. */
 const DE_CERCA = 14;
 /** Un dulce sin atajar es de papel crema, igual para todos. */
@@ -121,14 +133,15 @@ const aLaSala = (i: number, parada: boolean): Punto => ({ x: (hash(i, 611) - 0.5
 /** Hasta dónde suben las luces y hasta dónde bajan bailando, según la pantalla. */
 const alturas = (parada: boolean): { alto: number; bajo: number } => (parada ? { alto: 330, bajo: 210 } : { alto: 400, bajo: 258 });
 
-export function crearRonda(c: Ctx, patio: Group): Ronda {
+/** `sigue`: el show ya venía, y esta vista reemplaza a la que perdió la placa de video. */
+export function crearRonda(c: Ctx, patio: Group, sigue = false): Ronda {
   const { B, tema, motor } = c, noche = tema === "oscuro", grupo = new Group();
   patio.add(grupo);
   const justo = (): boolean => motor.ajustes.nivel === "baja" || motor.ajustes.nivel === "minima";
   const d = new Object3D(), H = new Matrix4(), col = new Color(), otro = new Color(), M = new Matrix4(), N = new Matrix4(), V = new Vector3(), W = new Vector3(), Q = new Quaternion(), T = new Vector3();
 
   /* ------------------------------------------------------------------ los dulces y las estrellas */
-  const geoDulce = geometriaCaramelo(B), matDulce = B.add(new MeshLambertMaterial({ color: 0xffffff, vertexColors: true, side: DoubleSide })), geoEstrella = geometriaEstrella(B);
+  const geoDulce = geometriaCaramelo(B), dulceSimple = geometriaCaramelo(B, true), matDulce = B.add(new MeshLambertMaterial({ color: 0xffffff, vertexColors: true, side: DoubleSide })), geoEstrella = geometriaEstrella(B);
   const matEstrella = B.add(new MeshPhongMaterial({ color: 0xffffff, vertexColors: true, specular: 0xffe9a8, shininess: 38, emissive: 0xffa51e, emissiveIntensity: 0.4 }));
   // La de quien ganó, en la fiesta: con las luces de ese lugar quedaba color ladrillo. Lleva su propia luz, y es amarilla mire donde mire.
   const matCorona = B.add(new MeshBasicMaterial({ color: new Color(1, 1.12, 0.62), vertexColors: true, fog: false, toneMapped: false }));
@@ -164,10 +177,7 @@ export function crearRonda(c: Ctx, patio: Group): Ronda {
   manchas.renderOrder = 2;
   const alPiso = (m: InstancedMesh, x: number, y: number, z: number, rx: number, rz: number, color?: number, cuanto = 1): void => {
     if (m.count >= EN_EL_PISO) return;
-    d.position.set(x, y, z);
-    d.rotation.set(0, 0, 0);
-    d.scale.set(rx, 1, rz);
-    d.updateMatrix();
+    d.matrix.makeScale(rx, 1, rz).setPosition(x, y, z);
     if (color !== undefined) m.setColorAt(m.count, col.setHex(color).multiplyScalar(cuanto));
     m.setMatrixAt(m.count++, d.matrix);
   };
@@ -181,6 +191,7 @@ export function crearRonda(c: Ctx, patio: Group): Ronda {
 
   // La mistura, armada desde el principio: en el golpe solo se la suelta.
   const mistura = deMuchos(new InstancedMesh(B.add(new PlaneGeometry(1, 1)), B.add(new MeshBasicMaterial({ side: DoubleSide, fog: false })), VUELAN + EN_EL_SUELO));
+  mistura.name = "mistura";
   for (let i = 0; i < VUELAN + EN_EL_SUELO; i++) mistura.setColorAt(i, col.setHex(COLORES_FOCOS[i % 5] as number));
   const papelito = (x: number, y: number, z: number, i: number, gira: number, tam: number): void => {
     d.position.set(x, y, z);
@@ -192,10 +203,12 @@ export function crearRonda(c: Ctx, patio: Group): Ronda {
 
   /* ------------------------------------------------------------------ la gente */
   const matBancas = B.add(new MeshBasicMaterial({ vertexColors: true, fog: false }));
-  let bancas: Mesh | null = null, claves: Clave[] = [], nombres: readonly string[] | null = null, armada = "", publico: Gente | null = null, entran: Gente | null = null;
+  let bancas: Mesh | null = null, claves: Clave[] = [], nombres: readonly string[] | null = null, armada = "", seArmo: Nivel3D = "alta", detalle: Nivel3D = "alta", sentados: number[] = [], conTodas = false, publico: Gente | null = null, entran: Gente | null = null;
   /** Quienes pegan en algún momento, cada quien con su malla, y de los pies a la punta del palo en el golpe, con escala 1: de ahí sale dónde se para. */
   let pegan = new Map<number, { sala: Gente; alcance: Vector3 }>();
   const gente = new Map<number, Muneco>(), adonde = new Map<number, Punto & { arriba: number; fila: number }>(), dorados = new Set<number>(), sacados = new Set<number>();
+  /** A qué hora se movió por última vez cada quien, quiénes descansan en este cuadro, y dónde quedó el dulce de cada quien. */
+  const movidos = new Map<number, number>(), descansan = new Set<number>(), enMano = new Map<number, Matrix4>();
   let tarima: Punto | null = null, corridos: Map<number, Viaje> | null = null, enElHueco = false, frente: Map<number, Viaje> | null = null, medio: { viajes: Map<number, Viaje>; esc: number } | null = null, retiro: Viaje | null = null, pases: EnMarcha[] = [];
   // En la escena fija con `?gente=0`, el patio solo: es la imagen del mundo sin WebGL, donde las personas se paran después (`scripts/capturas-mundo.mjs`).
   const url = new URLSearchParams(typeof location === "undefined" ? "" : location.search), sola = url.has("pose") && url.get("gente") === "0";
@@ -219,14 +232,53 @@ export function crearRonda(c: Ctx, patio: Group): Ronda {
   };
 
   const suDuena = (i: number): { sala: Gente; alcance: Vector3 } => pegan.get(i) as { sala: Gente; alcance: Vector3 };
+  /** Con cuánto detalle va quien espera en el lugar `j`, del que mejor se ve al que peor. Quien salió al frente o al medio se ve grande: nunca va con el más simple. */
+  const detalleDe = (j: number): Distancia => {
+    const nivel = motor.ajustes.nivel, i = sentados[j] as number, alFrente = !!frente?.has(i) || !!medio?.viajes.has(i);
+    if (nivel === "alta" ? j < DE_CERCA || alFrente : nivel === "media" && alFrente) return "cerca";
+    return nivel === "alta" || alFrente || (nivel !== "minima" && j < 20) ? "lejos" : "muylejos";
+  };
+  /** Quien pega y quien entra tarde, siempre a la vista: con todo el detalle, y si la calidad baja, con el simple. */
+  const deCerca = (): OpcionesDeGente => (justo() ? { distancia: "lejos" } : { distancia: "cerca", cambia: true });
+  /**
+   * Las versiones más simples, por si la calidad baja: quiénes y con qué detalle, y las piezas que faltan moldear. Va una por cuadro con el show ya
+   * andando, así el primero no tarda más y, si la compu se cansa, en ese momento no queda nada que moldear.
+   */
+  let previstas: (readonly [quienes: readonly number[], detalle: Distancia])[] = [], piezas: (() => void)[] = [], miradas: unknown = null;
+  const prever = (quienes: readonly number[], detalle: Distancia): void => {
+    previstas.push([quienes, detalle]);
+    miradas = null;
+  };
+  const adelantar = (): void => {
+    // Los puntos son otros cuando llegan las formas propias de alguien: ahí se mira otra vez, porque sus piezas también son otras.
+    const puntos = publico?.malla.geometry.getAttribute("position");
+    if (!piezas.length && puntos && puntos !== miradas) {
+      miradas = puntos;
+      piezas = previstas.flatMap(([quienes, detalle]) => piezasQueFaltan(quienes.map((i) => claves[i] as Clave), detalle));
+    }
+    piezas.shift()?.();
+  };
+  /** Pone a cada quien con el detalle de la calidad de ahora. Si bajó: los mismos, en el mismo lugar y con la misma ropa, dibujados con menos detalle. */
+  const aliviar = (): void => {
+    detalle = motor.ajustes.nivel;
+    movidos.clear();
+    sentados.forEach((_, j) => publico?.acercar(j, detalleDe(j)));
+    // Quienes pegan y quienes entraron tarde, también.
+    if (justo()) for (const s of salas()) if (s !== publico) for (let j = 0; j < (s?.cuantos ?? 0); j++) s?.acercar(j, "lejos");
+  };
   const armar = (e: EntradaPinata): void => {
-    const r = e.ronda, parada = e.w < e.h, nivel = motor.ajustes.nivel, tope = SE_VEN[nivel][parada ? 1 : 0], nueva = `${parada}|${nivel}|${r.pega}|${(r.pases ?? []).map((p) => p.a).join()}`;
+    const r = e.ronda, parada = e.w < e.h, nivel = motor.ajustes.nivel, nueva = `${parada}|${r.pega}|${(r.pases ?? []).map((p) => p.a).join()}`;
     if (nombres !== r.nombres) {
       nombres = r.nombres;
+      seArmo = (sigue && SE_ARMO.get(nombres)) || nivel;
+      SE_ARMO.set(nombres, seArmo);
       claves = clavesDeLasLineas(nombres).map((k, i) => k ?? (`${i + 1}` as Clave));
       armada = "";
     }
-    if (nueva === armada) return;
+    if (nueva === armada) {
+      if (nivel !== detalle) aliviar();
+      return;
+    }
     armada = nueva;
     bancas?.geometry.dispose();
     bancas?.removeFromParent();
@@ -243,19 +295,27 @@ export function crearRonda(c: Ctx, patio: Group): Ronda {
     pegan = new Map();
     pases = [];
     gente.clear();
+    // Al girar la pantalla puede entrar menos gente: de quien ya no se ve no queda ni su lugar ni su nombre.
+    adonde.clear();
+    movidos.clear();
     dorados.clear();
     buscaba = false;
-    const lugares = [...repartir(claves.length, r.pega, parada, tope)];
-    const como = (i: number): Distancia => (nivel === "alta" && i < DE_CERCA ? "cerca" : nivel === "alta" || (nivel !== "minima" && i < 20) ? "lejos" : "muylejos");
+    const lugares = [...repartir(claves.length, r.pega, parada, SE_VEN[seArmo][parada ? 1 : 0])];
+    sentados = lugares.map(([i]) => i);
+    conTodas = nivel !== "minima";
+    [previstas, piezas] = [[], []];
     if (lugares.length) {
-      const sala = (publico = crearGente(lugares.map(([i]) => claves[i] as Clave), { distancia: como, cambia: !justo() }));
+      const sala = (publico = crearGente(sentados.map((i) => claves[i] as Clave), { distancia: detalleDe, cambia: true }));
       sala.malla.name = "gente";
       grupo.add(sala.malla);
       lugares.forEach(([i, lugar], j) => gente.set(i, { sala, j, lugar, raiz: false }));
     }
     // Quien va a pegar más adelante ya está hecho, y hasta su turno se lo ve en su lugar, con los demás.
-    for (const i of [r.pega, ...(r.pases ?? []).map((p) => p.a)]) {
-      const suya = crearGente([claves[i] as Clave], { distancia: justo() ? "lejos" : "cerca" }), alcance = new Vector3();
+    const conPalo = [r.pega, ...(r.pases ?? []).map((p) => p.a)];
+    if (!justo()) prever([...conPalo, ...(nivel === "alta" ? sentados.slice(0, DE_CERCA) : [])], "lejos");
+    if (conTodas) prever(sentados, "muylejos");
+    for (const i of conPalo) {
+      const suya = crearGente([claves[i] as Clave], deCerca()), alcance = new Vector3();
       suya.malla.rotation.order = "YXZ";
       suya.malla.userData.figura = "chico";
       grupo.add(suya.malla);
@@ -266,6 +326,7 @@ export function crearRonda(c: Ctx, patio: Group): Ronda {
       suya.malla.visible = i === r.pega;
       pegan.set(i, { sala: suya, alcance });
     }
+    aliviar();
     pega = r.pega;
     gente.set(pega, { sala: suDuena(pega).sala, j: 0, lugar: null, raiz: true });
     darPalo(suDuena(pega).sala);
@@ -277,15 +338,17 @@ export function crearRonda(c: Ctx, patio: Group): Ronda {
   const sumar = (quienes: readonly number[]): void => {
     const faltan = quienes.filter((i) => !gente.has(i));
     if (!faltan.length || entran) return;
-    const sala = (entran = crearGente(faltan.map((i) => claves[i] as Clave), { distancia: justo() ? "lejos" : "cerca" }));
+    const sala = (entran = crearGente(faltan.map((i) => claves[i] as Clave), deCerca()));
+    if (!justo()) prever(faltan, "lejos");
     grupo.add(sala.malla);
     faltan.forEach((i, j) => gente.set(i, { sala, j, lugar: null, raiz: false }));
   };
-  /** Quien se acerca a la cámara va con todo el detalle. */
+  /** Quien se acerca a la cámara va con el mejor detalle que aguanta la compu. Si se armó con lo mínimo, sigue como estaba: ahí no se moldea nada a mitad del juego. */
   const acercar = (quienes: readonly number[]): void => {
-    if (!justo()) for (const i of quienes) {
+    if (conTodas) for (const i of quienes) {
       const m = gente.get(i);
-      if (m && m.sala === publico) m.sala.acercar(m.j, "cerca");
+      movidos.delete(i);
+      if (m && m.sala === publico) m.sala.acercar(m.j, detalleDe(m.j));
     }
   };
 
@@ -382,7 +445,11 @@ export function crearRonda(c: Ctx, patio: Group): Ronda {
     return m.raiz ? fuera.premultiply(m.sala.malla.matrix) : fuera;
   };
   /** Cuánto pasó de tener el dulce entre las dos manos a tenerlo en una, de 0 a 1: con el golpe, la otra echa mistura. */
-  const enUnaMano = (e: EntradaPinata, i: number): number => (e.ronda.luces.some((l) => l.para === i) ? 0 : suave(e.corona * e.ronda.ritmo, 0, 0.16 + 0.2 * hash(i, 601)));
+  const enUnaMano = (e: EntradaPinata, i: number): number => {
+    // A la hora en que se movió por última vez: así el dulce no se le adelanta a la mano de quien descansa.
+    const corona = e.corona - (e.t - (movidos.get(i) ?? e.t));
+    return e.ronda.luces.some((l) => l.para === i) ? 0 : suave(corona * e.ronda.ritmo, 0, 0.16 + 0.2 * hash(i, 601));
+  };
   /** A qué hora dio el palo alguien a quien le cayó su dulce pegando, o nada si no pegaba. */
   const dioElPalo = (e: EntradaPinata, i: number): number | undefined => {
     const p = e.ronda.pases?.find((x) => x.de === i);
@@ -390,6 +457,12 @@ export function crearRonda(c: Ctx, patio: Group): Ronda {
   };
   /** Dónde queda el dulce de alguien, con su giro y su tamaño: en las manos, en una sola cuando la otra echa mistura, o en la cabeza de quien pega, que no lo ve venir, hasta que da el palo y lo toma. */
   const enLasManos = (m: Muneco, e: EntradaPinata, i: number, fuera: Matrix4): Matrix4 => {
+    let suyo = enMano.get(i);
+    if (suyo && descansan.has(i)) return fuera.copy(suyo);
+    if (!suyo) enMano.set(i, (suyo = new Matrix4()));
+    return fuera.copy(suyo.copy(buscarSusManos(m, e, i, fuera)));
+  };
+  const buscarSusManos = (m: Muneco, e: EntradaPinata, i: number, fuera: Matrix4): Matrix4 => {
     const dio = dioElPalo(e, i), enLaCabeza = dio === undefined ? 0 : 1 - suave(e.t, dio, dio + TOMANDO);
     if (enLaCabeza > 0) agarre(m, "cabeza", H).multiply(M.makeTranslation(0, 17.5, 0));
     if (enLaCabeza === 1) return fuera.copy(H).multiply(M.makeScale(EN_MANO, EN_MANO, EN_MANO));
@@ -506,6 +579,18 @@ export function crearRonda(c: Ctx, patio: Group): Ronda {
     posar(m.sala, pose, t, m.j, { ...como, mira, atento: i === pega && e.rotura < 0.3 ? 0.15 : 0.9 });
   };
 
+  /** Si en este cuadro alguien puede quedarse como estaba: en lo justo y con gente de más, quien está en su lugar sin nada que atajar (`RITMO`). */
+  const descansa = (e: EntradaPinata, i: number, m: Muneco, aca: Aca): boolean => {
+    const nivel = motor.ajustes.nivel, r = e.ronda, t = e.t, antes = movidos.get(i), llega = r.llega[i] ?? -1, ya = t - llega;
+    if ((nivel !== "baja" && nivel !== "minima") || m.sala !== publico || !aca.enSuSitio || antes === undefined || t <= antes) return false;
+    if ((llega >= 0 && ya > -0.6 && ya < 0.7) || r.asoma?.quien === i || r.luces.some((l) => l.para === i) || r.pases?.some((p) => p.a === i && t > p.at)) return false;
+    // Si el patio se armó con esta calidad, o la lista es corta, no hay a quién hacerle lugar.
+    const caben = SE_VEN[nivel][parado ? 1 : 0];
+    if (sentados.length <= caben) return false;
+    // Cada quien a su hora, para que no se muevan todos en el mismo cuadro.
+    const ritmo = RITMO[nivel][m.j < caben ? 0 : 1][e.corona >= 0 ? 2 : llega >= 0 && ya > 0 ? 1 : 0], fase = hash(i, 607);
+    return ritmo < Infinity && Math.floor(t * ritmo + fase) === Math.floor(antes * ritmo + fase);
+  };
   /** Pone la malla entera de alguien donde va, y recostada si está pegando. */
   const ponerRaiz = (malla: Mesh, aca: Aca, reclina = 0, inclina = 0): void => {
     malla.visible = true;
@@ -571,15 +656,18 @@ export function crearRonda(c: Ctx, patio: Group): Ronda {
 
   return {
     actualizar(e, pin, R, luz) {
+      adelantar();
       armar(e);
       const r = e.ronda, t = e.t, parada = e.w < e.h, n = r.nombres.length, entero = !justo();
       if (!dulces || !estrellas || dulces.instanceMatrix.count < n + 2) {
         dulces?.removeFromParent();
         estrellas?.removeFromParent();
         dulces = deMuchos(new InstancedMesh(geoDulce, matDulce, Math.max(REMOLINO_TOPE, n) + 2));
+        dulces.name = "dulces";
         estrellas = deMuchos(new InstancedMesh(geoEstrella, matEstrella, Math.max(1, r.estrellas)));
       }
       const D = dulces, E = estrellas;
+      if (motor.ajustes.nivel === "minima") D.geometry = dulceSimple;
       let nHalos = 0;
       D.count = E.count = sombras.count = manchas.count = 0;
       const halo = (p: Punto, color: number, cuanto: number, tam: number): void => {
@@ -616,16 +704,22 @@ export function crearRonda(c: Ctx, patio: Group): Ronda {
       /* ---- la gente ---- */
       ponerQuienPega(e, pin, R, medioDeLaRonda);
       despejar(e);
+      descansan.clear();
       for (const [i, m] of gente) {
         const aca = lugarDe(i, t), suelo = aca?.enSuSitio && m.lugar ? m.lugar.y : 0;
         if (!aca || sacados.has(i)) {
           adonde.delete(i);
+          movidos.delete(i);
           guardar(m);
           continue;
         }
         if (i !== pega) {
           if (m.raiz) ponerRaiz(m.sala.malla, aca);
-          actuar(e, i, m, aca, pin, medioDeLaRonda);
+          if (descansa(e, i, m, aca)) descansan.add(i);
+          else {
+            movidos.set(i, t);
+            actuar(e, i, m, aca, pin, medioDeLaRonda);
+          }
         }
         adonde.set(i, { x: aca.x, y: aca.y, z: aca.z, arriba: aca.y + (ALTO + 7) * aca.esc, fila: aca.enSuSitio && m.lugar ? m.lugar.fila : 0 });
         const chica = 1 / (1 + Math.max(0, aca.y - suelo) / 90);
@@ -671,6 +765,7 @@ export function crearRonda(c: Ctx, patio: Group): Ronda {
         halo(mano, color, prende * (noche ? 1.15 : 0.8) * late * salta * crece, 33 * esc * (0.85 + 0.15 * salta));
         // Se le prende el dulce un instante y queda en penumbra: ya tiene lo suyo y no juega más. También quien pegaba. Con el golpe se vuelven a ver todos.
         const afuera = penumbraDeQuienAtajo(ya, e.corona * r.ritmo);
+        if (descansan.has(i)) continue;
         m.sala.oscurecer(m.j, afuera);
         if (!aca || (m.raiz && t < (dioElPalo(e, i) ?? 0) + PASE.enSuLugar - PASE.da)) continue;
         if (!m.raiz) m.sala.alumbrar(m.j, 0.62 * prende * late * crece * (1 - afuera));
@@ -730,11 +825,12 @@ export function crearRonda(c: Ctx, patio: Group): Ronda {
       /* ---- la mistura ---- */
       mistura.count = 0;
       if (e.corona >= 0 && L0) {
-        const tau = e.corona * r.ritmo, quienes = [...adonde].filter(([i]) => !r.luces.some((l) => l.para === i)), cada = Math.min(POR_MANO, Math.floor((VUELAN * motor.ajustes.particulas) / Math.max(1, quienes.length))), ganan = r.luces.filter((l) => l.estrella && !sacados.has(l.para)).map((l) => adonde.get(l.para)).filter((p) => !!p);
+        const tau = e.corona * r.ritmo, quienes = [...adonde].filter(([i]) => !r.luces.some((l) => l.para === i)), hay = Math.floor(VUELAN * motor.ajustes.particulas), cada = Math.min(POR_MANO, Math.floor(hay / Math.max(1, quienes.length))), sobran = entero ? 0 : hay - cada * quienes.length, ganan = r.luces.filter((l) => l.estrella && !sacados.has(l.para)).map((l) => adonde.get(l.para)).filter((p) => !!p);
         const llegan = ganan.length ? ganan : [{ x: 0, y: 0, z: 74 }];
         /** Sobre quién cae: sobre quienes ganaron, y en la fiesta, donde esté quien ganó. */
         const sobre = (i: number, salio: number): Punto => (tarima && salio > 0.3 ? tarima : (llegan[i % llegan.length] as Punto));
-        for (const [i, p] of quienes) for (let q = 0; q < cada; q++) {
+        // En lo justo, los que no alcanzan para otra vuelta los echan las primeras: con mucha gente era ninguno.
+        for (const [k, [i, p]] of quienes.entries()) for (let q = 0; q < cada + (k < sobran ? 1 : 0); q++) {
           const id = i * 61 + q, v = papelEnElAire(tau, hash(i, 601), SUELTA + 0.12 * hash(id, 643));
           if (!v) continue;
           const g = sobre(id, v.salio), a = 6.2832 * hash(id, 644), lejos = 62 * Math.sqrt(hash(id, 645)), esc = parada ? 0.8 : 1;
