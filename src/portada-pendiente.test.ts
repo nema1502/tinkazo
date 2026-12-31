@@ -31,6 +31,7 @@ const NO_HACE_FALTA: Readonly<Record<string, readonly RegExp[]>> = {
   "solo cuenta con una lista puesta, y con la herramienta abierta": [/^tinkazo\.falta-una-parte$/],
   "acompaña a la marca del stand, que sí se mira": [/^tinkazo\.stand-de-guia$/],
   "es de la carga: dice que esta pestaña ya volvió a cargarse sola, y no hay nada que mostrar": [/^tinkazo\.se-curo$/],
+  "acompaña a una fila de Mis sorteos: dice que en este aparato ya se pidió quién ganó": [/^tinkazo\.se-quien-gano\.$/],
   "es el principio con que se arman otras": [/^tinkazo\.$/],
 };
 

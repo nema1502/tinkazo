@@ -45,6 +45,7 @@ import type { Ganador } from "./ganaron";
 import { figuraDe, retratoDe, type Gentio } from "./gentio";
 import { contornoDe, munecoEnSuColor, vanLosMunecos } from "./muneco";
 import { DORA_S, DORADO, munecosDelFinal, munecosEnLaTabla, pedirElDorado, traerLosQueFaltan, unoDeLaNoche, type MunecosDelFinal } from "./munecos-del-final";
+import { vaAparte } from "../tapa-la-sala";
 import { avisarMomento, avisarQueSigue, elJuegoArranco } from "./momentos";
 import { ponerNoEsta } from "./no-esta-en-la-tabla";
 import { altoDelRenglon, guardarElRenglon, separacion } from "./renglon";
@@ -230,6 +231,7 @@ function abrirCapa(clase: string): Capa {
     }));
   const alMedir = (): void => void suya.pedirMedida();
   const alTeclear = (e: KeyboardEvent): void => {
+    if (vaAparte()) return;
     // Con la escena recién abriéndose, el tabulador espera: ni cae en la página tapada ni se adelanta al nombre.
     if (!escondida(raiz)) quedarseAdentro(raiz, e);
     else if (e.key === "Tab" && !hayVentana()) e.preventDefault();

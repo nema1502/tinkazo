@@ -11,6 +11,9 @@ export function contarPremiosPorVer(pregunta: () => boolean): void {
   faltanPremios = pregunta;
 }
 
+/** El sorteo a la vista tiene a alguien que la sala todavía no vio ganar. */
+export const hayPorVer = (): boolean => faltanPremios();
+
 let entrePremios = false;
 /**
  * En el celular de quien mira nadie está sorteando entre un premio y otro: ahí se anota la pantalla nueva, que si no quien entró con el sorteo
