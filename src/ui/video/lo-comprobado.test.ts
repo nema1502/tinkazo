@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import config from "../../../vite.config";
 import { T } from "../../i18n";
 import { todoQuieto } from "../../prueba-todo-quieto";
+import type { Logo } from "../../logo";
+import { LOGO_DE_PRUEBA } from "../../logo-guardado";
 import type { Proof } from "../../protocol/proof";
 import type { Revision } from "../../protocol/verificacion";
 import { contratosOficiales } from "../../stellar/oficiales";
@@ -20,7 +22,7 @@ import type { VideoPosible } from "./datos";
 const h = vi.hoisted(() => {
   // El entorno de la página trae su propio Uint8Array, y la librería de Stellar no reconoce como suyos los bytes que arma Node.
   globalThis.Uint8Array = new TextEncoder().encode("").constructor as Uint8ArrayConstructor;
-  return { paquetes: [] as unknown[], videos: [] as unknown[] };
+  return { paquetes: [] as unknown[], videos: [] as unknown[], conShow: false, shows: [] as { logo?: unknown }[] };
 });
 
 const GENTE = ["Ana Paz", "Beto Ríos", "Nora Choque"], SELLADO = "Una mochila", DEL_ENLACE = "Un auto 0 km";
@@ -33,6 +35,11 @@ vi.mock("./panel", () => ({ montarElVideo: (_p: unknown, posibles: unknown[]) =>
 vi.mock("../pantalla-compartir", async (de) => {
   const real = await de<typeof import("../pantalla-compartir")>();
   return { ...real, abrirPantallaDeCompartir: (...x: Parameters<typeof real.abrirPantallaDeCompartir>) => (h.paquetes.push(x[0]), real.abrirPantallaDeCompartir(...x)) };
+});
+// Ver el show, con lo que recibe para mostrarlo.
+vi.mock("../ofrecer-repeticion", async (de) => {
+  const real = await de<typeof import("../ofrecer-repeticion")>();
+  return { ...real, elShowDe: (...x: Parameters<typeof real.elShowDe>) => (h.conShow ? { r: x[0], plan: [{ juego: "race", puestos: [0] }], premio: x[2] } : real.elShowDe(...x)), ponerVerElShow: (_l: unknown, shows: { logo?: unknown }[]) => void h.shows.push(...shows) };
 });
 vi.mock("../../protocol/firma", () => ({ prepararFirma: () => undefined, verifyRoundAsync: async () => true }));
 vi.mock("../../stellar/registro", () => ({ leerRegistros: async () => new Map() }));
@@ -59,7 +66,7 @@ async function textosDelArmado(pagina: string): Promise<string> {
   return (await plugin.transformIndexHtml.handler.call({ warn: avisar }, readFileSync(archivo, "utf8"), { filename: archivo, path: `/${pagina}` }))[0]?.children ?? "";
 }
 
-async function abrir(pagina: "verificar.html" | "evento.html"): Promise<HTMLButtonElement> {
+async function abrir(pagina: "verificar.html" | "evento.html", logo?: Logo): Promise<HTMLButtonElement> {
   const doc = new DOMParser().parseFromString(readFileSync(pagina, "utf8"), "text/html"), textos = document.createElement("script");
   for (const s of [...doc.getElementsByTagName("script")]) s.remove();
   textos.type = "application/json";
@@ -67,8 +74,9 @@ async function abrir(pagina: "verificar.html" | "evento.html"): Promise<HTMLButt
   textos.textContent = await textosDelArmado(pagina);
   document.body.replaceChildren(...doc.body.children, textos);
   const { ganadores: _g, ...suelto } = comprobante();
-  const hash = pagina === "evento.html" ? await (await import("../../protocol/evento")).encodeEvento("Fiesta", [comprobante()], []) : `#r${Buffer.from(JSON.stringify(suelto), "utf8").toString("base64url")}`;
+  const hash = pagina === "evento.html" ? await (await import("../../protocol/evento")).encodeEvento("Fiesta", [{ ...comprobante(), ...(h.conShow ? { show: "1:race.0" } : {}) }] as never, []) : `#r${Buffer.from(JSON.stringify(suelto), "utf8").toString("base64url")}`;
   history.replaceState(null, "", `/${pagina}${hash.startsWith("#") ? hash : `#${hash}`}`);
+  if (logo) (await import("../../enlace-corto")).dejarLogoEntrante(location.pathname + location.hash, logo);
   await (pagina === "evento.html" ? import("../../evento") : import("../../verify"));
   return vi.waitFor(() => {
     const b = document.querySelector<HTMLButtonElement>("[data-ver-video]");
@@ -79,7 +87,7 @@ async function abrir(pagina: "verificar.html" | "evento.html"): Promise<HTMLButt
 
 beforeEach(() => {
   vi.resetModules();
-  Object.assign(h, { paquetes: [], videos: [] });
+  Object.assign(h, { paquetes: [], videos: [], conShow: false, shows: [] });
   localStorage.clear();
   sessionStorage.clear();
   localStorage.setItem("tinkazo.lang", "es");
@@ -116,5 +124,14 @@ describe.each(["verificar.html", "evento.html"] as const)("Ver el video en %s", 
     for (const e of [dlg, ...dlg.querySelectorAll("*")]) dichos.push(e.getAttribute("aria-label") ?? "", e.children.length ? "" : (e.textContent ?? "").trim());
     expect(dichos).toContain(T.es["cmpMandarEnlace"]);
     expect(dichos.filter((x) => /^[a-z]+[A-Z]\w*$/.test(x))).toEqual([]);
+  });
+
+  it.each([LOGO_DE_PRUEBA, undefined])("la marca que trae el enlace va en el show que se repite y en el video, y sin ella no se agrega nada", async (logo) => {
+    h.conShow = true;
+    (await abrir(pagina, logo)).click();
+    await vi.waitFor(() => expect(h.videos).not.toEqual([]), { timeout: 20_000 });
+    await vi.waitFor(() => expect(h.shows.length).toBeGreaterThan(0), { timeout: 20_000 });
+    for (const s of h.shows) expect(s.logo).toEqual(logo);
+    for (const v of h.videos as VideoPosible[]) expect(v.sorteo.logo).toEqual(logo);
   });
 });

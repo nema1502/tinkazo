@@ -1153,7 +1153,7 @@ function elShowDelEnlace(proof: Proof, r: Revision): SorteoAVer | null {
   const { ganan, suplentes } = repartoDe(r), mirar = esParaMirar(proof), premio = elPremio(proof, r), paraElShow = { ...r, ganadores: ganan, nombres: r.nombres.map(comoSeVe) };
   const show = elShowDe(paraElShow, showDelEnlace ?? (mirar ? `1:${[elJuegoPedido(), ...ganan.keys()].join(".")}` : undefined), premio, true) ?? elShowDeLaCasa(paraElShow, premio);
   const ritmo = Object.keys(PACES).find((p) => p === ritmoDelEnlace) as Pace | undefined;
-  return show && { ...show, ...(suplentes.length ? { suplentes } : {}), ...(ritmo ? { ritmo } : {}) };
+  return show && { ...show, ...(suplentes.length ? { suplentes } : {}), ...(ritmo ? { ritmo } : {}), ...(logoDelEnlace ? { logo: logoDelEnlace } : {}) };
 }
 
 /** Si al salir el número va a haber show. Falta saber quién gana, y eso no cambia si se puede mostrar. */
@@ -1976,7 +1976,11 @@ export function renderResult(
   }
   const personas = contarPersonas(names, reparto).personas;
   const { net: _delEnlace, ...sinLaRed } = proof;
-  mandarLoComprobado = (enVideo) =>
+  // El logo del enlace, para la foto, el video y el mismo corto (src/logo.ts).
+  // También mientras un verde espera a los otros sellos: haya otro o no, el logo va.
+  const suLogo = (): Logo | null => (estadoDelVeredicto === "ok" || estadoDelVeredicto === "partial" || (estadoDelVeredicto === "working" && r.veredicto === "verde") ? logoDelEnlace : null);
+  mandarLoComprobado = (enVideo) => {
+    const logo = suLogo();
     abrirSorteo({
       enlace: enlaceVerificado,
       ganadores: winners.map((i) => mostrar(names[i] ?? "", i)),
@@ -1993,14 +1997,13 @@ export function renderResult(
       ...(extra.numero && extra.red ? { ref: refDe(proof) } : {}),
       // Compartirlo otra vez no lo vuelve verificable: el mensaje y la foto dicen que se hizo sin sello.
       ...(esSinSello(proof) ? { sinSello: true } : {}),
-      // El logo del enlace, para la foto y el mismo corto (src/logo.ts).
-      // También mientras un verde espera a los otros sellos: haya otro o no, el logo va.
-      ...(logoDelEnlace && (estadoDelVeredicto === "ok" || estadoDelVeredicto === "partial" || (estadoDelVeredicto === "working" && r.veredicto === "verde")) ? { logo: logoDelEnlace } : {}),
+      ...(logo ? { logo } : {}),
     }, undefined, enVideo ? {
       alAbrir: "video",
       // Oficial solo si la cadena atestiguó la red, y el premio del sello, como en la foto.
-      video: (m) => m.videosDelComprobante({ ...sinLaRed, names, round: r.ronda, signature, prize: premio, ...(extra.red ? { net: extra.red as "testnet" | "mainnet" } : {}) }, winners.map((i) => names[i] ?? ""), { mostrar: (linea) => mostrar(linea, 0), personas }),
+      video: (m) => m.conLaMarca(m.videosDelComprobante({ ...sinLaRed, names, round: r.ronda, signature, prize: premio, ...(extra.red ? { net: extra.red as "testnet" | "mainnet" } : {}) }, winners.map((i) => names[i] ?? ""), { mostrar: (linea) => mostrar(linea, 0), personas }), logo),
     } : {});
+  };
   compartir.onclick = () => mandarLoComprobado?.(false);
   // El contrato, solo si es uno de Tinkazo: el enlace a uno ajeno sería darle crédito.
   if (r.ancla.tipo === "oficial") {

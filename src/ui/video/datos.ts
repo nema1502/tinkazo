@@ -6,6 +6,7 @@
  * participaciones, va el viaje en micro: nunca un juego que no pasó.
  */
 
+import type { Logo } from "../../logo";
 import type { Clave } from "../../personajes/clave";
 import { randomnessOf, bytesToHex } from "../../protocol/quicknet";
 import type { SorteoDelEvento } from "../../protocol/evento";
@@ -94,6 +95,13 @@ export function videosDe(s: SorteoVisto): VideoPosible[] {
   };
   const todos = uno(deAUno ? ganan.map((_, k) => ganaron[orden.indexOf(k)] as (typeof ganaron)[number]) : ganaron, total - 1);
   return total === 1 || total > DE_A_UNO_HASTA ? [todos] : [todos, ...ganaron.map((g, i) => uno([g], i))];
+}
+
+/** Los mismos videos con la marca de quien pone los premios atrás de quien ganó. Sin logo, como están. El de otra marca es otro video. */
+export function conLaMarca(videos: readonly VideoPosible[], logo: { readonly t: string; readonly b: string } | null | undefined): VideoPosible[] {
+  if (!logo || (logo.t !== "image/png" && logo.t !== "image/webp")) return [...videos];
+  const suyo: Logo = { t: logo.t, b: logo.b };
+  return videos.map((v) => ({ ...v, clave: `${v.clave} ${logo.b.length} ${logo.b.slice(-40)}`, sorteo: { ...v.sorteo, logo: suyo } }));
 }
 
 /** Los videos de un comprobante, con quienes ganaron por su línea. Sin la firma, sin sello o con cuentas en lugar de nombres, ninguno. */

@@ -770,7 +770,8 @@ function traerVolverAVer(): void {
 function showDelSorteo(i: number): SorteoAVer | null {
   const f = filas[i], s = entran[i];
   if (!volverAVer || !s || !f || f.mal || f.repetido || f.ganador !== "ok" || (f.cadena !== "ok" && f.cadena !== "libre")) return null;
-  return volverAVer.elShowDe(f.r, separarShow(s).show, premioDe(f.r, s.prize, (["es", "en"] as const).map((l) => String(textos(l)["defaultMeta"]))));
+  const show = volverAVer.elShowDe(f.r, separarShow(s).show, premioDe(f.r, s.prize, (["es", "en"] as const).map((l) => String(textos(l)["defaultMeta"]))));
+  return show && logoDelEnlace ? { ...show, logo: logoDelEnlace } : show;
 }
 
 /** Ver el show ya está en el veredicto, con todos los sorteos uno tras otro. */

@@ -3,7 +3,7 @@ import { cargaOpcional } from "../carga-opcional";
 import { marcarQr } from "../contar";
 import { abrirLogoDeEmpresa, type LogoDeEmpresa } from "../foto/logo-de-empresa";
 import { colorDeLaMarca } from "../foto/marca";
-import { type Figurantes, type Imagenes, lienzoDe, pngDe } from "../foto/pintar";
+import { type Figurantes, type Imagenes, lienzoDe, pngDe, type TelaDeLaFoto } from "../foto/pintar";
 import type { Medidor, Plan } from "../foto/medir";
 import { type Foto, LADO_DEL_QR, planCuadrada, planVertical } from "../foto/resultado";
 import type { Lang } from "../idioma";
@@ -43,6 +43,11 @@ export interface DatosDeFoto extends Omit<Foto, "empresa" | "logo"> {
 
 /** Lo que se esperan los personajes. Con mala señal la foto no se frena por ellos: sale con la llama en el lugar de quien ganó. */
 const PLAZO_DE_LOS_PERSONAJES = 4_000;
+/** Lo que se espera la pancarta: es un adorno, y con un pedido colgado la foto sale con el logo en su lugar. */
+const PLAZO_DE_LA_PANCARTA = 4_000;
+/** Lo que se espera la placa del logo: sin ella uno oscuro no se ve sobre la foto, que es de noche. Solo la corta un pedido que ya no va a llegar. */
+const PLAZO_DE_LA_PLACA = 20_000;
+const aTiempo = <T>(baja: Promise<T>, plazo: number): Promise<T | undefined> => Promise.race([baja, new Promise<undefined>((r) => setTimeout(r, plazo, undefined))]);
 /**
  * Lo que se esperan las imágenes de los premios, con los personajes ya acá: Mandar está apagado mientras tanto. La que no llegó sale con
  * su silueta. Y nunca más que lo que quede del plazo de los personajes: con mala señal nadie espera las dos cosas.
@@ -64,18 +69,55 @@ export async function traerFigurantes(idioma: Lang, plazo?: number): Promise<Fig
  * El logo de una comunidad con su placa, si le hace falta. Lo que mira el logo baja recién con uno: la página de comprobar, que abren
  * todos a la vez con el QR, no lo trae. Si no baja, el logo va como llegó y la foto sale igual.
  */
-const conSuPlaca = async (logo: HTMLCanvasElement): Promise<HTMLCanvasElement> => (await cargaOpcional(import("../foto/logo-de-comunidad")))?.conSuApoyo(logo) ?? logo;
+const conSuPlaca = async (logo: HTMLCanvasElement): Promise<HTMLCanvasElement> => (await aTiempo(cargaOpcional(import("../foto/logo-de-comunidad")), PLAZO_DE_LA_PLACA))?.conSuApoyo(logo) ?? logo;
+
+/**
+ * La pancarta con el logo, para ponerla atrás de quienes ganaron, como en la pantalla. Baja recién con uno. Si no baja a tiempo, o si el archivo no trae
+ * nada que se vea, el logo queda en su lugar de siempre. `de`, el logo que se abrió, para que vaya el mismo dibujo que en la pantalla.
+ */
+async function telaDe(logo: HTMLCanvasElement | ImageBitmap | null, de?: { readonly t: string; readonly b: string }): Promise<TelaDeLaFoto | null> {
+  if (!logo) return null;
+  try {
+    const suyo = "getContext" in logo ? logo : enLienzo(logo);
+    const tela = suyo && (await aTiempo(cargaOpcional(import("../foto/pancarta")).then((m) => m?.telaDeLaFoto(suyo, de as Logo | undefined)), PLAZO_DE_LA_PANCARTA));
+    // Lo que mide se lee acá: si falla, falla adentro.
+    return tela ? { ...tela } : null;
+  } catch {
+    return null;
+  }
+}
+/** Pinta la foto. Si con la pancarta falla algo, se pinta de nuevo sin ella, con el logo en su lugar de siempre: la foto sale igual. */
+async function conTelaOSinElla(plan: (medir: Medidor, foto: Foto) => Plan, foto: Foto, imagenes: Imagenes): Promise<HTMLCanvasElement> {
+  if (imagenes.tela) {
+    try {
+      return await lienzoDe((medir) => plan(medir, foto), imagenes);
+    } catch (err) {
+      console.warn("[foto] va sin la pancarta", err);
+    }
+  }
+  const { tela: _tela, ...sinElla } = foto;
+  return lienzoDe((medir) => plan(medir, sinElla), { ...imagenes, tela: null });
+}
+/** Lo que la foto necesita saber de ella. `alto`, el del dibujo que va en el lugar de siempre, con su placa si la lleva. */
+const medidaDe = (tela: TelaDeLaFoto | null, alto: number): Pick<Foto, "tela"> => (tela ? { tela: { ancho: tela.ancho, logo: tela.logo, enSuLugar: tela.tinta / Math.max(1, alto) } } : {});
+/** El logo de una empresa en un lienzo: la pancarta mira sus puntos. */
+function enLienzo(imagen: ImageBitmap): HTMLCanvasElement | null {
+  const l = document.createElement("canvas"), c = ((l.width = imagen.width), (l.height = imagen.height), l.getContext("2d"));
+  c?.drawImage(imagen, 0, 0);
+  return c ? l : null;
+}
 
 /** Abre el logo que toque y deja la foto lista para medir. Un logo que no abre nunca frena la foto. `cerrar` suelta la memoria del logo. */
-async function abrir(d: DatosDeFoto): Promise<{ foto: Foto; logo: CanvasImageSource | null; cerrar: () => void }> {
+async function abrir(d: DatosDeFoto): Promise<{ foto: Foto; logo: CanvasImageSource | null; tela: TelaDeLaFoto | null; cerrar: () => void }> {
   const { empresa, logo, idioma: _idioma, ...foto } = d;
   if (empresa) {
-    const l = await abrirLogoDeEmpresa(empresa.logo);
-    return { foto: { ...foto, empresa: { nombre: empresa.nombre, color: colorDeLaMarca(empresa.color), ...(l ? { logo: l.medidas } : {}) } }, logo: l?.imagen ?? null, cerrar: () => l?.imagen.close() };
+    const l = await abrirLogoDeEmpresa(empresa.logo), tela = await telaDe(l?.imagen ?? null, empresa.logo ? { t: empresa.logo.tipo, b: empresa.logo.datos } : undefined);
+    return { tela, foto: { ...foto, ...medidaDe(tela, l?.imagen.height ?? 1), empresa: { nombre: empresa.nombre, color: colorDeLaMarca(empresa.color), ...(l ? { logo: l.medidas } : {}) } }, logo: l?.imagen ?? null, cerrar: () => l?.imagen.close() };
   }
   const abierto = logo ? await logoALienzo(logo).catch(() => null) : null;
-  const l = abierto && (await conSuPlaca(abierto));
-  return { foto: { ...foto, ...(l ? { logo: l.width / l.height } : {}) }, logo: l, cerrar: () => undefined };
+  // Las dos a la vez: con mala señal nadie espera un plazo detrás del otro.
+  const [l, tela] = await Promise.all([abierto && conSuPlaca(abierto), telaDe(abierto, logo)]);
+  return { tela, foto: { ...foto, ...medidaDe(tela, l?.height ?? 1), ...(l ? { logo: l.width / l.height } : {}) }, logo: l, cerrar: () => undefined };
 }
 
 /** Todos los premios que pueden salir dibujados en la foto. */
@@ -111,9 +153,9 @@ export async function premiosTarde(d: DatosDeFoto, lugar: Node): Promise<boolean
 async function pintada(d: DatosDeFoto, plan: (medir: Medidor, foto: Foto) => Plan, qr: Imagenes["qr"] = null): Promise<HTMLCanvasElement> {
   const figurantes = await traerDibujos(d);
   if (figurantes && !primeros.has(d)) primeros.set(d, figurantes);
-  const { foto, logo, cerrar } = await abrir(d);
+  const { foto, logo, tela, cerrar } = await abrir(d);
   try {
-    return await lienzoDe((medir) => plan(medir, foto), { logo, qr, figurantes });
+    return await conTelaOSinElla(plan, foto, { logo, tela, qr, figurantes });
   } finally {
     cerrar();
   }
@@ -157,12 +199,12 @@ export async function fotosDeMuestra(d: DatosDeFoto, logo: HTMLCanvasElement, en
   const { empresa: _empresa, logo: _logo, idioma: _idioma, ...resto } = d;
   // Nadie está por mandarla: se espera a que los muñecos estén, para no mostrar un cartel que después es otro.
   const figurantes = await traerDibujos(d, 8_000);
-  const suyo = await conSuPlaca(logo);
-  const foto: Foto = { ...resto, logo: suyo.width / Math.max(1, suyo.height) };
+  const suyo = await conSuPlaca(logo), tela = await telaDe(logo);
+  const foto: Foto = { ...resto, ...medidaDe(tela, suyo.height), logo: suyo.width / Math.max(1, suyo.height) };
   const qr = await qrDe(enlace);
   return {
-    cuadrada: await lienzoDe((medir) => planCuadrada(medir, foto, !!qr), { logo: suyo, qr, figurantes }),
-    vertical: await lienzoDe((medir) => planVertical(medir, foto), { logo: suyo, figurantes }),
+    cuadrada: await conTelaOSinElla((medir, f) => planCuadrada(medir, f, !!qr), foto, { logo: suyo, tela, qr, figurantes }),
+    vertical: await conTelaOSinElla(planVertical, foto, { logo: suyo, tela, figurantes }),
   };
 }
 

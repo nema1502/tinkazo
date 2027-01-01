@@ -45,6 +45,10 @@ const h = vi.hoisted(() => ({
   preguntados: [] as unknown[],
   /** Lo que se mandó con Compartir. */
   mandados: [] as { logo?: unknown }[],
+  /** Lo que pide Ver el video: qué videos arma, y con qué marca. */
+  video: null as null | ((m: unknown) => unknown),
+  conVideo: false,
+  verElVideo: null as null | (() => void),
   /** Los otros sellos no llegan hasta que la prueba los suelta. */
   demora: null as Promise<void> | null,
 }));
@@ -64,7 +68,14 @@ vi.mock("./stellar/seals", async (orig) => ({
 }));
 // El show se da por visto: acá se mira lo que la página dice después (`siempre-el-show.test.ts` cuida lo de antes).
 vi.mock("./ui/reproducir-show", () => ({ reproducir: async () => true, adelantar: () => undefined }));
-vi.mock("./ui/compartir", async (orig) => ({ ...(await orig<object>()), abrirSorteo: (d: { logo?: unknown }) => void h.mandados.push(d) }));
+vi.mock("./ui/compartir", async (orig) => ({ ...(await orig<object>()), abrirSorteo: (d: { logo?: unknown }, _idioma?: unknown, op?: { video?: (m: unknown) => unknown }) => {
+  h.mandados.push(d);
+  h.video = op?.video ?? null;
+} }));
+// Ver el video, como en un aparato que puede: se guarda lo que hace su toque.
+vi.mock("./ui/video/puerta", async (orig) => { const de = await orig<{ hayVideo: () => boolean }>(); return { ...de, hayVideo: () => h.conVideo || de.hayVideo() }; });
+vi.mock("./ui/video/se-puede", async (orig) => { const de = await orig<{ yaSePuede: () => boolean }>(); return { ...de, yaSePuede: () => h.conVideo || de.yaSePuede() }; });
+vi.mock("./ui/video/en-las-paginas", async (orig) => ({ ...(await orig<object>()), ofrecerEnElComprobante: async (_c: unknown, _l: unknown, _v: unknown, abrir: () => void) => void (h.verElVideo = abrir) }));
 const OFICIAL = contratosOficiales("testnet").find((c) => c.vigente);
 const CONTRATO = OFICIAL?.contractId as string;
 const ANA = "GDHRH6TSWXSO7BJNOSOZPODFNJVCAE3QB7EKCFEAZ5AFZBNE6V27W6VU";
@@ -370,6 +381,23 @@ describe("otro sorteo con la misma lista", () => {
     expect(clase()).toBe("verdict working");
     document.getElementById("btn-compartir")?.click();
     expect(h.mandados).toMatchObject([{ logo: LOGO_DE_PRUEBA }]);
+  });
+
+  it("Ver el video lleva la misma marca que la foto", async () => {
+    h.conVideo = true;
+    try {
+      await abrir({ consulta: "?noche=0", sellos: [raffle(5, 0)], antes: async () => (await import("./enlace-corto")).dejarLogoEntrante(location.pathname + location.hash, LOGO_DE_PRUEBA) });
+      await vi.waitFor(() => expect(clase()).toBe("verdict ok"), { timeout: 20_000 });
+      await vi.waitFor(() => expect(h.verElVideo).not.toBeNull(), { timeout: 20_000 });
+      h.verElVideo?.();
+      expect(h.mandados.at(-1)).toMatchObject({ logo: LOGO_DE_PRUEBA });
+      const { conLaMarca, videosDelComprobante } = await import("./ui/video/datos");
+      const videos = h.video?.({ conLaMarca, videosDelComprobante }) as { sorteo: { logo?: unknown } }[];
+      expect(videos.length).toBeGreaterThan(0);
+      for (const v of videos) expect(v.sorteo.logo).toEqual(LOGO_DE_PRUEBA);
+    } finally {
+      h.conVideo = false;
+    }
   });
 
   it("lo que escribió otra cuenta en su sello no entra en el cartel ni en un comprobante que abra desde acá", async () => {
