@@ -306,8 +306,8 @@ const INSTRUMENTO = `(() => {
 })();`;
 
 /** La parte del aparato como se ve ahora: la principal, lo que se lee, contraste, toques y jerga, en un solo viaje. */
-const MEDIR = `JSON.stringify((() => {
-  const a = document.querySelector('.ll-aparato');
+const medir = (selector) => `JSON.stringify((() => {
+  const a = document.querySelector(${JSON.stringify(selector)});
   if (!a) return { abierta: false };
   const caja = (el) => { if (!el) return null; const cs = getComputedStyle(el); if (cs.display === 'none' || cs.visibility === 'hidden' || el.closest('[hidden]')) return null; const r = el.getBoundingClientRect(); return r.width && r.height ? { top: r.top, bottom: r.bottom, left: r.left, right: r.right, h: r.height, w: r.width } : null; };
   const tocable = (el, r) => { const x = (r.left + r.right) / 2, y = (r.top + r.bottom) / 2; const e = document.elementFromPoint(x, y); return !!e && (e === el || el.contains(e)); };
@@ -332,6 +332,14 @@ const MEDIR = `JSON.stringify((() => {
       const r2 = razon(nums(cs.color), fondo(el));
       if (r2 < pide) texto.push({ t: propio.slice(0, 28), r: r2, pide });
     }
+  }
+  if (a.id === 'seal-status') {
+    const motivo = a.querySelector('#seal-status-motivo');
+    const botones = [...a.querySelectorAll('button')].map((b) => {
+      const r = caja(b);
+      return { t: b.textContent.trim(), activo: !!r && !b.disabled && tocable(b, r), ancho: r?.w ?? 0 };
+    });
+    return { motivo: caja(motivo) ? motivo.textContent : '', pantalla: !!document.querySelector('.ll-aparato'), botones, texto, toques };
   }
   const visible = [...a.querySelectorAll('h2, p, button, [role=button]')].filter((el) => caja(el) && !el.classList.contains('sr-only')).map((el) => (el.textContent || '').trim()).filter(Boolean);
   return {
@@ -519,7 +527,7 @@ export async function auditarLaLlave(o) {
     /** Lo que se comprueba en cada pantalla de la parte del aparato. */
     async function mirar(page, quien, ctx, esperada, captura = esperada) {
       await sleep(400);
-      const m = JSON.parse(await page.eval(MEDIR));
+      const m = JSON.parse(await page.eval(medir(".ll-aparato")));
       check(`${quien}: se ve ${esperada}`, m.abierta && m.pantalla === esperada, m.abierta ? `${m.pantalla}` : "cerrada");
       if (!m.abierta) return m;
       check(`${quien}: una sola acción principal`, m.principales === 1, `${m.principales}`);
@@ -654,8 +662,13 @@ export async function auditarLaLlave(o) {
         check(`${ctx.quien}: con la cuenta sembrada el camino es la llave`, camino === "llave", camino);
         await tocar(page, "#btn-freeze");
         const linea = await page.waitFor("!!document.querySelector('#seal-status button')", 30000);
-        const b = JSON.parse(await page.eval("JSON.stringify({ pantalla: !!document.querySelector('.ll-aparato'), linea: document.getElementById('seal-status')?.textContent ?? '' })"));
-        check(`${ctx.quien} F5b-perdida: sin pantalla encima, la línea dice por qué y ofrece prepararlo`, linea.ok && !b.pantalla && /ya no puede sellar|can no longer seal/.test(b.linea), JSON.stringify(b));
+        await sleep(400); // Dejar que la línea llegue a la vista, como las pantallas de la llave.
+        const m = JSON.parse(await page.eval(medir("#seal-status")));
+        const preparar = ctx.celular ? /^(Preparar este celular|Set up this phone)$/ : /^(Preparar esta compu|Set up this computer)$/;
+        check(`${ctx.quien}: sin pantalla encima, la línea dice por qué`, linea.ok && !m.pantalla && /ya no puede sellar|can no longer seal/.test(m.motivo), m.motivo);
+        check(`${ctx.quien}: ofrece preparar este aparato con un botón tocable`, m.botones?.some((b) => b.activo && preparar.test(b.t)), JSON.stringify(m.botones));
+        check(`${ctx.quien}: contraste del motivo y de los botones`, m.texto?.length === 0, JSON.stringify(m.texto));
+        if (ctx.celular) check(`${ctx.quien}: blancos de toque de 44 px`, m.toques?.length === 0 && m.botones.every((b) => b.activo && b.ancho >= 43.5), JSON.stringify(m.toques));
         await page.screenshot(join(o.out, `llave-${ctx.etiqueta}-${ctx.tema}-F5b-perdida.png`));
         return page;
       },

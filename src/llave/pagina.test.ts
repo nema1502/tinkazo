@@ -24,7 +24,7 @@ import { crearClientePortero } from "./portero-llave";
 import { REDES_DE_LLAVE } from "./redes";
 import type { RpDeLaLlave } from "./rp";
 import { crearLlamadorRpc } from "./rpc-llave";
-import { DESCANSO_MS, ahoraNoVigente, claveDeAtiendeElPermiso, claveDelPermisoCerrado, enDescanso, misCuentas } from "./sin-resolver";
+import { DESCANSO_MS, ahoraNoVigente, claveDeAtiendeElPermiso, claveDelPermisoCerrado, enDescanso, llavePerdidaEnEsteAparato, misCuentas } from "./sin-resolver";
 
 /**
  * La llave en la página (paquete F), de punta a punta y sin red de verdad: un portero y una red de mentira, un autenticador
@@ -161,6 +161,8 @@ function nonceDe(auth: string): string {
 }
 
 interface OpcionesDelMundo {
+  enElMomento?: () => boolean;
+  alQuedarQuieta?: (hacer: () => void) => void;
   idioma?: () => "es" | "en";
   semilla?: string;
   autenticador?: Partial<OpcionesDelAutenticador>;
@@ -334,7 +336,7 @@ function mundo(o: OpcionesDelMundo = {}) {
         if (caso === "sin-sorteos-con-regalo") return json({ motivo: "sin-sorteos", vencieron: 0, regalo: true }, 402);
         if (caso === "bolsa") return json({ motivo: "bolsa" }, 503);
         if (caso === "cupo-mes") return json({ motivo: "cupo-mes", liberaEn: T0 + 1, max: 20 }, 429);
-        if (caso === "llave-perdida") return json({ motivo: "llave-perdida" }, 403);
+        if (caso === "llave-perdida" || caso === "llave-desconocida") return json({ motivo: caso }, 403);
         if (caso === "red") return json({ motivo: "red", detalle: "rpc-corte" }, 502);
         if (caso === "sin-saber") return json({ motivo: "red", detalle: "sin-saber", nonce }, 502);
         if (caso === "ajeno") return json({ estado: "ajeno", hash: HASH, nonce });
@@ -440,6 +442,8 @@ function mundo(o: OpcionesDelMundo = {}) {
     idioma: o.idioma ?? (() => "es"),
     confiar: () => true,
     persona: () => adentro.quien?.direccion ?? null,
+    ...(o.enElMomento ? { enElMomento: o.enElMomento } : {}),
+    ...(o.alQuedarQuieta ? { alQuedarQuieta: o.alQuedarQuieta } : {}),
     correoDeLaSesion: () => adentro.quien?.correo ?? null,
     ...(o.tokenDelProveedor
       ? {
@@ -1005,6 +1009,61 @@ describe("el sello con la llave y sus finales", () => {
     const r = await m.lp.tocarSellar(LISTA, () => undefined);
     const fin2 = await m.lp.seguirSello(r as never, LISTA, async () => ({ estado: "no-se-sabe", error: null }));
     expect(fin2).toMatchObject({ tipo: "sellado", raffleId: 9n });
+  });
+
+  function momento() {
+    const pendientes: (() => void)[] = [];
+    return {
+      activo: false,
+      alQuedarQuieta: (hacer: () => void) => pendientes.push(hacer),
+      terminar() {
+        this.activo = false;
+        for (const hacer of pendientes.splice(0)) hacer();
+      },
+    };
+  }
+
+  it.each(["llave-perdida", "llave-desconocida"])("%s: olvida al terminar el toque, solo la pérdida se recuerda al recargar", async (motivo) => {
+    const paso = momento();
+    paso.activo = true;
+    const { m, fin } = await sellado({ enElMomento: () => paso.activo, alQuedarQuieta: paso.alQuedarQuieta, guion: { sellar: [motivo] } });
+    expect(fin).toEqual({ tipo: "fallo", fallo: "F5b-perdida" });
+    const cuenta = m.lp.cuentaDeEsteAparato();
+    expect(cuenta).not.toBeNull();
+    paso.terminar();
+    expect(m.recargada().cuentaDeEsteAparato()).toBeNull();
+    expect(llavePerdidaEnEsteAparato("testnet", ANA.direccion, Date.now(), m.almacen)).toBe(motivo === "llave-perdida");
+    expect(pendienteDe("testnet", cuenta!.cuenta, LISTA.huellaHex, m.reloj.t, m.almacen)).toBeNull();
+  });
+
+  it.each(["misma", "otra persona", "otra credencial"])("el estado vuelve tras tocar Sellar: espera a la lista siguiente y comprueba la cuenta (%s)", async (caso) => {
+    const paso = momento();
+    const m = mundo({ enElMomento: () => paso.activo, alQuedarQuieta: paso.alQuedarQuieta });
+    await hastaP3(m);
+    await calma(100);
+    if (caso === "misma") {
+      // Dos cuentas de la misma persona: la lectura tiene que olvidar ambas, no solo la que hoy elegiría el botón.
+      const otra = autenticadorDePrograma({ semilla: "segunda-perdida", rpId: RP.rpId, origen: RP.origenes[0] as string });
+      const datos = { cuenta: cuentaNacida(fila, otra.llave, otra.credencial).cuenta, credentialId: aBase64url(otra.credencial), publicKey: aBase64url(otra.llave) };
+      sembrarCuenta("testnet", { ...m.lp.cuentaDeEsteAparato()!, ...datos }, m.almacen);
+      m.llaves.set(datos.credentialId, { ...[...m.llaves.values()][0]!, ...datos });
+    }
+    const cuenta = m.lp.cuentaDeEsteAparato();
+    for (const [id, l] of m.llaves) m.llaves.set(id, { ...l, estado: "perdida" });
+    const lectura = m.lp.refrescarMisCuentas();
+    paso.activo = true;
+    expect(await lectura).toBe(true);
+    expect(m.lp.cuentaDeEsteAparato()).toEqual(cuenta);
+    const pedidos = m.pedidos.length;
+    if (caso === "otra persona") m.adentro.quien = null;
+    if (caso === "otra credencial") {
+      m.almacen.datos.delete(claveDe("testnet", "cuentas"));
+      sembrarCuenta("testnet", { ...cuenta!, credentialId: aBase64url(new Uint8Array(32).fill(9)) }, m.almacen);
+    }
+    paso.terminar();
+    m.adentro.quien = ANA;
+    expect(m.lp.cuentaDeEsteAparato() === null).toBe(caso === "misma");
+    expect(m.pedidos).toHaveLength(pedidos);
   });
 
   it("la cuenta de este aparato se marcó perdida desde otro: el aparato la olvida y la pantalla ofrece prepararlo de nuevo", async () => {

@@ -16,6 +16,7 @@ import {
   anotarAhoraNo,
   anotarMisCuentas,
   anotarSelladoConLlave,
+  borrarLaPerdida,
   claveDeAhoraNo,
   claveDeLaMarca,
   claveDeLaPerdida,
@@ -117,6 +118,16 @@ describe("la cuenta de este aparato marcada perdida, al leer el estado (#608)", 
     expect(olvidarLasPerdidas("testnet", ANA, [{ cuenta: C, estado: "perdida" }], null)).toBe(false);
     expect(a.datos.get(claveDe("testnet", "cuentas"))).toBe(guardadas);
     expect(llavePerdidaEnEsteAparato("testnet", ANA, Date.now(), a)).toBe(false);
+  });
+
+  it("al recuperar el aparato se borra solo la pérdida de esa persona en esa red", () => {
+    const a = almacen();
+    const marcas = JSON.stringify([ANA, BETO].map((p) => ({ dueno: marcaPara(p), desde: T0 })));
+    for (const red of ["testnet", "mainnet"]) a.datos.set(claveDeLaPerdida(red), marcas);
+    borrarLaPerdida("testnet", ANA, a);
+    expect(llavePerdidaEnEsteAparato("testnet", ANA, T0, a)).toBe(false);
+    expect(llavePerdidaEnEsteAparato("testnet", BETO, T0, a)).toBe(true);
+    expect(llavePerdidaEnEsteAparato("mainnet", ANA, T0, a)).toBe(true);
   });
 
   it("después de olvidarla se sigue sabiendo por qué este aparato no sella, solo para esa persona, hasta que tenga otra cuenta", () => {
