@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { contextoDeMentira, trazaDelShow } from "../music-traza";
@@ -98,14 +99,28 @@ function toca(estilo: (typeof LOS_ESTILOS)[number], id: RitmoId, desde = 0): str
   return sale;
 }
 
+/**
+ * Lo que la muestra entera de cada ritmo le programaba al audio antes de que hubiera estilos: cuántas cosas, y su huella. Salió de correr
+ * la misma cuenta con el código de la rama principal (811e05ffb6). Si un ritmo se cambia a propósito, su renglón se rehace en ese cambio.
+ */
+const ANTES_DE_LOS_ESTILOS: Readonly<Record<RitmoId, readonly [number, string]>> = {
+  caporal: [23632, "1c389dc5dbaa86fc"],
+  taquirari: [27458, "3e8844eaa9746a5f"],
+  morenada: [12578, "085b36c122d86923"],
+  kullawada: [23595, "9fbbc0c84bb89db9"],
+  cueca: [24138, "1d702ad89df25dc6"],
+  saya: [11127, "0af9d3fc428f7402"],
+  cumbia: [16455, "43297632b77b260b"],
+  marinera: [24212, "4f6ef4e937436a48"],
+};
+
 describe("en la página de escucha", () => {
   it("con tambores suena lo mismo que antes de que hubiera estilos, número por número", () => {
     for (const id of RITMOS) {
-      const antes = contextoDeMentira(), ahora = contextoDeMentira(), { toca: perfil, trim } = muestraDe("tambores", id);
-      muestraPorPartes(antes.ctx, id)(Infinity);
+      const ahora = contextoDeMentira(), { toca: perfil, trim } = muestraDe("tambores", id);
       muestraPorPartes(ahora.ctx, id, perfil, true, trim)(Infinity);
       expect(trim).toBe(TABLAS[id].trim);
-      expect(ahora.eventos, id).toEqual(antes.eventos);
+      expect([ahora.eventos.length, createHash("sha256").update(ahora.eventos.join("\n")).digest("hex").slice(0, 16)], id).toEqual(ANTES_DE_LOS_ESTILOS[id]);
     }
   });
 

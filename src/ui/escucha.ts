@@ -25,7 +25,7 @@ import { seccionDeRitmos } from "./escucha-ritmos";
 import { conMotivo, conVoto, esDe, guardarRegistro, leerRegistro, porVolverAVotar, registroEnTexto, votoNuevo, type VotoDeRitmo } from "./escucha-registro";
 import { mandarTexto } from "./mandar";
 import "../sonidos/noche-del-salar";
-import { idiomaDeLaEscucha, nombreDeEtiqueta, nombreDeJuego, RITMOS_ESCUCHA, texto, type IdiomaEscucha } from "./escucha-textos";
+import { idiomaDeLaEscucha, nombreDeEtiqueta, nombreDeJuego, ritmoConEstilo, texto, type IdiomaEscucha } from "./escucha-textos";
 
 /**
  * La página de escucha: los ocho ritmos para escuchar y votar, sin prender nada en el sitio: ninguna música nueva suena en
@@ -543,10 +543,18 @@ export function montarEscucha(doc: Document): void {
       estilo: estiloDeLaDireccion(),
       otraVez: Object.fromEntries(LOS_ESTILOS.map((e) => [e, porVolverAVotar(almacen, e)])) as Record<Estilo, RitmoId[]>,
       escuchar: (r, e) => {
-        nombre = RITMOS_ESCUCHA[r].nombre;
+        nombre = ritmoConEstilo(lang, r, e);
         tocarRitmo(r, estado, e);
       },
-      cambiar: (e) => cambiarDeEstilo(e, estado),
+      cambiar: (e) => {
+        if (enVivo) nombre = ritmoConEstilo(lang, enVivo.ritmo, e);
+        cambiarDeEstilo(e, estado);
+        // Queda en la dirección: al recargar, o si el teléfono descartó la página, abre en el que eligió. Sin sumar un paso para el botón Atrás.
+        const aca = new URL(location.href);
+        if (e === "tambores") aca.searchParams.delete("estilo");
+        else aca.searchParams.set("estilo", e);
+        history.replaceState(history.state, "", aca);
+      },
       votar: (ritmo, va, e) => anotar(conVoto(registro, votoNuevo(ritmo, va, new Date().toISOString(), e))),
       decirPorQue: (ritmo, motivo, e) => anotar(conMotivo(registro, ritmo, motivo, e)),
       deshacer: (ritmo, e) => anotar(registro.filter((v) => !esDe(v, ritmo, e))),

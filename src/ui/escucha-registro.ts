@@ -37,6 +37,8 @@ export const esDe = (v: VotoDeRitmo, ritmo: RitmoId, estilo: Estilo = "tambores"
 const esDeHoy = (v: VotoDeRitmo): boolean => (v.version ?? 1) === (VERSIONES[v.ritmo] ?? 1);
 
 const CLAVE = "tinkazo.escucha.ritmos";
+/** Los votos de los estilos nuevos van aparte: una versión anterior de la página no sabe de estilos, y los tomaría por votos de los tambores. */
+const CLAVE_ESTILOS = `${CLAVE}.estilos`;
 
 const esVoto = (x: unknown): x is VotoDeRitmo => {
   if (!x || typeof x !== "object") return false;
@@ -47,15 +49,18 @@ const esVoto = (x: unknown): x is VotoDeRitmo => {
 /** Los votos con uno más, que reemplaza al que ese ritmo tenía en ese estilo. */
 export const conVoto = (votos: readonly VotoDeRitmo[], voto: VotoDeRitmo): VotoDeRitmo[] => [...votos.filter((v) => !esDe(v, voto.ritmo, voto.estilo)), voto];
 
-/** Todo lo guardado con forma de voto, uno por ritmo y estilo, también por una versión anterior. */
-function leerTodo(almacen: Storage | null): VotoDeRitmo[] {
+/** Lo que hay en un lugar, con forma de voto. */
+function leerDe(almacen: Storage | null, clave: string): VotoDeRitmo[] {
   try {
-    const x = JSON.parse(almacen?.getItem(CLAVE) ?? "[]") as unknown;
-    return Array.isArray(x) ? x.filter(esVoto).reduce<VotoDeRitmo[]>(conVoto, []) : [];
+    const x = JSON.parse(almacen?.getItem(clave) ?? "[]") as unknown;
+    return Array.isArray(x) ? x.filter(esVoto) : [];
   } catch {
     return [];
   }
 }
+
+/** Todo lo guardado, uno por ritmo y estilo, también por una versión anterior. */
+const leerTodo = (almacen: Storage | null): VotoDeRitmo[] => [CLAVE, CLAVE_ESTILOS].flatMap((c) => leerDe(almacen, c)).reduce<VotoDeRitmo[]>(conVoto, []);
 
 /** Los votos guardados que valen hoy. Lo que no tiene forma de voto, y lo que se votó por una versión anterior, no cuenta. */
 export const leerRegistro = (almacen: Storage | null): VotoDeRitmo[] => leerTodo(almacen).filter(esDeHoy);
@@ -71,7 +76,9 @@ export function guardarRegistro(almacen: Storage | null, votos: readonly VotoDeR
   try {
     if (!almacen) return false;
     const viejos = leerTodo(almacen).filter((v) => !esDeHoy(v) && !votos.some((x) => esDe(x, v.ritmo, v.estilo)));
-    almacen.setItem(CLAVE, JSON.stringify([...viejos, ...votos]));
+    const todos = [...viejos, ...votos], conTambores = (v: VotoDeRitmo): boolean => (v.estilo ?? "tambores") === "tambores";
+    almacen.setItem(CLAVE, JSON.stringify(todos.filter(conTambores)));
+    almacen.setItem(CLAVE_ESTILOS, JSON.stringify(todos.filter((v) => !conTambores(v))));
     return true;
   } catch {
     return false;

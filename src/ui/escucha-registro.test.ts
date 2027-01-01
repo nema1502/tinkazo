@@ -37,6 +37,24 @@ describe("los votos", () => {
 });
 
 describe("los votos por estilo", () => {
+  it("los de los estilos nuevos van aparte: una versión anterior de la página no los ve ni los pisa", () => {
+    const suyo = votoNuevo("saya", false, cuando, "8bits");
+    expect(guardarRegistro(localStorage, [...VOTOS, suyo])).toBe(true);
+    // Lo que lee esa versión, que no sabe de estilos y deja un voto por ritmo.
+    expect(JSON.parse(localStorage.getItem("tinkazo.escucha.ritmos")!)).toEqual(VOTOS);
+    localStorage.setItem("tinkazo.escucha.ritmos", JSON.stringify([VOTOS[0]]));
+    expect(leerRegistro(localStorage)).toEqual([VOTOS[0], suyo]);
+    // Al sacar el último no queda nada de él.
+    guardarRegistro(localStorage, VOTOS);
+    expect(leerRegistro(localStorage)).toEqual(VOTOS);
+  });
+
+  it("si lo de un estilo quedó roto, los votos con tambores siguen", () => {
+    guardarRegistro(localStorage, VOTOS);
+    localStorage.setItem("tinkazo.escucha.ritmos.estilos", "{roto");
+    expect(leerRegistro(localStorage)).toEqual(VOTOS);
+  });
+
   it("hay uno por ritmo y por estilo, y los guardados sin estilo son de los tambores", () => {
     const suyo = votoNuevo("saya", false, cuando, "8bits");
     expect(votoNuevo("saya", true, cuando)).toEqual({ ritmo: "saya", va: true, cuando });

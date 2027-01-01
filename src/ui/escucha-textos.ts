@@ -53,8 +53,8 @@ export const TEXTOS_ESCUCHA = {
     ritmoDeshacer: "Quitar mi voto",
     ritmoSinVoto: "Sin tu voto todavía",
     ritmoOtraVez: "Lo hicimos de nuevo. Escuchalo y volvé a votar.",
-    ritmoVotoVa: "Tu voto: va.",
-    ritmoVotoNo: "Tu voto: no va.",
+    ritmoVotoVa: "Tu voto, {estilo}: va.",
+    ritmoVotoNo: "Tu voto, {estilo}: no va.",
     ritmoFalta: "Falta mandarlo.",
     ritmoTocar: "Tocá para escuchar",
     ritmoVolver: "Volver a votar",
@@ -116,8 +116,8 @@ export const TEXTOS_ESCUCHA = {
     ritmoDeshacer: "Remove my vote",
     ritmoSinVoto: "No vote from you yet",
     ritmoOtraVez: "We made it again. Listen and vote once more.",
-    ritmoVotoVa: "Your vote: it is good.",
-    ritmoVotoNo: "Your vote: not this one.",
+    ritmoVotoVa: "Your vote, {estilo}: it is good.",
+    ritmoVotoNo: "Your vote, {estilo}: not this one.",
     ritmoFalta: "Not sent yet.",
     ritmoTocar: "Tap to listen",
     ritmoVolver: "Back to voting",
@@ -162,6 +162,10 @@ export const RITMOS_ESCUCHA: Readonly<Record<RitmoId, { nombre: string; es: stri
 
 /** Un texto de la página, en el idioma dado. */
 export const texto = (lang: IdiomaEscucha, clave: ClaveEscucha): string => TEXTOS_ESCUCHA[lang][clave];
+
+/** Un estilo adentro de una frase, en minúscula, y un ritmo con el suyo: `Taquirari, en 8 bits`. */
+export const estiloDicho = (lang: IdiomaEscucha, e: Estilo): string => texto(lang, ESTILOS_ESCUCHA[e]).toLowerCase();
+export const ritmoConEstilo = (lang: IdiomaEscucha, r: RitmoId, e: Estilo): string => `${RITMOS_ESCUCHA[r].nombre}, ${estiloDicho(lang, e)}`;
 
 /**
  * El idioma del que escucha: el de `?lang=`, y si no viene, el que ya eligió en el sitio (`tinkazo.lang`). Sin nada, español.

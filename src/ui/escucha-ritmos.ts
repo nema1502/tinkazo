@@ -2,7 +2,7 @@ import { RITMOS, type RitmoId } from "../ritmos/elegidos";
 import { LOS_ESTILOS, type Estilo } from "../ritmos/estilo";
 import type { Mandado } from "./mandar";
 import { esDe, MOTIVOS, type Motivo, type VotoDeRitmo } from "./escucha-registro";
-import { ESTILOS_ESCUCHA, RITMOS_ESCUCHA, texto, type ClaveEscucha, type IdiomaEscucha } from "./escucha-textos";
+import { estiloDicho, ESTILOS_ESCUCHA, ritmoConEstilo, RITMOS_ESCUCHA, texto, type ClaveEscucha, type IdiomaEscucha } from "./escucha-textos";
 
 /**
  * Los ocho ritmos arriba de todo en la página de escucha, con los tres estilos para elegir en cuál suenan: cada uno con su botón para oírlo, el voto a favor o en contra de un toque, el
@@ -54,7 +54,8 @@ export function seccionDeRitmos(doc: Document, o: OpcionesDeRitmos): HTMLElement
       if (e === estilo) return;
       estilo = e;
       for (const x of estilos.children) x.setAttribute("aria-pressed", String(x === b));
-      for (const pintar of cajas) pintar(ultimos);
+      // Las ocho tarjetas se pintan sin anunciarse: si no, un lector de pantalla las leería todas encima de lo que suena.
+      for (const pintar of cajas) pintar(ultimos, true);
       o.cambiar(e);
     });
     b.dataset.estilo = e;
@@ -72,7 +73,7 @@ export function seccionDeRitmos(doc: Document, o: OpcionesDeRitmos): HTMLElement
       aviso.textContent = como === "copy" ? t("registroCopiado") : como === null ? t("registroNoSalio") : "";
     });
   });
-  const cajas: ((votos: readonly VotoDeRitmo[]) => void)[] = [];
+  const cajas: ((votos: readonly VotoDeRitmo[], callada?: boolean) => void)[] = [];
   const alDia = (votos: readonly VotoDeRitmo[], guardado = true): void => {
     ultimos = votos;
     mandar.disabled = votos.length === 0;
@@ -100,8 +101,6 @@ export function seccionDeRitmos(doc: Document, o: OpcionesDeRitmos): HTMLElement
       mostrar(o.votar(r, false, estilo));
       motivos.hidden = false;
     });
-    va.setAttribute("aria-label", `${nombre}: ${t("ritmoVa")}`);
-    no.setAttribute("aria-label", `${nombre}: ${t("ritmoNoVa")}`);
     const deshacer = boton("deshacer", t("ritmoDeshacer"), () => {
       mostrar(o.deshacer(r, estilo));
       va.focus();
@@ -111,10 +110,14 @@ export function seccionDeRitmos(doc: Document, o: OpcionesDeRitmos): HTMLElement
       no.focus();
     })));
 
-    const pintar = (votos: readonly VotoDeRitmo[]): void => {
-      const mio = votos.find((v) => esDe(v, r, estilo));
+    const pintar = (votos: readonly VotoDeRitmo[], callada = false): void => {
+      const mio = votos.find((v) => esDe(v, r, estilo)), quien = ritmoConEstilo(o.lang, r, estilo);
+      va.setAttribute("aria-label", `${quien}: ${t("ritmoVa")}`);
+      no.setAttribute("aria-label", `${quien}: ${t("ritmoNoVa")}`);
       juego.href = `/?demo=race&lead=3&ritmo=${r}${estilo === "tambores" ? "" : `&estilo=${estilo}`}${o.lang === "en" ? "&lang=en" : ""}`;
-      cuenta.textContent = !mio ? t(o.otraVez?.[estilo].includes(r) ? "ritmoOtraVez" : "ritmoSinVoto") : `${t(mio.va ? "ritmoVotoVa" : "ritmoVotoNo")}${mio.mandado ? "" : ` ${t("ritmoFalta")}`}`;
+      const dice = !mio ? t(o.otraVez?.[estilo].includes(r) ? "ritmoOtraVez" : "ritmoSinVoto") : `${t(mio.va ? "ritmoVotoVa" : "ritmoVotoNo").replace("{estilo}", estiloDicho(o.lang, estilo))}${mio.mandado ? "" : ` ${t("ritmoFalta")}`}`;
+      cuenta.setAttribute("aria-live", callada ? "off" : "polite");
+      if (cuenta.textContent !== dice) cuenta.textContent = dice;
       caja.classList.toggle("con-un-no", mio?.va === false);
       deshacer.hidden = !mio;
       motivos.hidden = true;
