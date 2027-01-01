@@ -108,10 +108,12 @@ body[data-mundo-tele] #stand-sala #sala-qr-img { --q: min(74vw, 40dvh, 100dvh - 
 .mu-hay, .mu-llegaron { display: none; }
 body[data-mundo-tele] .mu-hay { grid-area: hay; display: block; margin: 0; padding: 4px 18px 6px; border-radius: 16px; background: var(--mu-vidrio); font-size: clamp(18px, 2.8vh, 32px); font-weight: 800; line-height: 1.1; }
 .mu-hay strong { display: inline-block; font-size: clamp(34px, 8vh, 92px); font-weight: 900; line-height: .95; letter-spacing: -.04em; vertical-align: -.08em; }
-body[data-mundo-tele] .mu-llegaron { grid-area: gente; align-self: stretch; justify-self: stretch; display: flex; flex-wrap: wrap; align-content: safe center; justify-content: center; gap: 10px; min-height: 0; margin: 0; padding: 0; overflow: hidden; list-style: none; }
+body[data-mundo-tele] .mu-llegaron { grid-area: gente; place-self: stretch; display: flex; flex-wrap: wrap; align-content: safe center; justify-content: center; gap: 10px; min-height: 0; margin: 0 0 -9px; padding: 0 0 9px; overflow: hidden; list-style: none; }
 .mu-llegaron li { display: grid; grid-template-columns: var(--l, 88px); justify-items: center; width: var(--l, 88px); }
 .mu-llegaron .mu-fig { width: var(--l, 88px); height: var(--l, 88px); }
-.mu-llegaron .mu-n { max-width: calc(var(--l, 88px) + 10px); height: auto; margin-top: 0; padding: 0 3px; font-size: clamp(16px, var(--l, 88px) * .11, 27px); line-height: 1.6; }
+.mu-llegaron .mu-n { max-width: calc(var(--l, 88px) + 10px); height: auto; margin-top: 0; padding: 0 3px; font-size: calc(var(--k, 1) * clamp(16px, var(--l, 88px) * .11, 27px)); line-height: 1.6; }
+/* Su segundo renglón usa el aire entre filas, y en la última el que hay debajo de la lista: el alto de cada una no cambia y entra la misma gente. */
+.mu-llegaron .mu-n.mu-dos { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; width: max-content; margin-bottom: -9px; padding: 0 1px 2px; white-space: normal; line-height: 1.05; letter-spacing: -.04em; }
 .mu-llegaron .mu-y-mas { display: block; align-self: center; padding: 12px 2px; border-radius: 16px; background: var(--mu-boton); color: var(--mu-boton-letra); font-size: clamp(16px, var(--l, 88px) * .2, 26px); font-weight: 900; line-height: 1.1; }
 body[data-mundo-tele] #stand-sala .ss-lado > .row { display: contents; }
 body[data-mundo-tele] #stand-sala #sala-abierta button { min-height: 50px; margin: 0; padding: 6px 14px; border: 0; border-radius: 14px; background: var(--mu-vidrio); color: var(--mu-tinta); box-shadow: 0 4px 0 var(--mu-sombra); font-family: inherit; font-size: 17px; font-weight: 800; line-height: 1.1; }

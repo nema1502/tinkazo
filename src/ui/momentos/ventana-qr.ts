@@ -1,11 +1,13 @@
 import { t } from "../../i18n";
+import { SE_ABRIO_CON_QR } from "../../sala/organizador-boton";
 import { cuidarLaVuelta } from "./foco-de-vuelta";
 import { crearMenuCentrado, ponerDato, renglonDeMenu, type MenuCentrado, type RenglonDeMenu } from "./menu-centrado";
 
 /**
  * Con QR, ¿Cómo se suman? (#626): las tres formas en que la gente se suma sola con un QR, juntas y a la vista desde la lista vacía:
  * Rondas de stand, Jugar en celulares y Equipos con cupón. Para quién es cada una lo dice su línea chica, a la vista también en el
- * celular. Las dos primeras no son un sorteo que queda: van juntas en un recuadro que lo dice una sola vez, Resultados sin guardar, en
+ * celular. La gente de un sorteo que cuenta se trae con Pegar o Luma, que están al lado del botón que abre esto: acá no se repiten. Las dos
+ * primeras no son un sorteo que queda: van juntas en un recuadro que lo dice una sola vez, Resultados sin guardar, en
  * naranja, el color de Prueba y del ejemplo. Cada renglón toca el botón de siempre. En el ejemplo no está. Nada de esto decide quién gana.
  */
 
@@ -83,6 +85,7 @@ export function crearVentanaDeQr(id: string, hoja: HTMLElement): VentanaDeQr {
       }
       sinGuardar.hidden = !stand.hay() && !celulares.hay();
       menu.abrir(desde);
+      document.dispatchEvent(new Event(SE_ABRIO_CON_QR));
     },
   };
 }
