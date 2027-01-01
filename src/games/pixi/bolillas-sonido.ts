@@ -1,24 +1,20 @@
-import { RODADO_CASI, type Datos } from "./bolillas-plan";
+import type { Datos } from "./bolillas-plan";
 import type { Categoria, Timbre } from "./kit/sonido";
 
 /**
- * Bolillas: el sonido de los choques, puro.
+ * Bolillas: el sonido de los tiros, puro.
  *
- * La escena pregunta, en cada cuadro, qué toca sonar a esta hora del plan. Cada turno de la cadena (S23) tiene
- * **dos golpes**: el toque blando de la mano de quien tira sobre **su** canica (un cristal suave, de evento) a la hora
- * `tMano`, y el clic fuerte de mi canica contra la del enemigo (clímax, con su brillo y su eco) a la hora `t`, más el
- * golpe seco del polvo cuando la golpeada cae en la tierra. Después, los tonos chicos que suben mientras la canica que
- * gana titila en la tiza. Todo es cosmético: nada de esto decide nada del sorteo, y la escena lo pasa por la voz del
- * kit (`k.sonido`), que nace muda cuando el estadio está en silencio (`isMuted`).
+ * La escena pregunta, en cada cuadro, qué toca sonar a esta hora del plan. Cada tiro tiene el ¡tink! del dedo y lo que pasa después: el
+ * clic fuerte de vidrio contra vidrio si saca a la otra, el roce si apenas la toca, el golpe seco en la tierra si entra al hoyo o si queda
+ * afuera. Quien se va recoge la suya y suena una nota, cada una un escalón más arriba, y con el golpe suenan todas juntas. En el final las
+ * dos ruedan por el borde, cada vez más despacio, y hay silencio antes de que una caiga. Nada de esto dice quién gana.
  *
- * Puro: sin audio y sin DOM, se prueba en Node (`bolillas-arte.test.ts`). Cada
- * evento lleva su clave única (la escena la suena una sola vez con
- * `sonido.una`) y sale con los grados y volúmenes de la casa
- * (`problemasDeTono` garantiza que la voz no los rechace).
+ * Todo es cosmético y pasa por la voz del kit (`k.sonido`), que nace muda cuando el estadio está en silencio. Sin audio y sin DOM: se prueba
+ * en Node (`bolillas-sonido.test.ts`). Cada evento lleva su clave única y sale con los grados y volúmenes de la casa (`problemasDeTono`).
  */
 
-/** Cuánto vive un evento: la escena lo suena una sola vez, la primera vez que lo ve. */
-export const VENTANA = 0.4;
+/** Cuánto vive un evento, en segundos del juego: la escena lo suena una sola vez, la primera vez que lo ve. */
+export const VENTANA = 0.25;
 
 /** Un sonido que la escena pasa a la voz del estadio. */
 export interface EventoSonoro {
@@ -32,72 +28,73 @@ export interface EventoSonoro {
   retrasoMs?: number;
 }
 
-/** El clic de cristal del impacto: agudo, corto, y se oye de verdad en un teléfono (clímax: la casa le da 0,08 a 0,12). */
+/** El dedo que resbala sobre el pulgar y larga la bolilla. */
+const TINK = { grado: 17, cat: "evento" as const, timbre: "triangle" as const, vol: 0.06, dur: 0.05 };
+/** El clic de vidrio contra vidrio: agudo, corto, y se oye de verdad en un teléfono. */
 const CLINK = { grado: 18, cat: "climax" as const, timbre: "square" as const, vol: 0.12, dur: 0.06 };
-/**
- * El toque de la mano sobre mi canica (S23): el primer golpe de la cadena, más blando, de evento, no de clímax, para
- * que el turno se oiga como lo que es: primero la mano, después el choque de verdad.
- */
-const TOQUE = { grado: 15, cat: "evento" as const, timbre: "triangle" as const, vol: 0.06, dur: 0.05 };
-/** El brillo de la chispa: el vidrio que se raspa, apenas después del clic, aún más agudo y más corto. */
+/** El brillo de la chispa, apenas después del clic, y su eco, más bajo: suena a lugar abierto y no a reloj. */
 const BRILLO = { grado: 20, cat: "climax" as const, timbre: "sawtooth" as const, vol: 0.12, dur: 0.045, retrasoMs: 22 };
-/** El eco del clic, apenas más bajo y después: suena a sala, no a tick de reloj. */
 const ECO = { grado: 13, cat: "evento" as const, timbre: "square" as const, vol: 0.05, dur: 0.05, retrasoMs: 55 };
+/** El golpe grave del choque: lo que hace sentir el peso. */
+const GOLPE = { grado: 2, cat: "climax" as const, timbre: "sine" as const, vol: 0.12, dur: 0.14 };
+/** El golpe seco en la tierra. */
+const TIERRA = { grado: 2, cat: "fondo" as const, timbre: "sine" as const, vol: 0.03, dur: 0.09 };
 
-/** El golpe seco de la canica cayendo en la tierra: bajo, blando, de fondo. */
-const CAE = { grado: 2, cat: "fondo" as const, timbre: "sine" as const, vol: 0.03, dur: 0.09 };
-
-/** Lo que tarda la canica en volver de la tiza a la mano de su dueño (el mismo de `tres/bolillas-3d-vuelos.ts`, que lo toma de acá). */
-export const VUELVE = 0.5;
-/** La nota de la canica que vuelve a la mano: la del turno `k`. Con el golpe suenan todas juntas, en escalera. */
+/** La nota de quien se va, la del número `k`. Con el golpe suenan todas juntas, en escalera. */
 export const gradoDe = (k: number): number => Math.min(20, 6 + k);
 const notaDe = (k: number) => ({ grado: gradoDe(k), cat: "evento" as const, timbre: "sine" as const, vol: 0.045, dur: 0.5 });
 
-/** El golpe grave del choque: lo que hace sentir el impacto en el cuerpo, no solo en el oído. */
-const GOLPE = { grado: 2, cat: "climax" as const, timbre: "sine" as const, vol: 0.12, dur: 0.14 };
+/** Cuántos golpecitos da el rodar por el borde, y lo que se calla antes de que una caiga, en segundos de verdad. */
+const VUELTAS = 9;
+export const SILENCIO = 0.3;
+/** En una tanda tiran muchos a la vez: suenan estos, uno atrás del otro. */
+const EN_TANDA = 5;
 
-/** El ritmo del titileo: un tono chico cada tanto, subiendo hasta que la canica se queda quieta. */
-const TITILA_PASO = 0.3;
-const TITILA_ARRANQUE = 0.15;
-/** Lo que se calla antes del golpe, en segundos: ahí no arranca ningún sonido. */
-const SILENCIO = 0.3;
+/** Todos los sonidos de la ronda, con la hora de cada uno. El mismo plan da siempre la misma lista. */
+export function sonidosDe(d: Pick<Datos, "tiros" | "tandas" | "final" | "E">): { t: number; ev: EventoSonoro }[] {
+  const out: { t: number; ev: EventoSonoro }[] = [], suena = (t: number, clave: string, como: Omit<EventoSonoro, "clave">): void => void out.push({ t, ev: { clave, ...como } });
+  let seFueron = 0;
+  d.tandas.forEach((y, k) => {
+    const son = Math.min(EN_TANDA, y.gente.length);
+    for (let i = 0; i < son; i++) {
+      suena(y.tTira + 0.05 * i * d.E, `tanda:${k}:${i}`, { ...TINK, grado: 15 + i });
+      suena(y.t - 0.04 * (son - i) * d.E, `caen:${k}:${i}`, TIERRA);
+    }
+    suena(y.t + 0.3 * d.E, `nota:${seFueron}`, notaDe(seFueron));
+    seFueron++;
+  });
+  d.tiros.forEach((x, i) => {
+    suena(x.tTira, `tink:${i}`, TINK);
+    if (x.como === "saca" || x.como === "vueltas") {
+      suena(x.t, `choque:${i}`, CLINK);
+      suena(x.t, `golpe:${i}`, GOLPE);
+      suena(x.t, `brillo:${i}`, BRILLO);
+      suena(x.t, `eco:${i}`, ECO);
+    } else {
+      if (x.como === "refilon") suena(x.t, `roce:${i}`, { ...TINK, grado: 19 });
+      if (x.como === "pica") suena(x.t - 0.06 * d.E, `piedra:${i}`, { ...TINK, grado: 12 });
+      suena(x.t, `tierra:${i}`, TIERRA);
+    }
+    if (x.seVa >= 0) {
+      suena(x.t + 0.5 * d.E, `nota:${seFueron}`, notaDe(seFueron));
+      seFueron++;
+    }
+  });
+  // Las que dan vueltas: un toque por vuelta, cada vez más espaciados y más bajos.
+  const { t, tCae } = d.final, desde = t + 0.45 * d.E, hasta = tCae - SILENCIO * d.E - 0.05 * d.E;
+  for (let j = 0; j < VUELTAS; j++) suena(desde + (hasta - desde) * (1 - (1 - j / VUELTAS) ** 0.6), `borde:${j}`, { grado: 15 - j, cat: "evento", timbre: "triangle", vol: 0.045, dur: 0.04 });
+  suena(tCae + 0.36 * d.E, "cae", GOLPE);
+  return out.sort((a, b) => a.t - b.t);
+}
 
-/** Cuánto rueda la canica que gana hasta su titileo: lo que fija `trayectoriaDe` en el plan. */
-const RODADO = RODADO_CASI;
+/** Cuántos se fueron en la ronda, para la escalera del golpe. */
+export const cuantasNotas = (d: Pick<Datos, "tiros" | "tandas">): number => d.tandas.length + d.tiros.filter((x) => x.seVa >= 0).length;
 
-/**
- * Lo que toca sonar en el segundo `t`, a partir de la lista del plan y del
- * interruptor del estadio (con el mudo puesto, no suena nada). Determinista:
- * la misma hora del mismo plan pide siempre los mismos sonidos.
- */
+const listas = new WeakMap<object, ReturnType<typeof sonidosDe>>();
+/** Lo que toca sonar en el segundo `t`. Con el estadio mudo, nada. */
 export function eventosDe(d: Datos, t: number, suena: boolean): EventoSonoro[] {
   if (!suena) return [];
-  const out: EventoSonoro[] = [];
-  d.tiros.forEach((tiro, i) => {
-    // La cadena tiene dos golpes (S23): el blando de la mano, antes, y el fuerte del vidrio contra vidrio.
-    if (t >= tiro.tMano && t < tiro.tMano + VENTANA) out.push({ clave: `mano:${i}`, ...TOQUE });
-    if (t >= tiro.t && t < tiro.t + VENTANA) {
-      out.push({ clave: `choque:${i}`, ...CLINK });
-      // El peso del choque: un golpe grave debajo del clic, para que se sienta el impacto.
-      out.push({ clave: `golpe:${i}`, ...GOLPE });
-      out.push({ clave: `brillo:${i}`, ...BRILLO });
-      out.push({ clave: `eco:${i}`, ...ECO });
-    }
-    // La caída, cuando la canica golpeada termina su vuelo en la tierra.
-    const cae = tiro.t + tiro.salida.vuelo;
-    if (t >= cae && t < cae + VENTANA) out.push({ clave: `cae:${i}`, ...CAE });
-    // Y cuando llega a la mano de su dueño, una nota: cada una, un escalón más arriba que la anterior. La que llegaría con el
-    // golpe encima no suena sola: el silencio de antes es del golpe, y ahí suenan todas juntas.
-    const llega = cae + VUELVE;
-    if (llega < d.duracion - SILENCIO && t >= llega && t < llega + VENTANA) out.push({ clave: `ataja:${i}`, ...notaDe(i) });
-  });
-  // Los tonos del titileo, cuando la canica que queda ya llegó a la tiza (el casi arranca rodando con el choque) y la otra ya
-  // cruzó: antes, el sonido diría cuál se queda. Y con un respiro antes del golpe: el último termina antes de los 0,3 s finales.
-  const ultimo = d.tiros.at(-1), titila = Math.max(d.casi.t + RODADO + TITILA_ARRANQUE, ultimo ? ultimo.t + ultimo.salida.vuelo : 0);
-  for (let j = 0; ; j++) {
-    const tt = titila + j * TITILA_PASO;
-    if (tt >= d.duracion - SILENCIO) break;
-    if (t >= tt && t < tt + TITILA_PASO) out.push({ clave: `titila:${j}`, grado: 8 + j, cat: "evento", timbre: "triangle", vol: 0.045, dur: 0.04 });
-  }
-  return out;
+  let xs = listas.get(d);
+  if (!xs) listas.set(d, (xs = sonidosDe(d)));
+  return xs.filter((x) => t >= x.t && t < x.t + VENTANA).map((x) => x.ev);
 }

@@ -1,12 +1,10 @@
 import type { Datos } from "../pixi/bolillas-plan";
 import { montaje, type EntradaBolillas } from "../tres/bolillas-3d";
-import { encuadrar, esParada, puestosEnRonda, type P3, type Toma } from "../tres/bolillas-3d-mira";
-import { CABEZA_DE } from "../tres/bolillas-3d-vuelos";
+import { CABEZA_DE, altoDe, enElBanco, encuadrar, esParada, type P3, type Toma } from "../tres/bolillas-3d-mira";
 import { cuantas, type ArmarLargada, type Zona } from "./tipos";
 
 /**
- * La largada de Bolillas: atardece en el Salar y cada quien está en su lugar, detrás del círculo de tiza, con su canica en las manos.
- * Todavía no tiró nadie.
+ * La largada de Bolillas: bajo el árbol, cada quien en el banco con su bolilla en la mano, y adelante el hoyo, vacío. Todavía no tiró nadie.
  */
 
 export const TOPE_BOLILLAS = 12;
@@ -15,17 +13,19 @@ export const RESPIRA = 0.05;
 
 /** Un juego que no empezó: nadie tira, nadie sale y no hay quien gane. */
 export const antesDeEmpezar = (n: number): Datos => {
-  const nunca = Infinity, quieta = { x: 0, y: 0 }, todos = Array.from({ length: n }, (_, i) => i);
+  const nunca = Infinity, todos = Array.from({ length: n }, (_, i) => i);
   return {
-    n, ganador: -1, ganadores: [], rival: -1, canicas: todos, posiciones: todos.map(() => quieta), entradas: todos.map(() => ({ t: nunca, desde: quieta })),
-    tGrilla: 0, orden: [], oleadas: [], tTroya: nunca, tiros: [], casi: { t: nunca, ganador: -1, slot: -1, desde: quieta, dir: quieta, titila: quieta }, duracion: nunca,
+    n, E: 1, ganador: -1, ganadores: [], rival: -1, finalistas: todos, tandas: [], tAchica: 0, tTroya: nunca, tiros: [], orden: [],
+    final: { quienes: [], t: nunca, tCae: nunca, pierde: -1, r: 0.2, a0: 0, gira: 0 },
+    // Ya están sentados desde antes: nadie llega ni levanta la suya.
+    estancias: todos.map((i) => [{ desde: -Infinity, donde: "banco", cual: i }]), caminos: todos.map(() => []), huecos: [], vinetas: [], duracion: nunca,
   };
 };
 
-/** La cámara de la carta: a ras de la sal, con todos adentro de la zona y el horizonte detrás de ellos. */
+/** La cámara de la carta: bajita, con todos adentro de la zona, tan grandes como entran. El hoyo queda adelante, más abajo, y los cerros detrás. */
 export function tomaDeLaCarta(w: number, h: number, zona: Zona, n: number): Toma {
-  const puntos = puestosEnRonda(n, esParada({ w, h })).flatMap((q): P3[] => [[q.x - 0.24 * q.alto, q.y, q.z], [q.x + 0.24 * q.alto, q.y + q.alto * (1.12 + RESPIRA), q.z]]);
-  return encuadrar({ w, h }, 8, 46, puntos, zona);
+  const parada = esParada({ w, h }), gente = enElBanco(n, parada, altoDe(n, parada)).flatMap((q): P3[] => [[q.x - 0.24 * q.alto, q.y, q.z], [q.x + 0.24 * q.alto, q.y + q.alto * (1.12 + RESPIRA), q.z]]);
+  return encuadrar({ w, h }, 13, 46, gente, zona);
 }
 
 export const largada: ArmarLargada = (o) => {

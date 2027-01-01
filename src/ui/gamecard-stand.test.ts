@@ -76,8 +76,8 @@ describe("la tarjeta de cómo se juega en el stand", () => {
     expect(leer("sapo", 1, true).regla).toBe("The frog that keeps the ring is picked and brings the rain.");
   });
 
-  it("en Bolillas salir es irse del círculo: quien sale sorteado es quien se queda, y la regla no lo dice al revés", () => {
-    for (const [l, cuantas, regla] of [["es", 1, "Queda la última canica en el círculo, y pinta todo el Salar."], ["es", 3, "Quedan las últimas canicas en el círculo."], ["en", 1, "The last marble in the circle is picked, and paints the whole salt flat."]] as const) {
+  it("en Bolillas quien sale sorteado es quien se queda en el hoyo, y la regla no lo dice al revés", () => {
+    for (const [l, cuantas, regla] of [["es", 1, "Sale quien tiene su bolilla en el hoyo cuando ya tiraron todos."], ["es", 3, "Salen quienes tienen su bolilla en el hoyo cuando ya tiraron todos."], ["en", 1, "Whoever has their marble in the hole after everyone shoots is picked."]] as const) {
       setLang(l);
       expect(leer("bolillas", cuantas, true).regla).toBe(regla);
     }

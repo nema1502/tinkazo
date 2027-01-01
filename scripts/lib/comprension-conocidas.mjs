@@ -15,7 +15,6 @@ export const CONOCIDAS = [
   ...letra(1080, 43, ["toborochi", "bolillas"]),
   adelante("pinata", 390, 0.692, 11.62, "con sesenta personas, en los primeros palos no entran todas las que siguen, ni con su cuerpo ni con su nombre"),
   ...[1080, 390].map((p) => adelante("toborochi", p, 0.861, 9.02, "cuando quedan dos flores no se lee el nombre de ninguna ni el contador")),
-  ...[1080, 390].map((p) => adelante("bolillas", p, 0.527, 5.88, "el nombre de quien salió se ve igual que el de quien sigue")),
 ];
 
 /** Cuánto puede moverse un número sin que cuente como peor: un punto de la parte, una muestra del tramo y el redondeo de la letra. */

@@ -20,7 +20,8 @@
  *
  * Las capas del estadio son siempre las mismas (src/games/pixi/stage.ts): el
  * cielo, la escena, la interfaz, los nombres de pasar lista y el cartel del
- * ganador. Se leen las tres del medio; el cartel solo dice cuándo se reveló.
+ * ganador. Se leen las tres del medio. Cuándo se reveló lo dice la marca
+ * `corona` que el estadio deja al sacar el cartel, no una capa.
  */
 import { crearReconocedor } from "./delatores-nombres.mjs";
 
@@ -113,7 +114,7 @@ export function grabador(cfg = {}) {
     const hijos = nodo.children;
     if (hijos) for (let k = 0; k < hijos.length; k++) recorrer(hijos[k], a, out, capa, contornos);
   }
-  // Las capas del estadio (fondo, escena, hud, fichas y cartel). La de los cartelitos del 3D va en el medio: se aparta, así cada una queda en su lugar.
+  // Las capas del estadio (fondo, escena, hud, fichas, nombres de quienes ganan, cartel y la palabra que grita el juego). La de los cartelitos del 3D va en el medio: se aparta, así cada una queda en su lugar.
   const lasCapas = () => app.stage.children.filter((c) => c.label !== "etiquetas");
   function foto(t) {
     const capas = lasCapas();
@@ -185,9 +186,9 @@ export function grabador(cfg = {}) {
         rec.siguen.push([r3(t), ...q]);
       }
     }
-    // Se sabe quién ganó cuando sale el cartel. Con la cara nueva no hay cartel en el estadio: la hora la dice la marca \`corona\`.
-    const podio = lasCapas()[4];
-    if (rec.revelado === null && (ds.corona !== undefined || (podio && podio.children.some((ch) => ch.visible)))) rec.revelado = r3(t);
+    // Se sabe quién ganó cuando sale el cartel, y esa hora la dice el estadio con la marca \`corona\`, con cartel o con la cara nueva. Por las
+    // capas no se puede saber: después del cartel va la de la palabra que un juego grita, que se prende mucho antes.
+    if (rec.revelado === null && ds.corona !== undefined) rec.revelado = r3(t);
     if (cuadro++ % CFG.cada === 0) foto(t);
   }
   const bombear = () => {

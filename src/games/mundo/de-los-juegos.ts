@@ -62,7 +62,7 @@ export const precargarRonda = (game: Game): Promise<void> => {
 };
 
 /** El mismo contexto que le arma `crearJuego` (`pixi/kit/crear.ts`) al plan: con la misma ronda, el mismo plan. */
-function contexto(id: string, textos: Textos, nombres: string[], ganadores: readonly number[], beacon: Beacon, rng: () => number): Contexto {
+function contexto(id: string, textos: Textos, nombres: string[], ganadores: readonly number[], beacon: Beacon, rng: () => number, apurado: boolean): Contexto {
   const idioma = getLang();
   return {
     nombres,
@@ -70,6 +70,7 @@ function contexto(id: string, textos: Textos, nombres: string[], ganadores: read
     ronda: beacon.randomness,
     rng,
     idioma,
+    apurado,
     txt(clave, ...args) {
       const v = textos[idioma][clave];
       if (typeof v === "function") return (v as (...a: readonly unknown[]) => string)(...args);
@@ -87,7 +88,7 @@ function contexto(id: string, textos: Textos, nombres: string[], ganadores: read
 const PASO_S = 0.1;
 /**
  * Desde cuándo un plan deja a la vista solo a quienes ganaron, y quiénes estaban justo antes. En el 3D ese rato tiene su escena (el ave
- * que alza vuelo, la canica que titila en la tiza). Acá no hay nada de eso: se veía a quien ganó 3 o 4 segundos antes del golpe. Null si
+ * que alza vuelo, las bolillas que dan vueltas por el borde del hoyo). Acá no hay nada de eso: se veía a quien ganó 3 o 4 segundos antes del golpe. Null si
  * eso no pasa, o si ganan todos.
  */
 function laUltimaSalida(siguen: (t: number) => readonly number[], ganadores: readonly number[], duracion: number): { t: number; estaban: readonly number[] } | null {
@@ -106,8 +107,8 @@ function laUltimaSalida(siguen: (t: number) => readonly number[], ganadores: rea
 const lineasDe = (plan: Plan<unknown>, hasta: number): LineaDelMundo[] =>
   plan.guion.filter((l) => l.texto !== undefined && l.t < plan.duracion && !(l.hecho?.tipo === "salio" && l.t >= hasta - 2 * PASO_S)).map((l) => ({ t: l.t, texto: l.texto as string | (() => string), calor: l.calor ?? 0.3, ...(l.palabra ? { palabra: true } : {}) }));
 
-/** `tope`: cuánto se espera el plan, en ms (`topeDelPlan`). Ya se pidió antes (`precargarRonda`). Si no llega, la ronda propia. */
-export async function rondaDelJuego(game: Game, nombres: string[], ganadores: readonly number[], beacon: Beacon, rng: () => number, tope: number = TOPE_DEL_PLAN): Promise<Ronda> {
+/** `apurado`: se eligió el ritmo Rápido. `tope`: cuánto se espera el plan, en ms (`topeDelPlan`). Ya se pidió antes (`precargarRonda`). Si no llega, la ronda propia. */
+export async function rondaDelJuego(game: Game, nombres: string[], ganadores: readonly number[], beacon: Beacon, rng: () => number, tope: number = TOPE_DEL_PLAN, apurado = false): Promise<Ronda> {
   const semilla = semillaDe(beacon.randomness);
   const propia = (): Ronda => rondaPropia(nombres.length, ganadores, semilla, textosDeLaRonda(getLang()));
   const traer = planDe(game);
@@ -115,7 +116,7 @@ export async function rondaDelJuego(game: Game, nombres: string[], ganadores: re
   try {
     const m = await conTope(traer(), tope, null);
     if (!m) return propia();
-    const ctx = contexto(juegoBase(game), m.textos, nombres, ganadores, beacon, rng), plan = m.plan(ctx);
+    const ctx = contexto(juegoBase(game), m.textos, nombres, ganadores, beacon, rng, apurado), plan = m.plan(ctx);
     const carrera = plan.siguen !== undefined;
     // Las dos últimas horas preguntadas: en cada cuadro se pregunta por ahora y por un rato después (`dudanEn`).
     const vistos = new Map<number, readonly number[]>();
