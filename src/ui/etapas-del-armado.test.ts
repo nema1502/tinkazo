@@ -128,8 +128,13 @@ describe("main.ts arma la herramienta por etapas y no repite las visuales suelta
 
   it("llama a las etapas con el sorteo y el toque de Sellar", () => {
     expect(main).toContain("lasEtapas(");
-    expect(main).toContain("armarLoVisual");
-    expect(main).toContain("armarLosMomentos");
+    expect(main).toContain("lasEtapas(elMundo ? [armarLaMesa] : [], enPlenoSorteo, alCambiarElToqueDeSellar, sigueEnSorteo);");
+    expect(main).toContain("\nif (!elMundo) armarLaMesa();");
+  });
+
+  it("la barra va en la cola detrás de la mesa: adelante se medía dos veces", () => {
+    expect(main.indexOf("laBarraDespues(iniciarBarra")).toBeGreaterThan(main.indexOf("const armado = lasEtapas("));
+    expect(main.indexOf("setTimeout(iniciarBarra)")).toBeGreaterThan(main.indexOf("const armado = lasEtapas("));
   });
 
   it("las visuales que se fueron a su archivo ya no se llaman en main.ts", () => {
