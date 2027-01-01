@@ -312,6 +312,74 @@ describe("si la compu se cansa a mitad de la piñata", () => {
   });
 });
 
+describe("en una pantalla parada, el lugar de quien ya tiene su dulce pasa a quien espera, a la vista de todos", () => {
+  const W = PARADA[0], nombres = lista(60), en = (t: number) => entrada(t, nombres, PARADA);
+  /** El show desde `desde` hasta `hasta`, cuadro por cuadro. */
+  const correr = (v: Vista, desde: number, hasta: number, mira: (t: number) => void = () => {}): void => { for (let q = Math.round(desde * 60); q <= Math.round(hasta * 60); q++) { v.vista.frame(en(q / 60)); mira(q / 60); } };
+
+  it.each(["alta", "media", "baja", "minima"] as const)("en %s, nadie aparece ni desaparece adentro de la pantalla, y a nadie se lo ve saltar de un lugar a otro", (nivel) => {
+    const v = vistaCon(nivel), estuvieron = new Set<number>();
+    let antes: ReturnType<typeof patio> | null = null, cabian = 0;
+    correr(v, 3.5, ABRE - 0.1, (t) => {
+      // La compu se cansa en el medio, y es lo mismo.
+      if (nivel === "media" && t === 7) v.bajar("minima");
+      const ahora = patio(v, nombres), adentro = (p: (typeof ahora)[number]): boolean => !!p && p.x > 0 && p.x < W;
+      ahora.forEach((p, i) => {
+        if (adentro(p)) estuvieron.add(i);
+        if (!antes) return;
+        const q = antes[i] ?? null;
+        if (!p || !q) expect(adentro(p) || adentro(q), `la persona ${i}, a los ${t.toFixed(2)} s`).toBe(false);
+        else expect(Math.hypot(p.x - q.x, p.pie - q.pie), `la persona ${i}, a los ${t.toFixed(2)} s`).toBeLessThan(36);
+      });
+      antes = ahora;
+      cabian = Math.max(cabian, ahora.filter(adentro).length);
+    });
+    const caben = { alta: 19, media: 19, baja: 15, minima: 10 }[nivel];
+    expect(cabian).toBeLessThanOrEqual(caben + 1);
+    expect(estuvieron.size).toBeGreaterThan(caben + 5);
+    v.soltar();
+  });
+
+  it("cuando ya quedan menos de las que entran, se ve a la mayoría de las que siguen, y sin los relevos no", () => {
+    const v = vistaCon("alta"), T = 11.6;
+    correr(v, 3.5, T);
+    const { sale } = en(T).ronda, siguen = nombres.flatMap((_, i) => ((sale[i] as number) < 0 ? [i] : [])), ve = patio(v, nombres), alEmpezar = vistaCon("alta");
+    alEmpezar.vista.frame(en(3.5));
+    const estaban = patio(alEmpezar, nombres);
+    expect(siguen.length).toBeLessThan(18);
+    // En esta prueba los dulces caen sin parar, de a seis por segundo. En el juego, con cada palo.
+    expect(2 * siguen.filter((i) => !ve[i]).length).toBeLessThanOrEqual(siguen.length);
+    expect(2 * siguen.filter((i) => !estaban[i]).length).toBeGreaterThan(siguen.length);
+    for (const x of [v, alEmpezar]) x.soltar();
+  });
+
+  it("si en el medio se pierde la placa, baja la calidad o gira la pantalla y vuelve, están las mismas y en los mismos lugares", () => {
+    const seguida = vistaCon("alta"), girada = vistaCon("alta"), horas = [6.2, 9.1, 11.3];
+    correr(seguida, 3.5, 5);
+    correr(girada, 3.5, 5);
+    for (const hasta of horas) {
+      correr(seguida, 5, hasta);
+      const esta = patio(seguida, nombres), otra = vistaCon("baja", "media");
+      girada.vista.frame(entrada(hasta - 0.5, nombres));
+      girada.vista.frame(en(hasta));
+      otra.vista.frame(en(hasta));
+      expect(cambiaron(patio(girada, nombres), esta), `al girar, a los ${hasta} s`).toEqual([]);
+      expect(cambiaron(patio(otra, nombres), esta), `sin la placa, a los ${hasta} s`).toEqual([]);
+      otra.soltar();
+    }
+    for (const v of [seguida, girada]) v.soltar();
+  });
+
+  it("no mueve ni rearma a quienes ya estaban, y si toda la gente entra, nadie se va", () => {
+    const v = vistaCon("alta"), pocas = vistaCon("alta"), quince = lista(15), malla = (() => { v.vista.frame(en(3.5)); return v.publico().uuid; })();
+    correr(v, 3.5, 11);
+    expect(v.publico().uuid).toBe(malla);
+    for (const t of [3.5, 6, 9, 13]) pocas.vista.frame(entrada(t, quince, PARADA));
+    expect(cuantas(pocas, quince)).toBe(15);
+    for (const x of [v, pocas]) x.soltar();
+  });
+});
+
 describe("si se pierde la placa de video y la vista se arma otra vez", () => {
   it("en el mismo show siguen las mismas personas, con el detalle de la calidad nueva", () => {
     const nombres = lista(60), v = vistaCon("alta");

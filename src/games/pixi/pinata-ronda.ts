@@ -59,6 +59,12 @@ export function repartir(n: number, pega: number, parada: boolean, tope: number)
   return out;
 }
 
+/** De quienes `esperan` su dulce, la primera persona después de `desde` en la lista, dando la vuelta. Sin nadie, −1. */
+export function siguienteEspera(esperan: (i: number) => boolean, n: number, desde: number): number {
+  for (let k = 1; k <= n; k++) if (esperan((desde + k) % n)) return (desde + k) % n;
+  return -1;
+}
+
 /* ------------------------------------------------------------------ los dulces */
 
 /** Cuánto tarda el dulce de alguien en llegar a sus manos: siempre antes del palo que sigue. */
@@ -225,6 +231,67 @@ export function cambioDePalo(lugar: Lugar | null, parada: boolean, at: number, t
 }
 /** Desde dónde, contado desde quien pegó, y cuánto salta quien viene del otro lado. */
 const POR_ENCIMA = { ancha: { desde: 135, salto: 290, peso: 300 }, parada: { desde: 112, salto: 250, peso: 230 } } as const;
+
+/* ------------------------------------------------------------------ el relevo, en una pantalla parada */
+
+/** Alguien que va por el patio, entre qué horas y a qué escala. */
+export interface Anda { v: Viaje; esc: number; desde: number; hasta: number }
+/** Quien ya tiene su dulce se va, a la vista de todos, y después entra quien esperaba su lugar. */
+export interface Relevo { va: Viaje; viene: Viaje }
+/**
+ * Los tiempos de un relevo, en segundos de juego: cuánto se queda con su dulce en las manos antes de irse, con cuánta diferencia se van juntas y cuántas como mucho, cuánto tarda en salir, cuánto en entrar quien sigue, en
+ * cuánto tiene que estar terminado desde que se decide, y cada cuánto se vuelve a probar si no hubo por dónde.
+ */
+export const RELEVO = { festeja: 0.35, juntas: 0.2, deAUna: 3, sale: 0.95, entra: 0.95, todo: 2.7, otraVez: 0.2 } as const;
+/**
+ * Si todavía se puede empezar un relevo cuando `quedan` personas sin su dulce, de `n` y con `estrellas` premios: con tres palos por delante hay casi tres segundos
+ * hasta la rotura, y quien entra llega a su lugar. Más cerca del final, ya no.
+ */
+export const hayTiempoDeRelevo = (quedan: number, estrellas: number, n: number): boolean => quedan > estrellas + 4 + n / 25;
+/** Por dónde se va y por dónde entra: las dos puntas quedan afuera de la pantalla, y quien espera para entrar no está en el camino de quien se va. */
+const AFUERA = { va: { x: 325, z: PASILLO.parada }, viene: { x: 285, z: -125 }, dobla: { x: 250, z: PASILLO.parada } } as const;
+/** Cada cuánto se mira si dos se tocan, y con cuánto aire: entre una mirada y la otra también se mueven. */
+const PASO_DE_LA_CUENTA = 0.0125, CON_AIRE = 1.1;
+
+/**
+ * Los relevos de un costado, decididos a la hora `en`: primero se van las que ya tienen su dulce, cada una desde que puede (`desde`), y por el mismo lado entran después
+ * las que siguen. Cada una va de un salto al pasillo, por encima de las filas de adelante, y corriendo afuera. Esperan lo que haga falta para no tocarse entre ellas ni
+ * a quienes `andan`. Van todas las que puedan, hasta `RELEVO.deAUna`, y que terminen en `RELEVO.todo`. Las demás, `null`: se prueba después.
+ */
+export function relevosDe(salen: readonly { lugar: Lugar; desde: number }[], en: number, andan: readonly Anda[]): (Relevo | null)[] {
+  for (let van = Math.min(RELEVO.deAUna, salen.length); van > 0; van--) {
+    const hechos = juntas(salen.slice(0, van), en, andan);
+    if (hechos.every(Boolean)) return salen.map((_, k) => hechos[k] ?? null);
+  }
+  return salen.map(() => null);
+}
+function juntas(salen: readonly { lugar: Lugar; desde: number }[], en: number, andan: readonly Anda[]): (Relevo | null)[] {
+  const fin = en + RELEVO.todo - RELEVO.entra, pasan = [...andan], pasillo = (l: Lugar): Punto => ({ x: l.x, y: 0, z: PASILLO.parada }), porEncima = (l: Lugar): Partial<Tramo> => ((salto) => (salto ? { salto, peso: 2 * salto } : {}))(SALTO.parada[l.fila] as number);
+  /** El primer viaje que no toca a nadie, saliendo entre `desde` y `fin`. */
+  const primero = (esc: number, desde: number, viaje: (t: number) => Viaje, otros: readonly Anda[]): Viaje | null => {
+    for (let t0 = desde; t0 <= fin + 1e-9; t0 += 0.05) {
+      const v = viaje(t0);
+      let libre = true;
+      for (let t = v.desde; libre && t <= v.desde + v.dura; t += PASO_DE_LA_CUENTA) libre = !otros.some((o) => t >= o.desde && t <= o.hasta && seTocan(v.a(t), esc * CON_AIRE, o.v.a(t), o.esc * CON_AIRE));
+      if (libre) return v;
+    }
+    return null;
+  };
+  const van = salen.map(({ lugar: l, desde }) => {
+    const v = primero(l.esc, desde, (t) => new Viaje(l, [{ a: pasillo(l), ...porEncima(l) }, { a: { x: Math.sign(l.x) * AFUERA.va.x, y: 0, z: AFUERA.va.z } }], t, RELEVO.sale), pasan);
+    if (v) pasan.push({ v, esc: l.esc, desde: v.desde, hasta: v.desde + v.dura });
+    return v;
+  });
+  return salen.map(({ lugar: l }, k) => {
+    const va = van[k], s = Math.sign(l.x);
+    if (!va) return null;
+    // Hasta que se va, la otra está en su lugar.
+    const viene = primero(l.esc, va.desde + 0.2, (t) => new Viaje({ x: s * AFUERA.viene.x, y: 0, z: AFUERA.viene.z }, [{ a: { x: s * AFUERA.dobla.x, y: 0, z: AFUERA.dobla.z } }, { a: pasillo(l) }, { a: { x: l.x, y: l.y, z: l.z }, ...porEncima(l) }], t, RELEVO.entra), [...pasan, { v: va, esc: l.esc, desde: -Infinity, hasta: va.desde }]);
+    if (!viene) return null;
+    pasan.push({ v: viene, esc: l.esc, desde: viene.desde, hasta: viene.desde + viene.dura });
+    return { va, viene };
+  });
+}
 
 /** Los lugares del medio, con la piñata ya abierta, de izquierda a derecha, y a qué escala. */
 export function enElMedio(m: number, parada: boolean): { xs: number[]; z: number; esc: number; ancho: number } {

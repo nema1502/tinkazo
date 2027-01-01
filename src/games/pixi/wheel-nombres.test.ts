@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { planNombres } from "../nombres";
-import { ANGOSTA, CON_LUZ, OJOS, ROZA, SE_ALEJA, SE_QUEDO, SE_RECONOCE, SIN_LUZ, caraDe, colitaDe, enSuBaranda, grandeEnSuBaranda, lugarDeLosNombres, lugarDelCartelito, nombreDeLosDemas, nombresDeLaGrada, nombresEncendidos, renglonesDeLaBaranda, seVeSuNombre, type Caja, type Cabeza } from "./wheel-nombres";
+import { ANGOSTA, CON_LUZ, OJOS, ROZA, SE_ALEJA, SE_QUEDO, SE_RECONOCE, SIN_LUZ, caraDe, colitaDe, enSuBaranda, grandeEnSuBaranda, lugarDeLosNombres, lugarDelCartelito, nombreDeLosDemas, nombresDeLaGrada, nombresEncendidos, renglonesDeLaBaranda, seNombraAlQueSenala, seVeSuNombre, type Caja, type Cabeza } from "./wheel-nombres";
 
 /** La letra de la regla en un celular, y un ancho parecido al de la letra de la casa. */
 const LETRA = 16, medir = (s: string): number => [...s].reduce((a, c) => a + (/[ijlt.,'I ]/u.test(c) ? 0.34 : /[mwMW]/u.test(c) ? 0.9 : 0.6) * LETRA, 0);
@@ -164,6 +164,21 @@ describe("los nombres encendidos crecen lo que entra", () => {
     expect(poner(gradas(200), [], SE_QUEDO).cajas).toEqual([]);
   });
 
+  it("quien va angostado para no pisar al de al lado recupera su ancho al encenderse, si entra, y si no sigue igual", () => {
+    const gente = gradas(200), con = (quienes: number[], entero: number) => nombresEncendidos(quienes.map((i) => ({ p: gente[i] as Cabeza, ancho: 60, entero, renglones: 1 })), gente, { letra: LETRA, pide: 1, sw: SW, aire: AIRE }).cajas;
+    const [solo] = con([1], 72);
+    expect(solo?.entero).toBe(true);
+    expect((solo?.x1 ?? 0) - (solo?.x0 ?? 0)).toBeCloseTo(72 + 2 * AIRE, 9);
+    // Con dos vecinas encendidas entra una entera, y nunca pisa a la otra.
+    for (const entero of [72, 110, 200]) {
+      const [a, b] = con([1, 2], entero);
+      if (!a || !b) throw new Error("faltan cajas");
+      expect(pisan(a, b), `${entero}`).toBe(false);
+    }
+    expect(con([1, 2], 130).some((c) => c.entero)).toBe(false);
+    expect(con([1], 60)[0]?.entero).toBeUndefined();
+  });
+
   it("dos vecinas premiadas no se pisan, van iguales y nunca más chicas que las demás", () => {
     for (const pide of [CON_LUZ, SE_QUEDO]) for (const [ancho, quienes] of [[60, [1, 2]], [87, [1, 2]], [87, [0, 1, 2, 3]], [60, [0, 3]], [87, [2, 3, 6, 7]]] as const) {
       const { crece, cajas } = poner(gradas(200), [...quienes], pide, ancho);
@@ -252,5 +267,14 @@ describe("dónde va el cartelito", () => {
     }
     expect(colitaDe(ana, { x0: 420, y0: f.y0 - 44, x1: 580, y1: f.y0 - 4 })).toBeNull();
     expect(SE_ALEJA.persona).toBeLessThan(1);
+  });
+});
+
+describe("cuándo se nombra al que señala la flecha", () => {
+  it("a dos gajos y medio por segundo o menos cada uno dura al menos 0,4 s, y a más no", () => {
+    expect(seNombraAlQueSenala(2.5)).toBe(true);
+    expect(seNombraAlQueSenala(1.5)).toBe(true);
+    expect(seNombraAlQueSenala(2.51)).toBe(false);
+    expect(seNombraAlQueSenala(3)).toBe(false);
   });
 });

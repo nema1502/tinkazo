@@ -1,7 +1,8 @@
 /**
- * Los toques de quien organiza con el ingreso propio, contados a mano paso por paso según el diseño (docs/ux.md). No es una medida:
- * nada de acá recorre la página, y si el flujo cambia hay que cambiar esta lista a mano. Cada paso es lo que la persona toca o lo
- * que el aparato le pide (el desbloqueo: huella, cara o clave).
+ * Los toques de quien organiza con el ingreso propio, paso por paso según el diseño (docs/ux.md). Cada paso es lo que la persona
+ * toca o lo que el aparato le pide (el desbloqueo: huella, cara o clave). El auditor de flujo mide la primera vez desde la portada
+ * y la cuenta lista y la lista vacía (`scripts/audit-flujo.mjs --toques`, que deja `toques.json` y compara con esta lista); los
+ * demás recorridos siguen contados a mano, y si el flujo cambia hay que cambiar esta lista a mano.
  *
  * La primera vez en un aparato, como queda con este cambio (`PRIMERA_VEZ`):
  * 1. Entrar y sortear gratis (la portada) o Entrar para sellar (la tecla): abre la ventana de entrar.
@@ -17,8 +18,9 @@
  * botón lo dibuja Google y no se puede tocar desde otro: falta dibujarlo ahí (con el desafío del servicio traído antes) o entrar por
  * redirección con un botón nuestro. Lo dice docs/ux.md, y lo sigue #639.
  *
- * Todos se cuentan con Pegar a la vista, desde 1100 px. En una ventana más angosta, también en un celular, la lista se abre antes con
- * Traé a tu gente (`TOQUE_EN_ANGOSTO`): un toque más en cada recorrido.
+ * Todos se cuentan con Pegar a la vista, desde 1100 px. En una ventana más angosta, también en una tableta y en un celular, la lista
+ * se abre antes con Traé a tu gente (`TOQUE_EN_ANGOSTO`): un toque más en cada recorrido. Medido: 6 y 2 en compu y 7 y 2 en tableta
+ * y celular la primera vez; 2 y 1 en compu y 3 y 1 en tableta y celular con la cuenta lista.
  *
  * Con la cuenta y el aparato listos: Pegar y Sellar, más el desbloqueo. Una vez por mes, si los sorteos que quedan no alcanzan y los
  * del mes están para pedir (`CON_LOS_DEL_MES_POR_PEDIR`), la tecla dice Recibir mis sorteos del mes antes de Sellar: un toque más, que

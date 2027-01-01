@@ -143,7 +143,8 @@ const soloFallos = args.includes("--solo-fallos");
 // Las pantallas de la llave de quien organiza (paquete F): su propio recorrido, en el armado local de la llave, contra un
 // portero y una red de mentira (`scripts/lib/auditoria-llave.mjs`). `--desplegador` imprime la cuenta de mentira que el armado
 // tiene que llevar en VITE_LLAVE_DESPLEGADOR. Con `--casos F1,F6` solo esos; `--sin-variantes` saltea las del autenticador.
-if (args.includes("--llave")) {
+// Con `--toques` cuenta los toques de la primera vez y con la cuenta lista en la pantalla del mundo (#639).
+if (args.includes("--llave") || args.includes("--toques")) {
   const { auditarLaLlave, DESPLEGADOR } = await import("./lib/auditoria-llave.mjs");
   if (args.includes("--desplegador")) {
     console.log(DESPLEGADOR);
@@ -151,13 +152,14 @@ if (args.includes("--llave")) {
   }
   const codigo = await auditarLaLlave({
     base,
-    out: opt("--out", "docs/capturas/flujo-llave"),
+    out: opt("--out", args.includes("--toques") ? "docs/capturas/flujo-toques" : "docs/capturas/flujo-llave"),
     vistas: quieren,
     temas: opt("--temas", "dark,light").split(",").filter(Boolean),
     casos: opt("--casos", "").split(",").filter(Boolean),
     variantes: !args.includes("--sin-variantes"),
     cdpPort: Number(process.env.CDP_PORT || 9222),
     servir: opt("--servir", ""),
+    toques: args.includes("--toques"),
   });
   process.exit(codigo);
 }

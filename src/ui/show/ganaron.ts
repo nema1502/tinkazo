@@ -180,6 +180,7 @@ export function acomodarLaTabla(lista: HTMLOListElement): void {
   const masAlto = (): number => Math.max(...lis.map((li) => (li.querySelector(".sg-dice") as HTMLElement).offsetHeight));
   const letra = (px: number): void => lista.style.setProperty("--l", `${px}px`);
   const piso = pisoDeLaLista(0), lejos = lista.classList.contains("sg-turnos") ? 0 : pisoDeLaLista(lis.length);
+  lista.style.removeProperty("--sg-nombre");
   lista.classList.remove("sg-apretada", "sg-dos", "sg-hay-mas");
   if (lista.classList.contains("sg-bloques") && W > 0) {
     lista.classList.remove("sg-en-lista");
@@ -252,6 +253,15 @@ export function acomodarLaTabla(lista: HTMLOListElement): void {
   if (sobra()) {
     letra(piso);
     lista.classList.add("sg-hay-mas");
+  }
+  // En el celular crece solo el nombre, no la figura ni el premio. Si ya se recorre, no alargar la lista.
+  const actual = parseFloat(lista.style.getPropertyValue("--l"));
+  if (chico && lis.length > 6 && lejos && actual < 22) {
+    const alto = Math.max(lista.clientHeight + 1, lista.scrollHeight);
+    const nombre = (px: number): void => lista.style.setProperty("--sg-nombre", `${px}px`);
+    const mayor = letraDeLaTabla(22, actual, (px) => (nombre(px), lista.scrollHeight <= alto));
+    if (mayor > actual) nombre(mayor);
+    else lista.style.removeProperty("--sg-nombre");
   }
 }
 

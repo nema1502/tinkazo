@@ -173,6 +173,9 @@ export function flechasA(f: FlechasDelShow, segs: number, t: number, desde: numb
   return f.corren.map((c) => (k >= 1 ? c : (c > segs / 2 ? c - segs : c) * k));
 }
 
+/** Las flechas que ya quedaron enteras sobre su gajo: mientras se están acomodando no señalan a nadie. */
+export const flechasEnteras = (flechas: readonly number[]): number[] => flechas.filter(Number.isInteger);
+
 /** Por dónde del último tramo se toma la foto del video, de 0 a 1: la rueda se arrastra y todavía le falta. */
 const FOTO_EN = 0.4;
 
