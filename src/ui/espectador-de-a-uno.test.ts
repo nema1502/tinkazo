@@ -17,6 +17,8 @@ const h = vi.hoisted(() => ({
   showALaPar: vi.fn((..._a: unknown[]): any => undefined),
   showDelEspectador: vi.fn((..._a: unknown[]): any => undefined),
   soltar: vi.fn(),
+  /** Ver de nuevo corre hasta que la prueba lo termina. */
+  repite: null as (() => void) | null,
 }));
 
 vi.mock("../sound", () => ({ beep: () => undefined, note: (n: number) => n, callarEfectos: () => undefined }));
@@ -28,7 +30,7 @@ vi.mock("../protocol/quicknet", async (orig) => ({
 }));
 vi.mock("../protocol/firma", () => ({ verifyRoundAsync: (...a: unknown[]) => h.verifyRoundAsync(...a) }));
 vi.mock("./draw", () => ({
-  verDeNuevo: () => undefined,
+  verDeNuevo: (_juego: undefined, listo: () => void) => void (h.repite = listo),
   showALaPar: (...a: unknown[]) => h.showALaPar(...a),
   showDelEspectador: (...a: unknown[]) => h.showDelEspectador(...a),
 }));
@@ -98,6 +100,7 @@ const releerSala = (d: Partial<DatosEspectador> = {}) =>
   vi.fn(async () => ({ ruta: ruta(datos(mostrados > 1 ? { l: mostrados, f: 1, ...d } : d)), n: mostrados, version: `"${mostrados}"`, cambia }));
 
 let alTerminar: ((conShow: boolean) => void) | null = null;
+let aMano = false;
 
 const abrir = (d: DatosEspectador, op: OpcionesDeLaVista = {}): boolean =>
   abrirEspectador(d, "es", { medir: async () => undefined, irA: () => undefined, azar: () => 0, leer: cadena(d.w), ancla: anclaA(), ref: null, ...op });
@@ -111,11 +114,15 @@ beforeEach(() => {
   mostrados = 1;
   cambia = true;
   alTerminar = null;
+  aMano = false;
+  localStorage.clear();
   h.showALaPar.mockImplementation(() => ({
     actualizar: () => undefined,
     cancelar: () => undefined,
-    jugar: (_conHora: unknown, fin: (conShow: boolean) => void) => {
-      alTerminar = fin;
+    jugar: (conHora: { horario: { retener?: boolean } }, fin: (conShow: boolean) => void) => {
+      // El de la sala lo termina la prueba. Los de los premios que siguen se ven enteros en el acto, salvo que la prueba los quiera mirar.
+      if (conHora.horario.retener || aMano) alTerminar = fin;
+      else fin(true);
     },
   }));
   document.body.innerHTML = `<div id="stadium" style="display:none"><button id="st-skip"></button></div>`;
@@ -233,6 +240,8 @@ describe("el celular de quien mira, con los premios de a uno", () => {
   it("quien escanea el QR del resultado también sabe cuáles salieron juntos", async () => {
     abrir(datos({ l: 3, y: 1, f: 1 }), { ref: null });
     await vi.advanceTimersByTimeAsync(NACE + 20_000 - Date.now());
+    alTerminar?.(true);
+    await vi.advanceTimersByTimeAsync(500);
     expect(app.drawn).toMatchObject({ revelados: 3, juntosDesde: 1 });
     expect(hayCadenaEnElShow()).toBe(true);
   });
@@ -257,6 +266,7 @@ describe("el celular de quien mira, con los premios de a uno", () => {
     const b = verTodos();
     expect(b?.textContent).toBe(t("espVerTodos"));
     b?.click();
+    await vi.advanceTimersByTimeAsync(500);
     expect(lugares()).toEqual([nombre(3, 0), nombre(3, 1), nombre(3, 2)]);
     expect(linea()).toBe(t("espFinSiguiente"));
     expect(verTodos()).toBeNull();
@@ -377,6 +387,7 @@ describe("el celular de quien mira, con los premios de a uno", () => {
     await vi.advanceTimersByTimeAsync(PROMETER_LOS_LUGARES_MS + 60_000);
     expect(despiertaPedida()).toBe(true);
     verTodos()?.click();
+    await vi.advanceTimersByTimeAsync(500);
     expect(despiertaPedida()).toBe(false);
   });
 
@@ -392,6 +403,7 @@ describe("el celular de quien mira, con los premios de a uno", () => {
   it("si todavía no leyó el enlace, no promete nada hasta su primera lectura, que sale enseguida (issue 632)", async () => {
     for (const [dice, texto] of [[false, EN_LA_SALA], [true, FALTAN_2]] as const) {
       document.querySelector(".espectador")?.remove();
+      localStorage.clear();
       cambia = dice;
       // Quien entra con el show por terminar: las lecturas de antes de la tarjeta ya pasaron.
       vi.setSystemTime(NACE + 20_000);
@@ -480,6 +492,7 @@ describe("el celular de quien mira, con los premios de a uno", () => {
     abrir(datos({ l: 2, f: 1 }), { ref: null });
     await vi.advanceTimersByTimeAsync(NACE + 20_000 - Date.now());
     alTerminar?.(true);
+    await vi.advanceTimersByTimeAsync(500);
     expect(lugares()).toEqual([nombre(3, 0), nombre(3, 1)]);
   });
 
@@ -499,6 +512,7 @@ describe("el celular de quien mira, con los premios de a uno", () => {
     abrir(datos({ l: 3, f: 1, y: 1 }), { ref: null });
     await vi.advanceTimersByTimeAsync(NACE + 20_000 - Date.now());
     alTerminar?.(true);
+    await vi.advanceTimersByTimeAsync(500);
     expect(app.drawn).toMatchObject({ revelados: 3, juntosDesde: 1 });
   });
 
@@ -511,6 +525,94 @@ describe("el celular de quien mira, con los premios de a uno", () => {
     alTerminar?.(true);
     expect(lugares()).toEqual([nombre(3, 0), nombre(3, 1), nombre(3, 2)]);
     expect(capa().querySelector("[data-compartir]")).not.toBeNull();
+  });
+});
+
+describe("cada premio con su show (#955)", () => {
+  /** Los shows que salieron acá: cuántos premios iban antes de cada uno, y si salieron juntos. */
+  const shows = (): unknown[] => h.showALaPar.mock.calls.map(([o]) => [(o as { antes?: number }).antes ?? 0, (o as { todos?: boolean }).todos === true]);
+
+  it("el segundo y el tercero no aparecen escritos: sale su juego, y recién cuando termina se lee quién lo ganó", async () => {
+    aMano = true;
+    abrir(datos(), { ref, releer: releerSala() });
+    await vi.advanceTimersByTimeAsync(NACE + 20_000 - Date.now());
+    alTerminar?.(true);
+    expect(lugares()).toEqual([nombre(3, 0)]);
+    mostrados = 3;
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect([shows(), lugares()]).toEqual([[[0, false], [1, false]], [nombre(3, 0)]]);
+    expect(resultado()).not.toContain(nombre(3, 1));
+    // Escape no saca de un show que corre.
+    dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    alTerminar?.(true);
+    await vi.advanceTimersByTimeAsync(500);
+    expect([shows().length, lugares()]).toEqual([3, [nombre(3, 0), nombre(3, 1)]]);
+    alTerminar?.(true);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(lugares()).toEqual([nombre(3, 0), nombre(3, 1), nombre(3, 2)]);
+    expect(capa().querySelector("[data-compartir]")).not.toBeNull();
+  });
+
+  it("si la sala muestra otro premio mientras corre Ver de nuevo, espera a que termine: no sale un juego encima de otro", async () => {
+    aMano = true;
+    h.repite = null;
+    abrir(datos(), { ref, releer: releerSala() });
+    await vi.advanceTimersByTimeAsync(NACE + 20_000 - Date.now());
+    alTerminar?.(true);
+    const boton = capa().querySelector<HTMLElement>("[data-otra-vez]");
+    boton?.click();
+    await vi.advanceTimersByTimeAsync(500);
+    const listo = h.repite as (() => void) | null;
+    expect(listo).not.toBeNull();
+    mostrados = 2;
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect([shows(), lugares().length]).toEqual([[[0, false]], 1]);
+    listo?.();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(shows()).toEqual([[0, false], [1, false]]);
+    // Y con ese juego por salir, Ver de nuevo no hace nada.
+    h.repite = null;
+    boton?.click();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(h.repite).toBeNull();
+    alTerminar?.(true);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(lugares()).toHaveLength(2);
+  });
+
+  it("quien escanea el QR del resultado ve los shows desde el principio, y al recargar ya no se repiten", async () => {
+    aMano = true;
+    vi.setSystemTime(NACE + 10 * 60_000);
+    abrir(datos({ l: 3 }), { ref: null });
+    await vi.advanceTimersByTimeAsync(3_000);
+    const [conHora] = [h.showALaPar.mock.results[0]?.value as { jugar: unknown }];
+    expect([shows(), lugares(), conHora !== undefined]).toEqual([[[0, false]], [], true]);
+    for (let n = 0; n < 3; n++) {
+      alTerminar?.(true);
+      await vi.advanceTimersByTimeAsync(500);
+    }
+    expect([shows(), lugares().length]).toEqual([[[0, false], [1, false], [2, false]], 3]);
+    document.querySelector(".espectador")?.remove();
+    app.frozen = app.drawn = null;
+    alTerminar = null;
+    abrir(datos({ l: 3 }), { ref: null });
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect([alTerminar, lugares().length]).toEqual([null, 3]);
+  });
+
+  it("los que la sala sacó juntos salen juntos, y si un show no puede salir acá cuenta tres antes de decirlo", async () => {
+    aMano = true;
+    abrir(datos(), { ref, releer: vi.fn(async () => ({ ruta: ruta(datos(mostrados > 1 ? { l: 3, f: 1, y: 1 } : {})), n: mostrados, version: "1", cambia })) });
+    await vi.advanceTimersByTimeAsync(NACE + 20_000 - Date.now());
+    alTerminar?.(true);
+    mostrados = 3;
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(shows()).toEqual([[0, false], [1, true]]);
+    alTerminar?.(false);
+    await vi.advanceTimersByTimeAsync(300);
+    expect([document.querySelector(".jv-tres")?.textContent, lugares().length]).toEqual(["3", 1]);
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect([document.querySelector(".jv-tres"), lugares().length]).toEqual([null, 3]);
   });
 });
 
@@ -549,10 +651,12 @@ describe("con premios distintos, del último al primero como la sala (issue #630
     abrir(datos({ z: PREMIOS, l: 2, f: 1 }), { ref: null, leer: conPremios(3) });
     await vi.advanceTimersByTimeAsync(NACE + 20_000 - Date.now());
     alTerminar?.(true);
+    await vi.advanceTimersByTimeAsync(500);
     expect(lugares()).toEqual([nombre(3, 1), nombre(3, 2)]);
     expect(resultado()).not.toContain(nombre(3, 0));
-    // Ver todos los premios los pone a todos, cada uno en su puesto.
+    // Ver todos los premios muestra su show, y después lo pone en su puesto.
     verTodos()?.click();
+    await vi.advanceTimersByTimeAsync(500);
     expect(lugares()).toEqual([nombre(3, 0), nombre(3, 1), nombre(3, 2)]);
   });
 });

@@ -50,6 +50,7 @@ vi.mock("../games/webgl", () => ({ hasWebGL: () => true }));
 import { bytesToHex, hexToBytes, randomnessOf, roundTime } from "../protocol/quicknet";
 import { listHash } from "../protocol/canonical";
 import { select } from "../protocol/select";
+import { anotarQueVi } from "../lo-que-vi";
 import { app, hayCadenaEnElShow, paceSeconds } from "../state";
 import { t } from "../i18n";
 import { ponerEtiquetas } from "../equipos/etiquetas";
@@ -106,6 +107,7 @@ const abrir = (d: DatosEspectador, op: OpcionesDeLaVista = {}): boolean =>
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date", "performance"] });
   vi.setSystemTime(NACE - 30_000);
+  localStorage.clear();
   for (const f of [h.fetchRound, h.showALaPar, h.showDelEspectador, h.jugar, h.cancelar, h.actualizar, h.soltar]) f.mockReset();
   h.verifyRoundAsync.mockReset().mockResolvedValue(true);
   h.fetchRound.mockResolvedValue({ round: R, signature: h.firma });
@@ -167,7 +169,7 @@ describe("el celular a la par de la sala", () => {
     const llegada = performance.now() - 400;
     expect(await resultado).toEqual({ terminaEn: llegada + 5_600 });
     expect(juegoTrasLaLlegada(true, true)).toBe(5.6);
-    expect(jugado?.horario).toEqual({ inicio: llegada + 5_600, retener: true, alcanzar: true });
+    expect(jugado?.horario).toEqual({ inicio: llegada + 5_600, retener: true, alcanzar: true, dura: segundosDelJuego(paceSeconds("normal"), true) });
     // El número es el del ancla: no se pidió otra vez. Los ganadores, calculados con el protocolo.
     expect(h.fetchRound).not.toHaveBeenCalled();
     expect(app.drawn?.winners).toEqual(ganadores());
@@ -304,6 +306,19 @@ describe("sin show en el celular (menos movimiento, sin el motor nuevo)", () => 
     await vi.advanceTimersByTimeAsync(fin - performance.now() - 200);
     expect(capa().querySelector(".espectador-ganadores")).toBeNull();
     await vi.advanceTimersByTimeAsync(400);
+    // No aparece de golpe: antes cuenta tres (#955).
+    expect([capa().querySelector(".espectador-ganadores"), capa().querySelector(".jv-tres")?.textContent]).toEqual([null, "3"]);
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(capa().querySelector(".espectador-ganadores")).not.toBeNull();
+  });
+
+  it("quien escanea con todo terminado, si acá el show no sale, no espera otra vez lo que dura: cuenta tres y lo ve (#955)", async () => {
+    vi.setSystemTime(NACE + 10 * 60_000);
+    h.virtual = performance.now() - 10 * 60_000;
+    abrir(datos());
+    await vi.advanceTimersByTimeAsync(3_000);
+    alTerminar?.(false);
+    await vi.advanceTimersByTimeAsync(4_000);
     expect(capa().querySelector(".espectador-ganadores")).not.toBeNull();
   });
 
@@ -315,6 +330,36 @@ describe("sin show en el celular (menos movimiento, sin el motor nuevo)", () => 
     expect(capa().querySelector(".espectador-ganadores")).toBeNull();
     await vi.advanceTimersByTimeAsync(20_000);
     expect(capa().querySelector(".espectador-ganadores")).not.toBeNull();
+  });
+});
+
+describe("quien recarga después de haberlo visto (#955)", () => {
+  it("ve lo que salió en el acto, aunque la sala todavía no lo haya guardado y la cadena no conteste, y se puede ir", async () => {
+    anotarQueVi(datos(), [0]);
+    vi.setSystemTime(NACE + 90_000);
+    let contesta = false;
+    const irA = vi.fn();
+    abrir(datos(), { irA, leer: async () => (contesta ? registro({ grabado: true }) : Promise.reject(new Error("rpc caído"))) });
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(h.jugar).not.toHaveBeenCalled();
+    expect(capa().querySelector(".espectador-ganadores")?.textContent).toContain(NOMBRES[ganadores()[0] ?? 0]);
+    expect(capa().querySelector("[data-otra-vez]")).not.toBeNull();
+    // El comprobante, cuando lo ve guardado.
+    expect(capa().querySelector("[data-compartir]")).toBeNull();
+    contesta = true;
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(capa().querySelector("[data-compartir]")).not.toBeNull();
+    dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    expect(irA).toHaveBeenCalledTimes(1);
+  });
+
+  it("si lo grabado es otra cosa, lo que había se saca de la vista y se dice", async () => {
+    anotarQueVi(datos(), [0]);
+    vi.setSystemTime(NACE + 90_000);
+    abrir(datos(), { leer: cadena(NACE + 10_000, [(ganadores()[0] ?? 0) === 0 ? 1 : 0]) });
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(capa().textContent).toContain(t("espNoCoincide"));
+    expect(capa().querySelector(".espectador-ganadores")).toBeNull();
   });
 });
 

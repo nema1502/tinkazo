@@ -4,7 +4,7 @@ import { esSorteoDeCampana } from "../campana/en-curso";
 import { conQuienOrganiza, juntarAlEvento, nombreDelEvento, yaNoVaASuPagina } from "../evento-ahora/cual";
 import { esLineaDePersona } from "../campana/forma-persona";
 import { T, getLang, onLangChange, t, type Dict } from "../i18n";
-import { CUENTA_SECONDS, LCOLORS, app, conCuenta, currentPace, params, playableGame, classicPlayable, juegoQueSeJuega, motorNuevo, forceMotion, setMiraEnSuCelular, hayCadenaEnElShow, setShowJunto, setCardSeconds, setLugarDelShow, setNumerosDelShow, setRepeticion, setShowGate, setYaContaron, skipMotion, skippedForReducedMotion, type Beacon, type Drawn, type Frozen, type Game } from "../state";
+import { CUENTA_SECONDS, LCOLORS, app, conCuenta, currentPace, params, playableGame, classicPlayable, juegoQueSeJuega, motorNuevo, forceMotion, setMiraEnSuCelular, hayCadenaEnElShow, setShowJunto, setCardSeconds, setLugarDelShow, setNumerosDelShow, setRepeticion, setShowGate, setYaContaron, skipMotion, skippedForReducedMotion, showTranquilo, type Beacon, type Drawn, type Frozen, type Game } from "../state";
 import { enEnsayo, enStand, faroDeStand, sinGrabar } from "../ensayo-modo";
 import { beep, note, sonidoDelJuego } from "../sound";
 import { QUICKNET, bytesToHex, fetchRound, hexToBytes, randomnessOf, roundTime, roundUrl } from "../protocol/quicknet";
@@ -3067,6 +3067,7 @@ function abrirTarjeta(
  * del show (`show/`), y su escena no le guarda el lugar.
  * `extra.juntos`: los lugares (desde cero) de cada uno de `winners`, si en este juego salen varios premios de un sorteo que los podía
  * mostrar de a uno (#809): todos, o los que faltaban. La tarjeta dice cuántos ganan y el cartel, qué se lleva cada quien.
+ * `extra.sinNombrar`: quien mira no vio ganar a los de `anteriores` (#955): tampoco los muestra la ruleta, que juega sin ellos.
  */
 function playGame(
   names: string[],
@@ -3075,7 +3076,7 @@ function playGame(
   finish: () => void,
   orden: boolean,
   previa: Previa | null = null,
-  extra: { conHora?: { horario: Horario; avisos: Avisos } | null; espectador?: boolean; lugar?: number; anteriores?: readonly number[]; lugares?: readonly number[]; juntos?: readonly number[]; sinResultado?: boolean; sinJuego?: boolean } = {},
+  extra: { conHora?: { horario: Horario; avisos: Avisos } | null; espectador?: boolean; lugar?: number; anteriores?: readonly number[]; lugares?: readonly number[]; juntos?: readonly number[]; sinResultado?: boolean; sinJuego?: boolean; sinNombrar?: boolean } = {},
 ): void {
   // Lo del video se corre antes de que se vea nada: también con Siguiente premio y Ver de nuevo, y si gana sin juego (#748).
   if (import.meta.env.VITE_VIDEO_DESCARGA !== "0") avisarQueEmpiezaElJuego();
@@ -3104,7 +3105,7 @@ function playGame(
   // La ruleta del motor nuevo es la excepción: quien ya ganó queda en la rueda, apagado y con su medalla, y la rueda nunca
   // amaga ni se traba en su gajo (`wheel-lugares.ts`). Los demás juegos lo cuentan sin quienes ya ganaron.
   // Con los que faltan todos juntos lleva una flecha por premio, y tampoco lleva a quienes ya ganaron.
-  const delShow = pixi && game === "wheel" && !extra.juntos ? { names, winners } : sinAnteriores;
+  const delShow = pixi && game === "wheel" && !extra.juntos && !extra.sinNombrar ? { names, winners } : sinAnteriores;
   setShowJunto(extra.juntos && anteriores.length ? { ganan: winners.length, juegan: sinAnteriores.names.length } : null);
   // El juego que cuenta este resultado (el último, si se ve de nuevo con otro): quien lo mira desde su celular ve el mismo.
   if (app.drawn) {
@@ -3138,7 +3139,7 @@ function playGame(
   // los demás caminos juegan sin lugar.
   setLugarDelShow(
     extra.lugar !== undefined
-      ? { lugar: extra.lugar, anteriores: [...anteriores], ...(app.drawn ? { total: app.drawn.winners.length } : {}), ...(extra.lugares ? { lugares: [...extra.lugares] } : {}) }
+      ? { lugar: extra.lugar, anteriores: extra.sinNombrar ? [] : [...anteriores], ...(app.drawn ? { total: app.drawn.winners.length } : {}), ...(extra.lugares ? { lugares: [...extra.lugares] } : {}) }
       : null,
   );
   // Con todos en un juego desde el principio no salió ninguno antes: van del primero al último, como en el comprobante.
@@ -3232,8 +3233,9 @@ function playGame(
       .then((m) => (seArma() ? m.mundoShow(game, sinAnteriores.names, sinAnteriores.winners, beacon, fin) : undefined))
       .catch(sinShow);
   };
-  // El juego en 3D (docs/motores.md) se arma mientras la tarjeta está arriba y espera en la compuerta.
-  if (!pixi) {
+  // El juego en 3D (docs/motores.md) se arma mientras la tarjeta está arriba y espera en la compuerta. En su celular, a quien pidió menos
+  // movimiento le toca el mundo quieto (#955).
+  if (!pixi || showTranquilo()) {
     elMundo();
     return;
   }
@@ -3679,7 +3681,7 @@ export function replayAnimation(): void {
  * el historial, el comprobante ni la cadena, y no revela nada otra vez. Sin `juego`, con el de ahora (es la
  * repetición de "Ver la animación igual"). Un show a la vez (`replaying`); al terminar, el foco vuelve a quien lo pidió.
  */
-export function verDeNuevo(juego?: Game): void {
+export function verDeNuevo(juego?: Game, alTerminar?: () => void): void {
   // En un Amigo secreto no hay repetición: el juego muestra el orden, y el orden es el reparto (issue #99, S4).
   const { frozen, drawn } = app;
   if (!frozen || !drawn || replaying || esDeAmigo()) return;
@@ -3706,6 +3708,7 @@ export function verDeNuevo(juego?: Game): void {
     queueMicrotask(() => {
       document.dispatchEvent(new Event("tinkazo:destapar"));
       if (volverA && volverA.isConnected && volverA.offsetParent !== null) volverA.focus({ preventScroll: true });
+      alTerminar?.();
     });
   };
   // Con premios distintos y de a uno (issue #630), como los vio la sala: un show por lugar, del último al primero.
@@ -3897,8 +3900,9 @@ export interface ShowALaPar {
  * `antes`: cuántos shows de este sorteo ya vio la sala (`juntos/celular.ts`). Juega el que sigue, sin quienes ya ganaron,
  * como `siguientePremio`. Necesita el resultado en `app.drawn`. Sin esto, el primero.
  * `todos`: en ese show salen todos los premios que faltan (#809), o todos los del sorteo si la sala no los muestra de a uno.
+ * `sinNombrar`: quien mira no vio ganar a alguno de los de antes (#955). Juega igual, sin ellos, y nada dice quiénes fueron.
  */
-export function showALaPar(o: { personas: number; premios: number; orden: boolean; resultado: Promise<{ terminaEn: number } | undefined>; conTarjeta?: boolean; deAUno?: boolean; premio?: string; antes?: number; todos?: boolean }): ShowALaPar {
+export function showALaPar(o: { personas: number; premios: number; orden: boolean; resultado: Promise<{ terminaEn: number } | undefined>; conTarjeta?: boolean; deAUno?: boolean; premio?: string; antes?: number; todos?: boolean; sinNombrar?: boolean }): ShowALaPar {
   setMiraEnSuCelular(true);
   setResultadoDeTurnos(o.orden);
   const deAUno = o.deAUno === true && o.premios > 1;
@@ -3915,6 +3919,7 @@ export function showALaPar(o: { personas: number; premios: number; orden: boolea
     if (!yaGanaron.length || !app.frozen || (primero === null && !juntos)) return { personas: o.personas, yaGanaron: [] };
     const nombres = paraMostrar(app.frozen.names);
     const delShow = showSinGanadores(nombres, (juntos ?? [primero ?? 0]).map((k) => app.drawn?.winners[k] ?? 0), yaGanaron).names;
+    if (o.sinNombrar) return { personas: delShow.length, yaGanaron: [] };
     return { personas: delShow.length, ...quienesYaGanaron(nombres, yaGanaron, delShow, seCuentaPorPersona(app.frozen.names, modesVisible())) };
   })();
   const { personas: enElShow, ...quienes } = placa;
@@ -3952,6 +3957,7 @@ export function showALaPar(o: { personas: number; premios: number; orden: boolea
         conHora,
         espectador: true,
         sinResultado: true,
+        sinNombrar: o.sinNombrar === true,
         ...(primero !== null || juntos ? { ...(juntos ? { juntos } : { lugar: (primero ?? 0) + 1 }), anteriores: yaGanaron, ...(vistos.length ? { lugares: vistos.map((k) => k + 1) } : {}) } : {}),
       });
     },

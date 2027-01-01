@@ -3,6 +3,8 @@ import { esc } from "../dom";
 import { t } from "../i18n";
 import { mensajeDeAusencia } from "../lista-avisar";
 import { mandarTexto } from "../ui/mandar";
+import { nombreDePersona } from "../participaciones";
+import type { Salio } from "./pizarra";
 import { sinNumero, tocayos } from "./tocayos";
 
 /**
@@ -35,6 +37,8 @@ export interface Recuerdo {
   sellado?: string;
   /** Las rondas en que ganó alguien de su mismo nombre, y ya lo sabe. */
   dichos?: number[];
+  /** Lo que ganó en sorteos que acá no se vieron, hasta que se lo diga (#955). Solo lo suyo. */
+  porContar?: Salio[];
 }
 /** Los lugares que ganó alguien en un sorteo, y los premios de ese sorteo como se sellaron. */
 export type SusLugares = Required<Pick<Recuerdo, "lugares" | "sellado">>;
@@ -102,6 +106,28 @@ export function anotarQueSeLeDijo(noche: string, ronda: number): void {
   try {
     const r = JSON.parse(localStorage.getItem(GUARDADO) ?? "null") as Recuerdo | null;
     if (r?.noche === noche && !yaSeLeDijo(noche, ronda)) localStorage.setItem(GUARDADO, JSON.stringify({ ...r, dichos: [...(Array.isArray(r.dichos) ? r.dichos : []), ronda] }));
+  } catch {
+    /* sin almacenamiento, dura lo que la página */
+  }
+}
+
+/** Lo que ganó y acá todavía no vio: si recarga, o si la sala ya va dos sorteos más adelante, igual se entera. */
+export function porContar(noche: string): Salio[] {
+  try {
+    const r = JSON.parse(localStorage.getItem(GUARDADO) ?? "null") as Recuerdo | null;
+    return r?.noche === noche && Array.isArray(r.porContar) ? r.porContar.filter((d) => Array.isArray(d?.g) && typeof d.r === "number") : [];
+  } catch {
+    return [];
+  }
+}
+/** De cada uno queda lo que salió con ese nombre, y con ninguno más. */
+export function anotarPorContar(noche: string, nombre: string, ds: readonly Salio[]): void {
+  const suyo = (n: string): boolean => sinNumero(nombreDePersona(n)) === sinNumero(nombreDePersona(nombre));
+  try {
+    const { porContar: antes, ...r } = JSON.parse(localStorage.getItem(GUARDADO) ?? "null") as Recuerdo;
+    if (r.noche !== noche || r.nombre !== nombre || (!ds.length && !antes)) return;
+    const quedan = ds.map((d) => ({ ...d, g: d.g.filter(([, n]) => suyo(n)), n: (d.n ?? []).filter(suyo) }));
+    localStorage.setItem(GUARDADO, JSON.stringify({ ...r, ...(quedan.length ? { porContar: quedan } : {}) }));
   } catch {
     /* sin almacenamiento, dura lo que la página */
   }

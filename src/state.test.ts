@@ -83,13 +83,19 @@ describe("skipMotion", () => {
       expect([s.skipMotion(), s.skippedForReducedMotion(), s.motionReduced()]).toEqual([false, false, true]);
     });
 
-    it("el celular de quien mira respeta lo que eligió su dueño, y volver a la sala lo suelta", async () => {
+    it("en el celular de quien mira va la versión tranquila, también sin la cara nueva, y volver a la sala lo suelta (#955)", async () => {
       const s = await load();
       vi.stubGlobal("matchMedia", media(true));
       s.setMiraEnSuCelular(true);
-      expect(s.skipMotion()).toBe(true);
+      expect([s.skipMotion(), s.showTranquilo()]).toEqual([false, true]);
+      vi.stubEnv("VITE_MUNDO", "0");
+      expect([s.skipMotion(), s.showTranquilo()]).toEqual([false, true]);
       s.setMiraEnSuCelular(false);
-      expect(s.skipMotion()).toBe(false);
+      expect([s.skipMotion(), s.showTranquilo()]).toEqual([true, false]);
+      // Quien no pidió menos movimiento ve el de siempre.
+      vi.stubGlobal("matchMedia", media(false));
+      s.setMiraEnSuCelular(true);
+      expect(s.showTranquilo()).toBe(false);
     });
 
     it("?instant=1 salta igual, y sin la variable todo es como antes", async () => {

@@ -124,3 +124,13 @@
 @keyframes mundo-gira { to { transform: rotate(1turn); } }
 @keyframes mundo-golpe { from { transform: scale(0.2); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 @keyframes mundo-cae { from { transform: translateY(0) rotate(0); } to { transform: translateY(108vh) rotate(3turn); } }
+
+/* En su propio celular, quien pidió menos movimiento lo ve quieto (#955): quien sale se apaga en su lugar, quien ganó aparece, y nada salta, tiembla
+   ni gira. La pantalla de la sala no: ahí el festejo es de todos los que miran (`showTranquilo`). */
+.stadium .mundo-tranquilo :is(.mundo-cuerpo, .mundo-sombra, .mundo-figuras, .mundo-rayos), .stadium .mundo-tranquilo .mundo-figuras .mundo-fig, .mundo-tranquilo .mundo-duerme::after { animation: none; }
+.mundo-tranquilo :is(.mundo-suelo, .mundo-polvo, .mundo-papel) { display: none; }
+.mundo-tranquilo :is(.mundo-pista, .mundo-p, .mundo-cuerpo) { transition: none; }
+.mundo-tranquilo .mundo-sale:not(.mundo-duerme) .mundo-cuerpo { animation: mundo-apaga 0.65s ease-in both; }
+.mundo-tranquilo :is(.mundo-podio, .mundo-cartel) { animation: mundo-entra 0.6s ease-out both; }
+.mundo-tranquilo .mundo-palabra { animation-name: mundo-dicha; }
+@keyframes mundo-dicha { 0%, 100% { opacity: 0; } 15%, 82% { opacity: 1; } }
