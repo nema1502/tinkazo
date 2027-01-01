@@ -80,9 +80,25 @@ const ES = {
   volver: "Volver",
 } as const;
 
-export type ClaveDeLaEntrada = keyof typeof ES;
+/** Lo que se dice si se pidió la huella para entrar y no salió (#557): qué botón tocar. Aparte, para que viaje solo con su bandera. */
+const ES_HUELLA = {
+  huellaNoSalio: "Esta vez no salió. Tocá Google.",
+  huellaNoSalioOtra: "Esta vez no salió. Entrá como la primera vez.",
+  huellaSacada: "Con esa ya no se entra. Tocá Google.",
+  huellaFaltaGoogle: "Ya casi. Tocá Google una vez más y la próxima entrás directo.",
+} as const;
+const EN_HUELLA: Readonly<Record<keyof typeof ES_HUELLA, string>> = {
+  huellaNoSalio: "It did not work this time. Tap Google.",
+  huellaNoSalioOtra: "It did not work this time. Sign in the way you did the first time.",
+  huellaSacada: "That one no longer opens your account. Tap Google.",
+  huellaFaltaGoogle: "Almost there. Tap Google once more and next time you go straight in.",
+};
+export const TEXTOS_DE_LA_HUELLA = { es: ES_HUELLA as Readonly<Record<keyof typeof ES_HUELLA, string>>, en: EN_HUELLA };
 
-const EN: Readonly<Record<ClaveDeLaEntrada, string>> = {
+type ClaveDeSiempre = keyof typeof ES;
+export type ClaveDeLaEntrada = ClaveDeSiempre | keyof typeof ES_HUELLA;
+
+const EN: Readonly<Record<ClaveDeSiempre, string>> = {
   tEntrar: "Sign in and meet your character",
   tMotivo: "Sign in to seal your list",
   g1: "Up to {n} free draws a month",
@@ -157,12 +173,12 @@ const EN: Readonly<Record<ClaveDeLaEntrada, string>> = {
 };
 
 /** Las que cuentan sorteos, dichas en eventos, si el servicio cuenta el evento entero como uno. */
-const CON_EVENTOS: Readonly<Record<"es" | "en", Partial<Record<ClaveDeLaEntrada, string>>>> = {
+const CON_EVENTOS: Readonly<Record<"es" | "en", Partial<Record<ClaveDeSiempre, string>>>> = {
   es: { g1: "Hasta {n} eventos gratis al mes", cupon: "Suma eventos a tu cuenta." },
   en: { g1: "Up to {n} free events a month", cupon: "It adds events to your account." },
 };
 
-export const TEXTOS_DE_LA_ENTRADA = { es: ES as Readonly<Record<ClaveDeLaEntrada, string>>, en: EN, conEventos: CON_EVENTOS };
+export const TEXTOS_DE_LA_ENTRADA = { es: ES as Readonly<Record<ClaveDeSiempre, string>>, en: EN, conEventos: CON_EVENTOS };
 
 /** Cuántos se reciben gratis cada mes en este armado, el mismo número que dicen las páginas. `null` si no se prometen. */
 const cadaMes = (): number | null => {
@@ -173,6 +189,10 @@ const cadaMes = (): number | null => {
 export const claveDeLoGratis = (): "g1" | "g1Prueba" => (cadaMes() === null ? "g1Prueba" : "g1");
 
 export function tx(clave: ClaveDeLaEntrada): string {
-  const l = getLang() === "en" ? "en" : "es", dice = (hablaDeEventos() ? CON_EVENTOS[l][clave] : undefined) ?? TEXTOS_DE_LA_ENTRADA[l][clave];
+  if (import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") {
+    const dice = TEXTOS_DE_LA_HUELLA[getLang() === "en" ? "en" : "es"][clave as keyof typeof ES_HUELLA];
+    if (dice) return dice;
+  }
+  const l = getLang() === "en" ? "en" : "es", dice = (hablaDeEventos() ? CON_EVENTOS[l][clave as ClaveDeSiempre] : undefined) ?? TEXTOS_DE_LA_ENTRADA[l][clave as ClaveDeSiempre];
   return clave === "g1" ? dice.replace("{n}", String(cadaMes() ?? "")) : dice;
 }

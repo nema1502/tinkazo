@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
-import { TEXTOS_LLAVE, textoDeLaLlave, type ClaveDeLaLlave } from "./textos";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { CON_HUELLA_LLAVE, TEXTOS_LLAVE, textoDeLaLlave, type ClaveDeLaLlave } from "./textos";
 
 /**
  * Los textos de la llave: las reglas de escritura del sitio (docs/marca.md, Cómo se escribe), las palabras que la persona no
@@ -12,6 +12,34 @@ const EN = TEXTOS_LLAVE.en;
 const CLAVES = Object.keys(ES) as ClaveDeLaLlave[];
 const IDIOMAS = ["es", "en"] as const;
 const huecos = (texto: string): string[] => [...texto.matchAll(/\{(\w+)\}/gu)].map((m) => m[1] ?? "").sort();
+
+describe("los textos de la llave cuando la huella también abre la puerta", () => {
+  afterEach(() => vi.unstubAllEnvs());
+  const claves = Object.keys(CON_HUELLA_LLAVE.es) as ClaveDeLaLlave[];
+
+  it("las mismas claves y los mismos huecos en los dos idiomas, con las reglas de siempre", () => {
+    expect(Object.keys(CON_HUELLA_LLAVE.en)).toEqual(claves);
+    for (const k of claves) for (const l of IDIOMAS) {
+      const t = CON_HUELLA_LLAVE[l][k] ?? "";
+      expect(huecos(t), `${l} ${k}`).toEqual(huecos(TEXTOS_LLAVE[l][k]));
+      expect(t, `${l} ${k}`).not.toMatch(/[;«»"“”—–·→←!¡]|passkey|firma|token|\bred\b|network/iu);
+      if (l === "en") expect(t, k).toMatch(/^[\x20-\x7e]+$/u);
+    }
+  });
+
+  it("no alargan la pantalla de preparar: ocupan lo mismo o menos que los de siempre", () => {
+    for (const k of claves.filter((x) => x.startsWith("llP0"))) for (const l of IDIOMAS) expect((CON_HUELLA_LLAVE[l][k] ?? "").length, `${l} ${k}`).toBeLessThanOrEqual(TEXTOS_LLAVE[l][k].length + 4);
+  });
+
+  it("salen solo con la bandera, y en piloto solo en el navegador con su marca", () => {
+    expect(textoDeLaLlave("llPanelCompu", "es")).toBe(ES.llPanelCompu);
+    vi.stubEnv("VITE_HUELLA_ENTRA", "piloto");
+    expect(textoDeLaLlave("llPanelCompu", "es")).toBe(ES.llPanelCompu);
+    vi.stubEnv("VITE_HUELLA_ENTRA", "1");
+    for (const k of claves) for (const l of IDIOMAS) expect(textoDeLaLlave(k, l)).toBe(CON_HUELLA_LLAVE[l][k]);
+    expect(textoDeLaLlave("llAhoraNo", "es")).toBe(ES.llAhoraNo);
+  });
+});
 
 describe("los textos de la llave", () => {
   it("las mismas claves en los dos idiomas y en el mismo orden, todas con ll", () => {

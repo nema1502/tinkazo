@@ -31,7 +31,8 @@ const NO_HACE_FALTA: Readonly<Record<string, readonly RegExp[]>> = {
   "solo cuenta con una lista puesta, y con la herramienta abierta": [/^tinkazo\.falta-una-parte$/],
   "acompaña a la marca del stand, que sí se mira": [/^tinkazo\.stand-de-guia$/],
   "es de la carga: dice que esta pestaña ya volvió a cargarse sola, y no hay nada que mostrar": [/^tinkazo\.se-curo$/],
-  "es el principio con que se arman otras": [/^tinkazo\.$/],
+  "es el principio con que se arman otras, o con que se arma lo que firma la llave al entrar": [/^tinkazo\.$/, /^tinkazo\.entrar\.v1$/],
+  "es la marca del piloto de entrar con la huella, que la portada mira sola": [/^tinkazo\.huella\.piloto$/],
 };
 
 const raiz = resolve(import.meta.dirname, "..");

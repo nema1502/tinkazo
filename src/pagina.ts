@@ -16,6 +16,7 @@ import { cargaElCobro } from "./cobro-en-la-pagina";
 import { fijarElTema } from "./tema-forzado";
 import { esconderLaEntradaDeEquipos } from "./equipos/entrada-en-pagina";
 import { hayIngresoPropioGuardado, ingresoPropioEnLaPagina } from "./ui/ingreso-guardado";
+import { CLAVE_DEL_PILOTO_DE_LA_HUELLA } from "./entrar-con-la-huella/bandera";
 
 /**
  * Las páginas de lectura: precios, juegos, historia y seguridad.
@@ -91,8 +92,24 @@ function montarLaCuenta(): void {
         /* sin almacenamiento, la herramienta tiene su propio "Entrar" */
       }
     });
+    if (import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") chip.addEventListener("click", alEntrarConLaHuella);
   }
   lado.appendChild(chip);
+}
+/** Con la huella a la vista (#557), se pide en este mismo toque, y después se abre la herramienta (`entrar-con-la-huella/desde-una-pagina.ts`). */
+function alEntrarConLaHuella(e: MouseEvent): void {
+  const a = e.currentTarget as HTMLAnchorElement;
+  if (!(import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  // En piloto, solo el navegador que tiene su marca. Si vale todavía lo mira la pieza.
+  if (import.meta.env.VITE_HUELLA_ENTRA === "piloto" && !localStorage.getItem(CLAVE_DEL_PILOTO_DE_LA_HUELLA)) return;
+  e.preventDefault();
+  if (a.ariaBusy) return;
+  a.ariaBusy = "true";
+  const toque = performance.now();
+  void cargaOpcional(import("./entrar-con-la-huella/desde-una-pagina").then((m) => m.entrarDesdeUnaPagina(toque))).then(() => {
+    a.ariaBusy = null;
+    location.assign(a.href);
+  });
 }
 initMenuMas();
 // Con el registro de equipos apagado, Sorteo para eventos no ofrece su botón.
