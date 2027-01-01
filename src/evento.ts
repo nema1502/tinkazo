@@ -868,8 +868,14 @@ function traerVolverAVer(): Promise<void> {
 /** En el juego, a quien no se le puede leer el nombre se lo llama por su lugar en la lista, y a una cuenta, corta. */
 const comoSeVe = (nombre: string, lugar: number): string => (ES_CUENTA.test(nombre) ? shortAddress(nombre) : filaVisible(nombre, lugar));
 
-/** El show del sorteo `i`, si cerró: con los juegos que dice el enlace y, si no dice ninguno que sirva, con uno de la casa. */
+/** El show del sorteo `i`, con la marca que trae el enlace. */
 function showDelSorteo(i: number): SorteoAVer | null {
+  const show = showSinMarca(i);
+  return show && logoDelEnlace ? { ...show, logo: logoDelEnlace } : show;
+}
+
+/** El show del sorteo `i`, si cerró: con los juegos que dice el enlace y, si no dice ninguno que sirva, con uno de la casa. */
+function showSinMarca(i: number): SorteoAVer | null {
   const f = filas[i], s = entran[i];
   if (!volverAVer || !s || !f || f.repetido || !seSabe(f)) return null;
   const { ganan, suplentes } = repartoDe(f.r), r = { ...f.r, ganadores: ganan, nombres: f.r.nombres.map(comoSeVe) }, premio = elPremio(f, s);

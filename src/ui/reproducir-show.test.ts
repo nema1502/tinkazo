@@ -21,6 +21,9 @@ vi.mock("./show/enganche", async (de) => ({
   pantallaDelShow: () => ({ empieza: motor.empieza, termina: motor.termina, tarjeta: () => undefined }),
 }));
 
+const pieza = vi.hoisted(() => vi.fn((llama: Element | null) => llama?.after(Object.assign(document.createElement("span"), { className: "logo-pieza" }))));
+const pancarta = vi.hoisted(() => vi.fn(async () => undefined));
+vi.mock("./show/pancarta", () => ({ pancartaDe: pancarta, enLaEsquina: pieza }));
 const { reproducir, adelantar } = await import("./reproducir-show");
 const { anotarCierre, cerrarElShow } = await import("../games/en-hora");
 const { toggleSound, isMuted } = await import("../sound");
@@ -432,4 +435,32 @@ it("arrancado sin ningún toque, Atrás lo cierra igual donde el navegador lo av
   await otra;
   Reflect.deleteProperty(navigator, "userActivation");
   vi.unstubAllGlobals();
+});
+
+it("la marca que trae el comprobante va en su show, en la pancarta y en la esquina, y al cerrar no queda ni puesta ni guardada. Sin ella, no se pide nada", async () => {
+  // Que se vio sí queda anotado, sin nada de la marca.
+  const { LOGO_DE_PRUEBA } = await import("../logo-guardado"), loGuardado = (): string => JSON.stringify({ ...localStorage, "tinkazo.shows-vistos": "" }), guardado = loGuardado();
+  motor.pixi.mockImplementation((_g, _n, _w, _b, fin) => {
+    fin();
+    return true;
+  });
+  pancarta.mockClear();
+  await reproducir([sorteo]);
+  expect(pieza).not.toHaveBeenCalled();
+  expect(pancarta).not.toHaveBeenCalled();
+  // En la esquina, por si en esa pantalla la pancarta no entra.
+  let enLaEsquina = false;
+  motor.pixi.mockImplementation((_g, _n, _w, _b, fin) => {
+    setTimeout(() => {
+      enLaEsquina ||= document.querySelector(".rep-arriba .st-brand + .logo-pieza") !== null;
+      fin();
+    }, 20);
+    return true;
+  });
+  await reproducir([{ ...sorteo, logo: LOGO_DE_PRUEBA }, sorteo]);
+  expect(enLaEsquina).toBe(true);
+  expect(pieza).toHaveBeenCalledOnce();
+  await vi.waitFor(() => expect(pancarta.mock.calls).toEqual([[LOGO_DE_PRUEBA], [LOGO_DE_PRUEBA], [LOGO_DE_PRUEBA], [null], [null], [null], [null]]));
+  expect(document.querySelector(".logo-pieza")).toBeNull();
+  expect(loGuardado()).toBe(guardado);
 });

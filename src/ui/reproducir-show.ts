@@ -1,5 +1,7 @@
 import "../iconos.css";
 import "./reproducir-show.css";
+import { cargaOpcional } from "../carga-opcional";
+import type { Logo } from "../logo";
 import type { Revision } from "../protocol/verificacion";
 import { anotarQueVioElShow, claveDelShow } from "../shows-vistos";
 import { app, CUENTA_SECONDS, conCuenta, forceMotion, forzarRitmo, hayCadenaEnElShow, motionReduced, setCardSeconds, setLugarDelShow, setNumerosDelShow, setShowGate, setShowJunto, setYaContaron, skipMotion, type Beacon, type Frozen, type Game, type Pace } from "../state";
@@ -41,6 +43,8 @@ export interface SorteoAVer {
   readonly premio: string;
   /** Quienes quedaron de suplentes, por su puesto en la lista: el final los nombra aparte. */
   readonly suplentes?: readonly number[];
+  /** La marca de quien puso los premios, si el comprobante la trae: va donde fue en su sorteo. */
+  readonly logo?: Logo | null;
   /** El enlace no dice con qué juego se vio: es uno que se eligió acá, y no se dice que sea una repetición. */
   readonly elegido?: boolean;
   /** Cuánto dura el show de la sala, si el enlace lo dice. */
@@ -197,6 +201,9 @@ function vigilar(salida: Salida): () => void {
 }
 /** Atrás cierra la repetición en vez de irse de la página. Uno solo: el paso que sobra se gasta después de cerrar. */
 let atras: AtrasCierra | null = null, cerrarLaDeAhora: (() => void) | null = null;
+
+/** Lo de la marca que trae el comprobante. Baja solo con una, y si no baja el show es el de siempre. */
+const conSuMarca = (hacer: (m: typeof import("./show/pancarta")) => void): void => void cargaOpcional(import("./show/pancarta").then(hacer));
 
 /** Lo más que se espera para saber la hora de verdad. */
 const ESPERA_DE_LA_HORA_MS = 4000;
@@ -384,6 +391,8 @@ export async function reproducir(sorteos: readonly SorteoAVer[], sonido: AudioCo
   const arriba = loDeArriba(cerrar), freno = frenarElToqueDeMas(), primero = sorteos[0];
   // Se pregunta mientras el show baja, así no lo demora.
   const laHora = funcion && primero ? horaSinPasarse().catch(() => null) : null;
+  const conLogo = sorteos.some((s) => s.logo), elLogo = primero?.logo;
+  if (elLogo) conSuMarca((m) => m.enLaEsquina(arriba.querySelector(".st-brand"), elLogo));
   // Antes que la tarjeta y la escena, que con esas teclas saltan o cierran solo lo suyo.
   const conTeclas = (e: KeyboardEvent): void => {
     // En chico el teclado es de la página (`show-en-chico.ts`).
@@ -567,6 +576,8 @@ export async function reproducir(sorteos: readonly SorteoAVer[], sonido: AudioCo
       app.drawn = { beacon, winners: [...r.ganadores] };
       vieneUnShow(r.nombres);
       for (const escena of plan) {
+        // Lista antes del golpe, como en la herramienta (`logo-sorteo.ts`).
+        if (conLogo) conSuMarca((m) => void m.pancartaDe(s.logo ?? null));
         salida.ultimo = s === sorteos[sorteos.length - 1] && escena === plan[plan.length - 1];
         await jugar(s, escena, vistos, beacon, salida, funcion !== null && (!funcion.pedida || chico !== null), empezado(), aLaPar);
         // En chico no hay ninguna escena que esperar, y quién ganó sale en la página en ese mismo cuadro, sin que el lugar se vea vacío.
@@ -590,6 +601,7 @@ export async function reproducir(sorteos: readonly SorteoAVer[], sonido: AudioCo
     else if (tapada) await pasar(destapar);
     else hoja.sacar();
     setTimeout(freno.soltar, TOQUE_DE_MAS_MS);
+    if (conLogo) conSuMarca((m) => void m.pancartaDe(null));
     delete body.dataset.showMomento;
     if (conElMundo === undefined) delete body.dataset.mundo;
   }
