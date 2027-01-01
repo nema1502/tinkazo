@@ -40,6 +40,17 @@ export function conSuNumero(nombre: string): (string | HTMLElement)[] {
   return [`${partes.slice(0, -2).join(" ")} `, nodo("i", "sg-junto", partes.slice(-2).join(" "))];
 }
 
+/**
+ * Lo que mide de verdad una palabra, contado en letras como las que entran con `--largo`: la hoja da 145 partes del ancho para repartir entre las letras, y las mayúsculas
+ * anchas de MOSQUERA piden más. Cero si acá no se puede medir.
+ */
+function letrasQueOcupa(lapiz: CanvasRenderingContext2D | null, palabra: string): number {
+  if (!lapiz) return 0;
+  lapiz.font = `900 100px ${getComputedStyle(document.body).getPropertyValue("--sg-letra") || "system-ui, sans-serif"}`;
+  // Las letras van apenas más juntas (`letter-spacing` en show.css).
+  return 1.455 * (lapiz.measureText(palabra).width / 100 - 0.015 * palabra.length);
+}
+
 /** Hasta cuántos van arriba de su bloque. Con más, la lista. */
 const TOPE_DE_BLOQUES = 24;
 /** Lo más angosta que es la pregunta de No está cuando sale arriba de un nombre: con menos, sus dos botones van en dos renglones y tapa más. En una pantalla que no llega, lo que hay (`show.css`). */
@@ -53,7 +64,7 @@ export function tablaDeGanadores(ganadores: readonly Ganador[], op: { turnos?: b
   // El orden importa: el lector dice el número de cada renglón.
   lista.setAttribute("role", "list");
   // Todos con su muñeco. Si a alguien le falta, el lugar de cada quien lo ocupa su premio hasta que llegan (`munecosEnLaTabla`).
-  const munecos = vanLosMunecos(ganadores.map((g) => g.clave));
+  const munecos = vanLosMunecos(ganadores.map((g) => g.clave)), lapiz = document.createElement("canvas").getContext("2d");
   for (const [i, g] of ganadores.entries()) {
     const li = nodo("li"), figura = nodo("span", "sg-quien"), dice = nodo("div", "sg-dice");
     li.style.setProperty("--i", String(Math.min(i, 24)));
@@ -86,6 +97,9 @@ export function tablaDeGanadores(ganadores: readonly Ganador[], op: { turnos?: b
     // Lo que no se parte cuenta entero.
     const junto = suyo.querySelector(".sg-junto")?.textContent?.length ?? 0;
     if (junto > +suyo.style.getPropertyValue("--largo")) suyo.style.setProperty("--largo", String(junto));
+    // Una palabra de letras anchas se partía con la letra que le toca a otra de su largo: esa cuenta lo que mide. Las demás quedan igual.
+    const ocupa = Math.max(...[...suyo.childNodes].flatMap((x) => (x instanceof HTMLElement ? [x.textContent ?? ""] : (x.textContent ?? "").split(/\s/))).map((p) => letrasQueOcupa(lapiz, p)));
+    if (ocupa > +suyo.style.getPropertyValue("--largo")) suyo.style.setProperty("--ocupa", ocupa.toFixed(2));
     if (g.premio && !op.turnos) dice.append(conLargo(nodo("span", "sg-premio", g.premio)));
     if (g.enLugarDe) dice.append(nodo("em", "", ts("enLugarDe", { nombre: g.enLugarDe })));
     li.append(dice);

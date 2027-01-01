@@ -47,7 +47,7 @@ describe("Ganaron", () => {
     const show = hoja("ui/show/show.css").split("\n"), donde = (que: string): string => (show.find((x) => x.includes(que)) ?? "").split("{")[0]?.replace(/, #_#_\)/, ")").trim() ?? "";
     const lugar = new DOMParser().parseFromString('<body data-mundo="1"><div id="vivo"><div class="vv-tabla"><ol class="sg-tabla sg-turnos"><li><div class="sg-dice"><b>Santisteban</b></div></li></ol></div></div></body>', "text/html");
     expect(lugar.querySelector(donde(".sg-dice { container-type: inline-size; }"))).not.toBeNull();
-    expect(lugar.querySelector(donde("{ font-size: clamp(12px, 145cqi / var(--largo), 1em); }"))?.textContent).toBe("Santisteban");
+    expect(lugar.querySelector(donde("{ font-size: clamp(12px, 145cqi / var(--ocupa, var(--largo)), 1em); }"))?.textContent).toBe("Santisteban");
   });
   it("de a dos por renglón, el premio también achica su letra antes de partir una palabra", () => {
     expect(hoja("ui/show/quien-falta.css")).toMatch(/\.sg-dos \.sg-premio \{[^}]*font-size: clamp\(12px, 145cqi \/ var\(--largo, 5\), 16px\)/);
