@@ -1,6 +1,10 @@
 import vm from "node:vm";
 import { describe, expect, it } from "vitest";
+import { listHash } from "../../src/protocol/canonical";
+import { randomnessOf } from "../../src/protocol/quicknet";
+import { select } from "../../src/protocol/select";
 import {
+  EVENTO_DE_MUESTRA,
   REGLAS,
   agruparEstadio,
   archivoDe,
@@ -303,6 +307,15 @@ describe("el reloj del estadio", () => {
     ctx.abierto = false;
     for (let i = 0; i < 6; i++) cuadroReal();
     expect(ctx.__legible.fin).toBe(true);
+  });
+});
+
+describe("el evento de muestra", () => {
+  it("cuadra: uno que no cuadra no tiene show, y se mediría otra página", () => {
+    for (const s of EVENTO_DE_MUESTRA.sorteos) {
+      const salen = select(randomnessOf(s.signature), listHash(s.names), s.names.length, s.ganadores.length);
+      expect(s.ganadores).toEqual(salen.map((i) => s.names[i]));
+    }
   });
 });
 

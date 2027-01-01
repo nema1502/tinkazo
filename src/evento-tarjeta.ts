@@ -127,19 +127,22 @@ const aislado = (nombre: string): string => `<bdi>${esc(nombre)}</bdi>`;
  *
  * Con un premio distinto por lugar (`premio`, el texto sellado) va un renglón por persona, con lo suyo al lado y en el orden en
  * que salieron: `ganadores` tiene que venir sin juntar a nadie.
+ *
+ * Quienes quedaron de `suplentes` van al final, con su rótulo y sin la negrita de quien ganó.
  */
-export function htmlDeQuienGano(rotulo: string, ganadores: readonly string[], porLugar: readonly GanadoraPorLugar[] | null, premio = ""): string {
+export function htmlDeQuienGano(rotulo: string, ganadores: readonly string[], porLugar: readonly GanadoraPorLugar[] | null, premio = "", suplentes: { readonly rotulo: string; readonly quienes: readonly string[] } = { rotulo: "", quienes: [] }): string {
+  const aparte = suplentes.quienes.length ? ` <span class="ev-suplentes"><strong>${esc(suplentes.rotulo)}</strong> ${suplentes.quienes.map(aislado).join(", ")}</span>` : "";
   const uno = (g: GanadoraPorLugar): string => (g.comprobado ? `<b>${aislado(g.comprobado)}</b>${g.dicho ? ` (${aislado(g.dicho)})` : ""}` : aislado(g.dicho));
   const todos = porLugar ?? ganadores.map((n) => ({ comprobado: n, dicho: "" })), suyos = cadaUnoConLoSuyo(premio, todos.length);
   if (suyos) {
     const filas = suyos.map(({ lugar, premio: suyo }) => `<li>${uno(todos[lugar] ?? { comprobado: "", dicho: "" })}${suyo ? ` <span class="ev-premio">${esc(suyo)}</span>` : ""}</li>`);
-    return `<div class="ev-gana"><span class="kicker">${esc(rotulo)}</span><ul class="ev-cada-uno">${filas.join("")}</ul></div>`;
+    return `<div class="ev-gana"><span class="kicker">${esc(rotulo)}</span><ul class="ev-cada-uno">${filas.join("")}</ul>${aparte}</div>`;
   }
   const quien = porLugar
     ? porLugar.map(uno).join(", ")
     : `<b>${ganadores.map(aislado).join(", ")}</b>`;
   if (porLugar && !quien) return "";
-  return `<p class="ev-gana"><span class="kicker">${esc(rotulo)}</span> ${quien}</p>`;
+  return `<p class="ev-gana"><span class="kicker">${esc(rotulo)}</span> ${quien}${aparte}</p>`;
 }
 
 /**

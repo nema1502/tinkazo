@@ -1,6 +1,7 @@
 import "../iconos.css";
 import "./reproducir-show.css";
 import type { Revision } from "../protocol/verificacion";
+import { anotarQueVioElShow, claveDelShow } from "../shows-vistos";
 import { app, CUENTA_SECONDS, conCuenta, forceMotion, forzarRitmo, hayCadenaEnElShow, motionReduced, setCardSeconds, setLugarDelShow, setNumerosDelShow, setShowGate, setShowJunto, setYaContaron, skipMotion, type Beacon, type Frozen, type Game, type Pace } from "../state";
 import { aLaVista, plazoALaVista } from "../a-la-vista";
 import { getLang } from "../idioma";
@@ -51,6 +52,8 @@ export interface SorteoAVer {
  * Atrás no la terminan. Sigue en chico en la página, viva y callada, y se vuelve a ella en el punto donde va. Termina cuando corona.
  */
 export interface Funcion {
+  /** La pidió alguien con un toque: va en pantalla completa, como una repetición. Se lee al abrirla, que la pueden tocar mientras baja. */
+  readonly pedida?: boolean;
   /** Con todo listo y la página todavía a la vista: lo que haya que decir antes de que empiece. */
   antes?(): Promise<void>;
   /** Se entra por la mitad: la página se tapa mientras el juego llega a donde va. */
@@ -204,7 +207,7 @@ interface Empezado { readonly inicio: number; readonly largo: () => void; readon
 
 /**
  * Un juego, igual que en la herramienta (`playGame` en `draw.ts`): la tarjeta, el 3D y la escena de quien ganó. Se cumple cuando se cerró.
- * El que ya empezó va sin tarjeta y se pone al día (`games/en-hora.ts`). `sola`: nadie tocó para verlo. `aLaPar`: la sala lo está jugando,
+ * El que ya empezó va sin tarjeta y se pone al día (`games/en-hora.ts`). `sola`: nadie tocó para verlo, o sigue en chico. `aLaPar`: la sala lo está jugando,
  * y quien atiende un mensaje y vuelve lo encuentra donde va, no donde lo dejó.
  */
 async function jugar({ r, premio, suplentes = [] }: SorteoAVer, { juego, puestos }: Escena, vistos: readonly number[], beacon: Beacon, salida: Salida, sola: boolean, va: Empezado | null, aLaPar: boolean): Promise<void> {
@@ -244,7 +247,7 @@ async function jugar({ r, premio, suplentes = [] }: SorteoAVer, { juego, puestos
   setCardSeconds(card || va ? CARD_SECONDS : 0);
   setYaContaron((card !== null || va !== null) && cuenta > 0);
   // El que arrancó solo no la pide: nadie tocó para verlo, y el navegador pondría su aviso en medio del show.
-  if (card && !sola) pedirPantallaCompleta();
+  if ((card || va) && !sola) pedirPantallaCompleta();
   // Con la repetición cerrada la tarjeta también se va, y el juego que estaba detrás no larga.
   const larga = card ? new Promise<void>((ya) => void card.ready.then(() => { if (!salida.cerrada) ya(); })) : null;
   // Prender el sonido con el juego en marcha trae también su música. En la herramienta lo hace quien acompaña (`musica/acompanar.ts`).
@@ -439,6 +442,7 @@ export async function reproducir(sorteos: readonly SorteoAVer[], sonido: AudioCo
   const achicar = (f: Funcion): void => {
     const conSonido = !isMuted();
     descubrir();
+    soltarPantallaCompleta();
     hoja.quitar();
     silenciarPorAhora(true);
     const lugar = f.alAchicar(() => {
@@ -458,6 +462,7 @@ export async function reproducir(sorteos: readonly SorteoAVer[], sonido: AudioCo
     chico();
     funcion?.alVolver();
     cubrir();
+    if (funcion?.pedida) pedirPantallaCompleta();
     arriba.querySelector<HTMLElement>(".rep-x")?.focus({ preventScroll: true });
   };
   const destapar = (): void => {
@@ -485,10 +490,10 @@ export async function reproducir(sorteos: readonly SorteoAVer[], sonido: AudioCo
   });
   forceMotion(true);
   // Dura lo mismo que en la sala, no lo que tiene elegido este aparato: así nadie sabe quién ganó antes que ella.
-  const ritmo = sorteos[0]?.ritmo ?? (funcion ? "normal" : null), arrancaSola = funcion !== null;
+  const ritmo = sorteos[0]?.ritmo ?? (funcion ? "normal" : null);
   if (ritmo) forzarRitmo(ritmo);
-  // Nadie tocó para verla: ni ella ni su juego piden la pantalla completa (`takeOverScreen`), que caería justo después de cerrarla.
-  if (arrancaSola) body.dataset.showSolo = "1";
+  // Su juego no pide la pantalla completa (`takeOverScreen`): caería justo después de achicarla. Si alguien la pidió, entra con su tarjeta.
+  if (funcion) body.dataset.showSolo = "1";
   let tapada = false, entro = false, aLaPar = false, empezo: number | undefined;
   /** El primer juego de una función que ya empezó. Los que siguen van desde el principio. */
   const empezado = (): Empezado | null => {
@@ -514,7 +519,7 @@ export async function reproducir(sorteos: readonly SorteoAVer[], sonido: AudioCo
       if (queda() < 5) throw new Error("El show tarda en llegar");
       await aLoSumo((async () => { for (const s of sorteos) await esperarALaGente(s.r.nombres); })(), Math.min(ESPERA_DE_LA_GENTE_MS, queda()));
     }
-    if (arrancaSola) esperarUnToque();
+    if (funcion) esperarUnToque();
     // Lo que se dice antes no le gasta su tiempo al show.
     const quedaba = queda();
     await funcion?.antes?.();
@@ -561,7 +566,7 @@ export async function reproducir(sorteos: readonly SorteoAVer[], sonido: AudioCo
       vieneUnShow(r.nombres);
       for (const escena of plan) {
         salida.ultimo = s === sorteos[sorteos.length - 1] && escena === plan[plan.length - 1];
-        await jugar(s, escena, vistos, beacon, salida, arrancaSola, empezado(), aLaPar);
+        await jugar(s, escena, vistos, beacon, salida, funcion !== null && (!funcion.pedida || chico !== null), empezado(), aLaPar);
         // En chico no hay ninguna escena que esperar, y quién ganó sale en la página en ese mismo cuadro, sin que el lugar se vea vacío.
         if (!chico || !salida.cerrada) await new Promise((listo) => setTimeout(listo));
         if (salida.cerrada) break;
@@ -586,5 +591,8 @@ export async function reproducir(sorteos: readonly SorteoAVer[], sonido: AudioCo
     delete body.dataset.showMomento;
     if (conElMundo === undefined) delete body.dataset.mundo;
   }
-  return !salida.cerrada || salida.vio;
+  const vio = !salida.cerrada || salida.vio;
+  // Ya lo sabe: ninguna página de este aparato se lo vuelve a esconder.
+  if (vio) for (const s of sorteos) anotarQueVioElShow(claveDelShow(s.r));
+  return vio;
 }

@@ -25,7 +25,7 @@
 # Dos grupos:
 #   - Los de siempre cuentan: si fallan, la corrida queda en rojo. Son las palabras que el
 #     sitio no puede decir (sin navegador), las páginas de lectura (las mismas que ya mira la
-#     revisión de cada pedido) y la prueba de humo de cada juego del selector y de los que
+#     revisión de cada pedido), el show de un evento abierto como lo abre cualquiera y la prueba de humo de cada juego del selector y de los que
 #     están en observación, que carga la demostración con la ronda real de drand y exige
 #     dibujo, ganador y consola sin errores.
 #   - Los EXPERIMENTALES (`experimental: true`) pueden fallar sin poner la corrida en rojo
@@ -170,6 +170,12 @@ jobs:
           - id: humo-selector
             nombre: prueba de humo de cada juego
             comando: 'node scripts/smoke.mjs http://localhost:4173 --selector --timeout 120000'
+            navegador: true
+            experimental: false
+          # Abrir un evento es ver su show (docs/ux.md): el enlace como lo abre cualquiera, sin saltear nada, hasta que corona.
+          - id: evento-show
+            nombre: el show de un evento
+            comando: 'node scripts/check-verificacion.mjs --solo E7,E8,E9 --base http://localhost:4173'
             navegador: true
             experimental: false
           - id: interfaz

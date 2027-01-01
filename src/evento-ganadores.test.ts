@@ -42,9 +42,11 @@ describe("la tarjeta del evento y la marca de la línea sellada", () => {
 
   it("la página del evento la llama con los modos que valen ahí", () => {
     const codigo = readFileSync("src/evento.ts", "utf8");
-    expect(codigo).toContain('quienEnLaTarjeta(getLang(), s, requestedMode() === "varias" || modesFlagOn(), sueltos)');
+    // `ganan` son quienes dice el enlace sin los suplentes, que no ganaron.
+    expect(codigo).toContain('modos = requestedMode() === "varias" || modesFlagOn();');
+    expect(codigo).toContain("quienEnLaTarjeta(getLang(), { names: s.names, ganadores: ganan }, modos, sueltos)");
     // Con un premio distinto por lugar tampoco se junta a nadie: cada lugar dice el suyo.
-    expect(codigo).toContain("const sueltos = turnos || cadaUnoConLoSuyo(premio, s.ganadores.length) !== null;");
+    expect(codigo).toContain("const sueltos = turnos || cadaUnoConLoSuyo(premio, ganan.length) !== null,");
   });
 });
 
@@ -174,7 +176,7 @@ describe("el renglón de quién ganó en la tarjeta del evento", () => {
 
   it("la página del evento arma el renglón con esas dos y muestra el lugar solo con el ganador en verde", () => {
     const codigo = readFileSync("src/evento.ts", "utf8");
-    expect(codigo).toContain('ganadorasPorLugar(f?.r.nombres.length ? f.r.nombres : s.names, f?.ganador === "ok" ? f.r.ganadores : null, s.ganadores)');
+    expect(codigo).toContain('ganadorasPorLugar(f?.r.nombres.length ? f.r.nombres : s.names, f?.ganador === "ok" ? f.r.ganadores.slice(0, ganan.length) : null, ganan)');
     expect(codigo).toContain("htmlDeQuienGano(");
     expect(codigo).not.toContain('<p class="ev-gana">');
   });
@@ -219,7 +221,7 @@ describe("la tarjeta del evento con una lista de personas: lo técnico y los tur
 
   it("la página del evento usa las dos", () => {
     const codigo = readFileSync("src/evento.ts", "utf8");
-    expect(codigo).toContain('esOrdenDeTurnos(s.names, s.ganadores.length, premioCadena)');
+    expect(codigo).toContain("esOrdenDeTurnos(s.names, ganan.length, premioCadena)");
     expect(codigo).toContain("ganadoresDelEnlaceVisibles(s.ganadores, s.names)");
     expect(codigo).not.toContain('s.ganadores.join(", ")');
   });

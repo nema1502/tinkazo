@@ -175,7 +175,7 @@ describe("el flujo de auditores a pedido: quién corre cuándo", () => {
     expect(t.construir).toMatch(/name: sitio-dist/);
     const entradas = t.auditar.split(/^ {10}- id: /m).slice(1);
     expect(entradas.map((entrada) => entrada.split("\n")[0])).toEqual([
-      "palabras", "paginas", "humo-selector", "interfaz", "letra", "juego-wheel",
+      "palabras", "paginas", "humo-selector", "evento-show", "interfaz", "letra", "juego-wheel",
     ]);
     const humo = entradas.find((entrada) => entrada.startsWith("humo-selector\n"));
     expect(humo).toContain("node scripts/smoke.mjs http://localhost:4173 --selector");

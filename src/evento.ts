@@ -9,9 +9,10 @@ import { esCodigo, tieneCodigos } from "./forma-de-codigo";
 import { nombreDePersona } from "./participaciones";
 import { prepararFirma, verifyRoundAsync } from "./protocol/firma";
 import { separarShow } from "./ui/separar-show";
+import { listHash } from "./protocol/canonical";
 import { comprobanteDe, type Evento, decodeEvento, type SorteoDelEvento } from "./protocol/evento";
 import { esSinSello } from "./protocol/proof";
-import { fetchRound } from "./protocol/quicknet";
+import { bytesToHex, fetchRound } from "./protocol/quicknet";
 import { anclaDe, claveDeNumero, clavesDelSorteo, premioDe, type Registro, revisarComprobante, type Revision } from "./protocol/verificacion";
 import { crearLectorDeHistorial } from "./stellar/historial";
 import type { ContratoOficial } from "./stellar/oficiales";
@@ -20,6 +21,7 @@ import type { ChainRaffle, SelloSinNumero } from "./stellar/seals";
 import { codigoDelSello, detalleDelHistorial, detalleTecnico, porQueSinHistorial, queHacer } from "./verificacion-textos";
 import { fechaLarga } from "./ui/agrupar";
 import { cadaUnoConLoSuyo } from "./ui/cada-uno-con-lo-suyo";
+import { filaVisible } from "./ui/ganadores-de-la-verificacion";
 import { premiosEnElOrdenQueSalen } from "./ui/orden-de-premios";
 import { htmlDeLosPremios } from "./ui/premios-del-comprobante";
 import { contarAperturaDeEvento, quitarMarca, refDe, viaDe } from "./contar";
@@ -34,9 +36,15 @@ import {
   htmlSinDecirQuien,
   quienEnLaTarjeta,
 } from "./evento-tarjeta";
+import { isSecretSanta } from "./modos/amigo";
 import { modesFlagOn, requestedMode } from "./modos/bandera";
 import { deLosDosModos, eventoEsDePrueba, veredictoConModo } from "./evento-modo";
-import { hayModoOficial } from "./stellar/config";
+import { losShowsDelEvento, sobraLaMarca, yaSePuedeDecir } from "./evento-shows";
+import { claveDelShow, loSiguioEnVivo } from "./shows-vistos";
+import { repartir, type Reparto } from "./suplentes";
+import { ES_CUENTA } from "./equipos/modelo";
+import { PACES, type Pace } from "./state";
+import { hayModoOficial, shortAddress } from "./stellar/config";
 import { enlazarCompartir, enlazarCopiar } from "./evento-compartir";
 import { cercanosDe, deOtraCuenta } from "./cercanos";
 import { botonDelOtro, enlaceDelOtro, hastaDondeSeMiro, queSeSorteo } from "./otro-sorteo";
@@ -83,6 +91,9 @@ import { recargarPagina } from "./se-va";
  * busca ni pinta Esa noche ni la tanda, el nombre del evento va como lo escribieron y los
  * enlaces de Verificarlo son los de siempre, sin las tandas hermanas. Lo que no hace es
  * salir en verde: sin mirar la noche, el veredicto lo dice (`sinLaNocheMirada`).
+ *
+ * Desde el 30 de diciembre de 2026 quién ganó se descubre en el show (`evento-shows.ts`): un sorteo que cuadra y que esta persona todavía no
+ * vio en este aparato no dice a quién le tocó en ningún lado (`callado`), y su tarjeta ofrece verlo.
  */
 
 type Estado = "ok" | "bad" | "sin-red";
@@ -151,7 +162,7 @@ const leidosDelContrato = new Map<string, { todos: ChainRaffle[]; truncated: boo
 /** Cómo quedó esa lectura, si no se miró todo: hasta cuántos sorteos llegó y si se buscaron todas las listas, o que un contrato no se leyó. */
 let otrosSinMirar: { tope: number; todas: boolean } | "fallo" | null = null;
 /** La tanda de cada sorteo del evento y quién entró y salió desde la anterior de la misma cuenta. */
-let tandas: ({ i: number; n: number; cambios: { entraron: string[]; salieron: string[] } | null } | null)[] = [];
+let tandas: ({ i: number; n: number; /** El sorteo de antes, por su lugar en el enlace. */ antes: number; cambios: { entraron: string[]; salieron: string[] } | null } | null)[] = [];
 /** La noche completa a la vista, salvo con `?noche=0` (`noche-bandera.ts`). */
 const conNoche = nocheALaVista();
 /**
@@ -275,6 +286,54 @@ function selloDe(r: Revision): (SelloSinNumero & { id?: string }) | null {
   return { organizer, listHash, count, round, sealedAt: closedAt };
 }
 
+/** Los sorteos de cada contrato, pedidos una sola vez: el primer show pregunta antes de que se comprueben los demás. Lo que falló se pide de nuevo. */
+const pedidosAlContrato = new Map<string, Promise<Awaited<ReturnType<typeof import("./stellar/seals").escanearContrato>>>>();
+function leerElContrato({ contractId, rpcUrl }: ContratoOficial): NonNullable<ReturnType<typeof pedidosAlContrato.get>> {
+  const ya = pedidosAlContrato.get(contractId);
+  if (ya) return ya;
+  const pedido = import("./stellar/seals").then((m) => m.escanearContrato(contractId, rpcUrl)).catch(() => null);
+  pedidosAlContrato.set(contractId, pedido);
+  void pedido.then((e) => void (e ?? pedidosAlContrato.delete(contractId)));
+  return pedido;
+}
+
+/** El contrato en el que se buscan los otros sellos de una lista, si la cadena atestigua el suyo. */
+const dondeSeBusca = ({ r, cadena }: Fila): ContratoOficial | null => (r.ancla.tipo === "oficial" && selloDe(r) && (cadena === "ok" || cadena === "pendiente") ? r.ancla.contrato : null);
+/** La lista de ejemplo la sella cualquiera que prueba: de ella no se mira ni se dice nada. */
+const seBusca = (f: Fila): boolean => !HUELLAS_DE_EJEMPLO.has(selloDe(f.r)?.listHash ?? "");
+
+/** Si un sello de ese contrato no está en el enlace. De los sorteos que todavía no se comprobaron se sabe solo el número que dice el enlace. */
+function fueraDelEnlace(contrato: ContratoOficial, esElMismoSello: typeof import("./stellar/seals").esElMismoSello): (x: ChainRaffle) => boolean {
+  const enElEnlace = new Set(entran.flatMap((s, i) => {
+    const f = filas[i], a = anclaDe(s);
+    return f ? clavesDelSorteo(s, f.r) : a.tipo === "oficial" ? [claveDeNumero(a.contrato, a.id)] : [];
+  }));
+  // Los del enlace se reconocen por su número. Por lo que dice su sello, solo los que atestigua el historial, que no traen número: si no,
+  // un segundo sello igual con otro número quedaría escondido.
+  const suyos = filas.flatMap((f) => {
+    const s = dondeSeBusca(f)?.contractId === contrato.contractId ? selloDe(f.r) : null;
+    return s !== null && s.id === undefined ? [s] : [];
+  });
+  return (x) => !enElEnlace.has(claveDeNumero(contrato, x.id)) && !suyos.some((s) => esElMismoSello(x, s));
+}
+
+/** Los otros sellos de la lista de `sello`, y si además otra cuenta la selló después. */
+function otrosDeLaLista(sello: NonNullable<ReturnType<typeof selloDe>>, todos: readonly ChainRaffle[], fuera: (x: ChainRaffle) => boolean, esElMismoSello: typeof import("./stellar/seals").esElMismoSello): Pick<Fila, "otraVez" | "selladaDespues"> {
+  // El número del suyo, también si lo atestigua el historial y el contrato todavía lo guarda.
+  const suyo = { ...sello, id: sello.id ?? todos.find((x) => esElMismoSello(x, sello))?.id }, ajenos = deOtraCuenta(suyo, todos.filter(fuera));
+  return { otraVez: todos.filter((x) => x.listHash === sello.listHash && x.id !== sello.id && fuera(x) && !ajenos.despues.includes(x)), selladaDespues: ajenos.despues.length > 0 };
+}
+
+/** Lo mismo para uno solo, antes de su show: quien se va con quién ganó tiene que haberse enterado (`evento-shows.ts`). Lo dice como su tarjeta. */
+async function otroSorteo(i: number): Promise<(() => string) | null> {
+  const f = filas[i], contrato = f && dondeSeBusca(f), sello = f && selloDe(f.r);
+  if (!contrato || !sello || !seBusca(f)) return null;
+  const leido = await leerElContrato(contrato), { esElMismoSello } = await import("./stellar/seals");
+  const [otro] = leido ? otrosDeLaLista(sello, leido.todos, fueraDelEnlace(contrato, esElMismoSello), esElMismoSello).otraVez : [];
+  return otro ? () => hayOtro(otro, otro.organizer !== sello.organizer) : null;
+}
+const hayOtro = (x: ChainRaffle, ajeno: boolean): string => t(ajeno ? "evSelloOtraCuenta" : "evSelloOtraVez").replace("{id}", x.id);
+
 /**
  * Los otros sellos de cada lista del evento, como en verificar (`renderSeals`). También de los que atestigua el historial: el contrato
  * puede guardar otro con la misma lista.
@@ -282,23 +341,20 @@ function selloDe(r: Revision): (SelloSinNumero & { id?: string }) | null {
  * las tarjetas, y debajo de la lista se dice que no se pudo mirar.
  */
 async function buscarOtrosSellos(): Promise<void> {
-  const enElEnlace = new Set(filas.flatMap((f, i) => clavesDelSorteo(entran[i] as SorteoDelEvento, f.r)));
   const porContrato = new Map<string, { contrato: ContratoOficial; filas: Fila[] }>();
   for (const f of filas) {
-    const a = f.r.ancla;
-    if (a.tipo !== "oficial" || !selloDe(f.r) || (f.cadena !== "ok" && f.cadena !== "pendiente")) continue;
-    const g = porContrato.get(`${a.contrato.red}:${a.contrato.contractId}`) ?? { contrato: a.contrato, filas: [] };
+    const contrato = dondeSeBusca(f);
+    if (!contrato) continue;
+    const g = porContrato.get(`${contrato.red}:${contrato.contractId}`) ?? { contrato, filas: [] };
     g.filas.push(f);
-    porContrato.set(`${a.contrato.red}:${a.contrato.contractId}`, g);
+    porContrato.set(`${contrato.red}:${contrato.contractId}`, g);
   }
   if (!porContrato.size) return;
-  // La lista de ejemplo la sella cualquiera que prueba: de ella no se mira ni se dice nada.
-  const seBusca = (f: Fila): boolean => !HUELLAS_DE_EJEMPLO.has(selloDe(f.r)?.listHash ?? "");
   const todas = [...porContrato.values()].flatMap((g) => g.filas.filter(seBusca)).length === filas.length;
-  const { escanearContrato, esElMismoSello, SCAN_MAX } = await import("./stellar/seals");
+  const { esElMismoSello, SCAN_MAX } = await import("./stellar/seals");
   for (const { contrato, filas: deEste } of porContrato.values()) {
     const hayQueMirar = deEste.some(seBusca);
-    const e = await escanearContrato(contrato.contractId, contrato.rpcUrl).catch(() => null);
+    const e = await leerElContrato(contrato);
     if (!e) {
       if (hayQueMirar) otrosSinMirar = "fallo";
       continue;
@@ -306,21 +362,11 @@ async function buscarOtrosSellos(): Promise<void> {
     const { todos, truncated } = e;
     leidosDelContrato.set(contrato.contractId, { todos, truncated });
     if (truncated && hayQueMirar) otrosSinMirar ??= { tope: SCAN_MAX, todas };
-    // Los del enlace se reconocen por su número. Por lo que dice su sello, solo los que atestigua el historial, que no traen número: si no,
-    // un segundo sello igual con otro número quedaría escondido.
-    const suyos = deEste.flatMap((f) => {
-      const s = selloDe(f.r);
-      return s !== null && s.id === undefined ? [s] : [];
-    });
-    const fuera = (x: ChainRaffle): boolean => !enElEnlace.has(claveDeNumero(contrato, x.id)) && !suyos.some((s) => esElMismoSello(x, s));
+    const fuera = fueraDelEnlace(contrato, esElMismoSello);
     for (const f of deEste) {
       const sello = selloDe(f.r);
       if (!sello || !seBusca(f)) continue;
-      // El número del suyo, también si lo atestigua el historial y el contrato todavía lo guarda.
-      const suyo = { ...sello, id: sello.id ?? todos.find((x) => esElMismoSello(x, sello))?.id };
-      const ajenos = deOtraCuenta(suyo, todos.filter(fuera));
-      f.otraVez = todos.filter((x) => x.listHash === sello.listHash && x.id !== sello.id && fuera(x) && !ajenos.despues.includes(x));
-      f.selladaDespues = ajenos.despues.length > 0;
+      Object.assign(f, otrosDeLaLista(sello, todos, fuera, esElMismoSello));
       for (const x of f.otraVez) {
         const enlace = await enlaceDelOtro({ names: f.r.nombres, net: contrato.red, contract: contrato.contractId }, x, x.organizer !== sello.organizer);
         if (enlace) f.suEnlace.set(x.id, enlace);
@@ -403,7 +449,7 @@ function calcularTandas(N: LaNoche): void {
     const j = numeros.findIndex((y, k) => !!y && y.i === x.i - 1 && sellos[k]?.organizer === sellos[i]?.organizer);
     const antes = j >= 0 ? entran[j] : undefined;
     const ahora = entran[i];
-    return { ...x, cambios: antes && ahora ? cambiosDeNombres(N, antes.names, ahora.names) : null };
+    return { ...x, antes: j, cambios: antes && ahora ? cambiosDeNombres(N, antes.names, ahora.names) : null };
   });
 }
 
@@ -469,21 +515,57 @@ function filaCadena(c: EstadoCadena, delHistorial = false, sinHistorial = false)
   return fila(t("evChkCadena"), estado, texto);
 }
 
+/** Si se puede decir quién ganó: el sorteo cuadra, se pudo rehacer y nada lo desmiente. */
+const seSabe = (f: Fila): boolean => f.r.veredicto !== "mal" && f.ganador === "ok" && CON_TESTIGO.has(f.cadena);
+
+/** Quiénes ganaron y quiénes quedaron de suplentes, por su lugar en la lista. Lo decide lo sellado, nunca el enlace, como en Comprobar. */
+const repartoDe = ({ registro, historial, ganadores }: Revision): Reparto => repartir(registro?.sello?.meta ?? (historial?.ok ? historial.sello.meta : ""), ganadores);
+
+/** El premio de un sorteo, del sello si se leyó: el del enlace se puede cambiar a mano. Sin la regla de los suplentes, que se dice con sus nombres. */
+function elPremio(f: Fila | undefined, s: SorteoDelEvento): string {
+  const reparto = f && repartoDe(f.r);
+  if (reparto?.suplentes.length) return reparto.que;
+  const porDefecto = (["es", "en"] as const).map((l) => textos(l)[META_POR_DEFECTO]).filter((x): x is string => typeof x === "string");
+  return f ? premioDe(f.r, s.prize, porDefecto) : (s.prize ?? "");
+}
+
+/** Si ya se puede decir quién ganó ese sorteo: su show se vio en este aparato (`shows-vistos.ts`). Va por lo que se rehízo, nunca por lo que dice el enlace. */
+const seVio = (f: Fila): boolean => yaSePuedeDecir(claveDelShow(f.r)) || seVioEnVivo(f);
+/** Lo siguió en vivo o en la sala, con este aparato. Solo por el número que atestigua el contrato: el del enlace lo escribe quien quiera. */
+function seVioEnVivo({ r }: Fila): boolean {
+  const id = r.registro?.sello?.id;
+  return r.ancla.tipo === "oficial" && id !== undefined && loSiguioEnVivo({ red: r.ancla.contrato.red, contrato: r.ancla.contrato.contractId, id }, repartoDe(r).ganan.length);
+}
+
+/** Un orden de turnos y un Amigo secreto no tienen show, como en la herramienta. */
+const esDeShow = (s: SorteoDelEvento, k: number, premio: string): boolean => !esOrdenDeTurnos(s.names, k, premio) && !isSecretSanta(s.names.length, k, premio);
+/** Quién ganó se sabe y se descubre en un show. */
+function tieneShow(i: number): boolean {
+  const f = filas[i], s = entran[i];
+  return !!f && !!s && seSabe(f) && esDeShow(s, repartoDe(f.r).ganan.length, elPremio(f, s));
+}
+/** Esta persona todavía no vio su show: la página no dice quién ganó en ningún lado. */
+const callado = (i: number): boolean => tieneShow(i) && !seVio(filas[i] as Fila);
+/** Se puede escribir a quién le tocó, también lo que lo cuenta de costado: a quién se le pagó, a quién nombra el enlace o quién salió de la lista. */
+const seDice = (i: number): boolean => !!filas[i] && (seVio(filas[i]) || (seSabe(filas[i]) && !callado(i)));
+/** Los que tienen su show por delante. El que está dos veces en el enlace se ve en su primera tarjeta. */
+const porVer = (): number[] => filas.flatMap((f, i) => (!f.repetido && callado(i) ? [i] : []));
+
 /** "Tanda 2 de 6 de este evento. Desde la tanda anterior entraron 2: Ana, Beto." */
 function lineaDeTanda(N: LaNoche, x: NonNullable<(typeof tandas)[number]>): string {
   // Un evento en partes cuenta acá solo las tandas de esta parte: Comprobar cuenta las del evento entero.
   const tanda = N.textoDeTanda(x.i, x.n, t, !!evento && ((evento.otras?.length ?? 0) > 0 || N.esUnaParte(evento.titulo)));
-  return x.cambios ? `${tanda}. ${N.textoEntreTandas(x.cambios, t)}` : tanda;
+  // Quien salió de la lista casi siempre es quien ganó el sorteo de antes. Si ese no se vio, o no se pudo saber quién ganó, no se dice.
+  return x.cambios && seDice(x.antes) ? `${tanda}. ${N.textoEntreTandas(x.cambios, t)}` : tanda;
 }
 
 function tarjeta(s: SorteoDelEvento, i: number): string {
-  const f = filas[i];
+  const f = filas[i], cerrado = callado(i);
   const sello = f?.r.registro?.sello ?? null;
   // El sello de la transacción, si es el testigo porque el contrato ya no guarda el sorteo.
   const delHistorial = f?.r.fuente === "historial" && f.r.historial?.ok ? f.r.historial.sello : null;
   // El premio y la fecha, del sello si se leyó: los del enlace se pueden cambiar a mano.
-  const porDefecto = (["es", "en"] as const).map((l) => textos(l)[META_POR_DEFECTO]).filter((x): x is string => typeof x === "string");
-  const premioCadena = f ? premioDe(f.r, s.prize, porDefecto) : (s.prize ?? "");
+  const premioCadena = elPremio(f, s);
   const premio = premioCadena.trim() ? premioCadena : t("evSinPremio");
   // La fecha del enlace solo en uno sin anclar (lo dice su nota) o mientras se revisa: en uno
   // que dice estar anclado y la cadena no lo atestiguó, sería una fecha que nadie respalda.
@@ -498,7 +580,8 @@ function tarjeta(s: SorteoDelEvento, i: number): string {
   // Un orden de turnos se muestra como orden, como en el resultado y en la verificación: nunca como «Ganaron». Una lista de personas
   // nunca es un orden, también como en la verificación.
   // Lo decide el premio sellado: con el del enlace, quien lo manda podría borrar quién ganó qué, o al revés.
-  const turnos = esOrdenDeTurnos(s.names, s.ganadores.length, premioCadena);
+  const { suplentes } = f ? repartoDe(f.r) : { suplentes: [] }, ganan = s.ganadores.slice(0, s.ganadores.length - suplentes.length);
+  const turnos = esOrdenDeTurnos(s.names, ganan.length, premioCadena);
   const filasHtml = [
     fila(t("evChkLista"), f?.lista, f ? (f.lista === "ok" ? `${f.r.huella.slice(0, 16)}…` : t("evListaMal")) : "", true),
     fila(t("evChkFirma"), f?.firma, estado(f?.firma)),
@@ -522,7 +605,7 @@ function tarjeta(s: SorteoDelEvento, i: number): string {
           (x) => {
             const enlace = f.suEnlace.get(x.id), ajeno = x.organizer !== (sello ?? delHistorial)?.organizer;
             return (
-              `<p class="note" style="font-weight:800">${esc(t(ajeno ? "evSelloOtraCuenta" : "evSelloOtraVez").replace("{id}", x.id))} ${esc(queSeSorteo(x, t, getLang(), ajeno))}</p>` +
+              `<p class="note" style="font-weight:800">${esc(hayOtro(x, ajeno))} ${esc(queSeSorteo(x, t, getLang(), ajeno))}</p>` +
               (enlace ? `<p class="ev-otro">${botonDelOtro(enlace, t("otroVer").replace("{id}", x.id)).outerHTML}</p>` : "")
             );
           },
@@ -534,7 +617,8 @@ function tarjeta(s: SorteoDelEvento, i: number): string {
   // Lo técnico, plegado y en el idioma de ahora: de quién y dónde, y lo que falló.
   const lineas = f ? detalleTecnico(f.r, comprobanteDe(s)) : [];
   // Igual que arriba: de un sorteo que la cadena no atestigua no se dice quién sale, porque la lista y el número los puso el enlace.
-  if (f?.otrosNombres && CON_TESTIGO.has(f.cadena)) {
+  // Y de uno que esta persona no vio tampoco: arriba ya dice que no cuadra.
+  if (f?.otrosNombres && CON_TESTIGO.has(f.cadena) && seDice(i)) {
     // Lo que dice el enlace lo escribió quien compartió: una línea de persona no se muestra ni acá.
     const enlace = ganadoresDelEnlaceVisibles(s.ganadores, s.names);
     const resultado = f.otrosNombres.join(", ") || "—";
@@ -554,24 +638,33 @@ function tarjeta(s: SorteoDelEvento, i: number): string {
   // Quien ganó, por persona solo cuando la cuenta también es por persona: la marca (k/m) es interna, la tarjeta nombra.
   // Quien salió más de una vez va una sola vez, con su cuenta; en un orden de turnos no se junta a nadie.
   // Con un premio distinto por lugar tampoco: cada lugar dice el suyo.
-  const sueltos = turnos || cadaUnoConLoSuyo(premio, s.ganadores.length) !== null;
-  const { personas, participaciones, ganadores } = quienEnLaTarjeta(getLang(), s, requestedMode() === "varias" || modesFlagOn(), sueltos);
+  const sueltos = turnos || cadaUnoConLoSuyo(premio, ganan.length) !== null, modos = requestedMode() === "varias" || modesFlagOn();
+  const { personas, participaciones, ganadores } = quienEnLaTarjeta(getLang(), { names: s.names, ganadores: ganan }, modos, sueltos);
+  // Quienes quedaron de suplentes no ganaron: van aparte, con los nombres que salen de rehacer el sorteo.
+  const deSuplentes = quienEnLaTarjeta(getLang(), { names: s.names, ganadores: suplentes.map((i) => filaVisible(f?.r.nombres[i] ?? "", i)) }, modos, true).ganadores;
   // Con una lista de personas, lo comprobado es el lugar de cada ganadora en la lista sellada, y solo con el ganador en verde.
   // El nombre que trae el enlace va al lado, como dato de quien compartió.
-  const porLugar = ganadorasPorLugar(f?.r.nombres.length ? f.r.nombres : s.names, f?.ganador === "ok" ? f.r.ganadores : null, s.ganadores);
-  const cuantas = porLugar ? s.ganadores.length : ganadores.length;
+  const porLugar = ganadorasPorLugar(f?.r.nombres.length ? f.r.nombres : s.names, f?.ganador === "ok" ? f.r.ganadores.slice(0, ganan.length) : null, ganan);
+  const cuantas = porLugar ? ganan.length : ganadores.length;
   const cuenta =
     personas === participaciones
       ? t("evPersonas").replace("{n}", String(personas))
       : t("evPersonasPart").replace("{n}", String(personas)).replace("{k}", String(participaciones));
+  // Con su show por delante la tarjeta ofrece solo eso, y mientras se mira no se sabe si lo tiene. Los demás llevan siempre su comprobante:
+  // sin show acá es el único camino a quién ganó, y Comprobar también lo muestra antes de nombrar a nadie.
+  const comprobante = cerrado || !f ? "" : `<div class="row"><a class="ghost" href="${esc(verificar[i] ?? "/verificar.html")}" target="_blank" rel="noopener">${esc(t("evVerificar"))} ↗</a></div>`;
+  // La que todavía no dice quién ganó muestra lo que se llevaba, esperando. Con un premio por persona, los tres primeros lugares.
+  const esperan = cerrado ? (cadaUnoConLoSuyo(premio, ganan.length)?.map((x) => x.premio).slice(-3) ?? [premio]) : [];
   return (
-    `<section class="block ev-sorteo">` +
+    `<section class="block ev-sorteo"${cerrado ? ` data-por-ver="${esc(JSON.stringify(esperan))}"${premioCadena.trim() ? "" : " data-sin-premio"}` : ""}>` +
     `<div class="head"><h2>${esc(premiosEnElOrdenQueSalen(premio, getLang()))}</h2><span class="kicker">${esc(cuando)}</span></div>` +
     `<div class="body">` +
     // Quién ganó se dice recién con el sorteo rehecho, sin nada que lo desmienta y con la cadena de testigo, como en Comprobar: los datos del
     // enlace cierran solos, y con un número inventado harían ganar a cualquiera. Uno sin anclar no dice tener testigo, y su nota lo cuenta.
     // Un sorteo repetido en el enlace sí cuadra: lo dice su aviso.
-    (!f
+    (cerrado
+      ? ""
+      : !f
       ? htmlSinDecirQuien(t("evMirandoQuien"), s.ganadores.length)
       : f.r.veredicto === "mal" || f.ganador === "bad"
         ? htmlSinDecirQuien(t("evSinQuienMal"))
@@ -579,7 +672,7 @@ function tarjeta(s: SorteoDelEvento, i: number): string {
           ? htmlSinDecirQuien(t("evSinQuienFalta"))
           : f.ganador === "sin-red" || !CON_TESTIGO.has(f.cadena)
             ? htmlSinDecirQuien(t("evSinQuienRed"))
-            : htmlDeQuienGano(t(turnos ? "turnsResultTitle" : cuantas > 1 ? "evGanaron" : "evGano"), ganadores, porLugar, turnos ? "" : premio)) +
+            : htmlDeQuienGano(t(turnos ? "turnsResultTitle" : cuantas > 1 ? "evGanaron" : "evGano"), ganadores, porLugar, turnos ? "" : premio, { rotulo: t(deSuplentes.length === 1 ? "vSuplente" : "vSuplentes"), quienes: deSuplentes })) +
     `<p class="note">${esc(cuenta)}</p>` +
     (tandas[i] && laNoche ? `<p class="note ev-tanda">${esc(lineaDeTanda(laNoche, tandas[i]))}</p>` : "") +
     // Un sorteo que se hizo sin sello (el comprobante lo marca) lo dice con la frase, además de su estado de siempre.
@@ -592,8 +685,10 @@ function tarjeta(s: SorteoDelEvento, i: number): string {
     (nota ? `<p class="note">${esc(nota)}</p>` : "") +
     // Los premios de una campaña, tal como los guardó su contrato: el depósito, las bases y el pago de cada
     // premio. Un sorteo sin premio no los tiene y el espacio queda vacío (nada que mostrar).
-    (f ? htmlDeLosPremios(f.r, getLang()) : "") +
-    `<div class="row"><a class="ghost" href="${esc(verificar[i] ?? "/verificar.html")}" target="_blank" rel="noopener">${esc(t("evVerificar"))} ↗</a></div>` +
+    (f && seDice(i) ? htmlDeLosPremios(f.r, getLang()) : "") +
+    // El último renglón queda a la vista: el comprobante o, si todavía no se vio, solo su show.
+    comprobante +
+    (cerrado && !f?.repetido ? `<div class="row">${shows.boton(i)}</div>` : "") +
     `</div></section>`
   );
 }
@@ -731,7 +826,10 @@ function pintarLista(): void {
   document.title = nombre ? t("evTituloCon").replace("{n}", () => nombre) : "Tinkazo";
   $("ev-count").textContent = entran.length === 1 ? t("evUnSorteo") : t("evNSorteos").replace("{n}", String(entran.length));
   contarLasListasDelEvento(entran.map((s) => s.names));
+  const volverElFoco = shows.guardarElFoco();
   $("ev-lista").innerHTML = entran.length ? entran.map((s, i) => tarjeta(s, i)).join("") : "";
+  shows.acomodar();
+  volverElFoco();
   // Que con códigos no se puede saber si la misma gente estuvo en otro sorteo se dice a la vista, igual que en Comprobar.
   const conCodigos = entran.some((s) => tieneCodigos(s.names));
   const otros = [hastaDondeSeMiraron(conCodigos), conCodigos ? t(entran.length === 1 ? "otroConCodigos" : "otroConCodigosVarios") : ""].filter(Boolean).join(" ");
@@ -751,37 +849,60 @@ function pintar(): void {
 }
 
 /**
- * Ver el show baja aparte, y solo si el enlace dice con qué juego se vio algún sorteo: los demás no pesan más. Se pide mientras se comprueba,
- * así su lugar es suyo desde que sale el veredicto. `undefined` mientras baja, y `null` si no hace falta o no bajó.
+ * Lo que arma y muestra un show baja aparte, mientras se comprueba. `undefined` mientras baja, y `null` si no hay ningún sorteo o no bajó.
  */
 let volverAVer: typeof import("./ui/ofrecer-repeticion") | null | undefined = null;
-function traerVolverAVer(): void {
-  if (!entran.some((s) => separarShow(s).show !== undefined)) return;
+let bajando: Promise<void> | null = null;
+function traerVolverAVer(): Promise<void> {
+  if (volverAVer) return Promise.resolve();
   volverAVer = undefined;
   const sigue = (m: typeof import("./ui/ofrecer-repeticion") | null): void => {
     volverAVer = m;
+    if (!m) bajando = null;
     ofrecerElVideo();
     ofrecerLosShows();
   };
-  void conSalida(conTodosSusEstilos(import("./ui/ofrecer-repeticion")), sigue, () => sigue(null));
+  return (bajando ??= conSalida(conTodosSusEstilos(import("./ui/ofrecer-repeticion")), sigue, () => sigue(null)));
 }
 
-/** Con qué juegos se vio el sorteo `i` del enlace, si cerró y el enlace lo dice (`ui/ofrecer-repeticion.ts`). */
+/** En el juego, a quien no se le puede leer el nombre se lo llama por su lugar en la lista, y a una cuenta, corta. */
+const comoSeVe = (nombre: string, lugar: number): string => (ES_CUENTA.test(nombre) ? shortAddress(nombre) : filaVisible(nombre, lugar));
+
+/** El show del sorteo `i`, si cerró: con los juegos que dice el enlace y, si no dice ninguno que sirva, con uno de la casa. */
 function showDelSorteo(i: number): SorteoAVer | null {
   const f = filas[i], s = entran[i];
-  if (!volverAVer || !s || !f || f.mal || f.repetido || f.ganador !== "ok" || (f.cadena !== "ok" && f.cadena !== "libre")) return null;
-  return volverAVer.elShowDe(f.r, separarShow(s).show, premioDe(f.r, s.prize, (["es", "en"] as const).map((l) => String(textos(l)["defaultMeta"]))));
+  if (!volverAVer || !s || !f || f.repetido || !seSabe(f)) return null;
+  const { ganan, suplentes } = repartoDe(f.r), r = { ...f.r, ganadores: ganan, nombres: f.r.nombres.map(comoSeVe) }, premio = elPremio(f, s);
+  const { show: suShow, ritmo: elDelEnlace } = separarShow(s), show = volverAVer.elShowDe(r, suShow, premio, true) ?? volverAVer.elShowDeLaCasa(r, premio);
+  // Dura lo mismo que en la sala: con otro ritmo se sabría quién ganó antes que ella.
+  const ritmo = Object.keys(PACES).find((p) => p === elDelEnlace) as Pace | undefined;
+  return show && { ...show, ...(suplentes.length ? { suplentes } : {}), ...(ritmo ? { ritmo } : {}) };
 }
+
+const shows = losShowsDelEvento(
+  {
+    porVer,
+    vioAlguno: () => filas.some((f, i) => !f.repetido && tieneShow(i) && !callado(i)),
+    clave: (i) => claveDelShow((filas[i] as Fila).r),
+    show: async (i) => (await traerVolverAVer(), showDelSorteo(i)),
+    otroSorteo,
+    tarjeta: (i) => $("ev-lista").querySelectorAll<HTMLElement>(":scope > .ev-sorteo")[i] ?? null,
+    pintar,
+  },
+  $("ev-lista"),
+  $<HTMLButtonElement>("ev-seguir"),
+);
 
 /** Ver el show ya está en el veredicto, con todos los sorteos uno tras otro. */
 let showArriba = false;
 /**
- * Si no va arriba, cada sorteo tiene el suyo adentro de Lo que se comprobó. Las tarjetas se escriben de nuevo cada vez que termina uno. Si
- * esto baja después del último, la cara nueva ya las vistió y lo de adentro está en su plegado (`sitio/evento.ts`).
+ * Si no va arriba, cada sorteo que ya se vio tiene el suyo adentro de Lo que se comprobó, para verlo de nuevo. Las tarjetas se escriben de
+ * nuevo cada vez que termina uno. Si esto baja después del último, la cara nueva ya las vistió y lo de adentro está en su plegado
+ * (`sitio/evento.ts`).
  */
 function ofrecerLosShows(): void {
   $("ev-lista").querySelectorAll<HTMLElement>(".ev-sorteo").forEach((tarjeta, i) => {
-    const show = showArriba ? null : showDelSorteo(i), caja = tarjeta.querySelector<HTMLElement>(".body");
+    const show = showArriba || callado(i) ? null : showDelSorteo(i), caja = tarjeta.querySelector<HTMLElement>(".body");
     if (!show || !caja || caja.querySelector("[data-repeticion]")) return;
     const comprobante = caja.querySelector(":scope > .row:last-child");
     volverAVer?.ponerVerElShow(guardarElLugar(caja), [show]);
@@ -799,14 +920,16 @@ let videoOfrecido = false;
  */
 function ofrecerElVideo(): void {
   if (import.meta.env.VITE_VIDEO_DESCARGA === "0" || revisando || videoOfrecido || volverAVer === undefined || !conVideo() || !yaSePuede() || !entran.every(tieneVideo)) return;
+  // El video dice quién ganó cada uno: espera a que se hayan visto todos.
+  if (porVer().length) return;
   if (!filas.length || !filas.every((f) => !f.mal && f.firma === "ok" && f.ganador === "ok" && (f.cadena === "ok" || f.cadena === "libre"))) return;
   videoOfrecido = true;
   const vistos = filas.map(({ r }, i) => ({ s: entran[i] as SorteoDelEvento, r }));
-  // Si el enlace dice con qué juego se vio cada uno, ese lugar es de Ver el show, y el video va aparte, después de los sorteos.
-  const shows = entran.map((_, i) => showDelSorteo(i)).flatMap((x) => x ?? []);
-  if (volverAVer && !showArriba && shows.length === entran.length) {
+  // Con todos vistos, ese lugar es de Ver el show, que los pasa uno tras otro, y el video va aparte, después de los sorteos.
+  const juntos = entran.map((_, i) => showDelSorteo(i)).flatMap((x) => x ?? []);
+  if (volverAVer && !showArriba && juntos.length === entran.length) {
     showArriba = true;
-    volverAVer.ponerVerElShow(guardarElLugar($("ev-veredicto")), shows);
+    volverAVer.ponerVerElShow(guardarElLugar($("ev-veredicto")), juntos);
     for (const b of $("ev-lista").querySelectorAll("[data-repeticion]")) b.parentElement?.remove();
   }
   // Si no bajó, se prueba de nuevo la próxima vez que se pinta.
@@ -815,6 +938,11 @@ function ofrecerElVideo(): void {
 }
 
 async function main(): Promise<void> {
+  if (sobraLaMarca()) {
+    quitarMarca("instant");
+    // Se lee al cargar: la página arranca de nuevo, ya sin eso.
+    return recargarSolo();
+  }
   // El código y los textos de la noche bajan antes de pintar nada. Si no se pudieron bajar, como con la noche apagada.
   if (conNoche) laNoche = await import("./noche-pagina").catch(() => null);
   let ev: Evento;
@@ -848,7 +976,7 @@ async function main(): Promise<void> {
   // La firma de la ronda se verifica en un worker: se levanta ya, mientras se
   // leen los registros y se arman los enlaces de cada sorteo.
   prepararFirma();
-  traerVolverAVer();
+  void traerVolverAVer();
   // Si el aparato puede armar el video se pregunta ahora: para cuando salga el veredicto ya se sabe, y no hay nada que esperar.
   if (conVideo()) void sePuede().then(ofrecerElVideo);
   const leer = lectorDeRegistros(entran);
@@ -868,6 +996,10 @@ async function main(): Promise<void> {
   const primero = entran.map((s) => refDe(s)).find((r) => r !== undefined);
   if (primero) contarAperturaDeEvento(via, `${primero.net}:${primero.contract}:${primero.id}`);
   pintar();
+  // Con lo que dice el enlace alcanza para ir bajando el show: qué se sorteó de verdad se sabe recién al comprobarlo.
+  const claveDe = (s: SorteoDelEvento): string => claveDelShow({ ronda: s.round, huella: bytesToHex(listHash(s.names)), k: s.ganadores.length });
+  const primeroSinVer = entran.find((s) => anclaDe(s).tipo === "oficial" && !yaSePuedeDecir(claveDe(s)));
+  if (primeroSinVer) shows.adelantar(claveDe(primeroSinVer), primeroSinVer.names);
   const vistos = new Set<string>();
   for (const s of entran) {
     const f = await revisar(s, leer);
@@ -881,6 +1013,8 @@ async function main(): Promise<void> {
     for (const c of claves) vistos.add(c);
     filas.push(f);
     pintar();
+    // El primero que falta ver no espera a que se comprueben los demás.
+    shows.arrancar();
   }
   await buscarOtrosSellos();
   // Sin la noche a la vista no se lee nada más de la red, y el veredicto de un evento sellado dice que esa noche no se miró.
