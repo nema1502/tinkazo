@@ -21,7 +21,8 @@ import { aparecio, seVaAReemplazar } from "../quien-no-esta";
 import { laGenteDe, type Gentio } from "../show/gentio";
 import { ESCENA_LISTA, pantallaDelShow } from "../show/enganche";
 import { sorteoEnMarcha } from "../sorteo-en-marcha";
-import { laSalaMira } from "../tapa-la-sala";
+import { cerrarElDeAparte, loQueSeVio } from "../show-aparte";
+import { laSalaMira, vaAparte } from "../tapa-la-sala";
 import { currentSession } from "../wallet-ui";
 import { esDeUnaCampana } from "./de-campana";
 import { escribirPremios, leerPremios, type Premio } from "./premios-pagina";
@@ -229,14 +230,12 @@ function leer(): Guardada | null {
 /* -------------------------------------------------------- volver a su lugar */
 /** Pone un sello en la página por el camino de siempre (`resumeFrozen`), que vuelve a mirar que la lista dé la misma huella. */
 function ponerElSello(f: Frozen): boolean {
-  resumeFrozen({
-    names: f.names, listHash: f.listHash, sealedAt: f.ts, prize: f.prize, round: f.round, numWinners: f.numWinners ?? 1,
-    ...(f.raffleId !== undefined ? { id: String(f.raffleId) } : {}), ...(f.sealTx ? { sealTx: f.sealTx } : {}), ...(f.sinSello ? { sinSello: true } : {}), ...(f.logo ? { logo: f.logo } : {}),
-  });
+  // Lo demás, con su logo y su evento, se llama igual en los dos.
+  resumeFrozen({ ...f, sealedAt: f.ts, numWinners: f.numWinners ?? 1, ...(f.raffleId !== undefined ? { id: String(f.raffleId) } : {}) });
   if (app.frozen?.listHash !== f.listHash || app.frozen.ts !== f.ts) return false;
   if (f.sinCuenta) app.frozen.sinCuenta = true;
   if (f.selladaConLlave) app.frozen.selladaConLlave = true;
-  if (f.evento !== undefined) app.frozen.evento = f.evento;
+  if (f.deAntes) app.frozen.deAntes = f.deAntes;
   return true;
 }
 
@@ -385,7 +384,8 @@ export function alSalirLaCuenta(quien: string | null): void {
 
 /**
  * Suelta de la página el sorteo de quien ya no está, sin perderlo: lo que faltaba terminar o guardar lo espera, y vuelve solo cuando entra
- * su cuenta (`../noche-guardada.ts`). Un juego en marcha o la pantalla grande no se cortan: se suelta al terminar.
+ * su cuenta (`../noche-guardada.ts`). Un juego en marcha o la pantalla grande no se cortan: se suelta al terminar. El que sigue aparte
+ * (`../show-aparte.ts`) sí: volvería encima de quien entre después, con gente que no es la suya. Queda en Mis sorteos, con su show por ver.
  */
 export function soltarLoQueNoEsSuyo(): void {
   const cuenta = adentro();
@@ -393,15 +393,17 @@ export function soltarLoQueNoEsSuyo(): void {
     aCiegas = false;
     if ((app.frozen || pila.length) && !esSuya(cuentas.get(elPuesto()), cuenta)) porSoltar = { porque: "otra", quien: null };
   }
-  if (!porSoltar || reponiendo || sorteoEnMarcha() || laSalaMira()) return;
-  const { porque, quien } = porSoltar, { frozen, drawn } = app;
+  if (!porSoltar || reponiendo || sorteoEnMarcha() || (laSalaMira() && !vaAparte())) return;
+  const suelta = porSoltar, { porque, quien } = suelta, { frozen, drawn } = app, vio = loQueSeVio();
   porSoltar = null;
   if (sinGrabar() || (!frozen && !pila.length)) return;
   // Sin terminar y sin una cuenta a la que volver (se selló sin cuenta, o no se sabe reponer), se queda: soltarlo sería perderlo.
-  const acabo = frozen !== null && terminada({ ahora: fotoDe(frozen, drawn) }), de = cuentas.get(elPuesto());
+  const acabo = frozen !== null && terminada({ ahora: fotoDe(frozen, vio) }), de = cuentas.get(elPuesto());
   if (porque === "salio" && !acabo && (frozen?.v3 || (de === undefined ? quien : de) === null)) return;
+  // Si el juego todavía se arma, la pantalla se suelta apenas se pueda cerrar.
+  if (!cerrarElDeAparte(avisar)) return void (porSoltar = suelta);
   anotado = "";
-  recordarLaNoche(drawn !== null);
+  recordarLaNoche(vio !== null);
   apartarLaNoche(quien);
   volviendo = true;
   try {

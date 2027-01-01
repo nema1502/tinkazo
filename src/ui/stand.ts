@@ -12,6 +12,7 @@ import { newDraw } from "./draw";
 import { actualizarPaso } from "./siguiente";
 import { abrirDialogo, botonPrincipal } from "./dialogo";
 import { campanaNoSePisa } from "./campana-no-pisa";
+import { vaAparte } from "./tapa-la-sala";
 import { recargarPagina } from "../se-va";
 
 /**
@@ -348,10 +349,13 @@ function pintarCambiar(): void {
   if (boton) boton.hidden = !(enStand() && esperando && app.drawn === null);
 }
 
-/** Otra ronda: la misma lista, con quienes llegaron durante la ronda, y otro juego, sin recargar. Arranca sola. */
+/**
+ * Otra ronda: la misma lista, con quienes llegaron durante la ronda, y otro juego, sin recargar. Arranca sola. Con el show que sigue aparte
+ * (`show-aparte.ts`) la ronda no se suelta, ni acá ni al cambiar la lista: volvería para coronar a alguien de una ronda que ya no está.
+ */
 export function otraRonda(): void {
   const f = app.frozen;
-  if (!f || !app.drawn) return;
+  if (!f || !app.drawn || vaAparte()) return;
   // Se marca antes de soltar el resultado: `newDraw` no debe llevar el cuadro a la vista durante esta espera.
   document.body.dataset.standArrancando = "1";
   // Durante Ver de nuevo, `newDraw` no hace nada. Solo si soltó el resultado se consumen las llegadas y las quitas.
@@ -370,7 +374,7 @@ export function otraRonda(): void {
 /** Suelta un resultado para editar su lista, sin rotar el juego ni arrancar otra ronda. */
 export function soltarResultadoDelStand(): boolean {
   const f = app.frozen;
-  if (!enStand() || !f || !app.drawn) return false;
+  if (!enStand() || !f || !app.drawn || vaAparte()) return false;
   frenarArranque();
   newDraw("otraLista");
   // Ver de nuevo todavía está abierto: la lista cerrada y su resultado no se tocan.
@@ -384,7 +388,7 @@ export function soltarResultadoDelStand(): boolean {
 /** Cambiar la lista: frena el arranque o suelta el resultado y vuelve al cuadro, sin arrancar otra ronda. */
 export function cambiarLaLista(): void {
   const f = app.frozen;
-  if (!enStand()) return;
+  if (!enStand() || vaAparte()) return;
   if (f && app.drawn) {
     if (!soltarResultadoDelStand()) return;
   } else {

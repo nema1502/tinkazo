@@ -48,11 +48,13 @@ export const DESPUES_EN_EL_STAND: DespuesEnElStand = {
   nota: () => t("standBanda"),
   // La ronda arranca sola: la tecla lleva la cuenta, y solo se toca si algo la frenó. Mientras Otra ronda espera, dice lo mismo.
   toca(l) {
+    // La persona volvió a la página en pleno show: la tecla lo trae, y mientras tanto nada suelta la ronda.
+    if (l.aparte) return { dice: { clave: "showVolver" }, hace: "btn-volver-show" };
     if (l.revelado) return { dice: { clave: "standOtra" }, hace: "stand-otra" };
     if (!app.frozen) return { dice: { texto: t("standArranca").replace("{s}", "3") }, hace: null };
     return { dice: { texto: l.lanzar.texto }, hace: l.lanzar.apagado ? null : "btn-draw" };
   },
-  alLado: (l) => l.revelado
+  alLado: (l) => l.aparte ? [] : l.revelado
     ? [salida("lapiz", "standCambiarLista", "stand-editar"), ...($("stand-qr")?.hidden === false ? [salida("qr", "standSalaGrande", "stand-qr")] : []), salida("regalo", "standSalir", "stand-salir")]
     : [salida("lapiz", "standCambiarLista", "stand-cambiar")],
 };

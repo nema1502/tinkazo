@@ -503,7 +503,7 @@ describe("quién ganó cada sorteo de un evento se descubre en su show", () => {
 
   it("a quien los sorteó en este aparato no se le esconde nada: ya vio cada show en su pantalla", async () => {
     [PRIMERA, SEGUNDA].forEach((n) => seSabe.add(n));
-    anotarEnMisSorteos(enMisSorteos(V.list), enMisSorteos(OTRA, { porVer: false }));
+    anotarEnMisSorteos(enMisSorteos(V.list), enMisSorteos(OTRA, { vistos: 1 }));
     await abrir();
     await comprobados();
     expect([gano(0), gano(1), tecla().hidden]).toEqual([PRIMERA, SEGUNDA, true]);
@@ -514,7 +514,7 @@ describe("quién ganó cada sorteo de un evento se descubre en su show", () => {
 
   it.each([
     ["el resultado todavía no estuvo a la vista", { proof: undefined }],
-    ["a la sala le faltan premios por ver", { porVer: true }],
+    ["a la sala le faltan premios por ver", { vistos: 0 }],
     ["salieron otra cantidad de personas", { numWinners: 2 }],
   ])("si %s, su fila en Mis sorteos no alcanza para decirlo", async (_, mas) => {
     anotarEnMisSorteos(enMisSorteos(V.list, mas));

@@ -1,17 +1,22 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { anotarCierre } from "../games/en-hora";
 import { crearAtrasCierra } from "./atras-cierra";
-import { CARD_SECONDS, showGameCard } from "./gamecard";
+import { showGameCard } from "./gamecard";
 import { app } from "../state";
 import { NO_SE_FUE_MS, SIN_NADA_MS, cuidarLoDeEncima } from "./lo-de-encima";
 import { marcarTocoSellar } from "./logo-a-tiempo";
 import { crearVentana } from "./mundo/ventana";
 import { irAPagina, recargarPagina, reemplazarPagina } from "../se-va";
 import { marcarSellandoAhora } from "./sellando";
-import { marcarEnMarcha, seVolvioDelSorteo, soltarLaMarcha } from "./sorteo-en-marcha";
-import { SALA_EN_CAMINO } from "./tapa-la-sala";
+import { isMuted, silenciarPorAhora } from "../sound";
+import { contarPremiosPorVer } from "./show/en-pleno-sorteo";
+import { marcarEnMarcha, soltarLaMarcha } from "./sorteo-en-marcha";
+import { APARTE, EN_EL_GOLPE, SALA_EN_CAMINO, vaAparte } from "./tapa-la-sala";
 import { TOQUE_DE_MAS_MS } from "./toque-de-mas";
+import { CLAVE_GRANDE, entornoDeAhora, grandeRechazada, permitirGrande, rechazarGrande } from "./vista-grande";
 
 /** Atrás cierra lo de más arriba, el historial queda como estaba, y un toque de más no le pega a lo de abajo. */
 
@@ -52,7 +57,7 @@ function deLaCasa(clase = "modal-back", alEscape?: (e: HTMLElement) => void): HT
 }
 
 beforeEach(() => {
-  document.body.innerHTML = '<button id="cuenta"></button><div id="stadium" style="display:none"></div>';
+  document.body.innerHTML = '<button id="cuenta"></button><button id="btn-draw"></button><div id="stadium" style="display:none"></div>';
   // Cada prueba empieza parada en su propia página del historial.
   history.pushState({ prueba: ++n }, "", "/#sortear");
   abajo.mockClear();
@@ -64,7 +69,14 @@ afterEach(async () => {
   marcarSellandoAhora(false);
   if (app.frozen) soltarLaMarcha(app.frozen);
   app.frozen = null;
+  contarPremiosPorVer(() => false);
   document.body.removeAttribute(SALA_EN_CAMINO);
+  document.body.removeAttribute(APARTE);
+  document.body.removeAttribute("data-de-nuevo");
+  document.body.removeAttribute(EN_EL_GOLPE);
+  delete (document as { exitFullscreen?: unknown }).exitFullscreen;
+  delete (document as { fullscreenElement?: unknown }).fullscreenElement;
+  permitirGrande();
   delete document.body.dataset.stand;
   document.body.replaceChildren();
   await listo(() => expect(paso()).toBe(false));
@@ -534,7 +546,7 @@ describe("el momento del sorteo", () => {
     expect(history.state).toEqual({ prueba: n });
   });
 
-  it("en el juego vuelve a la página: lo cierra, y quien ganó no se abre en grande", async () => {
+  it("al ver de nuevo un juego que ya se vio, vuelve a la página: lo cierra, y quien ganó no se abre en grande", async () => {
     const estadio = document.getElementById("stadium") as HTMLElement, volver = vi.fn();
     anotarCierre(() => {
       anotarCierre(null);
@@ -556,45 +568,242 @@ describe("el momento del sorteo", () => {
     estadio.style.display = "none";
   });
 
-  it("en la tarjeta del juego también, aunque el juego todavía no haya llegado", async () => {
-    const estadio = document.getElementById("stadium") as HTMLElement, cerrado = vi.fn(), lista = vi.fn();
-    let llegaElNumero = (): void => undefined;
-    const { ready, hide } = showGameCard("race", 8, 1, 0, undefined, "", new Promise<void>((r) => (llegaElNumero = r)));
-    void ready.then(lista);
-    const tarjeta = document.querySelector(".game-card") as HTMLElement;
+  /** El show de un sorteo que nadie vio todavía. */
+  const porVer = (): HTMLElement => {
+    contarPremiosPorVer(() => true);
+    const estadio = document.getElementById("stadium") as HTMLElement;
+    estadio.style.display = "block";
+    return estadio;
+  };
+  const volverAlShow = (): HTMLButtonElement | null => document.querySelector("#btn-volver-show");
+
+  it("en el show que nadie vio todavía, Atrás no lo corta ni dice nada: sigue aparte, callado, con la tecla para volver al punto donde va (#955)", async () => {
+    silenciarPorAhora(false);
+    const cortado = vi.fn();
+    anotarCierre(cortado);
+    const estadio = porVer();
     await listo(() => expect(paso()).toBe(true));
-    expect(document.body.style.overflow).toBe("hidden");
     await atrasYSigue();
-    // La página queda libre: se ve, se recorre y el teclado es suyo.
-    expect(tarjeta.style.display).toBe("none");
-    expect(document.body.style.overflow).toBe("");
-    const tecla = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
-    document.body.dispatchEvent(tecla);
-    expect(tecla.defaultPrevented).toBe(false);
-    // El sorteo sigue en marcha: ni esperando ni con otro Atrás se va de la página.
-    await quieto(SIN_NADA_MS + 150);
-    expect(paso()).toBe(true);
+    expect(vaAparte()).toBe(true);
+    expect(isMuted()).toBe(true);
+    expect([estadio.style.display, cortado.mock.calls.length]).toEqual(["block", 0]);
+    expect(volverAlShow()?.textContent).toBe("Volver al show");
+    // Otro Atrás no se va de la página ni lo corta.
     for (let k = 0; k < 3; k++) await atrasYSigue();
     expect(abajo).not.toHaveBeenCalled();
+    expect(cortado).not.toHaveBeenCalled();
     // Una ventana que se abra mientras tanto se cierra como siempre.
     const ventana = deLaCasa();
     await quieto(0);
     await atrasYSigue();
     expect(ventana.isConnected).toBe(false);
-    expect(lista).not.toHaveBeenCalled();
-    llegaElNumero();
-    await listo(() => expect(lista).toHaveBeenCalledTimes(1));
+    volverAlShow()?.click();
+    await listo(() => expect(volverAlShow()).toBeNull());
+    expect([vaAparte(), isMuted(), estadio.style.display]).toEqual([false, false, "block"]);
+    // Y desde ahí Atrás hace lo mismo otra vez.
+    await atrasYSigue();
+    expect(vaAparte()).toBe(true);
+    anotarCierre(null);
+  });
+
+  it("mientras va aparte, lo de la herramienta se puede abrir, y cuando el show vuelve para el golpe se cierra: nada tapa a quien gana ni saltea nada (#955)", async () => {
+    app.frozen = { names: ["Ana", "Beto"] } as never;
+    porVer();
+    const gente = crearVentana(`v-${n}`, "gente"), saltado = vi.fn();
+    document.body.append(gente.caja);
+    gente.abrir();
+    expect(gente.abierta()).toBe(false);
+    await listo(() => expect(paso()).toBe(true));
+    await atrasYSigue();
+    gente.abrir();
+    expect(gente.abierta()).toBe(true);
+    const cuenta = deLaCasa();
+    // Lo que escucha el show: un Escape con él a la vista lo saltea.
+    const alShow = (k: KeyboardEvent): void => void (k.key === "Escape" && !vaAparte() && saltado());
+    window.addEventListener("keydown", alShow, true);
+    await quieto(0);
+    document.body.removeAttribute(APARTE);
+    await listo(() => expect(cuenta.isConnected).toBe(false));
+    await listo(() => expect(gente.abierta()).toBe(false));
+    window.removeEventListener("keydown", alShow, true);
+    expect(saltado).not.toHaveBeenCalled();
+    expect([vaAparte(), volverAlShow()]).toEqual([false, null]);
+    // Con el show a la vista no se abre ninguna.
+    gente.abrir();
+    expect(gente.abierta()).toBe(false);
+  });
+
+  it("desde el silencio de antes del golpe Atrás no hace nada: quien gana se ve entero, con su sonido y en pantalla completa (#955)", async () => {
+    silenciarPorAhora(false);
+    const estadio = porVer(), sale = vi.fn(async () => undefined), cortado = vi.fn();
+    Object.defineProperty(document, "fullscreenElement", { configurable: true, get: () => document.documentElement });
+    Object.defineProperty(document, "exitFullscreen", { configurable: true, value: sale });
+    anotarCierre(cortado);
+    await listo(() => expect(paso()).toBe(true));
+    document.body.setAttribute(EN_EL_GOLPE, "");
+    for (let k = 0; k < 3; k++) await atrasYSigue();
+    expect([vaAparte(), volverAlShow(), isMuted(), estadio.style.display, sale.mock.calls.length, cortado.mock.calls.length]).toEqual([false, null, false, "block", 0, 0]);
+    expect(abajo).not.toHaveBeenCalled();
+    // Una ventana abierta encima se cierra como siempre.
+    const ventana = deLaCasa();
+    await quieto(0);
+    await atrasYSigue();
+    expect(ventana.isConnected).toBe(false);
+    // El que sigue empieza sin la marca, y se aparta como cualquiera: ahí sí se sale de la pantalla completa.
+    document.body.removeAttribute(EN_EL_GOLPE);
+    await atrasYSigue();
+    expect([vaAparte(), sale.mock.calls.length]).toEqual([true, 1]);
+    anotarCierre(null);
+  });
+
+  it("si la cuenta salió, el show se cerró con su sorteo: no vuelve nada, y la ventana de entrar de quien sigue queda abierta (#955)", async () => {
+    app.frozen = { names: ["Ana", "Beto"] } as never;
+    const estadio = porVer();
+    await listo(() => expect(paso()).toBe(true));
+    await atrasYSigue();
+    const entrar = deLaCasa();
+    await quieto(0);
+    // Lo que hace `mundo/noche.ts` al salir la cuenta.
+    estadio.style.display = "none";
+    contarPremiosPorVer(() => false);
+    app.frozen = null;
+    document.body.removeAttribute(APARTE);
+    await listo(() => expect(volverAlShow()).toBeNull());
+    await quieto(50);
+    expect([entrar.isConnected, isMuted()]).toEqual([true, false]);
+    entrar.remove();
+  });
+
+  it("el 3, 2, 1 no se aparta: se ve entero, y Atrás tampoco se va de la página (#955)", async () => {
+    contarPremiosPorVer(() => true);
+    const cuenta = document.createElement("div");
+    cuenta.className = "cortina tres";
+    document.body.append(cuenta);
+    await listo(() => expect(paso()).toBe(true));
+    for (let k = 0; k < 4; k++) await atrasYSigue();
+    expect([vaAparte(), volverAlShow(), cuenta.style.display]).toEqual([false, null, ""]);
+    expect(abajo).not.toHaveBeenCalled();
+    cuenta.remove();
+  });
+
+  it("en un Amigo secreto, que no tiene show, Atrás desde la espera vuelve a la página y nada queda aparte (#955)", async () => {
+    app.frozen = { names: ["Ana", "Beto", "Nora"], numWinners: 3, prize: "Amigo secreto" } as never;
+    marcarEnMarcha(app.frozen as object);
+    const espera = deLaCasa("espera");
+    espera.querySelector("[aria-modal]")?.removeAttribute("aria-modal");
+    await listo(() => expect(paso()).toBe(true));
+    await atrasYSigue();
+    expect([espera.isConnected, vaAparte(), volverAlShow()]).toEqual([false, false, null]);
+  });
+
+  it("cuando el show termina aparte vuelve solo, con su festejo: nada queda callado ni la tecla puesta", async () => {
+    silenciarPorAhora(false);
+    const estadio = porVer();
+    await listo(() => expect(paso()).toBe(true));
+    await atrasYSigue();
+    // Es lo que hace `draw.ts` al terminar el juego: suelta la marca y se abre quien ganó.
+    estadio.style.display = "none";
+    document.body.removeAttribute(APARTE);
+    const gano = deLaCasa("sala pantalla sg sg-lista");
+    await listo(() => expect(volverAlShow()).toBeNull());
+    expect(isMuted()).toBe(false);
+    contarPremiosPorVer(() => false);
+    await quieto(400);
+    expect(gano.isConnected).toBe(true);
+  });
+
+  it("un premio que se mira de nuevo se cierra como siempre, aunque falten otros por salir", async () => {
+    const cortado = vi.fn(), estadio = porVer();
+    document.body.setAttribute("data-de-nuevo", "");
     anotarCierre(() => {
       anotarCierre(null);
-      cerrado();
+      cortado();
       estadio.style.display = "none";
-      hide();
     });
-    estadio.style.display = "block";
-    await listo(() => expect(cerrado).toHaveBeenCalledTimes(1));
-    expect(estadio.style.display).toBe("none");
-    await listo(() => expect(history.state).toEqual({ prueba: n }));
-    expect(document.body.style.overflow).toBe("");
+    await listo(() => expect(paso()).toBe(true));
+    await atras();
+    await listo(() => expect(cortado).toHaveBeenCalledTimes(1));
+    expect([vaAparte(), volverAlShow()]).toEqual([false, null]);
+  });
+
+  it("apartarlo no guarda que la persona no quiere la pantalla grande: una recarga no lo hereda, y al volver vale lo de antes", async () => {
+    const rechazada = (): boolean => grandeRechazada(entornoDeAhora());
+    porVer();
+    await listo(() => expect(paso()).toBe(true));
+    await atrasYSigue();
+    // Mientras va aparte el juego no la pide, y nada quedó escrito.
+    expect([vaAparte(), rechazada(), sessionStorage.getItem(CLAVE_GRANDE)]).toEqual([true, true, null]);
+    volverAlShow()?.click();
+    await listo(() => expect(volverAlShow()).toBeNull());
+    expect(rechazada()).toBe(false);
+    // Quien había dicho que no, sigue en que no.
+    rechazarGrande();
+    await atrasYSigue();
+    volverAlShow()?.click();
+    await listo(() => expect(volverAlShow()).toBeNull());
+    expect([rechazada(), sessionStorage.getItem(CLAVE_GRANDE)]).toEqual([true, "0"]);
+  });
+
+  it("desde el segundo premio la tecla para volver va en el resultado, y ni Siguiente premio ni el sonido quedan a mano", async () => {
+    const estilo = document.createElement("style");
+    estilo.textContent = readFileSync(join(process.cwd(), "src/ui/lo-de-encima.css"), "utf8");
+    document.body.insertAdjacentHTML("beforeend", '<button id="btn-sound"></button><section id="again-row"><button id="btn-again-sin"></button><button id="btn-again-nueva"></button></section><button id="mundo-de-nuevo"></button><button id="btn-replay"></button><button id="btn-otro-juego"></button>');
+    document.body.append(estilo);
+    porVer();
+    await listo(() => expect(paso()).toBe(true));
+    await atrasYSigue();
+    expect(volverAlShow()?.closest("#again-row")).not.toBeNull();
+    const como = (id: string): CSSStyleDeclaration => getComputedStyle(document.getElementById(id) as HTMLElement);
+    expect([como("btn-again-sin").display, como("btn-sound").visibility]).toEqual(["none", "hidden"]);
+    // Con un show en marcha, cambiar la lista o ver otro de nuevo no hace nada: no se ofrece.
+    const noHacenNada = (): string[] => ["btn-again-nueva", "mundo-de-nuevo", "btn-replay", "btn-otro-juego"].filter((id) => como(id).display !== "none");
+    expect(noHacenNada()).toEqual([]);
+    volverAlShow()?.click();
+    await listo(() => expect(volverAlShow()).toBeNull());
+    expect(noHacenNada()).toHaveLength(4);
+    expect([como("btn-again-sin").display, como("btn-sound").visibility]).not.toContain("hidden");
+    // En el primero esa parte no se ve: va junto a Sortear.
+    (document.getElementById("again-row") as HTMLElement).style.display = "none";
+    await atrasYSigue();
+    expect(volverAlShow()?.previousElementSibling?.id).toBe("btn-draw");
+  });
+
+  it("con quien ganó ya dicho, Atrás cierra el juego como siempre", async () => {
+    const cortado = vi.fn(), estadio = porVer();
+    anotarCierre(() => {
+      anotarCierre(null);
+      cortado();
+      estadio.style.display = "none";
+      gano.remove();
+    });
+    const gano = deLaCasa("sala pantalla sg");
+    await listo(() => expect(paso()).toBe(true));
+    await atras();
+    await listo(() => expect(cortado).toHaveBeenCalledTimes(1));
+    expect(vaAparte()).toBe(false);
+  });
+
+  it("en la tarjeta del juego también sigue aparte: el teclado es de la página y la tarjeta no se saltea sola", async () => {
+    contarPremiosPorVer(() => true);
+    const lista = vi.fn();
+    let llegaElNumero = (): void => undefined;
+    const { ready, hide } = showGameCard("race", 8, 1, 0, undefined, "", new Promise<void>((r) => (llegaElNumero = r)));
+    void ready.then(lista);
+    await listo(() => expect(paso()).toBe(true));
+    await atrasYSigue();
+    expect(vaAparte()).toBe(true);
+    const tecla = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+    document.body.dispatchEvent(tecla);
+    expect(tecla.defaultPrevented).toBe(false);
+    llegaElNumero();
+    await quieto(50);
+    // Enter era de la página: la tarjeta sigue con su lectura.
+    expect(lista).not.toHaveBeenCalled();
+    volverAlShow()?.click();
+    await listo(() => expect(volverAlShow()).toBeNull());
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    await listo(() => expect(lista).toHaveBeenCalledTimes(1));
+    hide();
   });
 });
 
@@ -627,29 +836,23 @@ describe("el número que tarda", () => {
     expect(paso()).toBe(true);
     for (let k = 0; k < 3; k++) await atrasYSigue();
     expect(abajo).not.toHaveBeenCalled();
-    expect(seVolvioDelSorteo(sello)).toBe(false);
+    expect(vaAparte()).toBe(false);
     soltarLaMarcha(sello);
     await listo(() => expect(history.state).toEqual({ prueba: n }));
   });
 
-  it("quien volvió desde la tarjeta sigue de vuelta, y quien ganó no le tapa la página cuando llega", async () => {
+  it("quien volvió desde la tarjeta sigue de vuelta aunque el número tarde, y el sorteo no se corta", async () => {
     const tarjeta = await enMarcha();
     await atrasYSigue();
-    expect(seVolvioDelSorteo(sello)).toBe(true);
+    expect(vaAparte()).toBe(true);
     await seVaLaTarjeta(tarjeta);
-    expect(seVolvioDelSorteo(sello)).toBe(true);
+    expect(vaAparte()).toBe(true);
     await atrasYSigue();
-    // Llegó: como en la página, quien ganó se abre en grande en el mismo paso en que termina la marcha.
-    const gano = deLaCasa("sala pantalla sg sg-lista"), volver = vi.fn(() => gano.remove());
-    gano.querySelector("[data-cerrar]")?.addEventListener("click", volver);
-    soltarLaMarcha(sello);
-    await listo(() => expect(volver).toHaveBeenCalledTimes(1));
-    await listo(() => expect(history.state).toEqual({ prueba: n }));
     expect(abajo).not.toHaveBeenCalled();
   });
 
   it("si la persona vuelve a pedir la espera en grande, se queda abierta y el juego sale", async () => {
-    await enMarcha();
+    const tarjeta = await enMarcha();
     await atrasYSigue();
     const espera = laEspera(), volver = document.createElement("button");
     volver.dataset.volver = "";
@@ -658,39 +861,13 @@ describe("el número que tarda", () => {
     // Más de una vuelta de las que miran si ya se puede cerrar el juego.
     await quieto(500);
     expect(espera.isConnected).toBe(true);
-    expect(seVolvioDelSorteo(sello)).toBe(false);
+    expect(vaAparte()).toBe(false);
     // Y Atrás la cierra como siempre.
     await atrasYSigue();
     expect(espera.isConnected).toBe(false);
-    expect(seVolvioDelSorteo(sello)).toBe(true);
+    expect(vaAparte()).toBe(true);
+    tarjeta.hide();
   });
-
-  it("y si el número llega después, la tarjeta vuelve con su cuenta, y no salta directo al juego", async () => {
-    app.frozen = sello as never;
-    app.drawn = null;
-    marcarEnMarcha(sello);
-    let llega = (): void => undefined;
-    const lista = vi.fn(), cuenta = vi.fn();
-    const { ready, hide } = showGameCard("race", 8, 1, 3, cuenta, "", new Promise<void>((r) => (llega = r)));
-    void ready.then(lista);
-    const tarjeta = document.querySelector(".game-card") as HTMLElement;
-    await listo(() => expect(paso()).toBe(true));
-    await atrasYSigue();
-    expect(tarjeta.style.display).toBe("none");
-    laEspera();
-    await listo(() => expect(tarjeta.style.display).toBe(""));
-    expect(document.body.style.overflow).toBe("hidden");
-    // Pasada la lectura, y con el número: cuenta antes de salir.
-    await quieto(CARD_SECONDS * 1000);
-    llega();
-    await listo(() => expect(cuenta).toHaveBeenCalledWith(3));
-    expect(lista).not.toHaveBeenCalled();
-    // Y el teclado vuelve a ser suyo: Enter la salta, sin esperar a que termine de contar.
-    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
-    await quieto(20);
-    expect(lista).toHaveBeenCalledTimes(1);
-    hide();
-  }, 20_000);
 
   it("volver desde la espera con el sorteo en marcha también cuenta", async () => {
     const tarjeta = await enMarcha();
@@ -698,7 +875,7 @@ describe("el número que tarda", () => {
     await seVaLaTarjeta(tarjeta);
     await atrasYSigue();
     expect(espera.isConnected).toBe(false);
-    expect(seVolvioDelSorteo(sello)).toBe(true);
+    expect(vaAparte()).toBe(true);
   });
 
   it("una ventana que ya estaba abierta debajo se cierra con Atrás", async () => {

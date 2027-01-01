@@ -695,6 +695,23 @@ describe("el camino con sorteo propio", () => {
     expect(q<HTMLButtonElement>(m, "eqp-sorteo").hidden).toBe(true);
   });
 
+  it("con premios de ese sorteo por ver no lleva a su comprobante, que los dice todos: lleva a Mis sorteos, donde está su show", async () => {
+    const { m, g } = await anotado();
+    m.sala.estado = "aceptado";
+    const tres = { organizer: g, id: "7", listHash: "ab".repeat(32), count: 5, numWinners: 3, round: 4242, sealedAt: 100, prize: "1.er premio: Bici, 2.º premio: Termo, 3.er premio: Libro", winners: ["Ana", "Beto", "Nora"], proof: "https://tinkazo.app/verificar.html#abc" };
+    const guardar = (vistos: number): void => m.deps.local.setItem("tinkazo.history.testnet", JSON.stringify([{ ...tres, vistos }]));
+    guardar(1);
+    m.reloj.f();
+    await vi.waitFor(() => expect(q(m, "eqp-estado-t").textContent).toBe("Listo: tu equipo ya sorteó"));
+    const enlace = q<HTMLAnchorElement>(m, "eqp-comprobante");
+    expect([enlace.getAttribute("href"), enlace.textContent]).toEqual(["/#mis-sorteos", "Ver el show de tu sorteo"]);
+    // Con los tres vistos, el comprobante de siempre.
+    guardar(3);
+    m.reloj.f();
+    await vi.waitFor(() => expect(enlace.getAttribute("href")).toBe("https://tinkazo.app/verificar.html#abc"));
+    expect(enlace.textContent).toBe(t("eqpVerComprobante"));
+  });
+
   it("cuando quien organiza lo marca como 'ya sorteó' sin comprobante local, el enlace lleva a Mis sorteos", async () => {
     const { m } = await anotado();
     m.sala.estado = "sorteo";

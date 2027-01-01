@@ -303,7 +303,7 @@ export function montarRegistro(raiz: HTMLElement, deps: DepsDelRegistro): { dete
       t.textContent = tx("eqpSorteoT");
       b.textContent = tx("eqpSorteoB");
       comprobante.hidden = false;
-      comprobante.textContent = tx("eqpVerComprobante");
+      comprobante.textContent = tx(propio?.porVer ? "eqpVerShow" : "eqpVerComprobante");
       comprobante.href = propio?.proof ?? "/#mis-sorteos";
     }
   }

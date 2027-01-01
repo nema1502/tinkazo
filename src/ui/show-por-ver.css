@@ -1,0 +1,36 @@
+/* El show que se cortó (`history.ts`): una sola tecla en el renglón del evento, sin caja. El nombre del evento le deja su ancho (`--show`) y nada se
+   corre ni queda tapado. En el celular cede Usar: tocar el nombre abre lo mismo. Sus premios los dice el lector: a la vista salían cortados. */
+body[data-mundo-vivo] main #sec-participants #pendiente.solo-show { top: calc(62px + var(--cinta-cabecera-alto, 0px)); left: auto; width: auto; padding: 0; border: 0; background: none; box-shadow: none; }
+body[data-mundo-vivo] main #sec-participants #pendiente.solo-show button { display: block; min-height: 44px; margin: 0; padding: 0 14px; border: 0; border-radius: 13px; background: var(--mu-boton); color: var(--mu-boton-letra); box-shadow: 0 4px 0 var(--mu-boton-canto); font-size: 17px; font-weight: 800; white-space: nowrap; }
+body[data-mundo-vivo] #sec-participants { --show: 130px; }
+body[data-mundo-vivo] #sec-participants:lang(en) { --show: 166px; }
+body[data-mundo-vivo] #pendiente.solo-show button span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (max-width: 699px) {
+  body[data-mundo-vivo] #sec-participants:has(#pendiente.solo-show button) .ea-lugar { justify-content: flex-start; max-width: none; padding-right: calc(var(--show) + 8px); box-sizing: border-box; }
+  body[data-mundo-vivo] #sec-participants:has(#pendiente.solo-show button) #evento-usar { display: none; }
+  body[data-mundo-vivo] #sec-participants:has(#pendiente.solo-show button) .mu-escena:not(:has(.ea-lugar:not([hidden]))) { padding-top: 118px; }
+}
+/* En un celular angosto el nombre cede su dibujo y el aire de los costados, y se lee entero al lado de la tecla. */
+@media (max-width: 411px) {
+  body[data-mundo-vivo] #sec-participants:has(#pendiente.solo-show button) .ea-nombre { padding-inline: 8px; }
+  body[data-mundo-vivo] #sec-participants:has(#pendiente.solo-show button) .ea-nombre::before { display: none; }
+}
+/* En el más angosto, un punto menos de letra y menos aire en los dos. */
+@media (max-width: 350px) {
+  body[data-mundo-vivo] #sec-participants { --show: 104px; }
+  body[data-mundo-vivo] #sec-participants:lang(en) { --show: 139px; }
+  body[data-mundo-vivo] main #sec-participants #pendiente.solo-show button { padding: 0 6px; font-size: 16px; }
+  body[data-mundo-vivo] #sec-participants:has(#pendiente.solo-show button) .ea-nombre { --letra: 16px; padding-inline: 6px; }
+  body[data-mundo-vivo] .ea-nombre .ea-dos b { font-size: var(--letra, 17px); }
+}
+@media (min-width: 700px) and (min-height: 481px) {
+  body[data-mundo-vivo] #sec-participants:has(#pendiente.solo-show button) .ea-lugar { max-width: min(560px, 100% - 2 * (var(--show) + 30px)); }
+  body[data-mundo-vivo] main #sec-participants #pendiente.solo-show { top: calc(74px + var(--cinta-cabecera-alto, 0px)); }
+}
+/* En la compu la escena baja lo que mide un aviso (`--mu-encima`): esta tecla va al costado y no la corre. */
+@media (min-width: 1100px) {
+  body[data-mundo-vivo] main #sec-participants #pendiente.solo-show { top: calc(71px + var(--cinta-cabecera-alto, 0px)); }
+  body[data-mundo-vivo] #sec-participants:has(#pendiente.solo-show button) .mu-escena { padding-top: 9px; }
+}
+/* Acostado va al lado de los modos, arriba de la flecha del juego. */
+@media (min-width: 600px) and (max-width: 1099px) and (max-height: 480px) { body[data-mundo-vivo] main #sec-participants #pendiente.solo-show { top: calc(59px + var(--cinta-cabecera-alto, 0px)); } }

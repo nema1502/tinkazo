@@ -52,14 +52,15 @@ describe("cuándo arranca el show del espectador", () => {
     // En la sala, la tarjeta espera el resultado y no lo grabado. La grabación arranca después del resultado: ya, o con
     // la billetera propia con el toque de Guardar el sorteo, después del anuncio (issue 573). Lo grabado nunca existe antes
     // de que la sala tenga su resultado.
-    // Con los lugares de a uno, la tarjeta es la del lugar del primer show (issue #630, del último al primero).
+    // Con los lugares de a uno, la tarjeta es la del lugar del primer show (issue #630, del último al primero). Si la sala ya vio alguno (#955), la abre el del premio que falta.
     expect(draw).toContain(
-      "const card = abrirTarjeta(juego, names.length, deAUnoPorElSello ? 1 : nWinners, orden, resultadoListo, " +
+      "const card = yaVio ? null : abrirTarjeta(juego, names.length, deAUnoPorElSello ? 1 : nWinners, orden, resultadoListo, " +
         "undefined, primerLugar, primerLugar !== undefined ? { total: nWinners, yaGanaron: [] } : todosEnUnJuego(sello, nWinners));",
     );
     expect(draw).toMatch(/hayResultado\(terminaEn !== null \? \{ terminaEn \} : undefined\);[\s\S]*?if \(graba && !despuesDelShow\) grabando = grabarAparte\(graba, puerta\);[\s\S]*?playGame\(names, delShow, beacon, finish, orden, tarjeta, /);
     // Con la billetera propia, la grabación queda esperando su toque antes de que se abra el resultado en grande: la
     // pantalla grande nace con su línea calma.
+    // Si la pantalla pasó a otro sorteo mientras el show iba, no escribe nada en ella (#955), y la grabación que esperaba sale igual.
     // El cuerpo de finish se lee sin sus renglones de comentario: así la expresión no tiene que saltarlos y corre en un
     // solo paso, sin volver atrás.
     const finish = draw.indexOf("const finish = (): void => {");
@@ -69,14 +70,17 @@ describe("cuándo arranca el show del espectador", () => {
       .split("\n")
       .filter((renglon) => !renglon.trimStart().startsWith("//"))
       .join("\n");
-    expect(finishSinComentarios).toMatch(/^const finish = \(\): void => \{\s*if \(graba && despuesDelShow\) esperarElToqueParaAprobar\(graba\);\s*reveal\(names, winners, beacon, listHash\);\s*coronar\(\);/);
+    expect(finishSinComentarios).toMatch(/^const finish = \(\): void => \{\s*if \(app\.frozen === sello && app\.drawn\?\.beacon === beacon\) \{\s*if \(graba && despuesDelShow\) esperarElToqueParaAprobar\(graba\);\s*reveal\(names, winners, beacon, listHash\);\s*\}\s*coronar\(\);/);
     // Ningún otro lugar de la sala graba el sorteo. Las siete: la declaración, el reintento del botón con el sorteo ya
     // jugado (que es también el toque de la billetera propia), la de arriba, la del show que falla con el resultado fijado,
     // la de después de proteger la cuenta, la que vuelve a probar sola cada minuto lo que quedó por guardar (issue 482),
     // que sale recién después de un intento de las otras que no pudo, y el toque de Guardarlo ahora en el aviso del sorteo
     // anterior (#690), que se muestra recién con la sala sin mirar y sin otro sorteo en marcha, y no graba dos veces. La
     // octava es ese mismo pedido cuando se frenó porque arrancó otro sorteo: vuelve a probar recién cuando ese termina.
-    expect(draw.match(/grabarAparte\(/g)?.length).toBe(8);
+    // La novena es la de Ver el show de un sorteo que la sala vio hasta la mitad (#955): con su resultado ya repuesto, como entre un premio y el que
+    // sigue, nunca con la billetera propia ni si ya quedó guardado.
+    expect(draw.match(/grabarAparte\(/g)?.length).toBe(9);
+    expect(draw).toMatch(/retomarElResultado\(\{[^\n]*\n\s*cortina\?\.cerrar\(\);\s*siguientePremio\(\);\s*if \(!yaEsta && porGrabar\?\.sello === sello && currentSession\(\)\?\.aMano !== true\) await grabarAparte\(porGrabar\);/);
     // La guarda contra grabar dos veces vive en el cuerpo de la función, leído por sus llaves y no hasta el final del archivo.
     const guardar = cuerpoDe(draw, "async function guardarDesdeElAviso(");
     expect(guardar).toContain("if (!grabandoAhora.has(g.sello)) await grabarAparte(g, null, { aPedido: true, desdeElAviso: true });");

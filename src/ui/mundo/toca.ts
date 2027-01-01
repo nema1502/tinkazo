@@ -13,6 +13,8 @@ export interface Lectura {
   clase: "sorteo" | "turnos" | "amigo" | "ensayo" | "demo" | "stand";
   /** El botón de lanzar: lo que dice, si está apagado, y si dice lo de siempre o algo que hay que leer (Reintentar, Guardar). */
   lanzar: { texto: string; apagado: boolean; deSiempre: boolean };
+  /** El show corre aparte: la persona volvió a la página con Atrás (`../show-aparte.ts`). */
+  aparte?: boolean;
   /** El número todavía no nació. */
   falta: boolean;
   /** Se recargó la página y se está mirando si ya había salido. */
@@ -42,7 +44,7 @@ export interface Lectura {
 }
 
 /** Los botones de la página que toca la tecla, por su id. `todos` abre la lista de quienes salieron, y `pagos`, los premios en dinero. */
-export type Hace = "btn-espera" | "btn-draw" | "btn-again-sin" | "btn-again-nueva" | "ens-otro" | "ens-mio" | "stand-otra" | "btn-proof" | "demo" | "todos" | "pagos" | null;
+export type Hace = "btn-volver-show" | "btn-espera" | "btn-draw" | "btn-again-sin" | "btn-again-nueva" | "ens-otro" | "ens-mio" | "stand-otra" | "btn-proof" | "demo" | "todos" | "pagos" | null;
 
 export interface Toca {
   /** Una clave de los textos, o el texto tal cual si lo puso la página. */
@@ -60,6 +62,7 @@ const di = (clave: ClaveDelMundo | (string & {}), hace: Hace, mas: { premio?: st
 
 export function queToca(l: Lectura): Toca {
   if (l.reponiendo) return di("espMomento", null);
+  if (l.aparte) return di("showVolver", "btn-volver-show");
   if (!l.revelado) {
     if (l.falta) return di("espMomento", "btn-espera", { tambien: "alViaje" });
     if (l.volviendo) return di("gateRetomando", null);
@@ -81,7 +84,7 @@ export function queToca(l: Lectura): Toca {
 /** Lo que va al lado de la tecla, siempre secundario: nunca repite lo que ella ya hace. */
 export type AlLado = "pagar" | "verPagos" | "guardar" | "todos" | "mandar" | "comprobar" | "otro" | "otroJuego" | "salir" | "deNuevo";
 export function queVaAlLado(l: Lectura): AlLado[] {
-  if (!l.revelado) return [];
+  if (!l.revelado || l.aparte) return [];
   // Del ejemplo se sale también después de verlo con otro juego: ahí ya no está la pantalla grande, que es la que ofrecía salir.
   if (l.clase === "demo" || l.clase === "ensayo") return ["otroJuego", ...(l.varios && l.sigue === null ? ["todos" as const] : []), ...(l.clase === "ensayo" ? ["salir" as const] : [])];
   const guardar: AlLado[] = l.faltaGuardar || l.guardaSolo ? ["guardar"] : [];

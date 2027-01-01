@@ -103,7 +103,7 @@ vi.mock("../games/pixi", () => ({
 vi.mock("../games/lore", () => ({ loreFor: () => null }));
 vi.mock("../games/overlay", () => ({ seguirEnPantallaCompleta: () => undefined }));
 vi.mock("../music", () => ({ startMusic: () => undefined, stopMusic: () => undefined }));
-vi.mock("../sound", () => ({ beep: () => undefined, note: () => undefined, sonidoDelJuego: () => "" }));
+vi.mock("../sound", () => ({ beep: () => undefined, note: () => undefined, sonidoDelJuego: () => "", isMuted: () => true, silenciarPorAhora: () => undefined }));
 vi.mock("../enlace-corto", () => ({ acortar: async () => "", alAcortar: () => undefined, cortoGuardado: () => null, ponerLogoDeRuta: () => undefined, rutaDe: () => "" }));
 
 const pagina = readFileSync(join(process.cwd(), "index.html"), "utf8");
@@ -139,6 +139,7 @@ beforeEach(() => {
   h.baja = Promise.resolve();
   h.drawOnChain.mockReset().mockReturnValue(new Promise(() => undefined));
   Element.prototype.scrollIntoView = () => undefined;
+  document.body.removeAttribute("data-show-aparte");
   document.body.innerHTML = new DOMParser().parseFromString(pagina, "text/html").body.innerHTML;
 });
 
@@ -336,47 +337,23 @@ describe("el número no llega y los doce intentos todavía no terminaron", () =>
   });
 });
 
-describe("volver a la página con Atrás y el juego todavía sin armar", () => {
-  /** Quien ganó, en la página y con el botón para seguir. */
-  const seVe = (): Promise<void> => vi.waitFor(() => {
-    expect(document.getElementById("winner-box")?.style.display).toBe("block");
-    expect(document.querySelectorAll("#winner-cards .winner-card")).toHaveLength(1);
-  }, ESPERA);
-  const conTarjeta = (): ReturnType<typeof vi.fn> => {
-    const hide = vi.fn();
-    h.tarjeta = { hide, update: () => undefined, ready: Promise.resolve() };
-    return hide;
-  };
-
-  it("con la tarjeta puesta, llega el número y quien ganó sale en el acto: ese juego ni se pide", async () => {
+describe("volver a la página con Atrás antes de que arranque el juego", () => {
+  it("el show sale igual, aparte: nadie se entera de quién ganó sin verlo, y al terminar vuelve con su festejo (#955)", async () => {
     let numero = (): void => undefined;
     h.fetchRound.mockReturnValue(new Promise((r) => (numero = () => r({ round: V.quicknet.round, signature: V.quicknet.signature }))));
-    const hide = conTarjeta(), { draw } = await sellar(), { volverDelSorteo } = await import("./sorteo-en-marcha");
+    const hide = vi.fn();
+    h.tarjeta = { hide, update: () => undefined, ready: Promise.resolve() };
+    const { draw } = await sellar(), { APARTE, EN_EL_GOLPE, vaAparte } = await import("./tapa-la-sala");
     void draw();
     await vi.waitFor(() => expect(h.fetchRound).toHaveBeenCalled(), ESPERA);
-    volverDelSorteo(true);
+    document.body.setAttribute(APARTE, "");
+    // Lo que dejó el juego anterior: con esa marca Atrás no apartaría este.
+    document.body.setAttribute(EN_EL_GOLPE, "");
     numero();
-    await seVe();
-    expect(hide).toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(1_000);
-    expect(h.juego).not.toHaveBeenCalled();
-  });
-
-  it("mientras el juego baja, también: no espera a la descarga, y cuando termina no se arma encima", async () => {
-    let bajo = (): void => undefined;
-    h.baja = new Promise((r) => (bajo = r));
-    h.fetchRound.mockImplementation(llega);
-    const hide = conTarjeta(), { draw } = await sellar(), { cerrarElShow } = await import("../games/en-hora"), { sorteoEnMarcha } = await import("./sorteo-en-marcha"), { app } = await import("../state");
-    void draw();
-    await vi.waitFor(() => expect(app.drawn !== null && !sorteoEnMarcha()).toBe(true), ESPERA);
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledWith(ESPERADOS), ESPERA);
     expect(document.getElementById("winner-box")?.style.display).not.toBe("block");
-    // Es lo que hace Atrás (`lo-de-encima.ts`).
-    cerrarElShow();
-    await seVe();
-    expect(hide).toHaveBeenCalled();
-    bajo();
-    await vi.advanceTimersByTimeAsync(1_000);
-    expect(h.juego).not.toHaveBeenCalled();
+    expect(document.querySelectorAll("#winner-cards .winner-card")).toHaveLength(0);
+    expect([vaAparte(), document.body.hasAttribute(EN_EL_GOLPE)]).toEqual([true, false]);
   });
 });
 
@@ -411,37 +388,41 @@ describe("el número del sorteo que tarda", () => {
     expect(estado().style.display).toBe("none");
   });
 
-  it.each([true, false])("si la persona volvió a la página (%s), el juego no se abre cuando llega, y quien ganó queda en la página", async (volvio) => {
+  it("si llega con la persona de vuelta en la página, el show sale aparte, sin nombrar a nadie, y la tecla lo trae", async () => {
     h.fetchRound.mockImplementationOnce(noLlega).mockImplementationOnce(llega);
-    const { draw, ESPERAS_DEL_NUMERO_MS } = await sellar(), marcha = await import("./sorteo-en-marcha"), { app } = await import("../state");
-    const sello = app.frozen;
+    h.tarjeta = { hide: () => undefined, update: () => undefined, ready: Promise.resolve() };
+    const { draw, ESPERAS_DEL_NUMERO_MS } = await sellar(), { apartarElShow } = await import("./show-aparte"), { vaAparte } = await import("./tapa-la-sala"), { app } = await import("../state");
     void draw();
     await vi.waitFor(() => expect(estado().textContent).toBe(T.es.drandSigo), ESPERA);
-    marcha.volverDelSorteo(volvio);
-    // Si el juego la abriera, esta es la suya.
-    const hide = vi.fn();
-    h.tarjeta = { hide, update: () => undefined, ready: Promise.resolve() };
+    // Es lo que hace Atrás (`lo-de-encima.ts`).
+    apartarElShow();
     await vi.advanceTimersByTimeAsync(ESPERAS_DEL_NUMERO_MS[0] + 100);
-    await vi.waitFor(() => expect(marcha.sorteoEnMarcha(sello)).toBe(false), ESPERA);
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledWith(ESPERADOS), ESPERA);
+    expect(vaAparte()).toBe(true);
     expect(app.drawn?.winners).toEqual(ESPERADOS);
-    if (volvio) {
-      await vi.waitFor(() => expect(document.getElementById("winner-box")?.style.display).toBe("block"), ESPERA);
-      expect(document.querySelectorAll("#winner-cards .winner-card")).toHaveLength(1);
-      await vi.advanceTimersByTimeAsync(2_000);
-      expect(h.juego).not.toHaveBeenCalled();
-    } else await vi.waitFor(() => expect(h.juego).toHaveBeenCalledWith(ESPERADOS), ESPERA);
+    const gano = V.list[ESPERADOS[0] as number] as string, resultado = document.getElementById("winner-box") as HTMLElement;
+    expect(resultado.style.display).not.toBe("block");
+    expect([resultado.textContent?.includes(gano), estado().textContent?.includes(gano), document.title.includes(gano)]).toEqual([false, false, false]);
+    const tecla = document.getElementById("btn-volver-show") as HTMLButtonElement;
+    expect(tecla.textContent).toBe(T.es.showVolver);
+    tecla.click();
+    expect([vaAparte(), document.getElementById("btn-volver-show")]).toEqual([false, null]);
+    // Sigue el mismo juego: no se pidió otro, ni se dijo nada.
+    expect(h.juego).toHaveBeenCalledTimes(1);
+    expect(resultado.style.display).not.toBe("block");
   });
 
   it("volver y después tocar Reintentar es pedirlo de nuevo: el juego se abre", async () => {
     h.fetchRound.mockImplementation(noLlega);
-    const { draw, AVISO_DEL_NUMERO_MS } = await sellar(), { volverDelSorteo } = await import("./sorteo-en-marcha");
+    const { draw, AVISO_DEL_NUMERO_MS } = await sellar(), { APARTE, vaAparte } = await import("./tapa-la-sala");
     void draw();
     await vi.waitFor(() => expect(estado().textContent).toBe(T.es.drandSigo), ESPERA);
-    volverDelSorteo(true);
+    document.body.setAttribute(APARTE, "");
     await vi.advanceTimersByTimeAsync(AVISO_DEL_NUMERO_MS + 1_000);
     expect(boton().textContent).toBe(T.es.drawRetry);
     h.fetchRound.mockImplementation(llega);
     void draw();
+    expect(vaAparte()).toBe(false);
     await vi.waitFor(() => expect(h.juego).toHaveBeenCalledWith(ESPERADOS), ESPERA);
   });
 

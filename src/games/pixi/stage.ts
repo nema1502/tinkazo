@@ -8,7 +8,7 @@ import { avatarColor } from "../../avatar";
 import { $ } from "../../dom";
 import { T, getLang, setPickSeed, t } from "../../i18n";
 import { LCOLORS, anotarGolpe, app as estado, auditaCon, drawAvatar, largoNominal, lugarDelShow, numeroDelPremio, paceFactor, paraCompartir, params, skipMotion, takeShowGate, type Beacon } from "../../state";
-import { musicBreath, musicCue, startMusic, stopMusic, type MusicStyle } from "../../music";
+import { musicCue, startMusic, stopMusic, type MusicStyle } from "../../music";
 import { beep, callarEfectos, note } from "../../sound";
 import { Cadencia, darLosPasos, Repartidor } from "../cuadros-parejos";
 import { PASO_S, anotarCierre, avisarCorona, relojDelShow, tomarHorario } from "../en-hora";
@@ -39,6 +39,7 @@ import { estadoFoco, focoDelJuego, latidosFoco, tiemposDelGolpe } from "./foco";
 import { FocoVista, type FocoPunto } from "./foco-vista";
 import { PALABRA, elegirRenglones, lugarDeLaPalabra, momentoDeLaPalabra, partirEnDos, tapado, type Caja as CajaPalabra, type LugarDePalabra } from "./palabra-sala";
 import type { Arc } from "../drama";
+import { crearRespiro } from "../respiro";
 import { cuantasTiras, reves, tira } from "./papel-picado";
 import { altoDeLaPantalla, anchoDeLaPantalla, medirLaPantalla } from "../mide-la-pantalla";
 import { cuidarElLienzo, pasarAOtroLienzo } from "./otro-lienzo";
@@ -402,7 +403,7 @@ export interface Crown {
   /**
    * Lleva el cartel, el destello y el papel picado a `t` segundos del final.
    * Sin `placa`, solo el destello y el papel picado: para un juego que arma su
-   * propio cartel.
+   * propio cartel, que ya se ve en la primera llamada.
    *
    * Con `foco` (y una corona armada `conFoco`), antes del cartel viene el foco:
    * la penumbra, la luz sobre quien gana y la onda. El cartel y el papel picado
@@ -1569,15 +1570,17 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
         root.visible = true;
         // Con la cara nueva, en el mismo cuadro en que salía el cartel se abre la escena de quien ganó, desde donde estaba.
         const saleElCartel = placa && (conGolpe ? tg >= 0 : tp >= 0);
-        // La primera vez que se ve el cartel de quien gana: la hora queda anotada y la sala se entera (`en-hora.ts`).
-        if (saleElCartel && !coronaVista) {
+        // La primera vez que se dice quién gana, con este cartel o con el que arma el juego (sin `placa`): la hora queda anotada, la sala se
+        // entera (`en-hora.ts`) y un show que seguía aparte se ve, también en los juegos sin silencio antes del golpe.
+        if ((saleElCartel || !placa) && !coronaVista) {
           coronaVista = true;
+          respiro(true, false);
           mark("corona", String(Date.now()));
           avisarCorona();
           relevo.coronar();
           const r = view.getBoundingClientRect(), suyo = foco ?? enSuLugar();
-          enLaEscena = caraDelShow()?.corona({ nombres: all, personas: winners, hace: Math.max(0, conGolpe ? tg : tp) * pace,
-            desde: suyo ? { x: r.left + (suyo.x * r.width) / Math.max(1, sw()), y: r.top + (suyo.y * r.height) / Math.max(1, sh()), r: suyo.r } : null }) ?? false;
+          enLaEscena = saleElCartel && (caraDelShow()?.corona({ nombres: all, personas: winners, hace: Math.max(0, conGolpe ? tg : tp) * pace,
+            desde: suyo ? { x: r.left + (suyo.x * r.width) / Math.max(1, sw()), y: r.top + (suyo.y * r.height) / Math.max(1, sh()), r: suyo.r } : null }) ?? false);
         }
         plate.visible = saleElCartel && !enLaEscena;
         // `?auditar=`: cuándo cae cada parte del golpe (la luz, el cartel), en segundos del reloj de la página: lo lee `scripts/medir-drama-carrera.mjs`.
@@ -1901,14 +1904,8 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
     },
   };
 
-  let breathed = false;
-  const breath = (t: number, at: number, speed = 1): void => {
-    if (breathed || t >= at) return;
-    if (t >= at - (0.4 * speed) / paceFactor()) {
-      breathed = true;
-      musicBreath();
-    }
-  };
+  const respiro = crearRespiro();
+  const breath = (t: number, at: number, speed = 1): void => respiro(t >= at - (0.4 * speed) / paceFactor(), t < at);
   const reservarContador = (r: readonly { x: number; y: number; w: number; h: number }[] | null): void => {
     separarNombres = true;
     vedaContador = r ?? [];

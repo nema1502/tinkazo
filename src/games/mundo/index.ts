@@ -1,11 +1,12 @@
 import { $ } from "../../dom";
 import { getLang, setPickSeed, T, t as frase } from "../../i18n";
-import { musicBreath, musicCue, startMusic, stopMusic } from "../../music";
+import { musicCue, startMusic, stopMusic } from "../../music";
 import { beep, callarEfectos, fanfare, note, sonidoDelJuego } from "../../sound";
 import { avisarMomento } from "../../ui/show/momentos";
 import { paceFactor, setGameLength, skipMotion, takeShowGate, type Beacon, type Game } from "../../state";
 import { caraDelShow } from "../cara";
 import { darLosPasos, Repartidor } from "../cuadros-parejos";
+import { crearRespiro } from "../respiro";
 import { PASO_S, anotarCierre, avisarCorona, horarioPedido, relojDelShow, tomarHorario } from "../en-hora";
 import { registerSkip, releaseScreen, takeOverScreen, WINNER_HOLD, winnersLabel } from "../overlay";
 import { sembrar, semillaDe } from "../pixi/kit/azar";
@@ -65,8 +66,8 @@ export async function mundoShow(game: Game, nombres: string[], ganadores: readon
   sonidoDelJuego(game, false);
 
   let t = 0, espera = 0, linea = 0, quedaban = ronda.siguen(0).length;
-  let coronado = false, respiro = false, muerto = false, raf = 0;
-  const alCerrar: (() => void)[] = [];
+  let coronado = false, muerto = false, raf = 0;
+  const alCerrar: (() => void)[] = [], respirar = crearRespiro();
   const cerrar = (): void => {
     if (muerto) return;
     muerto = true;
@@ -113,10 +114,7 @@ export async function mundoShow(game: Game, nombres: string[], ganadores: readon
   const paso = (dt: number): void => {
     if (muerto) return;
     t += dt;
-    if (!respiro && t >= ronda.duracion - 0.4 / ritmo) {
-      respiro = true;
-      musicBreath();
-    }
+    respirar(t >= ronda.duracion - 0.4 / ritmo);
     // Si se acumulan (el show se pone al día), se dice la última.
     let decirla: (typeof ronda.lineas)[number] | null = null;
     for (let l = ronda.lineas[linea]; l && l.t <= t; l = ronda.lineas[++linea]) decirla = l;

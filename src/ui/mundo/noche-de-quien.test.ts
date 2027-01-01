@@ -247,6 +247,15 @@ describe("cada sorteo vuelve solo a su cuenta", () => {
     expect(p.app.frozen).not.toBeNull();
   });
 
+  it("si se recarga a mitad de Ver el show, el sorteo vuelve sabiendo que ya estaba guardado y cuánto se vio (#955)", async () => {
+    h.cuenta = ANA;
+    const deAntes = { vistos: 0, grabado: { drawTx: "cd" } };
+    guardar({ sello: sello({ deAntes }) });
+    const p = await cargar();
+    await puesto(p);
+    expect(p.app.frozen?.deAntes).toEqual(deAntes);
+  });
+
   it("lo que espera a su cuenta no pisa otra lista que ya se escribió", async () => {
     h.cuenta = BETO;
     guardar(SELLADO);
@@ -372,6 +381,53 @@ describe("al salir de la cuenta", () => {
     await hasta(() => limpia(p));
     p.entra(ANA);
     await puesto(p);
+  });
+
+  it.each([["el primero", false], ["el segundo premio", true]])("con %s en un show que sigue aparte, el show se cierra con la cuenta: no vuelve sobre la sesión que sigue, y nadie queda nombrado (#955)", async (_, yaSalioUno) => {
+    guardar(yaSalioUno ? { ...SIN_GUARDAR, drawn: { revelados: 1 } } : SELLADO);
+    const p = await cargar();
+    await puesto(p);
+    if (yaSalioUno) await hasta(() => expect(p.app.drawn?.revelados).toBe(1));
+    p.entra(ANA);
+    await Promise.resolve();
+    // El resultado ya está puesto y el juego corre sin verse: el final de siempre escribe a quien ganó si el sorteo sigue en la página.
+    if (!yaSalioUno) p.app.drawn = { beacon: { round: quicknet.round, signature: quicknet.signature, randomness: quicknet.randomness }, winners: [4, 11, 3], revelados: 1 };
+    const estadio = $("stadium"), { anotarCierre } = await import("../../games/en-hora"), { APARTE } = await import("../tapa-la-sala"), final = vi.fn();
+    estadio.style.display = "block";
+    document.body.setAttribute(APARTE, "");
+    anotarCierre(() => {
+      anotarCierre(null);
+      estadio.style.display = "none";
+      document.body.removeAttribute(APARTE);
+      final(p.app.frozen, p.app.drawn);
+    });
+    await p.sale();
+    expect(final).toHaveBeenCalledTimes(1);
+    expect(final).toHaveBeenCalledWith(null, null);
+    limpia(p);
+    // Vuelve a su cuenta con lo que la sala vio, y nada más.
+    p.entra(ANA);
+    await puesto(p);
+    if (yaSalioUno) await hasta(() => expect(p.app.drawn?.revelados).toBe(1));
+    else expect(p.app.drawn).toBeNull();
+  });
+
+  it("si el juego que sigue aparte todavía se arma, se cierra apenas está", async () => {
+    guardar(SELLADO);
+    const p = await cargar();
+    await puesto(p);
+    p.entra(ANA);
+    const estadio = $("stadium"), { anotarCierre } = await import("../../games/en-hora"), { APARTE } = await import("../tapa-la-sala");
+    estadio.style.display = "block";
+    document.body.setAttribute(APARTE, "");
+    await p.sale();
+    expect(p.app.frozen).not.toBeNull();
+    anotarCierre(() => {
+      anotarCierre(null);
+      estadio.style.display = "none";
+      document.body.removeAttribute(APARTE);
+    });
+    await hasta(() => limpia(p));
   });
 
   it("lo que se selló sin cuenta y no terminó se queda: no tiene a dónde volver", async () => {
