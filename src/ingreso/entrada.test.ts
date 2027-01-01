@@ -1407,6 +1407,27 @@ describe("la llave de este aparato marcada perdida se dice al abrir la herramien
     expect(document.getElementById("llave-espera")?.textContent).toContain("Podés prepararlo otra vez.");
   });
 
+  it.each(["foco", "nombres"])("si la edición empieza durante la pausa del anuncio (%s), solo se calla la pérdida", (modo) => {
+    vi.useFakeTimers();
+    try {
+      const lista = document.createElement("textarea");
+      lista.id = "ta";
+      document.body.append(lista);
+      tecla.decirJuntoALaTecla("inPerdidaCelular", "es");
+      vi.advanceTimersByTime(149);
+      if (modo === "foco") lista.focus();
+      else lista.value = "Ana";
+      vi.advanceTimersByTime(1);
+      const aviso = document.getElementById("cuenta-aviso")!;
+      expect(aviso.textContent).toBe("");
+      tecla.anunciar("Otro aviso");
+      vi.advanceTimersByTime(150);
+      expect(aviso.textContent).toBe("Otro aviso");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("en una compu, la línea dice compu, y en inglés también", async () => {
     h.aparato = { enApp: false, puedeSellar: true, tipo: "compu" };
     await suCuentaEnElAparato();
