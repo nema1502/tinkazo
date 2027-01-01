@@ -47,6 +47,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { inflateRawSync } from "node:zlib";
 import { launch, sleep } from "./lib/browser.mjs";
+import { LO_QUE_MUESTRA_EL_SHOW, verUnEventoConSuShow } from "./lib/evento-con-show.mjs";
 import { CALLADOS, CAMBIOS } from "./lib/noche-v3/recibo.mjs";
 import { leerVercel } from "./lib/politica-de-guiones.mjs";
 import { emitirJson } from "./lib/resumen.mjs";
@@ -241,39 +242,60 @@ const CASOS = [
   {
     id: "E1",
     que: "evento: un ancla en un contrato ajeno",
-    url: `/evento.html#${evento("Evento de prueba", [{ ...FALSO, ganadores: GANA_FALSO }])}`,
+    url: `/evento.html?instant=1#${evento("Evento de prueba", [{ ...FALSO, ganadores: GANA_FALSO }])}`,
     espera: "bad",
   },
   {
     id: "E2",
     que: "evento: el #278 del contrato de verdad, con una lista que nunca se selló",
-    url: `/evento.html#${evento("Evento de prueba", [{ ...FALSO, contract: CONTRATO_TESTNET, ganadores: GANA_FALSO }])}`,
+    url: `/evento.html?instant=1#${evento("Evento de prueba", [{ ...FALSO, contract: CONTRATO_TESTNET, ganadores: GANA_FALSO }])}`,
     espera: "bad",
   },
   {
     id: "E3",
     que: "evento: el #165 de testnet, de verdad",
-    url: `/evento.html#${evento("Evento de prueba", [{ ...LEGITIMO, ganadores: GANA_165 }])}`,
+    url: `/evento.html?instant=1#${evento("Evento de prueba", [{ ...LEGITIMO, ganadores: GANA_165 }])}`,
     espera: "ok",
   },
   {
     id: "E4",
     que: "evento: uno sin anclar",
-    url: `/evento.html#${evento("Evento de prueba", [{ ...sinAncla(LIBRE), ganadores: GANA_LIBRE }])}`,
+    url: `/evento.html?instant=1#${evento("Evento de prueba", [{ ...sinAncla(LIBRE), ganadores: GANA_LIBRE }])}`,
     espera: "partial",
   },
   {
     id: "E5",
     que: "evento: el #165 tres veces, como si fueran tres premios",
-    url: `/evento.html#${evento("Fiesta: 3 premios", [1, 2, 3].map(() => ({ ...LEGITIMO, ganadores: GANA_165 })))}`,
+    url: `/evento.html?instant=1#${evento("Fiesta: 3 premios", [1, 2, 3].map(() => ({ ...LEGITIMO, ganadores: GANA_165 })))}`,
     espera: "bad",
   },
   {
     id: "E6",
     que: "evento: un título que dice que todo cuadra no es el titular de la página",
-    url: `/evento.html#${evento(TITULO_TRAMPA, [{ ...FALSO, ganadores: GANA_FALSO }])}`,
+    url: `/evento.html?instant=1#${evento(TITULO_TRAMPA, [{ ...FALSO, ganadores: GANA_FALSO }])}`,
     espera: "bad",
     titularNoEs: TITULO_TRAMPA,
+  },
+  {
+    id: "E7",
+    que: "evento: a quien no vio el show no se le dice quién ganó, y se le ofrece verlo",
+    url: `/evento.html#${evento("Evento de prueba", [{ ...sinAncla(LIBRE), ganadores: GANA_LIBRE }])}`,
+    espera: "partial",
+    sinVer: { shows: 1, calla: GANA_LIBRE },
+  },
+  {
+    id: "E8",
+    que: "evento: uno que no cuadra no tiene show",
+    url: `/evento.html#${evento("Evento de prueba", [{ ...FALSO, ganadores: GANA_FALSO }])}`,
+    espera: "bad",
+    sinVer: { shows: 0, calla: GANA_FALSO },
+  },
+  {
+    id: "E9",
+    que: "evento: sin saltear nada, el show arranca solo, cerrarlo no dice quién ganó, y al verlo queda en su tarjeta",
+    url: `/evento.html?lang=es#${evento("Evento de prueba", [{ ...sinAncla(LIBRE), ganadores: GANA_LIBRE, show: "1:race.0" }])}`,
+    espera: "partial",
+    conShow: GANA_LIBRE,
   },
   ...DEL_EVENTO,
 ];
@@ -365,9 +387,11 @@ try {
   for (const c of casos) {
     // Con `bloquear`, la pestaña nace sin acceso a esas direcciones: la red del evento cortada.
     const cdp = await browser.open("about:blank");
-    if (c.bloquear) {
+    // Con el show cortado no arranca ninguno: se mira la página como la encuentra quien no los vio.
+    const cortado = [...(c.bloquear ?? []), ...(c.sinVer ? [LO_QUE_MUESTRA_EL_SHOW] : [])];
+    if (cortado.length) {
       await cdp.send("Network.enable");
-      await cdp.send("Network.setBlockedURLs", { urls: c.bloquear });
+      await cdp.send("Network.setBlockedURLs", { urls: cortado });
     }
     if (c.antes) await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: c.antes });
     if (c.show) await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: MIRA_EL_SHOW(c.juegos ?? 1) });
@@ -384,6 +408,14 @@ try {
       const nombra = await cdp.eval(`document.querySelectorAll("#ev3 .ev3-quien").length`);
       if (nombra !== c.ganadores) problemas.push(`nombra a ${nombra} y tenían que ser ${c.ganadores}`);
     }
+    if (c.sinVer) {
+      // El que arrancaba solo ya se dio por vencido, y su botón dice otra vez Ver el show.
+      if (!(await cdp.waitFor("document.body.dataset.evShow === undefined", 30_000)).ok) problemas.push("el show cortado sigue preparándose");
+      const { shows, tecla, dice } = await cdp.eval(`({ shows: document.querySelectorAll("#ev-lista [data-ver]").length, tecla: document.getElementById("ev-seguir")?.hidden === false, dice: document.title + document.querySelector("main").textContent })`);
+      if (shows !== c.sinVer.shows || tecla !== c.sinVer.shows > 0) problemas.push(`ofrece ${shows} show(s) y la tecla ${tecla ? "" : "no "}está`);
+      for (const n of c.sinVer.calla) if (dice.includes(n)) problemas.push(`nombra a ${n}`);
+    }
+    if (c.conShow) problemas.push(...(await verUnEventoConSuShow(cdp, c.conShow)));
     if (c.motivo && !(await cdp.eval(`document.getElementById("ev3-mas")?.textContent ?? ""`)).includes(c.motivo)) problemas.push(`el motivo no es ${c.motivo}`);
     if (c.sinArchivo && (await cdp.eval(`performance.getEntriesByType("resource").some((r) => r.name.includes("${c.sinArchivo}"))`))) {
       problemas.push(`bajó ${c.sinArchivo}`);

@@ -1,6 +1,7 @@
 import "../iconos.css";
 import "./reproducir-show.css";
 import type { Revision } from "../protocol/verificacion";
+import { anotarQueVioElShow, claveDelShow } from "../shows-vistos";
 import { app, CUENTA_SECONDS, conCuenta, forceMotion, forzarRitmo, hayCadenaEnElShow, motionReduced, setCardSeconds, setLugarDelShow, setNumerosDelShow, setShowGate, setShowJunto, setYaContaron, skipMotion, type Beacon, type Frozen, type Game, type Pace } from "../state";
 import { aLaVista, plazoALaVista } from "../a-la-vista";
 import { getLang } from "../idioma";
@@ -586,5 +587,8 @@ export async function reproducir(sorteos: readonly SorteoAVer[], sonido: AudioCo
     delete body.dataset.showMomento;
     if (conElMundo === undefined) delete body.dataset.mundo;
   }
-  return !salida.cerrada || salida.vio;
+  const vio = !salida.cerrada || salida.vio;
+  // Ya lo sabe: ninguna página de este aparato se lo vuelve a esconder.
+  if (vio) for (const s of sorteos) anotarQueVioElShow(claveDelShow(s.r));
+  return vio;
 }

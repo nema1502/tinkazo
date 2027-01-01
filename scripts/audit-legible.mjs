@@ -62,6 +62,7 @@
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { launch, sleep } from "./lib/browser.mjs";
+import { LO_QUE_MUESTRA_EL_SHOW } from "./lib/evento-con-show.mjs";
 import { juegosDe } from "./lib/juegos.mjs";
 import { FACTOR_MAYUSCULAS, PAGINAS, PANTALLAS, SEGUNDOS_POR_MUESTRA, archivoDe, agruparEstadio, escanearDom, estadoDelSorteo, evaluarDom, evaluarEstadio, llamar, preludioEstadio, reglasDe } from "./lib/legible.mjs";
 import { emitirJson } from "./lib/resumen.mjs";
@@ -111,9 +112,13 @@ const check = (name, ok, detail = "") => {
 const PASOS = { esperando: "sellada y esperando", ronda: "ronda lista", resultado: "resultado" };
 
 /** Una pestaña al tamaño pedido, con lo que haya que inyectar antes de que cargue. */
-async function abrir(browser, tamano, url, preludio = "") {
+async function abrir(browser, tamano, url, preludio = "", sinShow = false) {
   const page = await browser.open("about:blank");
   await page.send("Emulation.setDeviceMetricsOverride", { width: tamano.ancho, height: tamano.alto, deviceScaleFactor: 1, mobile: tamano.celular, screenWidth: tamano.ancho, screenHeight: tamano.alto });
+  if (sinShow) {
+    await page.send("Network.enable");
+    await page.send("Network.setBlockedURLs", { urls: [LO_QUE_MUESTRA_EL_SHOW] });
+  }
   if (preludio) await page.send("Page.addScriptToEvaluateOnNewDocument", { source: preludio });
   await page.send("Page.navigate", { url });
   return page;
@@ -203,14 +208,15 @@ async function paginas(browser, pantalla, tema) {
   const tamano = { nombre, ancho, alto, celular, secundario: reglas.paginas.secundario, principal: reglas.paginas.principal };
   console.log(`\n${nombre} ${ancho}×${alto} · ${tema} · piso ${tamano.secundario}/${tamano.principal}`);
   const presupuesto = { n: MAX_CAPTURAS };
-  for (const [pagina, ruta] of PAGINAS) {
+  for (const [pagina, ruta, sinShow] of PAGINAS) {
     if (soloPaginas.length && !soloPaginas.includes(pagina)) continue;
     const [camino, hash] = rutaDe(ruta).split("#");
     const url = `${base}${camino}${camino.includes("?") ? "&" : "?"}theme=${tema}&lang=es${hash ? `#${hash}` : ""}`;
-    const page = await abrir(browser, tamano, url);
+    const page = await abrir(browser, tamano, url, "", sinShow);
     try {
       await page.waitFor("document.readyState === 'complete'", 30_000);
       await sleep(1200);
+      if (sinShow) await page.waitFor("document.querySelector('#ev-lista [data-ver]:not([aria-busy])') && document.body.dataset.evShow === undefined", 30_000);
       const textos = JSON.parse(await page.eval(llamar(escanearDom, "")));
       if (histograma) cuentaDe(textos);
       await juzgarDom(page, textos, pagina, tamano, tema, { herramienta: true, regla: reglas.paginas, factor: 1, presupuesto });

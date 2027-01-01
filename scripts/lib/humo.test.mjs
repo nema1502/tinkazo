@@ -12,6 +12,13 @@ it("un trabajo recorre el selector completo y los que siguen en observación, si
   expect(flujo.match(/node scripts\/smoke.mjs .*/g)).toEqual(["node scripts/smoke.mjs http://localhost:4173 --selector --timeout 120000'"]);
 });
 
+it("un trabajo abre un evento como cualquiera y mira su show hasta que corona, con casos que existen", () => {
+  const guion = readFileSync("scripts/check-verificacion.mjs", "utf8");
+  const [, casos = ""] = /node scripts\/check-verificacion\.mjs --solo (\S+)/.exec(readFileSync(".github/workflows/auditores.yml", "utf8")) ?? [];
+  // Con un caso que no existe el control no mira nada, y pasa.
+  expect(casos.split(",").map((id) => [id, guion.includes(`id: "${id}"`)])).toEqual([["E7", true], ["E8", true], ["E9", true]]);
+});
+
 it("los que están en observación no están en el selector", () => {
   expect(FUERA_DEL_SELECTOR).toEqual(expect.arrayContaining(EN_OBSERVACION));
 });

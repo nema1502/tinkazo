@@ -27,6 +27,10 @@ vi.mock("./protocol/proof", async (orig) => ({ ...(await orig<typeof import("./p
 vi.mock("./protocol/firma", () => ({ prepararFirma: () => undefined, verifyRoundAsync: async () => true }));
 vi.mock("./protocol/quicknet", async (orig) => ({ ...(await orig<typeof import("./protocol/quicknet")>()), fetchRound: async () => ({ round: V.quicknet.round, signature: V.quicknet.signature }) }));
 
+// El show de cada sorteo arranca solo y dibuja con la placa: acá pasa de una, y la página dice quién ganó.
+const show = vi.hoisted(() => ({ reproducir: vi.fn(async () => true) }));
+vi.mock("./ui/reproducir-show", () => ({ adelantar: () => undefined, reproducir: show.reproducir }));
+
 /** Los textos que el armado mete en la página (`<script id="textos">`), con el mismo plugin de Vite que usan dev y build. */
 async function textosDelArmado(f: string): Promise<string> {
   const plugins = config.plugins as Array<{ name: string; transformIndexHtml?: { handler: Function } }>;
@@ -109,6 +113,10 @@ describe("el celular de quien se anota en un evento", () => {
     await import("./evento");
     await conSusTextos();
     await vi.waitFor(() => expect(document.getElementById("ev-veredicto")?.className ?? "").toMatch(/verdict (ok|partial|bad)/), { timeout: 20_000 });
+    // El show arrancó sin un toque y terminó. Lo último que hace la página es ir a quien ganó: antes de eso todavía está trabajando.
+    await vi.waitFor(() => expect(document.activeElement?.matches(".ev-gana")).toBe(true), { timeout: 20_000 });
+    expect(show.reproducir).toHaveBeenCalledOnce();
+    expect(document.querySelector(".ev-gana b")?.textContent).toBe(ganadores[0]);
     comprobarElMomento("ver el evento desde el celular", guardia.soltar());
   });
 });

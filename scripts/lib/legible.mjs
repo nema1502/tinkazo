@@ -76,7 +76,8 @@ export function reglasDe(texto = "") {
 
 /**
  * Las páginas que se miden con `--paginas` (las de lectura, la herramienta y las que abre un enlace), con
- * la ruta que se abre. `{LIBRE}` y `{EVENTO}` se arman en el auditor con un comprobante sin red.
+ * la ruta que se abre. `{LIBRE}` y `{EVENTO}` se arman en el auditor con un comprobante sin red. Con `true`, el show no baja:
+ * el evento se mide como lo encuentra quien no vio ninguno, sin que arranque.
  */
 export const PAGINAS = [
   ["index", "/"],
@@ -89,7 +90,8 @@ export const PAGINAS = [
   ["marca", "/marca.html"],
   ["lista", "/lista.html"],
   ["verificar", "/verificar.html?instant=1#{LIBRE}"],
-  ["evento", "/evento.html#{EVENTO}"],
+  ["evento", "/evento.html?instant=1#{EVENTO}"],
+  ["evento-por-ver", "/evento.html#{EVENTO}", true],
   ["c", "/c.html"],
   ["vivo", "/vivo.html"],
 ];

@@ -6,6 +6,7 @@ import "./pagina";
 import "./version-nueva";
 import "./al-imprimir";
 import { $, esc } from "./dom";
+import { anotarQueVioElShow, claveDelShow } from "./shows-vistos";
 import { debajoDeLaEscena, elShowDe, elShowDeLaCasa, ponerVerElShow } from "./ui/ofrecer-repeticion";
 import { DE_LA_CASA } from "./ui/repeticion-enlace";
 import type { SorteoAVer } from "./ui/reproducir-show";
@@ -1065,6 +1066,8 @@ function contar(proof: Proof, r: Revision): void {
     if (atestiguado && delHistorial && proof.noche) void cargarNoche(proof, r, null);
     if (r.veredicto === "pendiente" && !seVaAGrabar) void offerToFinish(proof, r).catch(() => undefined);
   }
+  // Quién ganó ya está escrito acá: la página de su evento no se lo vuelve a esconder.
+  if (!instantMode) anotarQueVioElShow(claveDelShow(r));
 
   if (r.veredicto === "verde") {
     // Lo que se cerró con la lista puede decir que no es el primer sorteo, aunque el otro no se encuentre.
