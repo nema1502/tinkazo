@@ -45,8 +45,8 @@ export async function qrDataUrl(text: string): Promise<string | null> {
  * 140 px quedaba en 1,2 px por módulo y no lo leía ningún celular (revisión
  * del 16 de octubre de 2026). `ancho` es lo que se quiere ocupar, en px de CSS.
  */
-export async function pintarQr(img: HTMLImageElement, text: string, ancho = SIZE, fijo = false, exigirLegible = false): Promise<boolean> {
-  if (fijo) return pintarQrFijo(img, text, ancho, exigirLegible);
+export async function pintarQr(img: HTMLImageElement, text: string, ancho = SIZE, fijo = false, exigirLegible = false, alto = Infinity): Promise<boolean> {
+  if (fijo) return pintarQrFijo(img, text, ancho, exigirLegible, alto);
   const qr = await dibujar(text, ancho);
   if (!qr) return false;
   loQueDice.set(img, text);
@@ -74,6 +74,35 @@ export function medidasFijas(total: number, disponible: number, dpr: number): { 
   return { modulo, lado: modulo * total, cell: Math.max(MODULO_FIJO_MIN, Math.ceil(modulo * dpr)), entra: entero >= MODULO_FIJO_MIN };
 }
 
+/** Lo menos que mide un módulo cuando la ventana es tan baja que no entra el de siempre: en px del equipo y en px de CSS. */
+const MODULO_JUSTO = { equipo: 4, css: 2 };
+
+/**
+ * Con el zoom alto el lugar se achica en px de CSS pero no en la pantalla: 2,5 px de CSS al 200 % son 5 px del equipo, más que los 3 de
+ * siempre sin zoom. Cada módulo cae en px enteros del equipo, así el navegador no lo reescala y se lee. `zoom` va aparte de la densidad: en
+ * una pantalla Retina sin zoom esos 2,5 px se verían más chicos que los de siempre. Así nunca se ven más chicos. `null` si ni así entra.
+ */
+export function medidasConZoom(total: number, disponible: number, dpr: number, zoom: number): { lado: number; cell: number } | null {
+  const cell = Math.floor((disponible * dpr) / total), css = cell / dpr;
+  return cell >= MODULO_JUSTO.equipo && css >= MODULO_JUSTO.css && css * Math.min(zoom, dpr) >= MODULO_FIJO_MIN ? { lado: (cell * total) / dpr, cell } : null;
+}
+
+/** El zoom de la página: con él cambia el ancho de adentro de la ventana y no el de afuera. Donde cambian los dos, dice 1, que no achica nada. */
+const zoomDeLaPagina = (): number => Math.max(1, window.outerWidth / window.innerWidth || 1);
+
+/**
+ * Las medidas de un QR que se tiene que leer, o `null` si no entra de ninguna forma. `alto` es lo que conviene que mida como mucho en una
+ * ventana baja: lo achica solo si así todavía se lee. Si no, sale con los módulos de siempre y se llega a él corriendo la página.
+ */
+export function medidasLegibles(total: number, lugar: number, alto: number, dpr: number, zoom = 1): { lado: number; cell: number } | null {
+  const bajo = Math.min(lugar, alto), fijas = medidasFijas(total, bajo, Math.min(dpr, 3));
+  if (fijas.entra) return fijas;
+  const justas = medidasConZoom(total, bajo, dpr, zoom);
+  if (justas) return justas;
+  const deSiempre = medidasFijas(total, Math.min(lugar, MODULO_FIJO_MIN * total), Math.min(dpr, 3));
+  return deSiempre.entra ? deSiempre : medidasConZoom(total, lugar, dpr, zoom);
+}
+
 /** Cuánto lugar tiene el QR en su recuadro, en px de CSS: lo que mide el recuadro menos el borde, y como mucho `tope`. */
 function lugarDelQr(img: HTMLImageElement, tope: number): number {
   const caja = img.parentElement;
@@ -87,21 +116,21 @@ function lugarDelQr(img: HTMLImageElement, tope: number): number {
  * El QR de un panel que se queda a la vista: mide siempre lo mismo en pantalla, aunque cambie el zoom o la densidad de la
  * pantalla, y se dibuja nítido para la densidad de ese momento. Quien lo llama lo vuelve a pedir cuando cambia la ventana.
  * El tamaño se pone antes que la imagen, para que nada se mueva mientras carga. `exigirLegible` (el QR de un pago): si el lugar
- * no alcanza para módulos de 3 px, devuelve `false`, no toca la imagen y deja `data-qr-angosto="1"`, porque un QR de pago
- * achicado por el navegador no se lee. Sin pedirlo (el QR de la sala), se dibuja siempre con 3 px por módulo como mínimo.
+ * no alcanza para módulos de 3 px ni con el zoom (`medidasLegibles`), devuelve `false`, no toca la imagen y deja `data-qr-angosto="1"`, porque un QR de pago
+ * achicado por el navegador no se lee. Sin pedirlo (el QR de la sala), se dibuja siempre con 3 px por módulo como mínimo. `alto`: lo que
+ * conviene que mida como mucho en una ventana baja, sin que por eso deje de salir.
  */
-export async function pintarQrFijo(img: HTMLImageElement, text: string, ancho = SIZE, exigirLegible = false): Promise<boolean> {
+export async function pintarQrFijo(img: HTMLImageElement, text: string, ancho = SIZE, exigirLegible = false, alto = Infinity): Promise<boolean> {
   const turno = String(Number(img.dataset.qrTurno ?? "0") + 1);
   img.dataset.qrTurno = turno;
   const qr = await armar(text);
   // Otro dibujo más nuevo ya salió: este no pisa a ese.
   if (!qr || img.dataset.qrTurno !== turno) return false;
-  const dpr = Math.min(window.devicePixelRatio || 1, 3);
-  const m = medidasFijas(qr.total, lugarDelQr(img, ancho), dpr);
+  const dpr = window.devicePixelRatio || 1, lugar = lugarDelQr(img, ancho);
+  const m = exigirLegible ? medidasLegibles(qr.total, lugar, alto, dpr, zoomDeLaPagina()) : medidasFijas(qr.total, lugar, Math.min(dpr, 3));
   // No entra con módulos legibles (zoom alto, ventana angosta): no se dibuja, y quien lo pidió deja los datos a la vista.
-  const sinLugar = exigirLegible && !m.entra;
-  img.dataset.qrAngosto = sinLugar ? "1" : "0";
-  if (sinLugar) return false;
+  img.dataset.qrAngosto = m ? "0" : "1";
+  if (!m) return false;
   const canvas = cuadro(qr, m.cell);
   if (!canvas) return false;
   img.style.width = img.style.height = `${m.lado}px`;

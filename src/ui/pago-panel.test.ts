@@ -1062,17 +1062,17 @@ describe("el QR del enlace en la compu, de tamaño entero y pedido de nuevo si c
     expect((pintarQr.mock.calls[0] as unknown[])[3]).toBe(true);
   });
 
-  it("con zoom alto limita el QR al 40 % del alto y lo recupera aunque la caja no cambie de ancho", () => {
+  it("con zoom alto pide que el QR deje lugar en el alto, sin perder el ancho, y lo recupera aunque la caja no cambie de ancho", () => {
     aparato(false);
     vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
     vi.stubGlobal("innerHeight", 360);
     const el = armarPanelDePago(PANEL);
     document.body.append(el);
     const img = el.querySelector("img");
-    expect(pintarQr).toHaveBeenLastCalledWith(img, PANEL.enlace, 144, true, true);
+    expect(pintarQr).toHaveBeenLastCalledWith(img, PANEL.enlace, 224, true, true, 144);
     vi.stubGlobal("innerHeight", 800);
     window.dispatchEvent(new Event("resize"));
-    expect(pintarQr).toHaveBeenLastCalledWith(img, PANEL.enlace, 224, true, true);
+    expect(pintarQr).toHaveBeenLastCalledWith(img, PANEL.enlace, 224, true, true, 320);
     el.remove();
     window.dispatchEvent(new Event("resize"));
     expect(pintarQr).toHaveBeenCalledTimes(2);
