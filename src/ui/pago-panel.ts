@@ -35,9 +35,9 @@ import { seAgranda } from "./qr-tocar";
 /**
  * Lo máximo que puede medir el QR del enlace en la compu, en px de CSS: con un enlace de pago (unos 65 módulos con el
  * margen) queda en 3 px por módulo, unos 5 cm en una pantalla común, que una app de pagos lee bien a 40 cm. Menos de 3 px
- * por módulo no se baja nunca (`medidasFijas`, en `qr.ts`): un QR de pago más chico que eso deja de leerse. Si la caja es
- * más angosta, el QR pasa a un lado entero menor, sin reescalarlo, y si ni así entran 3 px por módulo, no se dibuja: se van
- * el QR y su ayuda, los datos quedan a la vista y la línea de arriba pasa a mandar a copiarlos (`alSinForma`).
+ * por módulo se baja solo con el zoom alto, donde cada px se ve más grande, y nunca queda más chico en la pantalla que esos 3
+ * sin zoom (`medidasLegibles`, en `qr.ts`): un QR de pago más chico que eso deja de leerse. Si la caja es más angosta, el QR
+ * pasa a un lado menor, sin reescalarlo, y si ni así entra, no se dibuja: se van el QR y su ayuda, los datos quedan a la vista y la línea de arriba pasa a mandar a copiarlos (`alSinForma`).
  */
 const LADO_QR = 224;
 /** Cuánto dice «Copiado» el botón antes de volver a «Copiar». */
@@ -407,10 +407,11 @@ function qrDelEnlace(enlace: string, sinQr: () => void, conQr: () => void): HTML
       conQr();
       // El alto libre: si la caja resulta más angosta que el QR (`max-width` en `styles.css`), sigue cuadrado en vez de estirarse.
       img.style.height = "auto";
+      // Abrir va a su lado en una ventana baja (`styles.css`) y usa el ancho que queda.
+      caja.parentElement?.style.setProperty("--qr-mide", img.style.width);
     };
-    // Reservar sitio para Abrir antes de calcular los módulos enteros, nunca achicar la imagen por CSS.
-    const disponible = Math.min(LADO_QR, Math.floor(window.innerHeight * 0.4));
-    void pintarQr(img, enlace, disponible, true, true).then(listo, () => listo(false));
+    // En una ventana baja el QR se achica para dejar lugar a Abrir, con módulos enteros y solo si así se lee. Nunca deja de salir por eso.
+    void pintarQr(img, enlace, LADO_QR, true, true, Math.floor(window.innerHeight * 0.4)).then(listo, () => listo(false));
   };
   pedir();
   // El alto de la ventana puede cambiar sin que cambie el ancho de la caja, incluso con el QR escondido.

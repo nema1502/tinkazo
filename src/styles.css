@@ -3946,6 +3946,11 @@
   }
   .pago-mas > p, .cl-detalles > p { margin: 10px 0 0; font-size: 16px; line-height: 1.5; color: var(--ink2); overflow-wrap: anywhere; }
   @media (max-width: 359px) { .pago-qr-caja { flex-direction: column; align-items: flex-start; } }
+  /* En una ventana baja (el zoom al 200 %) Abrir quedaba debajo del pie: va al lado del QR, abajo de su texto. */
+  @media (max-height: 480px) and (min-width: 560px) {
+    .pago-qr-caja:not([data-sin-qr]) + .pago-app { place-self: start end; width: calc(100% - var(--qr-mide, 192px) - 16px); margin-top: -58px; }
+    .pago-qr-caja:not([data-sin-qr]) > .pago-qr-ayuda { align-self: flex-start; margin-top: 14px; }
+  }
   /* La ventana «Sumar sorteos» (`src/ui/pago-paquete.ts`): los mismos datos, en la ventana de las pantallas de la cuenta. */
   .pago-cuerpo { display: flex; flex-direction: column; gap: 10px; }
   .pago-texto { margin: 0; font-size: 16px; line-height: 1.5; color: var(--ink); overflow-wrap: anywhere; }
