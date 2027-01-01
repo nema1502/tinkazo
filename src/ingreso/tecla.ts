@@ -177,6 +177,11 @@ export function seEstaArmandoLaLista(): boolean {
   if (typeof document === "undefined") return false;
   const lista = document.getElementById("ta") as HTMLTextAreaElement | null;
   if (lista && lista.value.trim() !== "") return true;
+  return escribeEnUnCampo();
+}
+
+/** El foco está en un campo: la persona puede estar escribiendo ahora. */
+function escribeEnUnCampo(): boolean {
   const foco = document.activeElement;
   return foco instanceof HTMLElement && (foco.isContentEditable || foco.matches("input, textarea, select"));
 }
@@ -321,9 +326,12 @@ function programarAnuncio(texto: string, perdida?: HTMLElement): void {
   if (!vivo) return;
   vivo.textContent = "";
   clearTimeout(relojDelAnuncio);
+  const lista = fotoDeLaLista();
+  const foco = document.activeElement;
   relojDelAnuncio = setTimeout(() => {
-    // Durante la pausa pudo empezar la edición, o la llave pudo recuperarse.
-    if (perdida && (!perdida.isConnected || perdida.textContent !== texto || seEstaArmandoLaLista())) return;
+    // Durante la pausa pudo empezar la edición, o la llave pudo recuperarse. La línea queda a la vista, y la tecla la lee con ella.
+    const escribe = fotoDeLaLista() !== lista || (document.activeElement !== foco && escribeEnUnCampo());
+    if (perdida && (!perdida.isConnected || perdida.textContent !== texto || escribe)) return;
     vivo.textContent = texto;
   }, PAUSA_DEL_ANUNCIO_MS);
 }
@@ -369,12 +377,72 @@ const LINEAS_DE_LA_PERDIDA: readonly ClaveDelIngreso[] = ["inPerdidaCelular", "i
 
 /**
  * La línea de la llave perdida que va con la tecla tal como está pintada (#608): ofrece prepararlo otra vez solo si la tecla dice
- * Preparar. Si ofrece otra cosa (Ahora no, un aparato sin bloqueo, un sello en duda que pregunta primero), solo que ya no sella.
+ * Preparar. Si ofrece otra cosa (Ahora no, un aparato sin bloqueo, un sello en duda que pregunta primero), solo que ya no sella. Apagada
+ * porque faltan nombres todavía no dice qué va a ofrecer: con `persona` vale lo que va a decir apenas los haya.
  */
-export function lineaDeLaPerdida(btn: HTMLElement | null): ClaveDelIngreso {
+export function lineaDeLaPerdida(btn: HTMLElement | null, persona: string | null = null): ClaveDelIngreso {
   const compu = tipoDelAparato() === "compu";
-  if (btn?.dataset.momento === "preparar") return compu ? "inPerdidaCompu" : "inPerdidaCelular";
+  const red = redDeLaLlave();
+  const apagada = persona !== null && red !== null && (btn as HTMLButtonElement | null)?.disabled === true;
+  const ofrece = apagada ? teclaDe({ red, sesion: { label: ETIQUETA_PROPIA, address: persona }, retomando: false, llave: false, ganadores: 1 }) : btn?.dataset.momento;
+  if (ofrece === "preparar") return compu ? "inPerdidaCompu" : "inPerdidaCelular";
   return compu ? "inPerdidaCompuSola" : "inPerdidaCelularSola";
+}
+
+/** A quiénes ya se les dijo en esta página que este aparato perdió su llave: se dice una vez por pérdida, y no en cada lectura. */
+const perdidaDicha = new Set<string>();
+export const seDijoLaPerdida = (persona: string): boolean => perdidaDicha.has(persona);
+export const darPorDichaLaPerdida = (persona: string): void => void perdidaDicha.add(persona);
+/** Este aparato volvió a tener su llave, o la perdió otra vez: la pérdida que siga se vuelve a decir. */
+export const olvidarQueSeDijoLaPerdida = (persona: string): void => void perdidaDicha.delete(persona);
+
+/** Lo que se espera sin que la persona escriba nada para mostrarle la línea de la llave perdida. */
+export const PAUSA_AL_ESCRIBIR_MS = 1_500;
+/** Al salir del campo la pausa es corta. Nunca en el acto: si salió para tocar la tecla, nada se mueve bajo el dedo. */
+const PAUSA_AL_SALIR_MS = 400;
+/** La línea que espera a que la persona deje de escribir: una sola, con lo último que se pidió. */
+let perdidaPorDecir: { persona: string; sePuede: () => boolean; idioma: () => "es" | "en" } | null = null;
+
+/**
+ * Dice junto a la tecla por qué este aparato ya no sella (#608), con lo que la tecla pintada ofrece. Una vez por pérdida y en un solo
+ * lugar: si la línea del sello rechazado ya lo dice arriba de la tecla, no lo repite. A quien está escribiendo no lo interrumpe: espera
+ * una pausa, o a que salga del campo (#663). `sePuede` se mira al pedirla y otra vez al mostrarla.
+ */
+export function decirLaPerdida(persona: string, sePuede: () => boolean, idioma: () => "es" | "en"): void {
+  if (typeof document === "undefined" || perdidaDicha.has(persona) || !sePuede()) return;
+  if (escribeEnUnCampo()) return decirlaAlDejarDeEscribir(persona, sePuede, idioma);
+  mostrarLaPerdida(persona, sePuede, idioma);
+}
+
+function mostrarLaPerdida(persona: string, sePuede: () => boolean, idioma: () => "es" | "en"): void {
+  const btn = document.getElementById("btn-freeze");
+  if (!btn || perdidaDicha.has(persona) || !sePuede()) return;
+  if (!document.querySelector("#seal-status-motivo[data-perdida]")) decirJuntoALaTecla(lineaDeLaPerdida(btn, persona), idioma());
+  perdidaDicha.add(persona);
+}
+
+function decirlaAlDejarDeEscribir(persona: string, sePuede: () => boolean, idioma: () => "es" | "en"): void {
+  const esperaba = perdidaPorDecir !== null;
+  perdidaPorDecir = { persona, sePuede, idioma };
+  if (esperaba) return;
+  let reloj: ReturnType<typeof setTimeout> | undefined;
+  const en = (ms: number, hacer: () => void): void => {
+    clearTimeout(reloj);
+    reloj = setTimeout(hacer, ms);
+  };
+  const terminar = (): void => {
+    document.removeEventListener("input", otraPausa, true);
+    document.removeEventListener("focusout", alSalir, true);
+    const p = perdidaPorDecir;
+    perdidaPorDecir = null;
+    if (p) mostrarLaPerdida(p.persona, p.sePuede, p.idioma);
+  };
+  const otraPausa = (): void => en(PAUSA_AL_ESCRIBIR_MS, terminar);
+  // El foco puede pasar de un campo a otro: ahí sigue escribiendo.
+  const alSalir = (): void => en(PAUSA_AL_SALIR_MS, () => (escribeEnUnCampo() ? otraPausa() : terminar()));
+  document.addEventListener("input", otraPausa, true);
+  document.addEventListener("focusout", alSalir, true);
+  otraPausa();
 }
 
 /**

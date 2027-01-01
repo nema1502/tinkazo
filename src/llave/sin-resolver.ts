@@ -186,6 +186,21 @@ export function hayAlgoSinResolver(red: string, huella: string, ahora: number, a
 }
 
 /**
+ * Hasta cuándo otra pestaña puede estar sellando con alguna de estas cuentas, o null si ninguna lo hace. Lo dicen la marca de firmando
+ * de otra pestaña (mientras espera la huella) y el sello guardado (desde que lo manda hasta que sabe en qué quedó). Ninguno de los dos
+ * vale más que `VIDA_DE_LA_MARCA_MS` para esto: a una pestaña que se cerró o se durmió en el medio no se la espera más que eso. El sello
+ * guardado no dice de qué pestaña es, así que uno en duda de esta también cuenta ese rato. Solo lee. Nunca lanza.
+ */
+export function otraPestanaSellaHasta(red: string, cuentas: readonly string[], ahora: number, almacen: SoloLeer | null, miPestana: string | null): number | null {
+  const firmando = filas(almacen, claveDeLaMarca(red)).filter((x) => esFilaDeMarca(x) && (miPestana === null || x.pestana !== miPestana));
+  const mandando = filas(almacen, claveDelPendiente(red)).filter(esFilaDePendiente);
+  const hasta = [...firmando, ...mandando]
+    .filter((x) => cuentas.includes(x.cuenta as string) && vivo(x.desde, ahora, VIDA_DE_LA_MARCA_MS))
+    .map((x) => Math.min(x.desde as number, ahora) + VIDA_DE_LA_MARCA_MS);
+  return hasta.length > 0 ? Math.max(...hasta) : null;
+}
+
+/**
  * Si este aparato guarda una cuenta de sellar de `persona` (la que está adentro) para esa red, sin leerla entera (eso lo hace el
  * módulo, que elige con la misma marca). La de otra persona, o una sin marca, es como ninguna. Nunca lanza.
  */
