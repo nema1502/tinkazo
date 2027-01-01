@@ -65,6 +65,15 @@ export const claveDePermisosDados = (red: string): string => `tinkazo.llave.${re
 export const claveDelPermisoCerrado = (red: string): string => `tinkazo.llave.${red}.permiso-cerrado`;
 /** Lo último que dijo el servicio de si atiende el permiso por horas. */
 export const claveDeAtiendeElPermiso = (red: string): string => `tinkazo.llave.${red}.permiso-atiende`;
+/** Lo anota: `1`, `0`, o que lo atiende y hoy no queda lugar para abrir otro. Sin una respuesta clara queda lo que había. */
+export function anotarSiAtiendeElPermiso(red: string, dijo: boolean | "sin-lugar" | "no-se-sabe", almacen: LeerYEscribir | null): void {
+  if (dijo === "no-se-sabe") return;
+  try {
+    almacen?.setItem(claveDeAtiendeElPermiso(red), dijo === "sin-lugar" ? dijo : dijo ? "1" : "0");
+  } catch {
+    /* sin almacén: la próxima carga lo pregunta */
+  }
+}
 
 /** Lo mínimo de un almacén: el del navegador, o uno de mentira en las pruebas. */
 interface SoloLeer {

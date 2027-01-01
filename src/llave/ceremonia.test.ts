@@ -74,6 +74,9 @@ interface Armado {
   spki?: Uint8Array | null;
 }
 
+/** `{"hmac-secret": true}`: lo que pone al final de sus datos un aparato al que se le pidió la clave propia de la llave. */
+const SECRETO_PROPIO = concatenar(Uint8Array.of(0xa1, 0x6b), texto("hmac-secret"), Uint8Array.of(0xf5));
+
 /** Lo que devolvería un autenticador al registrar, con lo que se quiera cambiar. */
 function creada(a: Armado = {}): CredencialCreada {
   const cred = a.credencialEnDatos ?? CREDENCIAL;
@@ -134,6 +137,14 @@ describe("el registro: las opciones", () => {
     expect(o.user.displayName).toBe("Sorteos de Ana");
     expect(o.excludeCredentials).toEqual([{ type: "public-key", id: otra }]);
     expect(new Uint8Array(o.challenge as ArrayBuffer)).toEqual(DESAFIO);
+    expect(o).not.toHaveProperty("extensions");
+  });
+
+  it("con el permiso por horas prendido pide además que la llave pueda dar una clave propia, que solo se puede pedir al crearla (issue 850)", () => {
+    vi.stubEnv("VITE_PERMISO", "1");
+    const o = opcionesDeRegistro({ rp: RP, nombreVisible: "Sorteos de Ana", excluir: [], desafio: DESAFIO, idDeUsuario: new Uint8Array(16).fill(3), tiempoMs: 120_000 });
+    vi.unstubAllEnvs();
+    expect(o.extensions).toEqual({ prf: {} });
   });
 });
 
@@ -147,6 +158,8 @@ describe("el registro: lo que devuelve el autenticador", () => {
     expect(leerRegistro(creada({ sinGetter: true, spki: null }), { rp: RP, desafio: DESAFIO }).llave).toEqual(LLAVE);
     // Con extensiones al final (la bandera ED), también.
     expect(leerRegistro(creada({ banderas: 0xc5, sobra: cbor(new Map([["credProps", 1]])) }), { rp: RP, desafio: DESAFIO }).llave).toEqual(LLAVE);
+    // Lo que agrega un aparato que puede dar esa clave propia.
+    expect(leerRegistro(creada({ banderas: 0xc5, sobra: SECRETO_PROPIO }), { rp: RP, desafio: DESAFIO }).llave).toEqual(LLAVE);
     // Una passkey que puede respaldarse, respaldada o no (las sincronizadas), también.
     for (const banderas of [0x4d, 0x5d]) expect(leerRegistro(creada({ banderas }), { rp: RP, desafio: DESAFIO }).llave, `banderas ${banderas}`).toEqual(LLAVE);
   });
@@ -392,6 +405,17 @@ describe("el desbloqueo", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("se puede cortar antes de tiempo, y ahí mismo se puede pedir de nuevo: el de antes termina como cancelado", async () => {
+    const senales: AbortSignal[] = [];
+    const credenciales = { create: () => Promise.reject(new Error("no")), get: (o: CredentialRequestOptions) => (senales.push(o.signal as AbortSignal), new Promise<Credential | null>(() => undefined)) };
+    const corte = new AbortController();
+    const pedido = pedirDesbloqueo({ rpId: "localhost", permitidas: [CREDENCIAL], desafio: DESAFIO, tiempoMs: 30_000, corte: corte.signal, credenciales: credenciales as never });
+    expect(senales[0]?.aborted).toBe(false);
+    corte.abort();
+    expect(senales[0]?.aborted).toBe(true);
+    await expect(pedido).rejects.toMatchObject({ codigo: "cancelada" });
   });
 
   it("solo acepta una de las credenciales pedidas, y traduce lo que lanza el navegador", async () => {

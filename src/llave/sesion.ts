@@ -14,7 +14,7 @@ import type { SesionDelPortero } from "./aparato";
 import { esInstante, esSesion, type RespuestaEstado } from "./contrato-portero";
 import { esDe, esMarca, marcaPara } from "./dueno";
 import { claveDe, pestanaEnUso, type AlmacenLocal } from "./estado";
-import type { ClientePortero } from "./portero-llave";
+import type { ClientePortero, RespuestaDelPortero } from "./portero-llave";
 import { NOMBRES_DE_RED, type NombreDeRed } from "./red-base";
 
 /** Una sesión guardada: la del portero, hasta cuándo vale (su reloj, en milisegundos) y de qué cuenta de Google es. */
@@ -134,10 +134,14 @@ export function olvidarSesiones(pestana?: AlmacenLocal | null): void {
  * Lo que dice el estado de la persona (ruta 3) con la sesión guardada:
  * - `estado`: la respuesta, con la sesión con que se pidió;
  * - `entrar`: no hay sesión que sirva, o el portero dijo que venció o se cortó (y se olvidó): hace falta entrar con Google
- *   (F7). Solo para lo que pide la sesión: un sello nunca pasa por acá;
+ *   (F7). Solo para lo que pide la sesión: un sello nunca pasa por acá. `cortada`: el portero dijo que
+ *   no se venció, la cortaron, y el permiso por horas que se dio antes no vuelve a servir hasta que la persona confirme otra vez;
  * - `sin-respuesta`: el portero no contestó algo del contrato. La sesión queda como estaba.
  */
-export type EstadoConSesion = { tipo: "estado"; estado: RespuestaEstado; sesion: SesionGuardada } | { tipo: "entrar" } | { tipo: "sin-respuesta" };
+export type EstadoConSesion = { tipo: "estado"; estado: RespuestaEstado; sesion: SesionGuardada } | { tipo: "entrar"; cortada?: true } | { tipo: "sin-respuesta" };
+
+/** El portero no tomó la sesión, y no porque se haya vencido: se cortó desde otro aparato, o no es de las suyas. */
+export const laCortaron = (r: RespuestaDelPortero<"estado" | "sellar">): boolean => r.tipo === "error" && r.motivo === "sesion" && r.cuerpo.razon !== "vencida";
 
 export async function estadoConSesion(cliente: Pick<ClientePortero, "estado">, red: NombreDeRed, ahora: number, sujeto?: string | null, pestana?: AlmacenLocal | null, persona?: string | null): Promise<EstadoConSesion> {
   const s = sesionGuardada(red, ahora, sujeto, pestana, persona);
@@ -147,7 +151,7 @@ export async function estadoConSesion(cliente: Pick<ClientePortero, "estado">, r
   if (r.tipo === "error" && r.motivo === "sesion") {
     // Solo si sigue siendo la misma: mientras se preguntaba, esta pestaña pudo guardar una nueva (otra entrada con Google).
     if (escrita(red, pestanaEnUso(pestana))?.sesion === s.sesion) olvidarSesion(red, pestana);
-    return { tipo: "entrar" };
+    return { tipo: "entrar", ...(laCortaron(r) ? { cortada: true as const } : {}) };
   }
   return { tipo: "sin-respuesta" };
 }

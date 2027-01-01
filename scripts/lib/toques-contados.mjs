@@ -28,6 +28,15 @@ export function queRecorrer(vistas, temas) {
 }
 
 /**
+ * Qué listas de `src/ingreso/toques.ts` se miden, según las banderas que el armado deja en `banderas.json` (null si no se pudo leer): con
+ * el permiso por horas son otras dos.
+ */
+export function recorridosDelArmado(banderas) {
+  const permiso = banderas?.VITE_PERMISO === "1";
+  return { permiso, primera: permiso ? "PRIMERA_VEZ_CON_PERMISO" : "PRIMERA_VEZ", segunda: permiso ? "CON_EL_PERMISO" : "CON_LA_CUENTA_LISTA" };
+}
+
+/**
  * El resumen de un recorrido medido: cuántos clics de la persona y cuántos pedidos de la passkey se vieron hasta quedar sellada,
  * contra lo que dice la lista de diseño para ese ancho. `coincide` es falso si sobra o falta un toque o un desbloqueo.
  */

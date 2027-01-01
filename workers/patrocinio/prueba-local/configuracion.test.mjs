@@ -5,8 +5,9 @@ import { Keypair, StrKey } from "@stellar/stellar-sdk";
 import { describe, expect, it } from "vitest";
 import { armarToml, revisarTomlDeCorrida } from "../../../scripts/lib/wrangler-local.mjs";
 import { leerConfig } from "../src/config";
+import { modoDelCorreo } from "../src/llave/codigo-por-correo";
 import { leerConfigLlave } from "../src/llave/config-llave";
-import { NOMBRE_DE_LA_CORRIDA, configuracionDeLaCorrida, contratoDelEvento, leerTomlDelPortero, revisarPrueba } from "./configuracion.mjs";
+import { NOMBRE_DE_LA_CORRIDA, SE_PUEDEN_PRENDER, configuracionDeLaCorrida, contratoDelEvento, leerTomlDelPortero, loQueSePrende, revisarPrueba } from "./configuracion.mjs";
 
 const AQUI = dirname(fileURLToPath(import.meta.url));
 const real = readFileSync(join(AQUI, "..", "wrangler.toml"), "utf8");
@@ -145,6 +146,38 @@ describe("la corrida de la llave", () => {
   it("sin los secretos al azar o sin la llave de Google no se arma", () => {
     expect(() => configuracionDeLaCorrida({ toml, prueba, modo: "llave", cuentaDeFondos, azar: { ...azar, sesion: "corto" }, jwk: "x" })).toThrow(/al azar/);
     expect(() => configuracionDeLaCorrida({ toml, prueba, modo: "llave", cuentaDeFondos, azar })).toThrow(/Google/);
+  });
+});
+
+describe("lo que se prende con --con", () => {
+  const conEsto = (texto) => configuracionDeLaCorrida({ toml, prueba, modo: "llave", cuentaDeFondos, azar, jwk: "eyJrdHkiOiJSU0EifQ", con: loQueSePrende(["--servir", "--con", texto]) });
+
+  it("prende lo que se le pide y nada más, y sin --con todo sigue apagado", () => {
+    expect(loQueSePrende(["--servir"])).toEqual({});
+    expect(leerConfigLlave({ ...llave.vars, ...llave.secretos }).permiso).toBe(false);
+    const c = conEsto("LLAVE_PERMISO=1");
+    expect(leerConfigLlave({ ...c.vars, ...c.secretos })).toMatchObject({ activa: true, permiso: true, falta: [] });
+    expect(Object.keys(c.vars).filter((k) => !(k in llave.vars))).toEqual(["LLAVE_PERMISO"]);
+    expect(c.nombres).toContain("LLAVE_PERMISO");
+  });
+
+  it("el correo propio se prende con su remitente: sin él, sus rutas contestan como si no existieran", () => {
+    expect(modoDelCorreo(llave.vars)).toBeNull();
+    const c = conEsto("LLAVE_PERMISO=1,CORREO_PROPIO=1");
+    expect(modoDelCorreo(c.vars)).toBe("todos");
+    expect(c.vars.CORREO_DE).toBe("prueba@example.org");
+    expect(modoDelCorreo(conEsto("CORREO_PROPIO=cuentas").vars)).toBe("cuentas");
+    expect(conEsto("LLAVE_PERMISO=1").vars).not.toHaveProperty("CORREO_DE");
+  });
+
+  it("solo los nombres de la lista, y ninguno es un secreto ni algo que la corrida ya escribe", () => {
+    for (const k of SE_PUEDEN_PRENDER) {
+      expect(llave.secretos, k).not.toHaveProperty(k);
+      expect(llave.vars, k).not.toHaveProperty(k);
+    }
+    for (const mal of ["RED=mainnet", "LLAVE_MAINNET=1", "CLAVE_PATROCINADOR=x", "LLAVE_PERMISO", "LLAVE_PERMISO=", "LLAVE_PERMISO=si", "LLAVE_PERMISO=1,", "", "--sin-previo"]) expect(() => loQueSePrende(["--con", mal]), mal).toThrow(/--con/);
+    expect(() => loQueSePrende(["--con"])).toThrow(/--con/);
+    expect(() => configuracionDeLaCorrida({ toml, prueba, modo: "hoy", cuentaDeFondos, con: { LLAVE_PERMISO: "1" } })).toThrow(/--con/);
   });
 });
 

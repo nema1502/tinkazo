@@ -32,9 +32,10 @@ export type Pantalla =
   /**
    * P0: preparar este aparato. `confirmado`: recién confirmó con Google en esta misma pantalla. `otra`: ya tiene su llave en otro
    * aparato. `espera`: el toque espera a saber qué llaves tiene. `aviso`: el servicio tarda, o ya contestó y hace falta otro toque.
-   * `rehacer`: este aparato ya estaba preparado y su llave no contesta: se prepara otra vez (#792).
+   * `rehacer`: este aparato ya estaba preparado y su llave no contesta: se prepara otra vez (#792). `evento`: con el permiso por horas
+   * (issue 850) alcanza para todo el evento, y la línea lo dice.
    */
-  | { p: "P0"; confirmado?: true; otra?: OtraLlave; rehacer?: true; espera?: true; aviso?: "tarda" | "ya-esta" }
+  | { p: "P0"; evento?: boolean; confirmado?: true; otra?: OtraLlave; rehacer?: true; espera?: true; aviso?: "tarda" | "ya-esta" }
   /** P2: preparando. `fase`: corre (girando), probar (pasaron 45 s), casi-listo (falta comprobar) u otra-pestana. */
   | { p: "P2"; fase: "corre" | "probar" | "casi-listo" | "otra-pestana" }
   /** P2b: este aparato ya tiene la llave de la persona. */
@@ -162,6 +163,7 @@ type Idioma = "es" | "en";
 const DE_APARATO: Record<string, { celular: ClaveDeLaLlave; compu: ClaveDeLaLlave }> = {
   p0Titulo: { celular: "llP0TituloCelular", compu: "llP0TituloCompu" },
   p0Linea: { celular: "llP0LineaCelular", compu: "llP0LineaCompu" },
+  p0Evento: { celular: "llP0EventoCelular", compu: "llP0EventoCompu" },
   p0Boton: { celular: "llP0BotonCelular", compu: "llP0BotonCompu" },
   p0OtraTitulo: { celular: "llP0OtraTituloCelular", compu: "llP0OtraTituloCompu" },
   p0OtraLinea: { celular: "llP0OtraLineaCelular", compu: "llP0OtraLineaCompu" },
@@ -303,7 +305,7 @@ export function vistaDe(pantalla: Pantalla, idioma: Idioma, aparato: TipoDeApara
       return {
         ...base,
         titulo: deAparato(tituloDePreparar(pantalla)),
-        lineas: [deAparato(pantalla.otra || pantalla.rehacer ? "p0OtraLinea" : "p0Linea")],
+        lineas: [deAparato(pantalla.otra || pantalla.rehacer ? "p0OtraLinea" : pantalla.evento ? "p0Evento" : "p0Linea")],
         principal: { accion: "preparar", ...(pantalla.espera ? { texto: tx("llP0aEspera"), ocupado: true, apagado: true } : { texto: deAparato("p0Boton") }) },
         secundario: { accion: "ahora-no", texto: tx("llAhoraNo") },
         estado,

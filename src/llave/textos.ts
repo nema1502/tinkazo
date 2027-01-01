@@ -50,6 +50,9 @@ const ES = {
   llP0TituloCompu: "Prepará esta compu para sellar",
   llP0LineaCelular: "Con tu huella, tu cara o la clave del celular sabemos que sos vos. No sale de tu celular y no mueve tu dinero.",
   llP0LineaCompu: "Con tu huella, tu cara o la clave de la compu sabemos que sos vos. No sale de tu compu y no mueve tu dinero.",
+  // La misma línea cuando después de esa huella va una más y ninguna en todo el evento (issue 850). Solo si se puede cumplir.
+  llP0EventoCelular: "Ponés tu huella, tu cara o tu clave dos veces en todo el evento. No sale de tu celular ni mueve tu dinero.",
+  llP0EventoCompu: "Ponés tu huella, tu cara o tu PIN dos veces en todo el evento. No sale de tu compu ni mueve tu dinero.",
   llP0BotonCelular: "Preparar este celular",
   llP0BotonCompu: "Preparar esta compu",
   // P0 cuando la persona ya tiene su llave en otro aparato (#792): lo dice, y que si la llave viajó hasta acá se usa esa misma.
@@ -90,7 +93,7 @@ const ES = {
   llHuellaTecla: "Y confirmás que sos vos",
   llHuellaPorQueCelular: "Con tu huella, tu cara o tu clave sabemos que sos vos. No sale de tu celular y no mueve tu dinero.",
   llHuellaPorQueCompu: "Con tu huella, tu cara o tu clave sabemos que sos vos. No sale de tu compu y no mueve tu dinero.",
-  llHuellaOtroToque: "La lista no se selló. Tocá de nuevo y confirmá que sos vos.",
+  llHuellaOtroToque: "Tocá otra vez y confirmá que sos vos.",
   llHuellaCancelada: "La lista no se selló y todo sigue igual. Probá de nuevo cuando quieras.",
   llComprobandoSello: "Comprobando si la lista ya se selló",
   // Una llave que quedó en el aparato sin cuenta: hay que borrarla antes de preparar otra.
@@ -275,6 +278,8 @@ const EN: Record<keyof typeof ES, string> = {
   llP0TituloCompu: "Set up this computer to seal",
   llP0LineaCelular: "Your fingerprint, face or screen lock tells us it's you. It never leaves your phone and never moves your money.",
   llP0LineaCompu: "Your fingerprint, face or PIN tells us it's you. It never leaves your computer and never moves your money.",
+  llP0EventoCelular: "Use your fingerprint, face or PIN twice for the whole event. It never leaves your phone or moves your money.",
+  llP0EventoCompu: "Use your fingerprint, face or PIN twice for the whole event. It never leaves your computer or moves your money.",
   llP0BotonCelular: "Set up this phone",
   llP0BotonCompu: "Set up this computer",
   llP0OtraTituloCelular: "Set up this phone too",
@@ -306,7 +311,7 @@ const EN: Record<keyof typeof ES, string> = {
   llHuellaTecla: "Then confirm it's you",
   llHuellaPorQueCelular: "Your fingerprint, face or screen lock tells us it's you. It never leaves your phone and never moves your money.",
   llHuellaPorQueCompu: "Your fingerprint, face or PIN tells us it's you. It never leaves your computer and never moves your money.",
-  llHuellaOtroToque: "The list wasn't sealed. Tap again and confirm it's you.",
+  llHuellaOtroToque: "Tap again and confirm it's you.",
   llHuellaCancelada: "The list wasn't sealed and nothing changed. Try again whenever you want.",
   llComprobandoSello: "Checking if the list was already sealed",
   llHuerfanaTitulo: "Delete the extra key",

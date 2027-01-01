@@ -335,6 +335,13 @@ LLAVE_AVISO_CORREO = "0"
 # desplegar con la palabra de quien mantiene el proyecto, en el orden de docs/operacion.md. En caliente: llave_permiso en 1 lo
 # apaga sin desplegar, y los sorteos siguen con la huella.
 LLAVE_PERMISO = "0"
+# Lo que sigue en la entrada, cada cosa con su variable. Nacen apagadas, y todavía ningún código las lee. SELLA_TINKAZO es que Tinkazo selle
+# por quien entró y no prepara su aparato, con CUENTA_ORGANIZA (una cuenta propia, con solo su reserva) como quien organiza. UNA_CUENTA es
+# que todos los aparatos de una persona abran la misma cuenta. PUERTAS es entrar a esa cuenta también con una billetera.
+SELLA_TINKAZO = "0"
+CUENTA_ORGANIZA = ""
+UNA_CUENTA = "0"
+PUERTAS = "0"
 # Mostrar que uno es quien dice (/v1/identidad*): solo "1" lo prende, y solo con los secretos DIDIT_CLAVE, DIDIT_AVISO_SECRETO e
 # IDENTIDAD_VALE_SECRETO y el flujo publicado en Didit (su identificador, que es público). Apagado, sus rutas no existen, pero con la clave
 # puesta se siguen pidiendo los borrados pendientes. IDENTIDAD_TOPE_MES es cuántas revisiones se abren por mes entre todas las personas (de 0

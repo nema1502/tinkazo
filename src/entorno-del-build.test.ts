@@ -422,6 +422,8 @@ const NOMBRES_PERMITIDOS: Record<string, Lista> = {
   "campana/con-google-bandera.ts": ["VITE_CAMPANAS_CON_GOOGLE", "VITE_ANOTARSE_SIN_BILLETERA"],
   // El párrafo de los Términos sobre la cuenta de quien gana, que se pone o se saca al armar con el entorno de `vite.config.ts`.
   "cuenta-en-terminos.ts": ["VITE_CUENTA_DEL_PREMIO"],
+  // Y lo del permiso para todo el evento, igual.
+  "permiso-en-terminos.ts": ["VITE_PERMISO"],
   // Escribe `%VITE_CAMPANAS%` en las páginas, y Vite lo cambia por su valor: con eso la hoja de estilos muestra la entrada de las empresas.
   "sitio/en-el-build.ts": ["VITE_CAMPANAS"],
   // El control del armado de la prueba de la llave, que lee el entorno de `vite.config.ts`.
@@ -434,7 +436,7 @@ const NOMBRES_PERMITIDOS: Record<string, Lista> = {
   // El ingreso propio: la bandera con su entorno inyectable (pide la llave), y el control del armado, que nombra las tres en sus
   // mensajes.
   "ingreso/bandera.ts": ["VITE_INGRESO_PROPIO", "VITE_LLAVE"],
-  "ingreso/en-el-build.ts": ["VITE_INGRESO_PROPIO", "VITE_LLAVE", "VITE_GOOGLE_CLIENT_ID"],
+  "ingreso/en-el-build.ts": ["VITE_INGRESO_PROPIO", "VITE_LLAVE", "VITE_GOOGLE_CLIENT_ID", "VITE_SELLA_TINKAZO", "VITE_CORREO_PROPIO", "VITE_UNA_CUENTA", "VITE_PUERTAS", "VITE_SIN_PROVEEDOR"],
   // Lo lee la configuración de Vite, que recibe el entorno en un objeto: el sitio lee la bandera derecho, en `flags.ts`.
   "video/en-el-build.ts": ["VITE_VIDEO_DESCARGA"],
   "pedir-eventos-en-el-build.ts": ["VITE_PEDIR_EVENTOS", "VITE_WHATSAPP_EVENTOS"],

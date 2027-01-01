@@ -353,6 +353,17 @@ describe("una creación de punta a punta", () => {
   });
 });
 
+describe("si la llave se copia, y quién la guarda (issue 850)", () => {
+  it("quedan guardados con el permiso por horas prendido, y apagado no se guarda nada", async () => {
+    const modelo = Uint8Array.from({ length: 16 }, (_, i) => i + 1);
+    for (const [env, copiada, guardada_en] of [[{}, null, null], [{ LLAVE_PERMISO: "1" }, 2, "01020304-0506-0708-090a-0b0c0d0e0f10"]] as const) {
+      const m = await montar({ env });
+      expect((await m.llamar(await m.pedidoDe(await registroDePrueba({ banderas: 0x5d, modelo })))).estado).toBe(200);
+      expect(m.filas()).toMatchObject([{ estado: "activa", copiada, guardada_en }]);
+    }
+  });
+});
+
 describe("el mismo par dos veces", () => {
   it("en serie: una sola creación y un solo cupo; la repetición no gasta desafío, cupo ni bolsa", async () => {
     const m = await montar();

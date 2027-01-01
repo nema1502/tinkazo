@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { TABLA_DE_BANDERAS, permisoPrendidoEn } from "../scripts/lib/renta.mjs";
 import { SESION_MS } from "../workers/patrocinio/src/llave/sesion";
 import { conGratisMes } from "./alta-textos-con-cobro";
+import { diaEnPalabras } from "./fecha-de-los-terminos";
 import { T } from "./i18n";
 import { TEXTOS_MODO_OFICIAL } from "./i18n-modo-oficial";
 import { caminoDeSello, seOfreceEnTuCuenta, type DatosDelCamino } from "./llave/camino";
@@ -12,6 +13,7 @@ import { aBase64url } from "./llave/contrato-portero";
 import { type AlmacenLocal, VIDA_DE_LA_CREACION_MS, claveDe, creacionGuardada, guardarCreacion, huerfanaAnotada } from "./llave/estado";
 import { nombreVisible } from "./llave/nombre-visible";
 import { textoDeLaLlave } from "./llave/textos";
+import { CLAVES_DEL_PERMISO, DIA_DEL_PERMISO, conElPermisoEnLaPagina, conLoDelPermiso, ponerElPermisoEnLosTextos } from "./permiso-en-terminos";
 import { variablesDelPorteroEnElToml } from "./stellar/comision-config";
 
 /**
@@ -33,7 +35,7 @@ const loPromete = (correo: string): boolean => /marcar ese aparato como perdido|
 const prometeSinPoder = (toml: string, admin: string, correo: string): boolean =>
   variablesDelPorteroEnElToml(toml, ["LLAVE_AVISO_CORREO"]).LLAVE_AVISO_CORREO === "1" && loPromete(correo) && !alguienLoMarca(admin);
 
-/** Lo que tienen que decir los Términos del permiso por horas (issue 850) antes de prenderlo en el sitio, y todavía no dicen. */
+/** Lo que tienen que decir los Términos del permiso por horas (issue 850) con la bandera prendida en el sitio, y no dicen. */
 function faltaDelPermiso(dice: (idioma: Idioma, clave: string) => string): string[] {
   const pide: Array<[string, RegExp, RegExp]> = [
     ["tmLlavePerdido", /12 horas/u, /12 hours/u],
@@ -139,7 +141,7 @@ describe("los Términos: el recuadro de quien prepara su aparato para sellar", (
     expect(columnas("personas")).toEqual(["persona", "huella_correo", "creada", "ultimo", "sesion_desde", "bloqueada"]);
     expect(columnas("cuentas_llave")).toEqual([
       "credencial", "cuenta", "persona", "pub", "rp_id", "estado", "etiqueta", "gastada", "hash_interno", "hash_externo", "ledger_nacimiento",
-      "sobre", "huella_args", "claves", "ultimo_sello", "creada", "actualizada", "grupo_ip", "perdida_a_mano",
+      "sobre", "huella_args", "claves", "ultimo_sello", "creada", "actualizada", "grupo_ip", "perdida_a_mano", "copiada", "guardada_en",
     ]);
     expect(columnas("regalos_unicos")).toEqual(["huella", "camino", "quien", "ref", "creado"]);
     expect(columnas("frenos_ip")).toEqual(["grupo", "dia", "creaciones", "entradas", "regalos"]);
@@ -149,6 +151,8 @@ describe("los Términos: el recuadro de quien prepara su aparato para sellar", (
       "De cada aparato guarda su cuenta, los datos públicos de su llave, si es un celular o una compu, cuándo lo preparaste, cuándo selló por última vez, cuándo se marcó que ya no lo usás y si lo marcamos nosotros.",
     );
     expect(texto("en", "tmLlaveGuarda")).toContain("For each device it keeps its account, the public data of its key,");
+    expect(texto("es", "tmLlaveGuarda")).toContain("También guarda si la llave de cada aparato se copia a tus otros equipos, y con qué administrador de contraseñas.");
+    expect(texto("en", "tmLlaveGuarda")).toContain("It also keeps whether each device's key is copied to your other devices, and by which password manager.");
     expect(texto("es", "tmLlaveGuarda")).toContain("cuenta cuántos aparatos se preparan y cuántas veces se dan los sorteos gratis por día desde una misma conexión, con un código y nunca con tu dirección IP");
     expect(texto("en", "tmLlaveGuarda")).toContain("how many devices are set up and how many times the free draws are given per day from the same connection");
     expect(texto("en", "tmLlaveDatos")).toContain("Instead it keeps two codes, one for your identifier and one for your email");
@@ -157,10 +161,33 @@ describe("los Términos: el recuadro de quien prepara su aparato para sellar", (
 
   it("el permiso por horas no se prende en el sitio sin que los Términos digan qué queda en el navegador, cuánto dura y qué se guarda", () => {
     const tabla = leer(TABLA_DE_BANDERAS);
-    if (permisoPrendidoEn(tabla)) expect(faltaDelPermiso(texto)).toEqual([]);
+    // Con la bandera, el armado los pone en los dos idiomas y en la página (`src/permiso-en-terminos.ts`). Sin ella, no dicen nada.
+    expect(faltaDelPermiso((l, k) => conLoDelPermiso(l, texto(l, k)))).toEqual([]);
+    expect(faltaDelPermiso(texto)).toHaveLength(10);
     // La guarda frena de verdad: con los textos de antes del permiso no pasa.
     const deAntes = (l: Idioma, k: string): string => (k !== "tmLlaveSesion" ? "" : l === "es" ? "Sellar no la necesita." : "Sealing doesn't need it.");
     expect(faltaDelPermiso(deAntes)).toHaveLength(10);
+    const pagina = leer("terminos.html");
+    for (const apagado of [{}, { VITE_PERMISO: "0" }]) expect(conElPermisoEnLaPagina(apagado, pagina)).toBe(pagina);
+    const prendida = conElPermisoEnLaPagina({ VITE_PERMISO: "1" }, pagina);
+    const textos = { es: { ...T.es }, en: { ...T.en } } as Record<Idioma, Record<string, unknown>>;
+    ponerElPermisoEnLosTextos({}, textos);
+    expect(textos).toEqual({ es: { ...T.es }, en: { ...T.en } });
+    // Con su día, y lo de antes queda como lo que ya se había sumado. Una sola vez, aunque se aplique dos.
+    const { es, en } = diaEnPalabras(DIA_DEL_PERMISO);
+    expect(prendida.match(/Vigentes desde el/gu)).toHaveLength(1);
+    expect(prendida).toContain(`data-i="tmMore4">Vigentes desde el ${es}, cuando sumamos el permiso para todo el evento. El 1 de enero de 2027 habíamos sumado que guardamos si la llave`);
+    expect(conLoDelPermiso("en", texto("en", "tmMore4"))).toMatch(new RegExp(`^In effect since ${en}, when we added the permission for the whole event\\. On January 1, 2027 we had added keeping whether`, "u"));
+    // La frase sigue siendo una que el armado sabe leer: el gratis por mes se acomoda debajo.
+    expect(conGratisMes(prendida, "es", 5)).toContain(`Vigentes desde el ${es}, cuando sumamos el permiso para todo el evento.`);
+    for (const vez of [1, 2]) {
+      ponerElPermisoEnLosTextos({ VITE_PERMISO: "1" }, textos);
+      for (const k of CLAVES_DEL_PERMISO) {
+        expect(prendida.includes(`${atributo(k)}>${String(textos.es[k])}</`), `${k} ${vez}`).toBe(true);
+        for (const l of IDIOMAS) expect(String(textos[l][k]), k).not.toMatch(/[;«»–—·→]/u);
+        expect(String(textos.en[k]), k).toMatch(/^[\x20-\x7e]+$/u);
+      }
+    }
     const fila = tabla.split("\n").find((l) => l.startsWith("| `VITE_PERMISO` |")) ?? "";
     expect(permisoPrendidoEn(tabla.replace(fila, fila.replace("`sin definir`", "`1`")))).toBe(true);
   });

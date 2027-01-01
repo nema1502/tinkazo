@@ -32,6 +32,7 @@ const h = vi.hoisted(() => ({
   enLaPestana: null as string | null,
   /** El servicio dice que la sesión venció. */
   vencida: false,
+  cortada: false,
   /** El servicio no contesta nada firme. */
   sinRespuesta: false,
   /** Lo que pasa mientras se lee: recibe el número de la lectura. */
@@ -55,6 +56,11 @@ const h = vi.hoisted(() => ({
   cuponTarda: null as Promise<void> | null,
   /** Cuántas veces se le pidió el estado al servicio, contesten o no. */
   pedidas: 0,
+  /** Lo que contesta el servicio sobre el permiso por horas, y cuántas veces se le preguntó. */
+  atiende: "no-se-sabe" as boolean | "sin-lugar" | "no-se-sabe",
+  preguntas: 0,
+  /** Lo que se contó: que tocó Entrar (y si fue en la tecla) y que entró. */
+  contado: [] as string[],
 }));
 
 /** Lo de la llave, cuando baja: con `llaveColgada`, nunca. */
@@ -66,7 +72,7 @@ const cuandoBaje = vi.hoisted(() => async <T>(m: T): Promise<T> => {
 
 vi.mock("../llave/carga", () => ({
   cargarLlave: async () => cuandoBaje({
-    contextoDelArmado: () => ({ cliente: {}, clienteDeGoogle: "cliente" }),
+    contextoDelArmado: () => ({ cliente: { atiendeElPermiso: async () => (h.preguntas++, h.atiende) }, clienteDeGoogle: "cliente" }),
     // Como el de verdad: lee la sesión del almacén que se le pasa, o del de la pestaña, y sin ella pide entrar sin preguntar nada.
     estadoConSesion: async (_c: unknown, _r: unknown, _a: unknown, _s: unknown, pestana?: { getItem(k: string): string | null }) => {
       const sesion = pestana ? pestana.getItem("sesion") : h.enLaPestana;
@@ -75,7 +81,7 @@ vi.mock("../llave/carga", () => ({
       if (h.estadoTarda) await h.estadoTarda;
       h.lecturas++;
       h.alLeer?.(h.lecturas);
-      if (h.vencida) return { tipo: "entrar" };
+      if (h.vencida) return { tipo: "entrar", ...(h.cortada ? { cortada: true } : {}) };
       if (h.sinRespuesta) return { tipo: "sin-respuesta" };
       return {
         tipo: "estado",
@@ -101,6 +107,10 @@ vi.mock("../llave/carga", () => ({
     cierreDeAhora: () => 0,
     montarIngreso: () => undefined,
   }),
+}));
+vi.mock("./contar-la-entrada", () => ({
+  contarQueAbrio: (tecla: boolean) => void h.contado.push(tecla ? "abrió en la tecla" : "abrió"),
+  contarQueEntro: (con: string, red: string) => void h.contado.push(`entró con ${con} en ${red}`),
 }));
 vi.mock("../llave/dispositivo", () => ({ revisarAparato: async () => h.aparato }));
 vi.mock("../ui/modo-ui", () => ({ marcarPrimerOficial: () => h.primerOficial(), practicarEnPrueba: () => h.practicar() }));
@@ -200,6 +210,7 @@ beforeEach(async () => {
   h.pestanaBloqueada = false;
   h.enLaPestana = null;
   h.vencida = false;
+  h.cortada = false;
   h.sinRespuesta = false;
   h.alLeer = null;
   h.llaveColgada = false;
@@ -212,6 +223,9 @@ beforeEach(async () => {
   h.regalos = 0;
   h.cuponTarda = null;
   h.pedidas = 0;
+  h.contado = [];
+  h.atiende = "no-se-sabe";
+  h.preguntas = 0;
   sessionStorage.removeItem("tinkazo.cupon");
   e = await import("./entrada");
   tecla = await import("./tecla");
@@ -435,6 +449,75 @@ describe("lo que se abre sin un toque vuelve a mirar antes de abrirse", () => {
     await calma();
     expect(h.ventanas).toEqual(["app"]);
     soltar();
+  });
+});
+
+describe("el permiso por horas, mientras la persona elige su cuenta (issue 850)", () => {
+  const anotado = (): string | null => localStorage.getItem("tinkazo.llave.mainnet.permiso-atiende");
+
+  it.each([
+    [true, "1"],
+    [false, "0"],
+    ["sin-lugar", "sin-lugar"],
+    ["no-se-sabe", null],
+  ] as const)("al abrir la ventana de entrar se le pregunta al servicio, así Preparar ya dice la verdad (%s)", async (contesta, queda) => {
+    vi.stubEnv("VITE_PERMISO", "1");
+    h.atiende = contesta;
+    e.abrirLaVentana(puente());
+    await calma();
+    expect(h.preguntas).toBe(1);
+    expect(anotado()).toBe(queda);
+  });
+
+  it("con la bandera apagada, o en otra ventana, no se pregunta nada", async () => {
+    e.abrirLaVentana(puente());
+    await calma();
+    document.querySelector(".in-ventana")?.remove();
+    vi.stubEnv("VITE_PERMISO", "1");
+    e.abrirLaVentana(puente(), "proveedor");
+    await calma();
+    expect(h.preguntas).toBe(0);
+  });
+});
+
+describe("lo que se cuenta, sin decir de quién", () => {
+  it("tocar Entrar y entrar, cada uno una vez. Dos toques con la ventana abierta son uno solo", async () => {
+    const p = puente();
+    e.abrirLaVentana(p);
+    e.abrirLaVentana(p);
+    expect(h.contado).toEqual(["abrió"]);
+    document.querySelector(".in-ventana")?.remove();
+    h.opciones?.alEntrar(ENTRADA);
+    await calma();
+    expect(h.contado).toEqual(["abrió", "entró con google en mainnet"]);
+  });
+
+  it("desde la tecla se sabe que fue ahí, y con el correo se cuenta el correo", async () => {
+    const p = puente();
+    await entrar(p);
+    p.ponerSesion(null);
+    document.querySelector(".in-ventana")?.remove();
+    h.contado = [];
+    tecla.hacerDeLaTecla("abrir-entrar");
+    await calma();
+    h.opciones?.alEntrar({ ...ENTRADA, con: "email" });
+    await calma();
+    expect(h.contado).toEqual(["abrió en la tecla", "entró con email en mainnet"]);
+  });
+
+  it("renovar la sesión, volver con la sesión guardada y las demás ventanas no son entrar", async () => {
+    localStorage.setItem("tinkazo.ingreso.sesion.mainnet", JSON.stringify({ ...SESION, vence: Date.now() + 86_400_000 }));
+    const p = puente();
+    e.retomar(p);
+    await calma();
+    expect(h.ventanas).toEqual(["renovar"]);
+    document.querySelector(".in-ventana")?.remove();
+    h.opciones?.alEntrar(ENTRADA);
+    await calma();
+    document.querySelector(".in-ventana")?.remove();
+    e.abrirLaVentana(p, "proveedor");
+    expect(h.ventanas).toContain("proveedor");
+    expect(h.contado).toEqual([]);
   });
 });
 
@@ -2022,6 +2105,19 @@ describe("la vuelta 1 de la tercera tanda de la revisión", () => {
     await e.releer(p, true);
     expect(p.sesion).toBeNull();
     expect(linea()).toBe("Tu sesión terminó. Entrá de nuevo para sellar.");
+  });
+
+  it.each([true, false])("si la cortaron desde otro aparato, lo que confirmó para todo el evento se va con ella; si solo se venció, no (%s)", async (cortada) => {
+    vi.stubEnv("VITE_LLAVE", "1");
+    const p = puente();
+    localStorage.setItem("tinkazo.ingreso.sesion.mainnet", JSON.stringify(SESION));
+    e.retomar(p);
+    await calma();
+    h.vencida = true;
+    h.cortada = cortada;
+    await e.releer(p, true);
+    expect(p.sesion).toBeNull();
+    expect(localStorage.getItem("tinkazo.llave.mainnet.permiso-cerrado") !== null).toBe(cortada);
   });
 
   it("si la primera lectura tarda, la línea junto a la tecla dice que puede ir armando la lista, y se va cuando contesta", async () => {

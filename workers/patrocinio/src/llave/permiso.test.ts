@@ -310,6 +310,27 @@ describe("sellar con el permiso", () => {
     expect(await m.llamar(m.cuerpo(m.conHuella()))).toMatchObject({ estado: 200, cuerpo: { estado: "enviado" } });
   });
 
+  it("lo que se dio antes de cerrar todas las sesiones no sella más, tampoco con una sesión nueva: hace falta confirmar otra vez", async () => {
+    const m = await conAna();
+    expect((await m.permiso(m.abrir(), m.sesion)).estado).toBe(200);
+    let nonce = 90n;
+    const sellar = async (lista: string, sesion: string) => m.llamar(m.cuerpo(pedidoConPermiso(NAVEGADOR, 1, m.cuenta, m.datos({ huella: hash(new TextEncoder().encode(lista)) }), nonce++, m.red.ledger + 60)), sesion);
+    expect(await sellar("uno", m.sesion)).toMatchObject({ estado: 200 });
+    await m.libres();
+    m.correr(60_000);
+    m.sql.exec("UPDATE personas SET sesion_desde = ? WHERE persona = ?", m.ahora() + 1, ANA);
+    m.correr(1_000);
+    const nueva = await m.sesionDe(ANA);
+    expect(await sellar("dos", nueva)).toMatchObject({ estado: 400, cuerpo: { motivo: "firma", razon: "permiso" } });
+    // Un pedido que no entró no cuenta como haber confirmado.
+    m.red.desenlace = "falla";
+    expect((await m.permiso(m.renovar(1, m.hasta + 30), nueva)).estado).toBe(502);
+    expect(await sellar("dos", nueva)).toMatchObject({ estado: 400, cuerpo: { motivo: "firma", razon: "permiso" } });
+    m.red.desenlace = "bien";
+    expect((await m.permiso(m.renovar(1, m.hasta + 30), nueva)).estado).toBe(200);
+    expect(await sellar("dos", nueva)).toMatchObject({ estado: 200, cuerpo: { estado: "enviado" } });
+  });
+
   it("con el tope de firmas que fallan lleno, el mismo pedido que falló por la sesión de otra persona sella con la suya", async () => {
     const m = await abierta();
     m.cupos.fijarAjuste("llave_sellar_grupo_hora", "1", T);

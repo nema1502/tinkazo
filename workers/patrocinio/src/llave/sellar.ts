@@ -1247,9 +1247,20 @@ export const sellar: ManejadorLlave = async (p, c) => {
 };
 
 /**
- * La firma de un sello hecha con el permiso por horas, sin red: la sesión de la persona de esa cuenta, viva (cerrar las sesiones en
- * todos los aparatos corta también sus permisos acá), y la firma Ed25519 sobre esta entrada. Que esa llave tenga el permiso en la
- * cuenta se mira en el control en vivo.
+ * Si el último permiso de esa cuenta se dio antes de que se cortaran las sesiones de la persona (`sesion_desde`): se fue con ellas, también
+ * cuando vuelve a entrar con una sesión nueva. Confirmar otra vez deja uno más nuevo. Las filas de `uso` duran mucho más que un permiso: si
+ * no hay ninguna, lo que quede en la cuenta es de antes.
+ */
+function seFueConLasSesiones(c: ContextoLlave, cuenta: string, desde: number): boolean {
+  if (desde <= 0) return false;
+  const ultimo = c.sql.exec("SELECT MAX(creado) AS creado FROM uso WHERE cuenta = ? AND metodo = 'permiso' AND estado NOT IN ('devuelto','fallo')", cuenta).toArray()[0];
+  return Number(ultimo?.creado ?? 0) < desde;
+}
+
+/**
+ * La firma de un sello hecha con el permiso por horas, sin red: la sesión de la persona de esa cuenta, viva, un permiso dado después del
+ * último corte de sus sesiones (cerrarlas en todos los aparatos corta también sus permisos acá), y la firma Ed25519 sobre esta entrada. Que
+ * esa llave tenga el permiso en la cuenta se mira en el control en vivo.
  */
 async function firmaConPermiso(
   sesion: string | null,
@@ -1262,6 +1273,7 @@ async function firmaConPermiso(
   const v = personaVigente(leida.carga, new Personas(c.sql, c.cupos), c.reloj());
   if (!v.ok) return v;
   if (v.fila.persona !== persona) return { ok: false, razon: "permiso", motivo: "de-otra-persona" };
+  if (seFueConLasSesiones(c, s.cuenta, Number(v.fila.sesion_desde))) return { ok: false, razon: "permiso", motivo: "antes-del-corte" };
   const f = comprobarFirmaDePermiso(s.entrada, { cuenta: s.cuenta, passphrase: c.cfg.passphrase, verificador: redDelPortero(c.cfg.red).verificadorPermiso });
   return f.ok ? { ok: true, permiso: f.firma } : { ok: false, razon: "curva", motivo: `permiso-${f.motivo}` };
 }

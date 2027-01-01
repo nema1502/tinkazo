@@ -166,6 +166,8 @@ export const EVENTOS = {
    * arreglo deja de actuar). Nada de la persona.
    */
   google_window: { p: { what: ["closed", "late", "timeout", "no_api"] }, o: {}, ref: "no" },
+  /** Alguien tocó Entrar, una vez por pestaña: en la portada, en la tecla de sortear o en otro lugar. Contra `account_connected` dice cuánta gente se va con la ventana abierta. */
+  entry_open: { p: { from: ["portada", "tecla", "otra"] }, o: {}, ref: "no" },
 } as const satisfies Readonly<Record<string, Regla>>;
 
 type Spec = typeof EVENTOS;

@@ -13,6 +13,7 @@
  *  - `hoy`: el portero de la red de prueba como está hoy, con la llave apagada, para correr `probar.mjs` sin cambiarlo. Lleva
  *    las mismas marcas de corrida local (`LLAVE_PRUEBA` y la audiencia de prueba) para que la guarda de salidas y sus rutas
  *    de prueba atiendan, pero sin `LLAVE` la llave no se lee.
+ * Con `con` (`--con`), el modo `llave` prende además lo que nace apagado, de una lista cerrada (`SE_PUEDEN_PRENDER`).
  * Con `evento` (un contrato v3), el modo `hoy` prende además los eventos de ese contrato (`probar-evento.mjs`).
  * En los dos, la patrocinadora y la billetera de fondos de mentira son las de `.prueba.json`, como en el `.dev.vars` que deja
  * `preparar-testnet.mjs`, y `RED` es siempre "testnet", escrita por la corrida después de copiar `[vars]`: la guarda de las
@@ -126,14 +127,33 @@ export function contratoDelEvento(args, v3) {
   throw new Error("--evento: la red de prueba no tiene un contrato v3 oficial en src/stellar/deployments.json; hay que decir cuál (C…)");
 }
 
+/** Lo que nace apagado y una corrida puede prender con `--con`. Ninguna es un secreto, y ninguna cambia la red ni las cuentas. */
+export const SE_PUEDEN_PRENDER = ["LLAVE_PERMISO", "CORREO_PROPIO", "SELLA_TINKAZO", "UNA_CUENTA", "PUERTAS"];
+/** El remitente de la corrida: el de verdad está solo en la parte de la red principal, y sin uno el correo propio no atiende. */
+const REMITENTE_DE_PRUEBA = "prueba@example.org";
+
+/** Lo que pide `--con LLAVE_PERMISO=1,CORREO_PROPIO=1`, leído: un objeto con cada variable, vacío sin `--con`. Algo que no está en la lista lanza. */
+export function loQueSePrende(args) {
+  const i = args.indexOf("--con");
+  if (i < 0) return {};
+  const con = {};
+  for (const par of (args[i + 1] ?? "").split(",")) {
+    const [, nombre, valor] = /^([A-Z_]+)=(1|cuentas)$/.exec(par) ?? [];
+    if (!SE_PUEDEN_PRENDER.includes(nombre) || (valor === "cuentas" && nombre !== "CORREO_PROPIO")) throw new Error(`--con: va NOMBRE=1, separados por coma, de ${SE_PUEDEN_PRENDER.join(", ")}`);
+    con[nombre] = valor;
+  }
+  return con;
+}
+
 /**
  * Las variables y los secretos de una corrida. `toml` es lo que dio `leerTomlDelPortero`, `prueba` el `.prueba.json`,
  * `cuentaDeFondos` la cuenta pública de la billetera de fondos de mentira (sale de `prueba.pollarDePrueba`), `azar` los tres
  * secretos al azar de la corrida y `jwk` la llave RSA de Google de mentira en base64url. Devuelve las variables (van al toml),
  * los secretos (van a `.dev.vars`) y los nombres que tiene que ver el Worker en su entorno, ni uno más.
  */
-export function configuracionDeLaCorrida({ toml, prueba, modo, cuentaDeFondos, azar = null, jwk = null, evento = null }) {
+export function configuracionDeLaCorrida({ toml, prueba, modo, cuentaDeFondos, azar = null, jwk = null, evento = null, con = {} }) {
   if (modo !== "llave" && modo !== "hoy") throw new Error("modo: llave u hoy");
+  if (modo !== "llave" && Object.keys(con).length) throw new Error("--con prende partes de la llave: no va con --hoy ni con --evento");
   revisarPrueba(prueba, modo);
   if (!G.test(cuentaDeFondos ?? "")) throw new Error("la cuenta de la billetera de fondos de mentira");
   const vars = {
@@ -167,6 +187,8 @@ export function configuracionDeLaCorrida({ toml, prueba, modo, cuentaDeFondos, a
       LLAVE_AVISO_CORREO: "0",
       // La cuenta propia de la renta, si ya está creada (preparar-testnet.mjs --llave la crea): sin ella la renta no corre.
       ...(l.renta?.estado === "lista" ? { CUENTA_RENTA: l.renta.cuenta } : {}),
+      ...con,
+      ...(con.CORREO_PROPIO ? { CORREO_DE: REMITENTE_DE_PRUEBA } : {}),
     });
     Object.assign(secretos, {
       SESION_SECRETO: azar.sesion,
