@@ -38,11 +38,14 @@ name = "CORREO"
 binding = "ENLACES"
 service = "tinkazo-enlaces"
 
-# Valores que no son secretos. Los secretos (PORTERO_TOKEN_LECTURA, PORTERO_ADMIN_TOKEN, AVISAR_A, ERRORES_TOKEN y, si se prende Telegram, TELEGRAM_BOT_TOKEN y
+# Valores que no son secretos. Los secretos (PORTERO_TOKEN_LECTURA, PORTERO_ADMIN_TOKEN, AVISAR_A, ERRORES_TOKEN, PUENTE_CLAVE_LEER y, si se prende Telegram, TELEGRAM_BOT_TOKEN y
 # TELEGRAM_CHAT_ID) van por `wrangler secret put` y, en local, en .dev.vars (que no se versiona).
 [vars]
 # El portero que se mira: el de mainnet.
 PORTERO_URL = "https://pm.tinkazo.app"
+# El puente a Stellar (issue 486). Sin el secreto PUENTE_CLAVE_LEER, la clave de leer que tiene el puente, ese paso no hace nada.
+# Por eso se carga recién cuando el puente ya contesta: al revés, el primer correo sería una falsa alarma.
+PUENTE_URL = "https://puente.tinkazo.app"
 # Desde qué dirección sale el correo: usuario y dominio. El dominio tiene que ser de la cuenta, con el ruteo de correo prendido.
 CORREO_USUARIO = "avisos"
 CORREO_DOMINIO = "tinkazo.app"
