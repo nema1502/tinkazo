@@ -4,6 +4,9 @@ import { FECHA_DE_LA_PREGUNTA } from "./confianza-activacion";
 import { FECHA_DEL_AVISO_DE_ERRORES } from "./errores/fecha";
 import { DIA_DEL_EVENTO_COMO_UNO } from "./evento-desde";
 import { DIA_DE_LOS_NOMBRES, DIA_DEL_VIDEO } from "./video-desde";
+import { fechaDeLosTerminos, MESES_EN, MESES_ES } from "./fecha-de-los-terminos";
+
+export { fechaDeLosTerminos };
 
 /**
  * Lo que dicen las páginas públicas con la compra de sorteos oficiales abierta (`VITE_ALTA_PAGO=1` con
@@ -59,19 +62,6 @@ export function cobroEnElBuild(env?: Record<string, unknown>): boolean {
   const e = env ?? entornoDelBuild();
   const portero = typeof e.VITE_PATROCINIO_URL_MAINNET === "string" && e.VITE_PATROCINIO_URL_MAINNET.trim().replace(/\/+$/, "") !== "";
   return e.VITE_ALTA === "1" && portero && banderasDeVenta(env).pago;
-}
-
-const MESES_ES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
-const MESES_EN = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-
-/** La fecha de los términos, como se lee: «18 de noviembre de 2026», «November 18, 2026». `null` si no es AAAA-MM-DD. */
-export function fechaDeLosTerminos(fecha: string | null): { es: string; en: string } | null {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(fecha ?? "");
-  if (!m) return null;
-  const [a, mes, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
-  const f = new Date(Date.UTC(a, mes - 1, d));
-  if (f.getUTCFullYear() !== a || f.getUTCMonth() !== mes - 1 || f.getUTCDate() !== d) return null;
-  return { es: `${d} de ${MESES_ES[mes - 1]} de ${a}`, en: `${MESES_EN[mes - 1]} ${d}, ${a}` };
 }
 
 const deployments = (texto: string): string => `<a href="https://github.com/nema1502/tinkazo/blob/main/docs/deployments.md" target="_blank" rel="noopener">${texto}</a>`;
