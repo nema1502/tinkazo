@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TEXTOS_COBRO, TEXTOS_GRATIS_MES } from "./alta-textos-con-cobro";
 import { TEXTOS_COSTOS } from "./costos-textos";
-import { pintarElEvento } from "./plata-de-la-pagina";
+import { pintarLaComision } from "./plata-de-la-pagina";
 import { T } from "./i18n";
 import { TEXTOS_MODO_OFICIAL } from "./i18n-modo-oficial";
 import { type Lang, setLang, textos, textosDeLaPagina, usarTextos } from "./idioma";
@@ -165,16 +165,16 @@ describe("lo que entra a la página desde sus textos", () => {
     expect(textos("es").hola).toBe("Hola");
   });
 
-  it("la inscripción del evento pinta su texto con marcas sin dejar pasar nada que corra", () => {
-    usarTextos({ es: { malo: `${MALO} {chico}` }, en: { malo: MALO } });
+  it("lo que paga una empresa pinta su texto con marcas sin dejar pasar nada que corra", () => {
+    usarTextos({ es: { malo: `${MALO} {p}` }, en: { malo: MALO } });
     setLang("es");
     const caja = document.createElement("div");
-    caja.dataset.evento = "";
+    caja.dataset.comision = "";
     const p = document.createElement("p");
     p.dataset.iHtml = "malo";
     caja.append(p);
     document.body.append(caja);
-    pintarElEvento(document, { chico: "3", grande: "5", x: null }, null);
+    pintarLaComision(document, { p: "3", b: "", bs: "", q: "", t: "", d: "", c: "", n: "", u: "", e: "", h: "", o: "", v: "" });
     expect(peligros(document.body)).toEqual([]);
     expect(p.textContent).toBe(`${MALO} 3`);
   });

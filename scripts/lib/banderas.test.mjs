@@ -31,7 +31,7 @@ const TABLA = [
   "|---|---|---|---|",
   "| `VITE_PAGOS` | apagada | `1` | Pagar premio |",
   "| `VITE_STELLAR_NETWORK` | Prueba | `mainnet` | La red |",
-  "| `VITE_COMISION_PB` | apagada | definida | El cobro |",
+  "| `VITE_EVENTO_EMPRESA_PRECIO` | apagada | definida | El cobro |",
   "| `VITE_EQUIPOS` | prendida | sin definir | Equipos |",
   "",
   "## Otra sección",
@@ -48,7 +48,7 @@ describe("leerTabla", () => {
     expect(t.filas.map((f) => [f.variable, f.produccion])).toEqual([
       ["VITE_PAGOS", "1"],
       ["VITE_STELLAR_NETWORK", "mainnet"],
-      ["VITE_COMISION_PB", "definida"],
+      ["VITE_EVENTO_EMPRESA_PRECIO", "definida"],
       ["VITE_EQUIPOS", "sin definir"],
     ]);
     expect(t.filas[3].sinLaVariable).toBe("prendida");
@@ -77,13 +77,13 @@ describe("leerTabla", () => {
 
 describe("sacarVariables", () => {
   const OBJETO =
-    "{BASE_URL:`/`,DEV:!1,MODE:`production`,PROD:!0,SSR:!1,VITE_ALTA:`1`,VITE_COMISION_PB:`200`," +
+    "{BASE_URL:`/`,DEV:!1,MODE:`production`,PROD:!0,SSR:!1,VITE_ALTA:`1`,VITE_EVENTO_EMPRESA_PRECIO:`200`," +
     "VITE_VERCEL_GIT_COMMIT_MESSAGE:`arregla VITE_PAGOS: 9 y {algo}`,VITE_VERCEL_OBSERVABILITY_CLIENT_CONFIG:`{\"a\":{\"b\":1}}`," +
     "VITE_PAGOS:`1`,VITE_STELLAR_NETWORK:`mainnet`}";
 
   it("lee clave por clave: las llaves y los dos puntos dentro de un valor no engañan", () => {
     const v = sacarVariables(`var e=${OBJETO};f(e.VITE_PAGOS)`);
-    expect([...v.keys()]).toEqual(["VITE_ALTA", "VITE_COMISION_PB", "VITE_PAGOS", "VITE_STELLAR_NETWORK"]);
+    expect([...v.keys()]).toEqual(["VITE_ALTA", "VITE_EVENTO_EMPRESA_PRECIO", "VITE_PAGOS", "VITE_STELLAR_NETWORK"]);
     expect(v.get("VITE_PAGOS")).toBe("1");
     expect(v.get("VITE_STELLAR_NETWORK")).toBe("mainnet");
   });
@@ -136,26 +136,26 @@ describe("comparar", () => {
   const sitio = (o) => new Map(Object.entries(o));
 
   it("pasa cuando la tabla coincide", () => {
-    const r = comparar(tabla, sitio({ VITE_PAGOS: "1", VITE_STELLAR_NETWORK: "mainnet", VITE_COMISION_PB: "200" }));
+    const r = comparar(tabla, sitio({ VITE_PAGOS: "1", VITE_STELLAR_NETWORK: "mainnet", VITE_EVENTO_EMPRESA_PRECIO: "200" }));
     expect(r.fallas).toEqual([]);
     expect(r.filas.find((f) => f.variable === "VITE_EQUIPOS").estado).toBe("sin definir, así que está prendida por defecto (prendida)");
   });
 
   it("falla por una fila con otro valor", () => {
-    const r = comparar(tabla, sitio({ VITE_PAGOS: "0", VITE_STELLAR_NETWORK: "mainnet", VITE_COMISION_PB: "200" }));
+    const r = comparar(tabla, sitio({ VITE_PAGOS: "0", VITE_STELLAR_NETWORK: "mainnet", VITE_EVENTO_EMPRESA_PRECIO: "200" }));
     expect(r.fallas).toHaveLength(1);
     expect(r.fallas[0]).toContain("VITE_PAGOS");
   });
 
   it("falla por una variable que la tabla dice sin definir y el sitio trae", () => {
-    const r = comparar(tabla, sitio({ VITE_PAGOS: "1", VITE_STELLAR_NETWORK: "mainnet", VITE_COMISION_PB: "200", VITE_EQUIPOS: "1" }));
+    const r = comparar(tabla, sitio({ VITE_PAGOS: "1", VITE_STELLAR_NETWORK: "mainnet", VITE_EVENTO_EMPRESA_PRECIO: "200", VITE_EQUIPOS: "1" }));
     expect(r.fallas.join(" ")).toContain("VITE_EQUIPOS");
     expect(r.fallas.join(" ")).toContain("el sitio la trae definida");
     expect(r.filas.find((f) => f.variable === "VITE_EQUIPOS").estado).toBe("definida en el sitio");
   });
 
   it("una variable que la tabla dice sin definir y el sitio trae vacía se informa vacía, y sigue siendo una falla", () => {
-    const r = comparar(tabla, sitio({ VITE_PAGOS: "1", VITE_STELLAR_NETWORK: "mainnet", VITE_COMISION_PB: "200", VITE_EQUIPOS: "" }));
+    const r = comparar(tabla, sitio({ VITE_PAGOS: "1", VITE_STELLAR_NETWORK: "mainnet", VITE_EVENTO_EMPRESA_PRECIO: "200", VITE_EQUIPOS: "" }));
     expect(r.fallas).toHaveLength(1);
     expect(r.fallas[0]).toContain("VITE_EQUIPOS");
     expect(r.fallas[0]).toContain("el sitio la trae vacía");
@@ -166,14 +166,14 @@ describe("comparar", () => {
   });
 
   it("falla por una definida que falta o viene vacía", () => {
-    expect(comparar(tabla, sitio({ VITE_PAGOS: "1", VITE_STELLAR_NETWORK: "mainnet" })).fallas.join(" ")).toContain("VITE_COMISION_PB");
-    expect(comparar(tabla, sitio({ VITE_PAGOS: "1", VITE_STELLAR_NETWORK: "mainnet", VITE_COMISION_PB: "" })).fallas.join(" ")).toContain("vacía");
+    expect(comparar(tabla, sitio({ VITE_PAGOS: "1", VITE_STELLAR_NETWORK: "mainnet" })).fallas.join(" ")).toContain("VITE_EVENTO_EMPRESA_PRECIO");
+    expect(comparar(tabla, sitio({ VITE_PAGOS: "1", VITE_STELLAR_NETWORK: "mainnet", VITE_EVENTO_EMPRESA_PRECIO: "" })).fallas.join(" ")).toContain("vacía");
   });
 
   it("falla por una variable del sitio que la tabla no nombra, e ignora las del sistema", () => {
     const r = comparar(
       tabla,
-      sitio({ VITE_PAGOS: "1", VITE_STELLAR_NETWORK: "mainnet", VITE_COMISION_PB: "200", VITE_NUEVA: "1", VITE_VERCEL_ENV: "production" }),
+      sitio({ VITE_PAGOS: "1", VITE_STELLAR_NETWORK: "mainnet", VITE_EVENTO_EMPRESA_PRECIO: "200", VITE_NUEVA: "1", VITE_VERCEL_ENV: "production" }),
     );
     expect(r.fallas).toHaveLength(1);
     expect(r.fallas[0]).toContain("VITE_NUEVA");
@@ -182,19 +182,19 @@ describe("comparar", () => {
 
   it("nunca escribe el valor de una reservada ni de una que la tabla no nombra", () => {
     const secreto = "pub_ABCDEF1234567890SECRETO";
-    const r = comparar(tabla, sitio({ VITE_PAGOS: "1", VITE_STELLAR_NETWORK: "mainnet", VITE_COMISION_PB: secreto, VITE_NUEVA: secreto, VITE_EQUIPOS: secreto }));
+    const r = comparar(tabla, sitio({ VITE_PAGOS: "1", VITE_STELLAR_NETWORK: "mainnet", VITE_EVENTO_EMPRESA_PRECIO: secreto, VITE_NUEVA: secreto, VITE_EQUIPOS: secreto }));
     const todo = JSON.stringify(r);
     expect(todo).not.toContain("SECRETO");
   });
 
   it("una reservada con un valor escrito en su fila no hace salir el valor del sitio", () => {
     const secreto = "pub_ABCDEF1234567890SECRETO";
-    const conLiteral = leerTabla(TABLA.replace("| `VITE_COMISION_PB` | apagada | definida |", "| `VITE_COMISION_PB` | apagada | `7` |")).filas;
+    const conLiteral = leerTabla(TABLA.replace("| `VITE_EVENTO_EMPRESA_PRECIO` | apagada | definida |", "| `VITE_EVENTO_EMPRESA_PRECIO` | apagada | `7` |")).filas;
     for (const valor of [secreto, "7"]) {
-      const r = comparar(conLiteral, sitio({ VITE_PAGOS: "1", VITE_STELLAR_NETWORK: "mainnet", VITE_COMISION_PB: valor }));
-      expect(r.fallas.join(" ")).toContain("VITE_COMISION_PB");
+      const r = comparar(conLiteral, sitio({ VITE_PAGOS: "1", VITE_STELLAR_NETWORK: "mainnet", VITE_EVENTO_EMPRESA_PRECIO: valor }));
+      expect(r.fallas.join(" ")).toContain("VITE_EVENTO_EMPRESA_PRECIO");
       expect(JSON.stringify(r)).not.toContain("SECRETO");
-      expect(r.filas.find((f) => f.variable === "VITE_COMISION_PB").estado).not.toContain(valor);
+      expect(r.filas.find((f) => f.variable === "VITE_EVENTO_EMPRESA_PRECIO").estado).not.toContain(valor);
       expect(r.fallas.join(" ")).not.toContain(valor === "7" ? "trae 7" : secreto);
     }
   });
@@ -202,15 +202,12 @@ describe("comparar", () => {
   it("la lista fija de reservadas trae las variables de montos, cuentas, direcciones y llaves", () => {
     expect([...RESERVADAS].sort()).toEqual([
       "VITE_COMISION_CUENTA",
-      "VITE_COMISION_MINIMO",
-      "VITE_COMISION_PB",
       "VITE_COSTO_PREMIO",
       "VITE_CUENTA_PLANES",
       "VITE_CUENTA_URL",
       "VITE_ENLACES",
+      "VITE_EVENTO_EMPRESA_BS",
       "VITE_EVENTO_EMPRESA_PRECIO",
-      "VITE_EVENTO_PRECIO_CHICO",
-      "VITE_EVENTO_PRECIO_GRANDE",
       "VITE_PAGOS_ACTIVO",
       "VITE_PAGOS_CUENTAS",
       "VITE_PATROCINIO_URL",
@@ -235,7 +232,7 @@ describe("comparar", () => {
   });
 
   it("un monto de prueba como el mínimo de la carga nunca sale escrito, ni con un 0 ni con un 1", () => {
-    const fila = "| `VITE_COMISION_PB` | apagada | definida |";
+    const fila = "| `VITE_EVENTO_EMPRESA_PRECIO` | apagada | definida |";
     const filas = leerTabla(TABLA.replace(fila, "| `VITE_RAMPA_MINIMO` | sin mínimo | definida |")).filas;
     for (const valor of ["0", "1", "true", "5"]) {
       const r = comparar(filas, sitio({ VITE_PAGOS: "1", VITE_STELLAR_NETWORK: "mainnet", VITE_RAMPA_MINIMO: valor }));
@@ -246,7 +243,7 @@ describe("comparar", () => {
   });
 
   it("en un desajuste de una bandera común solo se escribe el valor del sitio si es de los conocidos", () => {
-    const base = { VITE_STELLAR_NETWORK: "mainnet", VITE_COMISION_PB: "200" };
+    const base = { VITE_STELLAR_NETWORK: "mainnet", VITE_EVENTO_EMPRESA_PRECIO: "200" };
     const raro = comparar(tabla, sitio({ ...base, VITE_PAGOS: "pub_RAROSECRETO" }));
     expect(JSON.stringify(raro)).not.toContain("RAROSECRETO");
     expect(raro.fallas.join(" ")).toContain("otro valor");

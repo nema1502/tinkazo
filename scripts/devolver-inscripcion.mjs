@@ -21,7 +21,7 @@
  *   pagaron se avisa con ATENCIÓN y tampoco se resta (solo con la lectura entera y con pagos a la vista). La plata la devuelve
  *   a mano quien tiene la llave de la cuenta que recibe.
  * - Con `--ref` va siempre `--lista`: si la lista de esa campaña se selló o no, mirado antes. El portero no lo puede saber: el evento pagado
- *   se pudo gastar en una prueba, y la lista se pudo sellar con otro sorteo de la cuenta. Es la regla de los términos (`tmEventoDia`):
+ *   se pudo gastar en una prueba, y la lista se pudo sellar con otro sorteo de la cuenta. Es la regla de los términos (`tmComisionDevuelve`):
  *   `sin-sellar` se devuelve entero, y `sellada` no se devuelve ni se toca el portero, porque marcarlo no se deshace.
  * - `--varios`, solo con `--lista sellada`, es para un pago de antes, que dio varios eventos: se devuelve la parte de los que quedan sin usar
  *   (con 3 dados y 1 usado, dos tercios).

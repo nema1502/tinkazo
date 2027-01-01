@@ -12,7 +12,7 @@ import { avanceDe, esAparte, type Estacion } from "./camino";
 import { DIRECCION_DE_SORTEAR, conIdiomaYTema } from "./direcciones";
 import { crearMapa, tiraDelCamino } from "./mapa";
 import { MAXIMO_DEL_NOMBRE } from "./marca";
-import { tc } from "./textos-camino";
+import { loQuePone, tc } from "./textos-camino";
 import { irAPagina } from "../se-va";
 
 /**
@@ -154,9 +154,10 @@ export const recorrido: Recorrido = ({ raiz, deps, montar }) => {
       dice: (que) => tc(({ "titulo-codigo": "tituloCodigo", "titulo-cuando": "cuando", "sacar-codigo": "abrirla", listo: "listo", pedir: "pedirSigan", bases: "leerBases" } as const)[que]),
       despues: (e, { cuesta, enMano, abre, dia }) => {
         if (e === "marca") return tc("despuesMarca");
-        if (e === "premio") return tc(enMano ? "despuesPremioMano" : "despuesPremio");
-        if (e === "cuando") return tc("despuesCuando");
-        return tc(dia ? "pagasElDia" : "pagas", { servicio: cuesta?.servicio ?? "", abre, dia });
+        // Desde que elige el premio ve cuánto pone en total y de qué se compone. Donde no se cobra, se dice lo que sigue.
+        if (e === "premio") return cuesta ? loQuePone(cuesta) : tc(enMano ? "despuesPremioMano" : "despuesPremio");
+        if (e === "cuando") return cuesta?.total ? tc("despuesCuandoTotal", { total: cuesta.total }) : tc("despuesCuando");
+        return tc(dia ? "pagasElDia" : "pagas", { total: cuesta?.total ?? cuesta?.servicio ?? "", abre, dia });
       },
       aparte: (abierto) => {
         const x: unknown = history.state;

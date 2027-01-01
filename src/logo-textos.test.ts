@@ -69,7 +69,7 @@ describe("textos del logo", () => {
   it("lo de una empresa no se ofrece gratis: ni su logo ni armar su campaña, en los dos idiomas", () => {
     expect(T.es.prLogoNota).toMatch(/^El logo va en los sorteos de empresa\./);
     expect(T.en.prLogoNota).toMatch(/^The logo goes on company draws\./);
-    const suyos = [...(["prLogoNota", "tmLogoB"] as const).flatMap((k) => [T.es[k], T.en[k]]), ...[ES, EN].flatMap((d) => [d.sinPagar, d.cuesta, d.cuestaDesde, d.pagas, d.pruebaB])];
+    const suyos = [...(["prLogoNota", "tmLogoB"] as const).flatMap((k) => [T.es[k], T.en[k]]), ...[ES, EN].flatMap((d) => [d.sinPagar, d.cuesta, d.cuestaMano, d.cuestaTodo, d.cuestaSinEnvio, d.pagas, d.pruebaB])];
     for (const v of suyos) expect(String(v)).not.toMatch(/gratis|\bfree\b/i);
   });
 

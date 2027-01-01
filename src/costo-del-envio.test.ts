@@ -17,8 +17,8 @@ import { TEXTOS_SITIO } from "./sitio/textos";
 const HOY = {
   VITE_RETIRO_COSTO: "0.50",
   VITE_RETIRO_CUENTA: cuentaDePrueba(1),
-  VITE_COMISION_PB: "200",
-  VITE_COMISION_MINIMO: "1.50",
+  VITE_EVENTO_EMPRESA_PRECIO: "6.99",
+  VITE_EVENTO_EMPRESA_PERSONAS: "250",
   VITE_COMISION_CUENTA: cuentaDePrueba(2),
 };
 const DOS = { ...HOY, VITE_RETIRO_COSTO: "0.30", VITE_PREMIO_COSTO: "1.20", VITE_RETIRO_COSTO_ANTES: "0.50" };
@@ -70,9 +70,9 @@ describe("precios y términos", () => {
     }
   });
 
-  it("lo que cuesta una campaña de empresa cuenta cada envío con su costo", () => {
-    expect(comisionTexto("es", DOS)).toMatchObject({ c: "1,20", e: "126,00" });
-    expect(comisionTexto("es", HOY)).toMatchObject({ c: "0,50", e: "123,90" });
+  it("lo que pone una empresa cuenta cada envío con su costo", () => {
+    expect(comisionTexto("es", DOS)).toMatchObject({ c: "1,20", e: "70,59" });
+    expect(comisionTexto("es", HOY)).toMatchObject({ c: "0,50", e: "68,49" });
     expect(costoDelEnvioTexto("es", HOY)).toBe("0,50");
     expect(costoDelEnvioTexto("es", {})).toBeNull();
   });
@@ -83,12 +83,12 @@ describe("la portada", () => {
 
   it("dice los dos costos con su moneda, en los tres idiomas", () => {
     const faq = faqConElRetiro(DOS);
-    expect(faq?.es).toContain("y US$ 1,20 por cada premio que se manda desde Tinkazo a quien gana.");
+    expect(faq?.es).toContain("Mandar cada premio en dólares cuesta US$ 1,20 más.");
     expect(faq?.es).toMatch(/Retirar cuesta US\$ 0,30\.$/);
-    expect(faq?.en).toContain("and US$ 1.20 for each prize sent to a winner from Tinkazo.");
+    expect(faq?.en).toContain("Sending each prize in dollars costs US$ 1.20 more.");
     expect(faq?.en).toMatch(/Withdrawing costs US\$ 0\.30\.$/);
     const pt = String(textosPt({ faq3a: faq?.es ?? "" }).faq3a);
-    expect(pt).toContain("e US$ 1,20 por prêmio enviado pelo Tinkazo a quem ganha.");
+    expect(pt).toContain("Enviar cada prêmio em dólares custa US$ 1,20 a mais.");
     expect(pt).toMatch(/Sacar custa US\$ 0,30\.$/);
     // Una frase que no se conoce no se traduce a medias: la respuesta entera queda en español.
     expect(textosPt({ faq3a: `${faq?.es ?? ""} Otra cosa cuesta US$ 9,99.` }).faq3a).toBeUndefined();
@@ -98,7 +98,7 @@ describe("la portada", () => {
     const { html } = sinLaComisionEnLaPagina(DOS, "index.html", portada);
     expect(dice(html, "faq3a")).toBe(faqConElRetiro(DOS)?.es);
     expect(problemasDeLaPortadaConRetiro({ ...DOS, VERCEL_ENV: "production" }, { "index.html": html })).toEqual([]);
-    const sinComision = { ...DOS, VITE_COMISION_PB: "" };
+    const sinComision = { ...DOS, VITE_EVENTO_EMPRESA_PRECIO: "" };
     const otra = sinLaComisionEnLaPagina(sinComision, "index.html", portada).html;
     expect(dice(otra, "faq3a")).toBe(faqConElRetiro(sinComision)?.es);
   });
@@ -106,7 +106,7 @@ describe("la portada", () => {
   it("con las dos nuevas sin definir, vacías o con un espacio, las tres páginas salen iguales, letra por letra", () => {
     for (const v of ["", " "]) {
       const env = { ...HOY, VITE_PREMIO_COSTO: v, VITE_RETIRO_COSTO_ANTES: v };
-      expect(sinLaComisionEnLaPagina(env, "index.html", portada).html).toBe(portada);
+      expect(sinLaComisionEnLaPagina(env, "index.html", portada).html).toBe(sinLaComisionEnLaPagina(HOY, "index.html", portada).html);
       expect(faqConElRetiro(env)).toEqual(faqConElRetiro(HOY));
       for (const nombre of ["precios.html", "terminos.html"]) {
         expect(paginaConNumeros(env, pagina(nombre), T.es).html).toBe(paginaConNumeros(HOY, pagina(nombre), T.es).html);

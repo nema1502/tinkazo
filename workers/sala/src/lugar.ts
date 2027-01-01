@@ -11,13 +11,13 @@
  */
 import {
   SALA_SECRETO_MINIMO,
+  alcanzaLoAnotado,
   configDeActivar,
   configDelEvento,
   horarioDeLaCampana,
   leerParaActivar,
   loYaPagado,
   seDevolvio,
-  umbralDeLaCampana,
   verificarQuienOrganiza,
   yaSeDevolvio,
 } from "./activar";
@@ -76,7 +76,9 @@ export async function apartarLugarDeCampana(cuerpo: unknown, d: DepsDeLugar): Pr
   if (evento === null) return error(400, "forma", { campo: campana.lista.ok ? "texto" : campana.lista.campo });
   if (!(await d.topes.eventoLibre(cuenta, campana.evento))) return error(409, "evento-ajeno");
   const yaPagado = await loYaPagado(d.topes, cuenta, campana.evento);
-  const pagado = yaPagado !== null && yaPagado >= umbralDeLaCampana(campana, config);
+  const pagado = yaPagado !== null && alcanzaLoAnotado(yaPagado, campana, config);
+  // Un texto de antes del precio fijo vale solo si ya se pagó: el panel le pone su tamaño antes de preguntar.
+  if (campana.soloDeAntes && !pagado) return error(400, "forma", { campo: "aforo" });
   // Apagado no se aparta nada, y del que no se vio pagado no se dice nada: se cobra como siempre.
   const aparta = lugaresPrendidos(d.env);
   if (!aparta && !pagado) return error(503, "apagada");

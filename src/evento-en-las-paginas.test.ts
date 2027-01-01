@@ -142,7 +142,7 @@ describe("ningún renglón queda contando sorteos oficiales", () => {
       }
     }
     // Lo que se compra, se devuelve o se junta se llama igual que arriba. Los demás sorteos de estas páginas son los de verdad.
-    const LO_QUE_SE_TIENE = ["tmCompraB", "tmCompraPago", "tmCompraDevolver", "tmCompraDatos", "tmLlaveOtro", "tmEventoDia"];
+    const LO_QUE_SE_TIENE = ["tmCompraB", "tmCompraPago", "tmCompraDevolver", "tmCompraDatos", "tmLlaveOtro"];
     for (const k of LO_QUE_SE_TIENE) {
       if (!(k in textos.es) || typeof textos.es[k] !== "string") continue;
       const [es, en] = [textos.es[k], textos.en[k]].map((x) => String(x).replace("Participar en un sorteo", "").replace("Joining a draw", "")) as [string, string];
@@ -150,7 +150,7 @@ describe("ningún renglón queda contando sorteos oficiales", () => {
       expect(en, `en ${k}`).not.toMatch(/\bdraws?\b/i);
     }
     if (o.venta) expect(String(textos.es.tmCompraDatos)).toContain("(cuántos eventos, el monto, la nota y cuándo vence)");
-    expect(String(textos.es.tmEventoDia)).toContain("Una prueba no cuenta. Ese evento se quita.");
+    expect(String(textos.es.tmComisionDevuelve)).toContain("El evento devuelto se quita.");
     expect(String(textos.es.tmPatrocinio)).toContain(o.porMes ? "La primera vez, tus 5 eventos gratis valen 60 días." : "Los 3 eventos gratis se dan una sola vez por persona");
     expect(String(textos.es.tmLlaveOtro)).toContain("los eventos que te quedan siguen con tu cuenta de Google");
     expect(String(textos.en.tmLlaveGuarda)).toContain("how many events you have left");
@@ -160,12 +160,8 @@ describe("ningún renglón queda contando sorteos oficiales", () => {
     expect(String(textos.en.tmMore1)).toContain("To avoid giving you twice what a coupon for the same event brings if you come in another way, it also stores a code made from your email next to the event.");
     expect(String(textos.en.tmMore1)).toContain("If you redeem a coupon or buy events on a device");
     expect(`${String(textos.es.tmMore1)} ${String(textos.en.tmMore1)}`).not.toMatch(/comprás sorteos|los sorteos de un mismo evento|buy draws|the draws of the same event/);
-    // La inscripción no promete todos los sorteos de su evento: lleva a lo que entra en cada uno, con el nombre que tiene en la página.
-    for (const k of ["tmEventoB", "tmEventoBDolares"]) {
-      expect(String(textos.es[k])).toContain(`La inscripción trae un evento para sortear. Cuántos sorteos entran está en esta página, en ${LO_QUE_ES_UN_EVENTO.es.titulo}.`);
-      expect(String(textos.en[k])).toContain(`The sign-up comes with one event for your draws. How many draws fit is on this page, under ${LO_QUE_ES_UN_EVENTO.en.titulo}.`);
-      expect(`${String(textos.es[k])} ${String(textos.en[k])}`).not.toMatch(/todos los sorteos|all the draws/);
-    }
+    // Lo que paga una empresa no promete todos los sorteos de su evento.
+    expect(`${String(textos.es.tmComisionB)} ${String(textos.en.tmComisionB)}`).not.toMatch(/todos los sorteos|all the draws/);
   });
 });
 
@@ -286,10 +282,10 @@ describe("las frases que no le preguntan nada al servicio", () => {
   it("y con la regla, en Precios la descripción también dice eventos", () => {
     for (const v of [
       "Participar y comprobar es gratis, siempre. Quien organiza puede hacerlo gratis 5 veces cada mes, mientras haya lugar. Para más, usá un cupón.",
-      "Participar y comprobar es gratis, siempre. Quien organiza puede hacerlo gratis hasta 5 veces por mes, y las campañas con premios pagan una comisión.",
+      "Participar y comprobar es gratis, siempre. Quien organiza puede hacerlo gratis hasta 5 veces por mes, y una empresa paga un precio fijo por sorteo.",
     ]) expect(enEventos(v, "es", { usdc: null })).toMatch(/Quien organiza (?:tiene|recibe hasta) 5 eventos gratis/);
     expect(enEventos("Organizers can run them for free 5 times a month, while there's room. For more, use a coupon.", "en", { usdc: null })).toBe("Organizers run 5 events free every month, with all their prizes, while there's room. For more, use a coupon.");
-    expect(enEventos("Organizers can run them for free up to 5 times a month, and campaigns with prizes pay a fee.", "en", { usdc: null })).toBe("Organizers get up to 5 free events a month, and campaigns with prizes pay a fee.");
+    expect(enEventos("Organizers can run them for free up to 5 times a month, and a company pays one fixed price per draw.", "en", { usdc: null })).toBe("Organizers get up to 5 free events a month, and a company pays one fixed price per draw.");
   });
 });
 

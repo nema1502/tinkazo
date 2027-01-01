@@ -594,9 +594,9 @@ const atributosDataI = (html: string): number => (html.match(/\sdata-i(?:-html|-
 /**
  * La respuesta de la portada sobre cuánto cuesta: con el costo de retirar y la comisión prendidos en producción, el build
  * exige que el HTML traiga la frase de costo-del-retiro-portada.ts (problemasDeLaPortadaConRetiro), con los valores de
- * producción de docs/operacion.md: retirar 0,50 y la comisión del 2 % con mínimo de 1,50. El diccionario base no la tiene.
+ * producción de docs/operacion.md: retirar, el sorteo de una empresa y mandar un premio. El diccionario base no la tiene.
  */
-const PORTADA_CON_COSTO = textoDeLaPortadaConRetiro(5_000_000n, { pb: 200n, minimo: 15_000_000n }).es;
+const PORTADA_CON_COSTO = textoDeLaPortadaConRetiro(5_000_000n, 69_900_000n, false, 19_900_000n).es;
 
 const diferencia = (c: Copia): string | null => {
   if (c.clave === "faq3a" && c.valor === espacios(PORTADA_CON_COSTO)) return null;
@@ -912,15 +912,15 @@ describe("la página de precios, revisada con mirada de marketing (26 de octubre
     // que los precios se publican pronto ni que avisamos antes de cobrar.
     // Los montos de faq3a los pone la configuración del build (costo-del-retiro-portada.ts): el diccionario no los escribe.
     // Con la comisión configurada la dice el diccionario del modo Oficial. Sin ella (como acá) no se anuncia (comision-en-textos.ts).
-    expect(TEXTOS_MODO_OFICIAL.es.faq3a).toContain("Si organizás una campaña con premios en dólares digitales, pagás una comisión. Los precios están en la página Precios.");
-    expect(TEXTOS_MODO_OFICIAL.en.faq3a).toContain("If you run a campaign with prizes in digital dollars, you pay a fee. The prices are on the Pricing page.");
+    expect(TEXTOS_MODO_OFICIAL.es.faq3a).toContain("Si organizás un sorteo con tu marca, pagás un precio fijo. Los precios están en la página Precios.");
+    expect(TEXTOS_MODO_OFICIAL.en.faq3a).toContain("If you organize a draw with your brand, you pay one fixed price. The prices are on the Pricing page.");
     // La frase de la ruleta entra solo con la comisión configurada (comision-en-textos.ts): acá, sin esa configuración, la
     // dice el diccionario crudo del modo Oficial y el HTML, que es el de producción.
     expect(TEXTOS_MODO_OFICIAL.es.rulF3B).toContain(
-      "Si organizás una campaña con premios en dólares digitales, pagás una comisión, como dice la página Precios.",
+      "Si organizás un sorteo con tu marca, pagás un precio fijo, como dice la página Precios.",
     );
     expect(TEXTOS_MODO_OFICIAL.en.rulF3B).toContain(
-      "If you run a campaign with prizes in digital dollars, you pay a fee, as the Pricing page says.",
+      "If you organize a draw with your brand, you pay one fixed price, as the Pricing page says.",
     );
     // La ruleta trae la misma frase en el HTML visible y en los datos para buscadores (FAQPage).
     const ruleta = leer("ruleta-de-nombres.html");

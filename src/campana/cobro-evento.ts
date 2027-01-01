@@ -1,41 +1,29 @@
-import { comisionDe } from "./comision-cuenta";
-
 /**
- * El costo del evento de una campaña de personas: hasta cuántas personas se anotan (el `aforo` del texto firmado) y lo que se
- * cobra por eso. Puro, sin pantalla ni red y todo en `bigint` de stroops: lo cargan la sala, el panel de quien organiza y el
- * armador, así los tres hacen la misma cuenta y solo puede diferir la configuración.
+ * Lo que paga una empresa por su sorteo: un solo precio fijo, con premio en mano o en dólares, y hasta cuántas personas entran (el
+ * `aforo` del texto firmado). Puro, sin pantalla ni red y todo en `bigint` de stroops: lo cargan la sala, el panel de quien organiza
+ * y el armador, así los tres hacen la misma cuenta y solo puede diferir la configuración.
  *
- * Son dos cobros, cada uno con su interruptor, y los dos nacen apagados:
- *
- * - `enMano`: la campaña de personas con premio en mano se activa sola al pagar el evento, y no paga nada más.
- * - `conDolares`: la campaña de personas con premios en dólares paga el evento además del costo del servicio de hoy.
- *
- * Con la configuración en `null`, o con el cobro de su modo apagado, cada campaña se cobra exactamente como hoy. Una campaña de
- * cuentas nunca paga el evento ni lleva `aforo`.
+ * Con la configuración en `null` no se cobra y ninguna campaña se activa sola. Lo que se pagó con el precio de antes sigue valiendo
+ * (`precio-de-antes.ts`).
  */
-
-/** Los tamaños que tienen precio. */
-export const AFOROS_CON_PRECIO = [150, 300] as const;
-export type AforoConPrecio = (typeof AFOROS_CON_PRECIO)[number];
 
 /** Lo menos y lo más que puede decir el `aforo` de un texto firmado. El máximo es el tope de personas de una sala. */
 export const AFORO_MINIMO = 2;
 export const AFORO_MAXIMO = 300;
 
-/** La configuración ya leída: los dos interruptores y lo que cuesta cada tamaño, en stroops. */
+/** La configuración ya leída (`stellar/evento-config.ts`): lo que cuesta el sorteo, en stroops, y hasta cuántas personas. */
 export interface CobroDelEvento {
-  enMano: boolean;
-  conDolares: boolean;
-  precios: Readonly<Record<AforoConPrecio, bigint>>;
+  precio: bigint;
+  personas: number;
 }
 
-/** Qué paga una campaña por el evento: nada, el precio de su tamaño, o no se puede activar sola por ese campo. */
+/** Qué paga una campaña: el precio, con su tamaño si es de personas, o no se puede activar sola por ese campo. */
 export type EventoDeLaCampana =
   | { tipo: "sin-evento" }
-  | { tipo: "evento"; aforo: AforoConPrecio; precio: bigint }
+  | { tipo: "evento"; aforo: number; precio: bigint }
   | { tipo: "no-se-activa"; campo: "premio_en_mano" | "aforo" };
 
-/** Lo que el cobro del evento mira de una campaña. */
+/** Lo que el cobro mira de una campaña. */
 export interface LoQueMiraElEvento {
   identidad?: "persona";
   enMano: boolean;
@@ -46,44 +34,19 @@ export interface LoQueMiraElEvento {
 export const esAforo = (x: unknown): x is number =>
   typeof x === "number" && Number.isSafeInteger(x) && x >= AFORO_MINIMO && x <= AFORO_MAXIMO;
 
-const esAforoConPrecio = (x: unknown): x is AforoConPrecio => (AFOROS_CON_PRECIO as readonly unknown[]).includes(x);
-
 /**
- * Lo que paga una campaña por el evento:
+ * Lo que paga una campaña:
  *
- * - De cuentas: nunca.
- * - De personas con premio en mano: con su cobro apagado no se activa sola (campo `premio_en_mano`, lo de hoy). Prendido, paga el
- *   precio de su tamaño, y sin tamaño o con uno que no tiene precio no se activa sola (campo `aforo`).
- * - De personas con dólares: con su cobro apagado no paga el evento (lo de hoy). Prendido, igual que el premio en mano.
+ * - De cuentas: `sin-evento`. No lleva tamaño y ya no se activa sola.
+ * - De personas, con premio en mano o en dólares: el precio, si su tamaño entra en lo que se vende. Sin tamaño, o con uno más grande,
+ *   no se activa sola (campo `aforo`).
+ * - Sin el cobro configurado, la de premio en mano no se activa sola (campo `premio_en_mano`) y la de dólares no paga nada por acá.
  */
 export function eventoDeLaCampana(c: LoQueMiraElEvento, cobro: CobroDelEvento | null): EventoDeLaCampana {
   if (c.identidad !== "persona") return { tipo: "sin-evento" };
-  if (cobro === null || !(c.enMano ? cobro.enMano : cobro.conDolares)) {
-    return c.enMano ? { tipo: "no-se-activa", campo: "premio_en_mano" } : { tipo: "sin-evento" };
-  }
-  if (!esAforoConPrecio(c.aforo)) return { tipo: "no-se-activa", campo: "aforo" };
-  const precio = cobro.precios[c.aforo];
-  if (typeof precio !== "bigint" || precio <= 0n) return { tipo: "no-se-activa", campo: "aforo" };
-  return { tipo: "evento", aforo: c.aforo, precio };
-}
-
-/**
- * El servicio entero de una campaña, que viaja en un solo pago: con premio en mano es el evento y nada más, y si no es la
- * comisión de siempre más el evento. Con el evento en cero y sin premio en mano es exactamente `comisionDe`. Un premio en mano
- * sin precio no tiene servicio: lanza, así nadie firma uno por cero.
- */
-export function servicioDeLaCampana(
-  c: { premios: readonly bigint[]; enMano: boolean },
-  pb: bigint,
-  minimo: bigint,
-  evento: bigint,
-): bigint {
-  if (evento < 0n) throw new Error("cobro-evento: precio negativo");
-  if (c.enMano) {
-    if (evento <= 0n) throw new Error("cobro-evento: premio en mano sin precio");
-    return evento;
-  }
-  return comisionDe(c.premios, pb, minimo) + evento;
+  if (cobro === null) return c.enMano ? { tipo: "no-se-activa", campo: "premio_en_mano" } : { tipo: "sin-evento" };
+  if (!esAforo(c.aforo) || c.aforo > cobro.personas) return { tipo: "no-se-activa", campo: "aforo" };
+  return { tipo: "evento", aforo: c.aforo, precio: cobro.precio };
 }
 
 /** El `aforo` del archivo crudo de una campaña, si trae uno que vale. */

@@ -32,8 +32,8 @@ const texto = (l: (typeof IDIOMAS)[number], k: string): string => String(T[l][k]
  */
 const FRASE_COMISION: Readonly<Record<string, { es: string; en: string }>> = {
   faq3a: {
-    es: "Si organizás una campaña con premios en dólares digitales, pagás una comisión.",
-    en: "If you run a campaign with prizes in digital dollars, you pay a fee.",
+    es: "Si organizás un sorteo con tu marca, pagás un precio fijo.",
+    en: "If you organize a draw with your brand, you pay one fixed price.",
   },
 };
 
@@ -77,13 +77,13 @@ describe("los textos del regalo de las páginas de lectura", () => {
     expect(texto("en", "prNote")).toBe(REGALO.en);
   });
 
-  it("con la comisión de las campañas, la nota de arriba de precios también abre con el regalo", () => {
+  it("con lo que paga una empresa, la nota de arriba de precios también abre con el regalo", () => {
     expect(texto("es", "prNoteComision")).toBe(
-      "Organizá tus primeros 3 sorteos oficiales gratis. Para más, usá un cupón. Las campañas de empresa con premios pagan un porcentaje. " +
+      "Organizá tus primeros 3 sorteos oficiales gratis. Para más, usá un cupón. Organizar un sorteo con tu marca cuesta US$ {p}. " +
         "Participar y comprobar es gratis, siempre.",
     );
     expect(texto("en", "prNoteComision")).toBe(
-      "Run your first 3 Live draws for free. For more, use a coupon. Company campaigns with prizes pay a percentage. " +
+      "Run your first 3 Live draws for free. For more, use a coupon. Organizing a draw with your brand costs US$ {p}. " +
         "Taking part and checking are always free.",
     );
   });
@@ -237,8 +237,9 @@ describe("los textos del regalo de las páginas de lectura", () => {
 
   it("no prometen lo que todavía no existe: ni paquetes ni precios del modo Oficial, ni una sola forma de entrar", () => {
     for (const k of [...CLAVES, "prNoteComision"]) {
-      expect(texto("es", k), k).not.toMatch(/paquete|Bs\s?\d|US\$/i);
-      expect(texto("en", k), k).not.toMatch(/package|bundle|US\$/i);
+      // El precio de una empresa sí existe, y su número lo pone la configuración.
+      expect(texto("es", k).replace("US$ {p}", ""), k).not.toMatch(/paquete|Bs\s?\d|US\$/i);
+      expect(texto("en", k).replace("US$ {p}", ""), k).not.toMatch(/package|bundle|US\$/i);
       // Solo la frase de la comisión de hoy puede nombrar dólares: se saca y el resto se revisa entero.
       const permitida = FRASE_COMISION[k];
       if (permitida) {

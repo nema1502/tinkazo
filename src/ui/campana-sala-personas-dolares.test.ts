@@ -49,7 +49,7 @@ import {
 
 const d = (dolares: number): bigint => BigInt(Math.round(dolares * 100)) * CENTAVO;
 const ORIGEN = cuentaDePrueba(5);
-const CONFIG: ConfigDeComision = { pb: 200n, minimo: d(1.5), cuenta: cuentaDePrueba(2), costo: d(0.5), cobros: cuentaDePrueba(1) };
+const CONFIG: ConfigDeComision = { precio: d(2.4), personas: 300, cuenta: cuentaDePrueba(2), costo: d(0.5), cobros: cuentaDePrueba(1) };
 const FIRMA = "F".repeat(86);
 const L1 = lineaDePrueba(1);
 const L2 = lineaDePrueba(2);
@@ -1058,9 +1058,9 @@ describe("antes de cobrar un borrador de personas", () => {
     const p = nuevoPanel(m);
     await eligiendo(m, p, borradorDe({ identidad: "persona", premios: new Array<string>(8).fill("400000000") }));
     expect(vistaDe(p)).toBe("previa");
-    // 320 de premios, 4,00 de envío y 6,40 de servicio.
-    expect(texto(p, "#cpo-h")).toBe("Cargá 330,40 dólares digitales");
-    expect(texto(p, "#cpo-linea")).toBe("320,00 de premio, 4,00 de envío y 6,40 del servicio de Tinkazo.");
+    // 320 de premios, 4,00 de envío y 2,40 del sorteo.
+    expect(texto(p, "#cpo-h")).toBe("Cargá 326,40 dólares digitales");
+    expect(texto(p, "#cpo-linea")).toBe("320,00 de premio, 4,00 de envío y 2,40 del servicio de Tinkazo.");
   });
 
   it("con premios menores a 1 dólar, lo menos que se puede mandar, dice que se revise el campo premios y no llega a mirar el cobro", async () => {
@@ -1082,9 +1082,9 @@ describe("antes de cobrar un borrador de personas", () => {
     const p = nuevoPanel(m);
     await eligiendo(m, p, borradorDe({ identidad: "persona", premios: ["10000000", "10000000"] }));
     expect(vistaDe(p)).toBe("previa");
-    // 2 de premios, 1,00 de envío y 1,50 de servicio (el mínimo).
-    expect(texto(p, "#cpo-h")).toBe("Cargá 4,50 dólares digitales");
-    expect(texto(p, "#cpo-linea")).toBe("2,00 de premio, 1,00 de envío y 1,50 del servicio de Tinkazo.");
+    // 2 de premios, 1,00 de envío y 2,40 del sorteo.
+    expect(texto(p, "#cpo-h")).toBe("Cargá 5,40 dólares digitales");
+    expect(texto(p, "#cpo-linea")).toBe("2,00 de premio, 1,00 de envío y 2,40 del servicio de Tinkazo.");
   });
 
   describe("con el piso de los precios nuevos", () => {

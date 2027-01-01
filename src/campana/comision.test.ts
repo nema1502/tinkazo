@@ -4,22 +4,19 @@ import {
   CENTAVO,
   DOLAR,
   LLEGA_MINIMO_DEL_RETIRO,
-  comisionDe,
   dolaresEnTexto,
   esDeCentavosJustos,
   falta,
   loQueCobra,
   notaDeLaComision,
-  porcentajeEnTexto,
   totalACargar,
+  totalConEnvios,
   totalDePremios,
   umbralPagado,
 } from "./comision";
 
 /** Dólares enteros o con centavos, escritos como stroops. */
 const d = (dolares: number): bigint => BigInt(Math.round(dolares * 100)) * CENTAVO;
-const MINIMO = d(1.5);
-const PB = 200n;
 
 describe("el total de los premios", () => {
   it("suma los premios", () => {
@@ -39,61 +36,15 @@ describe("el total de los premios", () => {
   });
 });
 
-describe("la comisión", () => {
-  it("120 paga 2,40 y se cargan 122,40", () => {
-    expect(comisionDe([d(120)], PB, MINIMO)).toBe(d(2.4));
-    expect(totalACargar([d(120)], d(2.4))).toBe(d(122.4));
-  });
-
-  it("1 paga el mínimo, 1,50, y se cargan 2,50", () => {
-    expect(comisionDe([d(1)], PB, MINIMO)).toBe(d(1.5));
-    expect(totalACargar([d(1)], d(1.5))).toBe(d(2.5));
-  });
-
-  it("75 paga 1,50 justo", () => {
-    expect(comisionDe([d(75)], PB, MINIMO)).toBe(d(1.5));
-  });
-
-  it("75,01 paga 1,51: 1,5002 sube al centavo", () => {
-    expect(comisionDe([d(75.01)], PB, MINIMO)).toBe(d(1.51));
-  });
-
-  it("100 paga 2,00", () => {
-    expect(comisionDe([d(100)], PB, MINIMO)).toBe(d(2));
-  });
-
-  it("diez premios de un centavo pagan el mínimo", () => {
-    expect(comisionDe(Array.from({ length: 10 }, () => CENTAVO), PB, MINIMO)).toBe(MINIMO);
-  });
-
-  it("un premio con fracción de centavo sube al centavo antes de cobrar", () => {
-    expect(comisionDe([10_000_000_001n], PB, MINIMO)).toBe(d(20.01));
-  });
-
-  it("el máximo del modelo, diez premios de 16 cifras, no desborda", () => {
-    const grande = 9_999_999_999_999_999n;
-    const c = comisionDe(Array.from({ length: 10 }, () => grande), 1_000n, MINIMO);
-    expect(c).toBe(totalDePremios(Array.from({ length: 10 }, () => grande)) / 10n);
-  });
-
-  it("1 y 1.000 puntos básicos valen", () => {
-    expect(comisionDe([d(1000)], 1n, MINIMO)).toBe(MINIMO);
-    expect(comisionDe([d(1000)], 1_000n, MINIMO)).toBe(d(100));
-  });
-
-  it("0 y 1.001 puntos básicos lanzan", () => {
-    expect(() => comisionDe([d(1)], 0n, MINIMO)).toThrow();
-    expect(() => comisionDe([d(1)], 1_001n, MINIMO)).toThrow();
-  });
-
-  it("un mínimo en cero o negativo lanza", () => {
-    expect(() => comisionDe([d(1)], PB, 0n)).toThrow();
-    expect(() => comisionDe([d(1)], PB, -1n)).toThrow();
+describe("lo que se carga", () => {
+  it("son los premios más lo que cobra Tinkazo", () => {
+    expect(totalACargar([d(120)], d(6.99))).toBe(d(126.99));
+    expect(totalConEnvios([d(20), d(20), d(20)], d(6.99), d(1.99))).toBe(d(72.96));
   });
 });
 
 describe("lo que alcanza en la red y lo que falta cargar", () => {
-  it("el umbral es la comisión menos el costo del retiro", () => {
+  it("el umbral es lo que se cobra menos el costo del retiro", () => {
     expect(umbralPagado(d(2.4), d(0.5))).toBe(d(1.9));
   });
 
@@ -171,13 +122,6 @@ describe("lo que el guion lee del archivo", () => {
 });
 
 describe("los números escritos", () => {
-  it("el porcentaje, con coma en español y punto en inglés", () => {
-    expect(porcentajeEnTexto(200n, "es")).toBe("2 %");
-    expect(porcentajeEnTexto(200n, "en")).toBe("2%");
-    expect(porcentajeEnTexto(250n, "es")).toBe("2,5 %");
-    expect(porcentajeEnTexto(250n, "en")).toBe("2.5%");
-  });
-
   it("los dólares llevan dos decimales como mínimo", () => {
     expect(dolaresEnTexto(d(1.5), "es")).toBe("1,50");
     expect(dolaresEnTexto(d(122.4), "en")).toBe("122.40");

@@ -20,7 +20,7 @@
  *
  * Es un archivo sin nada del navegador a propósito: lo lee también `vite.config.ts`.
  */
-import { leerMinimo } from "./comision-config";
+import { leerMonto } from "./evento-config";
 import { costoDelPremio } from "./costos-config";
 import { costoDelRetiro, minimoDelRetiro } from "./retiro-config";
 
@@ -51,7 +51,7 @@ export const precioDeEmpresaPrendido = (env: Entorno): boolean => env.VITE_PRECI
 export const planesPrendidos = (env: Entorno): boolean => env.VITE_PLANES === "1";
 
 function monto(crudo: unknown): bigint | null {
-  const lectura = leerMinimo(crudo);
+  const lectura = leerMonto(crudo);
   return lectura.tipo === "valido" ? lectura.valor : null;
 }
 
@@ -104,12 +104,13 @@ export const VARIABLES_DE_LA_SALA_DEL_PRECIO: readonly string[] = ["PRECIO_EMPRE
  * lista de precios (`workers/patrocinio/src/precios-de-la-pagina.test.ts`).
  */
 export const YA_ESTA = {
-  /** El portero y la sala leen estas variables: cobran esos precios y hacen cumplir esos topes. Hoy la sala cobra por tamaño y un porcentaje. */
+  /** El portero y la sala leen estas variables: cobran esos precios y hacen cumplir esos topes. La sala ya lee
+   *  las del evento de empresa, y falta PREMIO_MINIMO. */
   losServiciosCobranAsi: false,
   /** Los eventos que se compran juntos se venden, para tu gente (el producto `mes` del portero) y para una empresa. */
   losPlanesSeVenden: false,
-  /** Los términos y la descripción de la página dicen este cobro. Hoy dicen el porcentaje de los premios y los dos tamaños de evento,
-   *  y que cambiar el día siempre se paga de nuevo (`tmEventoDia`, y `pnDia` en la página de precios): uno pagado que no llegó a activarse se pasa a otro día con el mismo pago. */
+  /** Los términos y la descripción de la página dicen este cobro. Hoy dicen el precio fijo,
+   *  y también que cambiar el día siempre se paga de nuevo (`tmComisionDevuelve`, y `pnDia` en la página de precios): uno pagado que no llegó a activarse se pasa a otro día con el mismo pago. */
   losTextosDicenLoMismo: false,
 };
 export type LoQueYaEsta = Readonly<Record<keyof typeof YA_ESTA, boolean>>;

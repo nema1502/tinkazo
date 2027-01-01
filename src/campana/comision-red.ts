@@ -32,6 +32,8 @@ export interface BusquedaDeComision {
   nota: string;
   /** Los pagos anteriores a este instante (segundos Unix) no cuentan y la búsqueda no baja más. */
   desde: number;
+  /** Con esto, tampoco cuentan los posteriores: se busca lo que se pagó con el precio de antes (`precio-de-antes.ts`). */
+  hasta?: number;
   /** La cuenta de quien organiza: con ella se miran sus propios pagos. Sin ella, lo que recibió la cuenta de Tinkazo. */
   origen?: string | null;
   /** Los hash de los pagos que mandó esta compu (`comision-pagos.ts`): se leen esas transacciones antes que ninguna historia. */
@@ -153,6 +155,7 @@ async function recorrer(
       // Un registro sin fecha no se puede ubicar: no cuenta, pero tampoco corta la mirada.
       if (creado === null || !esObjeto(rec)) continue;
       if (creado < b.desde) return "fin";
+      if (b.hasta !== undefined && creado > b.hasta) continue;
       const monto = cuenta(rec, b);
       if (monto !== null && ver(rec, monto)) return "cortado";
     }
@@ -285,7 +288,7 @@ async function sumarLosPagosDeEstaCompu(b: BusquedaDeComision, op: OpcionesDeLec
       if (!esObjeto(rec) || typeof rec.id !== "string" || vistas.has(rec.id)) continue;
       vistas.add(rec.id);
       const creado = hora(rec.created_at);
-      if (creado !== null && creado >= b.desde) suma += pagoDeLaComision(rec, b) ?? 0n;
+      if (creado !== null && creado >= b.desde && (b.hasta === undefined || creado <= b.hasta)) suma += pagoDeLaComision(rec, b) ?? 0n;
     }
   }
   return suma;

@@ -1,10 +1,9 @@
-import { DOLAR, comisionDe } from "../comision";
-import { premiosDe } from "./armar";
+import type { CobroDelEvento } from "../cobro-evento";
+import { DOLAR } from "../comision-cuenta";
 
 /**
- * Cuánto pone la empresa en total: los premios, el servicio de Tinkazo y la suma. El servicio sale de la misma cuenta con que
- * el panel de la portada cobra (`comisionDe` sobre los premios que lleva la campaña), así el armado y el cobro nunca dicen
- * montos distintos.
+ * Cuánto pone la empresa en total: lo que cuesta organizar su sorteo, los premios y lo de mandarlos. Lo de organizar es un solo precio
+ * (`CobroDelEvento`), el mismo que después cobran el panel de la portada y la sala, así ninguna pantalla dice otro número.
  */
 
 export interface PremiosDeLaCampana {
@@ -18,27 +17,9 @@ export interface ComisionDeLaCampana {
   dolares: number;
 }
 
-/** El porcentaje y el mínimo del cobro (`comisionDelBuild` de `src/stellar/comision-config.ts`). */
-export interface ConfigDelCobro {
-  pb: bigint;
-  minimo: bigint;
-}
-
-/** Lo que cobra Tinkazo por unos premios, o `null` si todavía no hay premio elegido. */
-export type ComisionDelArmado = (p: PremiosDeLaCampana) => ComisionDeLaCampana | null;
-
-/**
- * El servicio de una campaña según sus premios, con la configuración del build: `null` sin cobro configurado. Los premios son
- * los mismos que van en la campaña (`premiosDe`), y el panel cobra `comisionDe` sobre ellos.
- */
-export function comisionDelArmado(cfg: ConfigDelCobro | null): ComisionDelArmado | null {
-  if (cfg === null) return null;
-  return (p) => {
-    if (!Number.isInteger(p.monto) || p.monto <= 0 || !Number.isInteger(p.ganan) || p.ganan < 1) return null;
-    const comision = comisionDe(premiosDe(p.monto, p.ganan).map(BigInt), cfg.pb, cfg.minimo);
-    return { dolares: Number(comision) / Number(DOLAR) };
-  };
-}
+/** Lo que cuesta organizar un sorteo, de la configuración del build, o `null` sin cobro configurado. */
+export const comisionDelArmado = (cobro: Pick<CobroDelEvento, "precio"> | null): ComisionDeLaCampana | null =>
+  cobro === null ? null : { dolares: Number(cobro.precio) / Number(DOLAR) };
 
 export interface CostoDeLaCampana {
   premios: number;
@@ -52,23 +33,16 @@ export interface CostoDeLaCampana {
   total: number;
 }
 
+/** Un monto en dólares, pasado a centavos enteros para sumar sin perder ninguno. */
+const centavos = (dolares: number): number => Math.round(dolares * 100);
+
 /**
- * Los renglones de lo que la empresa pone: los premios, la comisión si hay, el envío de los premios si hay y el total. `envios` es
- * la suma de todos los envíos, en dólares digitales: sin él, o en cero, la cuenta es la de siempre. `evento` es el costo del evento
- * de una campaña de personas, en dólares digitales: se suma al servicio de Tinkazo, que viaja en un solo pago. Sin él, o en cero,
- * la cuenta es la de siempre.
+ * Los renglones de lo que la empresa pone: los premios, lo que cuesta organizar si se cobra, el envío de los premios si hay y el total.
+ * `porEnvio` es lo que cuesta mandar cada premio: sin él, o en cero, no hay envíos. Con premio en mano, `premios` va en `null`.
  */
-export function costoDeLaCampana(o: {
-  premios: PremiosDeLaCampana;
-  comision: ComisionDeLaCampana | null;
-  envios?: number;
-  evento?: number;
-}): CostoDeLaCampana {
-  const premios = o.premios.monto * o.premios.ganan;
-  const evento = o.evento !== undefined && o.evento > 0 ? o.evento : 0;
-  const comision = o.comision || evento > 0 ? (o.comision?.dolares ?? 0) + evento : null;
-  const total = premios + (comision ?? 0);
-  const envios = o.envios;
-  if (envios === undefined || !(envios > 0)) return { premios, comision, total };
-  return { premios, comision, envios, total: total + envios };
+export function costoDeLaCampana(o: { premios: PremiosDeLaCampana | null; comision: ComisionDeLaCampana | null; porEnvio?: number }): CostoDeLaCampana {
+  const premios = o.premios ? centavos(o.premios.monto) * o.premios.ganan : 0;
+  const envios = o.premios && o.porEnvio !== undefined && o.porEnvio > 0 ? centavos(o.porEnvio) * o.premios.ganan : 0;
+  const total = premios + centavos(o.comision?.dolares ?? 0) + envios;
+  return { premios: premios / 100, comision: o.comision?.dolares ?? null, ...(envios > 0 ? { envios: envios / 100 } : {}), total: total / 100 };
 }

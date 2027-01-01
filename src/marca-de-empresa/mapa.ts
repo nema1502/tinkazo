@@ -4,7 +4,7 @@ import { premioSvg } from "../premios-vivos/svg";
 import { svgDeLlama, type PoseDeLlama } from "../ui/llama-lanuda";
 import { ESTACIONES, sePuedeEntrar, type Estacion, type EstadoDelCamino } from "./camino";
 import { CALENDARIO, CODIGO, PUESTITO, TILDE } from "./dibujo";
-import { tc, type ClaveDelCamino } from "./textos-camino";
+import { loQuePone, tc, type ClaveDelCamino } from "./textos-camino";
 import { irAPagina } from "../se-va";
 
 /**
@@ -157,9 +157,10 @@ export function crearMapa(d: DepsDelMapa): Mapa {
     raiz.style.setProperty("--en", String(i));
     raiz.dataset.en = String(i);
     sigue.textContent = tc(abierta ? (d.salio() ? "salioB" : "aVer") : s.hechas.length === 0 ? "aEmpezar" : QUE_SIGUE[s.sigue]);
-    // Antes de tocar: cuánto se paga y cuándo. Lo de guardarse solo, cuando ya hay algo que guardar.
-    const plata = s.cuesta ? tc(s.cuesta.desde ? "cuestaDesde" : "cuesta", { servicio: s.cuesta.servicio }) : tc("sinPagar");
-    cuesta.textContent = abierta ? "" : s.hechas.length > 0 && s.sigue !== "codigo" ? tc("nadaEscrito") : plata;
+    // Antes de tocar: cuánto se pone. Con el premio elegido, el total se ve siempre. Con solo la marca puesta, que se guarda sola.
+    // Antes de elegir el premio va en un renglón, así el camino y la llama quedan del tamaño de siempre.
+    const plata = !s.cuesta ? tc("sinPagar") : s.cuesta.total === undefined ? tc("cuestaEnElMapa", { servicio: s.cuesta.servicio }) : loQuePone(s.cuesta);
+    cuesta.textContent = abierta ? "" : s.hechas.length > 0 && s.sigue !== "codigo" && !s.hechas.includes("premio") ? tc("nadaEscrito") : plata;
     cuesta.hidden = abierta;
     // Sacar mi código lo dice solo la tecla que lo saca, en la última parada.
     tecla.textContent = tc(abierta ? "verMia" : s.hechas.length > 0 ? "seguir" : "empezar");

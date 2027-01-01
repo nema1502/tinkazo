@@ -40,10 +40,10 @@ function conLosDos(): void {
   vi.stubEnv("VITE_CAMPANAS_CON_GOOGLE", "1");
 }
 
-/** El cobro de producción: 2 % con un mínimo de 1,50, y el retiro en 0,50. */
+/** El cobro: un precio fijo, y el retiro en 0,50. */
 function conCobro(costoDelRetiro = "0.50"): void {
-  vi.stubEnv("VITE_COMISION_PB", "200");
-  vi.stubEnv("VITE_COMISION_MINIMO", "1.50");
+  vi.stubEnv("VITE_EVENTO_EMPRESA_PRECIO", "6.99");
+  vi.stubEnv("VITE_EVENTO_EMPRESA_PERSONAS", "250");
   vi.stubEnv("VITE_COMISION_CUENTA", cuentaDePrueba(2));
   vi.stubEnv("VITE_RETIRO_COSTO", costoDelRetiro);
   vi.stubEnv("VITE_RETIRO_CUENTA", cuentaDePrueba(1));
@@ -71,7 +71,7 @@ describe("crear-campana.html con los dos interruptores prendidos", () => {
     expect(deps.envio).toBe(0.5);
     expect("identidad" in deps).toBe(false);
     expect(deps.activar).toBeTypeOf("function");
-    expect(deps.comision?.({ monto: 40, ganan: 3 })).toEqual({ dolares: 2.4 });
+    expect(deps.comision).toEqual({ dolares: 6.99 });
   });
 
   it("el envío es el costo del retiro del sitio, en dólares", async () => {

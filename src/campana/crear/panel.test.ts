@@ -1145,11 +1145,11 @@ describe("el último paso", () => {
   });
 
   it("con el cobro el resumen muestra los premios, el servicio de esta campaña y el total a poner", () => {
-    crear({ comision: comisionDelArmado({ pb: 200n, minimo: 15_000_000n }) });
+    crear({ comision: comisionDelArmado({ precio: 24_000_000n }) });
     llenarHastaElFinal();
     const premio = [...document.querySelectorAll(".ccp-resumen")][1]?.textContent ?? "";
     expect(premio).toContain("En total 120 dólares digitales (3 por 40)");
-    expect(premio).toContain("Servicio de Tinkazo: 2,40 dólares digitales");
+    expect(premio).toContain("Organizar tu sorteo: 2,40 dólares digitales");
     expect(premio).toContain("Total a poner: 122,40 dólares digitales");
   });
 

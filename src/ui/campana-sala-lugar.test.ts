@@ -23,7 +23,7 @@ import { correrElCierre, correrElDia, crearControlDeLugar, diasQueSirven } from 
 const DIA = 86_400_000;
 const d = (dolares: number): bigint => BigInt(Math.round(dolares * 100)) * CENTAVO;
 const ORIGEN = cuentaDePrueba(5);
-const CONFIG = { pb: 200n, minimo: d(1.5), cuenta: cuentaDePrueba(2), costo: d(0.5), cobros: cuentaDePrueba(1) };
+const CONFIG = { precio: d(2.4), personas: 300, cuenta: cuentaDePrueba(2), costo: d(0.5), cobros: cuentaDePrueba(1) };
 const campana = (cambios: Record<string, unknown> = {}): Record<string, unknown> => campanaDeArchivo({ identidad: "persona", premios: ["1200000000"], anotadas: 0, ...cambios });
 const corrida = (dias: number): Record<string, unknown> => correrElDia(campana(), "America/La_Paz", dias);
 

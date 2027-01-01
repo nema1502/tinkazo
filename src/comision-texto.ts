@@ -1,85 +1,66 @@
-import { DOLAR, comisionDe, dolaresEnTexto, porcentajeEnTexto, totalConEnvios } from "./campana/comision-cuenta";
+import { DOLAR, dolaresEnTexto, totalConEnvios } from "./campana/comision-cuenta";
+import { PREMIOS_CON_ENVIO_MAXIMOS } from "./campana/personas-dolares";
+import { DIAS_PARA_CERRAR, DIAS_PARA_DEVOLVER, HORAS_HASTA_EL_SORTEO, PREMIOS_MAXIMOS } from "./campana/reglas-de-activar";
 import { type Lang, getLang } from "./idioma";
 import { comisionDelBuild } from "./stellar/comision-config";
 import { entornoDelBuild } from "./stellar/venta-piloto";
 
 /**
- * Lo que Tinkazo cobra a una campaña de empresa, dicho en pantalla.
+ * Lo que paga una empresa por su sorteo, dicho en pantalla.
  *
- * Una empresa que sortea premios en dólares digitales paga un porcentaje del total de los premios, con un mínimo, antes de abrir
- * la inscripción. Los textos que lo dicen (la página de precios, los términos y la respuesta de la portada) llevan marcadores
- * donde van los números y este archivo los pone: el porcentaje, el mínimo y el ejemplo se escriben en un solo lugar, la
- * configuración del build (`stellar/comision-config.ts`), y ningún texto los repite.
+ * Es un precio fijo. Los textos que lo dicen (la página de precios y los términos) llevan marcadores donde van los números y este
+ * archivo los pone: cada número sale de la configuración del build (`stellar/comision-config.ts`) o del código que lo hace cumplir, y
+ * ningún texto los repite.
  *
- * - `{p}`: el porcentaje (`2 %` o `2%`), en español con un espacio que no se parte entre el número y el signo.
- * - `{m}`: el mínimo, con dos decimales (`1,50` o `1.50`).
- * - `{c}`: lo que cuesta mandar cada premio, con dos decimales (`0,50` o `0.50`), que quien organiza paga encima de cada
- *   premio.
- * - `{r}`, `{n}` y `{u}`: el ejemplo, dicho con sus números: cuánto se reparte (`120`), en cuántos premios (`3`) y de cuánto cada
- *   uno (`40`).
- * - `{e}`: lo que carga quien organiza ese ejemplo (`123,90` o `123.90`): los premios, la comisión y el envío de cada premio,
- *   con la misma cuenta del panel y de la sala (`totalConEnvios`), no una cifra escrita a mano.
+ * - `{p}`: lo que cuesta organizarlo (`6,99` o `6.99`). `{b}` y `{bs}`: lo mismo en bolivianos, adentro de una frase (` o Bs 80`) y al
+ *   principio de otra (`O Bs 80. `), o nada si no está configurado.
+ * - `{q}`: hasta cuántas personas. `{t}` y `{d}`: hasta cuántos premios, en mano y en dólares.
+ * - `{c}`: lo que cuesta mandar cada premio en dólares, aparte del premio.
+ * - `{n}`, `{u}` y `{e}`: el ejemplo. Cuántos premios (`3`), de cuánto (`20`) y cuánto se pone en total, con la misma cuenta del panel
+ *   y de la sala (`totalConEnvios`).
+ * - `{h}`: cuántos días antes se puede dejar listo. `{o}`: en cuántas horas antes del sorteo se anota la gente. `{v}`: los días para
+ *   pedir que se devuelva.
  *
- * Con la misma forma que el costo del retiro (`costo-del-retiro.ts`): sin la comisión configurada no se dice nada. Las páginas
+ * Con la misma forma que el costo del retiro (`costo-del-retiro.ts`): sin el cobro configurado no se dice nada. Las páginas
  * traen su bloque dentro de un `<template data-con-comision>`, que no se ve ni lo lee un buscador mientras nadie lo ponga en
  * la página (`plata-de-la-pagina.ts`). No importa el diccionario entero (`i18n.ts`): lo usan también las páginas de lectura.
  */
 
-/** El premio de cada persona en el ejemplo de los textos: 40 dólares digitales. */
-export const PREMIO_DEL_EJEMPLO = 40n * DOLAR;
-/** Cuántos premios tiene el ejemplo: tres, así que se reparten 120. */
+/** El premio de cada persona en el ejemplo de los textos: 20 dólares digitales. */
+export const PREMIO_DEL_EJEMPLO = 20n * DOLAR;
+/** Cuántos premios tiene el ejemplo. */
 export const PREMIOS_DEL_EJEMPLO = 3;
 /** Los premios del ejemplo, uno por uno, como los arma una campaña. */
 export const premiosDelEjemplo = (): bigint[] => Array.from({ length: PREMIOS_DEL_EJEMPLO }, () => PREMIO_DEL_EJEMPLO);
 
-/** El espacio entre el número y el signo (`2 %`) no se parte: el signo nunca queda solo en el renglón de abajo. */
-const ESPACIO_DURO = "\u00a0";
+const MARCADORES = ["p", "b", "bs", "q", "t", "d", "c", "n", "u", "e", "h", "o", "v"] as const;
+export type TextoDeLaComision = Readonly<Record<(typeof MARCADORES)[number], string>>;
 
-export interface TextoDeLaComision {
-  p: string;
-  m: string;
-  c: string;
-  r: string;
-  n: string;
-  u: string;
-  e: string;
-}
+/** El monto con su moneda no se parte en dos renglones. */
+const DURO = String.fromCharCode(0xa0);
 
-/**
- * Los números como se escriben en un idioma, o `null` si la comisión no está configurada. Sin entorno, el de este sitio.
- *
- * El ejemplo (`{e}`) y el costo de mandar cada premio (`{c}`) valen para una campaña de personas con premios en dólares, que es
- * la única donde se cobra el envío (`enviosDe`, `campana/personas-dolares.ts`): por eso los textos lo dicen acotado a "si los
- * premios se mandan desde Tinkazo". Decisión: no se condiciona a `VITE_CAMPANAS_CON_GOOGLE` (`campanasConGoogleActivo`). Con esa
- * bandera apagada el armador hace campañas de cuentas y el ejemplo sumaría un envío que ahí no se cobra, pero el texto sigue
- * siendo cierto porque dice cuándo se cobra, y toda campaña nueva de producción es de personas. Si algún día vuelve la campaña
- * de cuentas como forma normal, hay que revisar estos textos.
- */
+/** Los números como se escriben en un idioma, o `null` si el cobro no está configurado. Sin entorno, el de este sitio. */
 export function comisionTexto(idioma: Lang = getLang(), env: Record<string, unknown> = entornoDelBuild()): TextoDeLaComision | null {
   const c = comisionDelBuild(env);
   if (c === null) return null;
-  const premios = premiosDelEjemplo();
-  const comision = comisionDe(premios, c.pb, c.minimo);
   const envio = c.costoPremio ?? c.costo;
+  const bs = c.bolivianos === undefined ? null : `Bs${DURO}${c.bolivianos}`;
   return {
-    p: porcentajeEnTexto(c.pb, idioma).replace(" ", ESPACIO_DURO),
-    m: dolaresEnTexto(c.minimo, idioma),
+    p: dolaresEnTexto(c.precio, idioma),
+    b: bs === null ? "" : `${idioma === "es" ? " o " : " or "}${bs}`,
+    bs: bs === null ? "" : `${idioma === "es" ? "O " : "Or "}${bs}. `,
+    q: String(c.personas),
+    t: String(PREMIOS_MAXIMOS),
+    d: String(PREMIOS_CON_ENVIO_MAXIMOS),
     c: dolaresEnTexto(envio, idioma),
-    r: (premios.reduce((a, b) => a + b, 0n) / DOLAR).toString(),
     n: String(PREMIOS_DEL_EJEMPLO),
     u: (PREMIO_DEL_EJEMPLO / DOLAR).toString(),
-    e: dolaresEnTexto(totalConEnvios(premios, comision, envio), idioma),
+    e: dolaresEnTexto(totalConEnvios(premiosDelEjemplo(), c.precio, envio), idioma),
+    h: String(DIAS_PARA_CERRAR),
+    o: String(HORAS_HASTA_EL_SORTEO),
+    v: String(DIAS_PARA_DEVOLVER),
   };
 }
 
 /** Cambia los marcadores de un texto por los números. */
-export function conLaComision(texto: string, c: TextoDeLaComision): string {
-  return texto
-    .split("{p}").join(c.p)
-    .split("{m}").join(c.m)
-    .split("{c}").join(c.c)
-    .split("{r}").join(c.r)
-    .split("{n}").join(c.n)
-    .split("{u}").join(c.u)
-    .split("{e}").join(c.e);
-}
+export const conLaComision = (texto: string, c: TextoDeLaComision): string => MARCADORES.reduce((t, m) => t.split(`{${m}}`).join(c[m]), texto);

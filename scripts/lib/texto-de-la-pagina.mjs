@@ -55,7 +55,7 @@ export function palabrasDe(texto) {
 }
 
 /** Los atributos que nombran un texto de lectura del diccionario. */
-const CLAVES = ["data-i", "data-i-html", "data-i-alt", "data-i-con-comision", "data-i-con-evento"];
+const CLAVES = ["data-i", "data-i-html", "data-i-alt", "data-i-con-comision"];
 
 /**
  * La huella de lo que una página dice en los dos idiomas. El español sale del HTML y el inglés, que la página pinta con el

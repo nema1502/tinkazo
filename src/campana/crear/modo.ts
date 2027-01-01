@@ -71,9 +71,8 @@ export function direccionesDeModo(consulta: string): PasarDeModo {
 }
 
 /**
- * Lo que el armador recibe del cobro del evento, según el entorno del build y la dirección: el cobro (`eventoDelBuild`) y, solo
- * con el cobro del premio en mano prendido, con anotarse sin billetera y fuera de la demostración, las dos direcciones para pasar
- * de modo. Sin el cobro no va ninguna de las dos claves y la página es la de siempre. Fuera de la red principal tampoco: el panel
+ * Lo que el armador recibe del cobro, según el entorno del build y la dirección: lo que se cobra (`eventoDelBuild`) y, con anotarse sin
+ * billetera y fuera de la demostración, las dos direcciones para pasar de modo. Sin el cobro no va ninguna de las dos claves y la página es la de siempre. Fuera de la red principal tampoco: el panel
  * cobra el evento solo en ella, y el armador no promete un tamaño, un precio ni un Activar que después nadie cobra.
  */
 export function depsDelEvento(
@@ -81,7 +80,7 @@ export function depsDelEvento(
   o: { consulta: string; sinBilletera: boolean; demo: boolean; red?: string },
 ): { evento?: CobroDelEvento; pasarDeModo?: PasarDeModo } {
   if (cobro === null || o.red !== "mainnet") return {};
-  const enlaces = cobro.enMano && o.sinBilletera && !o.demo;
+  const enlaces = o.sinBilletera && !o.demo;
   return { evento: cobro, ...(enlaces ? { pasarDeModo: direccionesDeModo(o.consulta) } : {}) };
 }
 

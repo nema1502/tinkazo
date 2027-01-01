@@ -1,6 +1,6 @@
 /**
  * Activar una campaña al pagar: la sala firma el archivo de una campaña con una segunda llave (automática) cuando comprueba en
- * la red que la comisión del evento se pagó desde la cuenta de Google de quien organiza. Es lo que permite que cualquier
+ * la red que el evento se pagó desde la cuenta de Google de quien organiza. Es lo que permite que cualquier
  * cuenta arme su campaña sin que nadie de Tinkazo firme a mano. La llave de siempre sigue valiendo igual.
  *
  * Esta parte no depende de Cloudflare: la usan `index.ts` y las pruebas en Node. Lee la red (Horizon, solo lectura, sin llave)
@@ -16,10 +16,10 @@ import {
   costoQueSeDescuenta,
   umbralPagado,
 } from "../../../src/campana/comision";
-import { eventoDeLaCampana, servicioDeLaCampana } from "../../../src/campana/cobro-evento";
+import { eventoDeLaCampana } from "../../../src/campana/cobro-evento";
 import type { CobroDelEvento } from "../../../src/campana/cobro-evento";
+import { HASTA_MS, umbralDeAntes } from "../../../src/campana/precio-de-antes";
 import { esDeCuentasConDolares, reglaQueFalla } from "../../../src/campana/reglas-de-activar";
-import { leerMinimo, leerPb, minimoPosible } from "../../../src/stellar/comision-config";
 import { leerElCobroDelEvento } from "../../../src/stellar/evento-config";
 import { TOPE_DEL_COSTO, leerElCosto, leerLaCuenta } from "../../../src/stellar/retiro-config";
 import { formaDeToken } from "../../patrocinio/src/pollar";
@@ -75,39 +75,31 @@ export const PAGOS_POR_PAGINA = 200;
 export const PAGOS_DICHOS_MAXIMOS = 4;
 /** Lo más corto que puede ser el secreto compartido con el portero: el mismo mínimo que exige el portero. */
 export const SALA_SECRETO_MINIMO = 32;
-/** Hasta cuándo atrás cuenta un pago de la comisión. */
+/** Hasta cuándo atrás cuenta un pago. */
 export const DIAS_DEL_PAGO = 30;
 
 /** Las variables del Worker que prenden y configuran la activación al pagar. */
 export interface VariablesDeActivar {
   /** Solo con "1" la activación está prendida. */
   ACTIVAR_AL_PAGAR?: string;
-  /** Los puntos básicos del total de los premios que cobra Tinkazo (200 es el 2 %). */
-  COMISION_PB?: string;
-  /** Lo menos que se cobra, en dólares digitales. */
-  COMISION_MINIMO?: string;
+  /** Lo que cuesta un sorteo de empresa, con premio en mano o en dólares, en dólares digitales con punto y hasta dos decimales. */
+  EVENTO_EMPRESA_PRECIO?: string;
+  /** Hasta cuántas personas se anotan en uno. */
+  EVENTO_EMPRESA_PERSONAS?: string;
   /** El costo fijo del retiro por el que viaja el cobro, en dólares digitales. */
   COSTO_RETIRO?: string;
   /** Lo que cuesta mandar cada premio, en dólares digitales. Vacía: lo mismo que el retiro. */
   COSTO_PREMIO?: string;
   /** El costo del retiro que había antes de un cambio. Con valor, un evento que se pagó con él también abre. Vacía, no hay cambio. */
   COSTO_RETIRO_ANTES?: string;
-  /** La cuenta de Tinkazo que recibe la comisión. */
+  /** La cuenta de Tinkazo que recibe lo que paga la empresa. */
   COMISION_CUENTA?: string;
   /** La dirección del portero, que le da acceso a quien organiza. */
   PORTERO_URL?: string;
   /** El secreto compartido con el portero. Se carga con `wrangler secret put`, nunca en el archivo. */
   SALA_SECRETO?: string;
-  /** Solo con "1": la campaña de personas con premio en mano se activa sola al pagar el evento. */
-  EVENTO_AL_PAGAR?: string;
-  /** Solo con "1": la campaña de personas con premios en dólares paga también el evento. */
-  EVENTO_CON_DOLARES?: string;
   /** Solo con "1": el lugar del día se aparta antes de cobrar, y el evento que ya se pagó lo tiene siempre (`lugar.ts`). */
   PRECIO_EMPRESA?: string;
-  /** Lo que cuesta el evento de hasta 150 personas, en dólares digitales con punto y hasta dos decimales. */
-  EVENTO_PRECIO_CHICO?: string;
-  /** Lo mismo, hasta 300 personas. */
-  EVENTO_PRECIO_GRANDE?: string;
   /**
    * Dato histórico del cambio de las campañas de cuentas, en milisegundos Unix: se guarda al desplegar y no se consulta para
    * decidir activaciones. Se pasa una vez (`--var`). Solo adelanta el valor guardado, nunca lo atrasa (ver `leerCorteDeCuentas`).
@@ -116,9 +108,7 @@ export interface VariablesDeActivar {
 }
 
 /** Lo que se cobra y a quién, ya leído y comprobado. */
-export interface ConfigDeActivar {
-  pb: bigint;
-  minimo: bigint;
+export interface ConfigDeActivar extends CobroDelEvento {
   costo: bigint;
   /** Lo que tiene que haber en la cuenta para mandar cada premio (`costoDeCadaEnvio`). */
   envio: bigint;
@@ -162,32 +152,22 @@ export function costoMaximoAlApartar(env: VariablesDeActivar): bigint {
  */
 export function configDeActivar(env: VariablesDeActivar): ConfigDeActivar | null {
   if (env.ACTIVAR_AL_PAGAR !== "1") return null;
-  const pb = leerPb(env.COMISION_PB);
-  const minimo = leerMinimo(env.COMISION_MINIMO);
   const costo = leerElCosto(env.COSTO_RETIRO);
   const cuenta = leerLaCuenta(env.COMISION_CUENTA);
-  if (pb.tipo !== "valido" || minimo.tipo !== "valido" || costo.tipo !== "valido" || cuenta.tipo !== "valida") return null;
-  if (costo.stroops === 0n || minimo.valor < minimoPosible(costo.stroops)) return null;
+  if (costo.tipo !== "valido" || costo.stroops === 0n || cuenta.tipo !== "valida") return null;
+  const cobro = leerElCobroDelEvento({ precio: env.EVENTO_EMPRESA_PRECIO, personas: env.EVENTO_EMPRESA_PERSONAS }, costo.stroops);
+  if (cobro === null) return null;
   const { premio, antes } = costosDeLaSala(env);
   if (premio === null) return null;
   const portero = (env.PORTERO_URL ?? "").trim().replace(/\/+$/, "");
   if (!/^https:\/\/[A-Za-z0-9.-]+(:\d{1,5})?$/.test(portero)) return null;
-  return { pb: pb.valor, minimo: minimo.valor, costo: costo.stroops, envio: costoDeCadaEnvio(premio, antes), antes, cuenta: cuenta.cuenta, portero };
+  return { ...cobro, costo: costo.stroops, envio: costoDeCadaEnvio(premio, antes), antes, cuenta: cuenta.cuenta, portero };
 }
 
-/**
- * El cobro del evento de una campaña de personas (`src/campana/cobro-evento.ts`), o null si está apagado: hace falta la
- * activación configurada (el pago viaja a la misma cuenta y con el mismo costo que la comisión), algún interruptor en "1" y los
- * dos precios bien escritos. Con los mismos lectores que el sitio. Un precio que no cuadra deja el cobro apagado: nunca se cobra
- * con un monto dudoso, y cada campaña se activa como hoy.
- */
+/** Lo que paga cada sorteo y hasta cuántas personas (`src/campana/cobro-evento.ts`), de la misma configuración, o null si está apagada. */
 export function configDelEvento(env: VariablesDeActivar): CobroDelEvento | null {
   const config = configDeActivar(env);
-  if (config === null) return null;
-  return leerElCobroDelEvento(
-    { enMano: env.EVENTO_AL_PAGAR, conDolares: env.EVENTO_CON_DOLARES, chico: env.EVENTO_PRECIO_CHICO, grande: env.EVENTO_PRECIO_GRANDE },
-    config.costo,
-  );
+  return config === null ? null : { precio: config.precio, personas: config.personas };
 }
 
 /** Las reglas de la campaña que se activa sola viven en el sitio: el panel las mira antes de cobrar con el mismo archivo. */
@@ -209,10 +189,12 @@ export interface CampanaParaActivar {
    * premio a cada persona que gana. Una campaña de cuentas no trae la clave.
    */
   identidad?: "persona";
-  /** Solo viene en una campaña con premio en mano que se activa sola: paga el evento, no tiene premios en dólares ni envíos. */
+  /** Solo viene en una campaña con premio en mano: no tiene premios en dólares ni envíos. */
   enMano?: true;
-  /** Solo viene cuando la campaña paga el evento: su precio, en stroops, que se suma al costo del servicio en un solo pago. */
-  precioDelEvento?: bigint;
+  /** El tamaño que trae el texto, si trae uno. */
+  aforo?: number;
+  /** Solo viene si su tamaño no es uno de los que se venden hoy: vale nada más que con un pago hecho con el precio de antes. */
+  soloDeAntes?: true;
 }
 
 export type LecturaParaActivar =
@@ -229,13 +211,12 @@ const esObjeto = (x: unknown): x is Record<string, unknown> => typeof x === "obj
  *
  * Una campaña de personas (`"identidad": "persona"`) con premios en dólares se lee igual, con hasta 8 premios
  * (`PREMIOS_CON_ENVIO_MAXIMOS`), ninguno menor a lo menos que llega con un envío (`PREMIO_MINIMO_CON_ENVIO`), y su lectura suma
- * `identidad`. Con `premio_en_mano` no se activa sola: esa la firma Tinkazo a
- * mano. Si la sala tiene las campañas de personas prendidas lo mira `activarCampana`, no este lector.
+ * `identidad`. Con `premio_en_mano` lleva hasta 10 premios, todos en "0", y la lectura suma `enMano`. Si la sala tiene las campañas de
+ * personas prendidas lo mira `activarCampana`, no este lector.
  *
- * `cobro` es el cobro del evento (`configDelEvento`). Sin él, o en null, el lector es el de siempre. Con su interruptor
- * prendido, el premio en mano se activa solo si su texto trae un `aforo` con precio (hasta 10 premios, todos en "0"), y la
- * lectura suma `enMano` y `precioDelEvento`. Con el de dólares prendido, una campaña de personas con dólares pide lo mismo y suma
- * `precioDelEvento`. Sin el `aforo`, o con uno sin precio, es forma con el campo `aforo`.
+ * `cobro` es lo que se cobra (`configDelEvento`). Una campaña de personas trae en su `aforo` hasta cuántas entran, sin pasar de lo que se
+ * vende. Las armadas antes del precio fijo no lo traen, o traen uno más grande: se leen con `soloDeAntes`, y solo se activan si se pagaron
+ * con el precio de entonces. Sin el cobro, la de premio en mano no se activa sola.
  */
 export function leerParaActivar(texto: string, ahora: number, cobro: CobroDelEvento | null = null): LecturaParaActivar {
   const forma = (campo: string): LecturaParaActivar => ({ ok: false, error: "forma", campo });
@@ -244,12 +225,12 @@ export function leerParaActivar(texto: string, ahora: number, cobro: CobroDelEve
   if (base.red !== "mainnet") return { ok: false, error: "red", campo: "red" };
   const c = JSON.parse(texto) as unknown;
   if (!esObjeto(c)) return forma("texto");
-  // El premio en mano no se activa solo ni se cobra, salvo con el cobro del evento prendido: sin él lo firma Tinkazo a mano. El
-  // lector de la sala ya lo rechaza sin identidad de persona. Lo que paga cada campaña por el evento se decide acá, en el mismo
-  // lugar, con la misma cuenta que el panel.
+  // Si la campaña entra en lo que se vende se decide acá, con la misma cuenta que el panel. El lector de la sala ya rechaza un premio
+  // en mano sin identidad de persona.
   const enMano = c.premio_en_mano !== undefined;
   const evento = eventoDeLaCampana({ identidad: base.identidad, enMano, aforo: base.aforo }, cobro);
-  if (evento.tipo === "no-se-activa") return forma(evento.campo);
+  const soloDeAntes = evento.tipo === "no-se-activa" && evento.campo === "aforo";
+  if (evento.tipo === "no-se-activa" && !soloDeAntes) return forma(evento.campo);
   if (c.entrada !== "google") return forma("entrada");
   if (c.estado !== "abierta") return forma("estado");
   if (c.anotadas !== 0) return forma("anotadas");
@@ -292,9 +273,9 @@ export function leerParaActivar(texto: string, ahora: number, cobro: CobroDelEve
     lista: leerDatosDeLista(compacto),
     // La clave va solo en una campaña de personas: la lectura de una de cuentas tiene las claves de siempre.
     ...(dePersonas ? { identidad: "persona" as const } : {}),
-    // Las dos claves del evento van solo cuando la campaña lo paga: con el cobro apagado la lectura es la de siempre.
     ...(enMano ? { enMano: true as const } : {}),
-    ...(evento.tipo === "evento" ? { precioDelEvento: evento.precio } : {}),
+    ...(base.aforo !== undefined ? { aforo: base.aforo } : {}),
+    ...(soloDeAntes ? { soloDeAntes: true as const } : {}),
   };
 }
 
@@ -358,10 +339,12 @@ export interface BusquedaDeComision {
   origen: string;
   /** La nota numérica del evento. */
   nota: string;
-  /** Lo que alcanza para dar la comisión por pagada. */
+  /** Lo que alcanza para darla por pagada. */
   umbral: bigint;
   /** Los pagos anteriores a este instante (segundos Unix) no cuentan. */
   desdeS: number;
+  /** Con esto, tampoco cuentan los posteriores: se busca lo que se pagó con el precio de antes. */
+  hastaS?: number;
 }
 
 export type LecturaDelPago = { tipo: "ok"; suma: bigint } | { tipo: "red" };
@@ -391,6 +374,7 @@ export async function sumarLaComision(f: Pedir, b: BusquedaDeComision): Promise<
       // Un registro sin fecha no se puede ubicar: no cuenta, pero tampoco corta la mirada.
       if (creado === null) continue;
       if (creado < b.desdeS) return { tipo: "ok", suma };
+      if (b.hastaS !== undefined && creado > b.hastaS) continue;
       const aporte = aporteDelPago(rec, b);
       if (aporte !== null) suma += aporte;
       if (suma >= b.umbral) return { tipo: "ok", suma };
@@ -427,7 +411,7 @@ async function sumarLosPagosDichos(f: Pedir, b: BusquedaDeComision, hashes: read
       if (!esObjeto(rec) || typeof rec.id !== "string" || vistas.has(rec.id)) continue;
       vistas.add(rec.id);
       const creado = horaDe(rec.created_at);
-      if (creado === null || creado < b.desdeS) continue;
+      if (creado === null || creado < b.desdeS || (b.hastaS !== undefined && creado > b.hastaS)) continue;
       suma += aporteDelPago(rec, b) ?? 0n;
     }
   }
@@ -563,9 +547,8 @@ export async function eventoDevueltoEnElPortero(
 
 /**
  * Si el texto firmado de una campaña es de una que puede tener su inscripción devuelta: una de cuentas (pasó por el portero al pagar
- * su comisión) o una de personas con tamaño (`aforo`), que es la que paga la inscripción del evento. Una de personas sin tamaño, que
- * es como se activa hoy con el cobro del evento apagado, no pregunta nada: con ese cobro apagado la sala se porta como siempre. Un
- * texto que no se lee, tampoco.
+ * su comisión) o una de personas con tamaño (`aforo`), que es la que paga el evento. Una de personas sin tamaño es de antes o firmada a
+ * mano, y no pregunta nada. Un texto que no se lee, tampoco.
  */
 export function conInscripcionDelEvento(texto: string): boolean {
   try {
@@ -805,10 +788,19 @@ export async function verificarCuentaDeCampanas(
   return { ok: true, cuenta: quien.cuenta };
 }
 
-/** Lo que tiene que haber llegado para dar por pagado el servicio de este texto (la comisión, más el evento si lo paga). */
-export function umbralDeLaCampana(campana: CampanaParaActivar, config: NonNullable<ReturnType<typeof configDeActivar>>): bigint {
-  const servicio = servicioDeLaCampana({ premios: campana.premios, enMano: campana.enMano === true }, config.pb, config.minimo, campana.precioDelEvento ?? 0n);
-  return umbralPagado(servicio, costoQueSeDescuenta(servicio, config.costo, config.antes));
+/** Lo que tiene que haber llegado para dar por pagado este sorteo. */
+export const umbralDeLaCampana = (config: ConfigDeActivar): bigint => umbralPagado(config.precio, costoQueSeDescuenta(config.precio, config.costo, config.antes));
+
+/** Lo mismo con el precio de antes, que vale para lo que se pagó hasta `HASTA_MS`. */
+const umbralDelDeAntes = (campana: CampanaParaActivar, config: ConfigDeActivar): bigint =>
+  umbralDeAntes({ premios: campana.premios, enMano: campana.enMano === true, aforo: campana.aforo }, config.costo, config.antes);
+
+/**
+ * Si lo que la sala ya anotó como pagado de este evento alcanza. Se anota solo lo que alcanzó al mirarlo, con el precio de entonces: por eso
+ * vale también el de antes, sin volver a mirar cuándo se pagó.
+ */
+export function alcanzaLoAnotado(suma: bigint, campana: CampanaParaActivar, config: ConfigDeActivar): boolean {
+  return (!campana.soloDeAntes && suma >= umbralDeLaCampana(config)) || suma >= umbralDelDeAntes(campana, config);
 }
 
 /** Las horas de este texto, con la nota de su evento, para saber si se puede activar con ellas (`horarioDelEvento`). */
@@ -884,7 +876,7 @@ async function pedirElAcceso(
 }
 
 /**
- * Activa una campaña: comprueba la sesión, el texto, el pago de la comisión y los fondos, le da acceso a quien organiza en el
+ * Activa una campaña: comprueba la sesión, el texto, el pago y los fondos, le da acceso a quien organiza en el
  * portero y recién entonces firma. El orden va del más barato al más caro, y nada se firma si algún paso duda.
  *
  * Una campaña de cuentas (sin `"identidad": "persona"`) ya no se activa sola: contesta `409 cuentas-con-dolares`. Crea una
@@ -893,7 +885,7 @@ async function pedirElAcceso(
  * `409` antes del tope por cuenta y de la red. Sin esa marca, un pago no prueba que fuera para esa forma: la nota es la misma
  * para las dos, y pudo haberse pagado una campaña de personas que nunca llegó a activarse.
  *
- * Una campaña de personas con premios en dólares se activa así, con dos condiciones propias: la sala tiene que
+ * Una campaña de personas paga un solo precio, con el premio en mano o en dólares. Con premios en dólares hay dos condiciones propias: la sala tiene que
  * tener las campañas de personas prendidas (si no, `503 personas-apagadas`, porque después no podría crear su sala) y en la
  * cuenta de quien organiza tienen que estar los premios más el costo de mandar cada uno, que pone quien organiza para que el
  * premio llegue entero. No se pide el acceso de ninguna ganadora: en esas campañas nadie recibe una cuenta al anotarse.
@@ -973,16 +965,27 @@ export async function activarCampana(cuerpo: unknown, d: DepsDeActivar): Promise
   const cupo = await d.topes.cuenta(cuenta, campana.evento);
   if (!cupo.ok) return { ...error(429, "cupo-cuenta"), esperaS: cupo.esperaS };
 
-  // El costo del servicio de este texto (la comisión, más el evento si lo paga) y su nota, con las mismas funciones que el panel.
-  // Viaja en un solo pago, con la misma nota y a la misma cuenta.
-  const umbral = umbralDeLaCampana(campana, config);
+  // Lo que cuesta y su nota, con las mismas funciones que el panel. Viaja en un solo pago.
+  const umbral = umbralDeLaCampana(config);
   // Lo que ya se vio pagado vale aunque el evento se haya pasado de día y su pago ya no entre en los 30 días que se miran en la red.
   let suma = await loYaPagado(d.topes, cuenta, campana.evento);
-  if (suma === null || suma < umbral) {
-    const pagos = await mirarElPagoDeLaComision(d.f, { cuenta: config.cuenta, origen: cuenta, nota, umbral, desdeS }, pagosDichos(cuerpo.pagos));
+  if (suma === null || !alcanzaLoAnotado(suma, campana, config)) {
+    const busca = { cuenta: config.cuenta, origen: cuenta, nota, umbral, desdeS };
+    const dichos = pagosDichos(cuerpo.pagos);
+    const pagos = await mirarElPagoDeLaComision(d.f, busca, dichos);
     if (pagos.tipo === "red") return error(502, "red");
-    if (pagos.suma < umbral) return error(402, "no-pagada", { falta: (umbral - pagos.suma).toString(), nota });
     suma = pagos.suma;
+    if (suma < umbral || campana.soloDeAntes) {
+      // Lo que se pagó con el precio de antes sigue valiendo: se cuenta aparte, solo con los pagos de entonces.
+      const deAntes = umbralDelDeAntes(campana, config);
+      const viejos = suma < deAntes ? null : await mirarElPagoDeLaComision(d.f, { ...busca, umbral: deAntes, hastaS: Math.floor(HASTA_MS / 1000) }, dichos);
+      if (viejos?.tipo === "red") return error(502, "red");
+      if (viejos === null || viejos.suma < deAntes) {
+        // Un texto sin el tamaño que se vende hoy no se activa con el precio de ahora: se arma de nuevo, que es el mismo evento.
+        return campana.soloDeAntes ? error(400, "forma", { campo: "aforo" }) : error(402, "no-pagada", { falta: (umbral - suma).toString(), nota });
+      }
+      suma = viejos.suma;
+    }
   }
   // Pagado: desde acá su lugar es suyo y su cuenta lo encuentra desde cualquier aparato, aunque lo que sigue falle. Que no se pueda
   // anotar no frena la activación.

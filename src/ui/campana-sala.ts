@@ -2196,6 +2196,12 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     return archivo === null ? borrador !== null : activandoLaSala;
   }
 
+  /** Un borrador de personas armado antes del precio fijo no dice hasta cuántas entran: se le pone lo que se vende, y no hay que armarlo otra vez. */
+  function ponerElTamano(b: Record<string, unknown>): void {
+    const cobro = cobroDelEventoDelSitio();
+    if (cobro !== null && b.identidad === "persona" && b.aforo === undefined) b.aforo = cobro.personas;
+  }
+
   /**
    * Toma un borrador como la campaña de esta pantalla y empieza a mirar el cobro. `null` si quedó, y si no, qué se le dice a
    * quien organiza. Lo que la sala va a exigir se comprueba acá, antes de cobrar: un borrador que no sirve no llega a pagarse.
@@ -2212,6 +2218,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     if (!esObjeto(datos)) return tx("cpoNoEsCampana");
     const limpio: Record<string, unknown> = { ...datos };
     delete limpio.organizadora;
+    ponerElTamano(limpio);
     const texto = JSON.stringify(limpio);
     const { lectura, red } = leerDelTexto(texto);
     if (!lectura.ok) {
@@ -2229,8 +2236,8 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
       return null;
     }
     const revisa = (campo: string): string => fmt("cpoRevisaCampo", { campo });
-    // Lo que paga la campaña por el evento, con la cuenta del sitio, antes que nada: con premio en mano y el cobro apagado es lo de
-    // siempre (no se toma), y sin un tamaño con precio no se toma. Lo que se rechaza acá no llega a pagarse.
+    // Lo que paga la campaña, con la cuenta del sitio, antes que nada: con premio en mano y el cobro apagado no se toma, y con más
+    // personas de las que se venden tampoco. Lo que se rechaza acá no llega a pagarse.
     const enMano = c.premioEnMano !== undefined;
     const delEvento = eventoDelSitio(c);
     if (delEvento.tipo === "no-se-activa") return revisa(delEvento.campo === "aforo" ? "aforo" : "premios");
@@ -2454,7 +2461,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     const dice = await deps.salaLista(campana === null || campana.premioEnMano !== undefined ? 0 : campana.premios.length).catch(() => false);
     const lista = dice === true;
     if (borrador !== b || (sola && (!lista || salaDeActivar !== "sin-lugar"))) return;
-    // Un borrador de personas pide además que la sala tenga las personas listas y que cobre por el evento lo mismo que el sitio.
+    // Un borrador de personas pide además que la sala tenga las personas listas y que cobre lo mismo que el sitio.
     // Uno de cuentas no pregunta nada más.
     const sinPersonas = lista && b.identidad === "persona" && !(await personasYEventoEnLaSala());
     if (borrador !== b) return;
@@ -4115,7 +4122,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
         if (accion === "cargar") cm?.cargar();
         else if (accion === "pagar") void cm?.pagar();
         else if (accion === "mirar") void cm?.mirar();
-        // Cambiar el tamaño o los premios: al armador, sin soltar el borrador (lo pagado sigue atado a su evento).
+        // Cambiar los premios: al armador, sin soltar el borrador (lo pagado sigue atado a su evento).
         else if (accion === "armar") deps.ir?.("/crear-campana.html");
         // Con el correo abierto, la campaña pide Google: ahí no se ofrece el selector con el correo. Con otra billetera, sí.
         else if (cm?.estado().tipo === "solo-google") void entrarConGoogle();

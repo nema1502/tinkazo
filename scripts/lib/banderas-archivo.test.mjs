@@ -121,10 +121,10 @@ describe("banderas.json no trae lo que busca la comprobación del entorno del si
 
 describe("leerArchivoDeBanderas", () => {
   it("devuelve un Map con lo que escribió el armado", () => {
-    const r = leerArchivoDeBanderas(JSON.stringify({ VITE_PAGOS: "1", VITE_COMISION_PB: DEFINIDA, VITE_X: "" }));
+    const r = leerArchivoDeBanderas(JSON.stringify({ VITE_PAGOS: "1", VITE_EVENTO_EMPRESA_PRECIO: DEFINIDA, VITE_X: "" }));
     expect([...r.variables]).toEqual([
       ["VITE_PAGOS", "1"],
-      ["VITE_COMISION_PB", DEFINIDA],
+      ["VITE_EVENTO_EMPRESA_PRECIO", DEFINIDA],
       ["VITE_X", ""],
     ]);
   });
@@ -155,11 +155,11 @@ describe("leerArchivoDeBanderas", () => {
     expect(r.nombresDeMas).toEqual(["VITE_COMISION_CUENTA", "VITE_ENLACES"]);
     expect(JSON.stringify(r.nombresDeMas)).not.toContain(SECRETO);
     // Una reservada con un valor de los que se escriben tampoco: el armado habría puesto definida.
-    expect(leerArchivoDeBanderas(JSON.stringify({ VITE_COMISION_PB: "1" })).nombresDeMas).toEqual(["VITE_COMISION_PB"]);
+    expect(leerArchivoDeBanderas(JSON.stringify({ VITE_EVENTO_EMPRESA_PRECIO: "1" })).nombresDeMas).toEqual(["VITE_EVENTO_EMPRESA_PRECIO"]);
   });
 
   it("un archivo sin valores de más no nombra ninguna variable", () => {
-    expect(leerArchivoDeBanderas(JSON.stringify({ VITE_PAGOS: "1", VITE_COMISION_PB: DEFINIDA, VITE_X: "" })).nombresDeMas).toEqual([]);
+    expect(leerArchivoDeBanderas(JSON.stringify({ VITE_PAGOS: "1", VITE_EVENTO_EMPRESA_PRECIO: DEFINIDA, VITE_X: "" })).nombresDeMas).toEqual([]);
   });
 
   it("un archivo publicado antes de sumar una reservada se compara con la tabla de hoy, sin tumbar la lectura", () => {
@@ -194,7 +194,7 @@ describe("comparar da lo mismo con el archivo que con el código", () => {
     "| `VITE_PAGOS` | apagada | `1` | Bandera con valor |",
     "| `VITE_RAMPA` | apagada | `premios` | Bandera con otro valor |",
     "| `VITE_GRATIS_MES_SORTEOS` | sin valor | `5` | Un número público |",
-    "| `VITE_COMISION_PB` | no se cobra | definida | Reservada |",
+    "| `VITE_EVENTO_EMPRESA_PRECIO` | no se cobra | definida | Reservada |",
     "| `VITE_COMISION_CUENTA` | no se cobra | definida | Reservada con cuenta |",
     "| `VITE_GOOGLE_CLIENT_ID` | sin identificador | definida | Un valor que no se escribe |",
     "| `VITE_MODOS` | prendida | `1` | Otra bandera |",
@@ -215,7 +215,7 @@ describe("comparar da lo mismo con el archivo que con el código", () => {
     VITE_PAGOS: "1",
     VITE_RAMPA: "premios",
     VITE_GRATIS_MES_SORTEOS: "5",
-    VITE_COMISION_PB: "200",
+    VITE_EVENTO_EMPRESA_PRECIO: "200",
     VITE_COMISION_CUENTA: SECRETO,
     VITE_GOOGLE_CLIENT_ID: "123-abc.apps.example.org",
     VITE_MODOS: "1",
@@ -226,9 +226,9 @@ describe("comparar da lo mismo con el archivo que con el código", () => {
     "una bandera con un valor que no se escribe": { ...BUENO, VITE_PAGOS: "pub_RAROSECRETO" },
     "una bandera que falta": { ...BUENO, VITE_PAGOS: undefined },
     "una bandera vacía": { ...BUENO, VITE_PAGOS: "" },
-    "una reservada que falta": { ...BUENO, VITE_COMISION_PB: undefined },
-    "una reservada vacía": { ...BUENO, VITE_COMISION_PB: "", VITE_COMISION_CUENTA: "" },
-    "una reservada con un valor de los que se escriben": { ...BUENO, VITE_COMISION_PB: "1" },
+    "una reservada que falta": { ...BUENO, VITE_EVENTO_EMPRESA_PRECIO: undefined },
+    "una reservada vacía": { ...BUENO, VITE_EVENTO_EMPRESA_PRECIO: "", VITE_COMISION_CUENTA: "" },
+    "una reservada con un valor de los que se escriben": { ...BUENO, VITE_EVENTO_EMPRESA_PRECIO: "1" },
     "una definida que no es reservada y viene vacía": { ...BUENO, VITE_GOOGLE_CLIENT_ID: "" },
     "una definida que no es reservada y falta": { ...BUENO, VITE_GOOGLE_CLIENT_ID: undefined },
     "un número público de más": { ...BUENO, VITE_GRATIS_MES_SORTEOS: "50" },
@@ -254,9 +254,9 @@ describe("comparar da lo mismo con el archivo que con el código", () => {
     expect(fallas(BUENO)).toEqual([]);
     expect(fallas({ ...BUENO, VITE_PAGOS: "" }).join(" ")).toContain("VITE_PAGOS");
     expect(fallas({ ...BUENO, VITE_GOOGLE_CLIENT_ID: "" }).join(" ")).toContain("vacía");
-    expect(fallas({ ...BUENO, VITE_COMISION_PB: "" }).join(" ")).toContain("vacía");
+    expect(fallas({ ...BUENO, VITE_EVENTO_EMPRESA_PRECIO: "" }).join(" ")).toContain("vacía");
     const sinReservada = { ...BUENO };
-    delete sinReservada.VITE_COMISION_PB;
+    delete sinReservada.VITE_EVENTO_EMPRESA_PRECIO;
     expect(fallas(sinReservada).join(" ")).toContain("sin definir");
     expect(fallas({ ...BUENO, VITE_PAGOS: "pub_RAROSECRETO" }).join(" ")).toContain("otro valor");
   });
@@ -279,7 +279,7 @@ describe("leerDelSitio con banderas.json", () => {
   const BASE = "https://sitio.example.org";
   const URL_ARCHIVO = `${BASE}/${ARCHIVO_DE_BANDERAS}`;
   const portada = `<script type="module" src="/assets/a.js"></script>`;
-  const CON_OBJETO = "var e={BASE_URL:`/`,VITE_PAGOS:`1`,VITE_COMISION_PB:`200`};";
+  const CON_OBJETO = "var e={BASE_URL:`/`,VITE_PAGOS:`1`,VITE_EVENTO_EMPRESA_PRECIO:`200`};";
   const ausente = () => Object.assign(new Error("el sitio contestó 404, en 1 intento"), { estado: 404 });
 
   /** Un `bajar` de mentira que apunta cada pedido, con sus opciones. */
@@ -296,7 +296,7 @@ describe("leerDelSitio con banderas.json", () => {
   }
 
   it("si el sitio lo trae, las variables salen de ahí y no se baja ningún código", async () => {
-    const archivo = JSON.stringify({ VITE_PAGOS: "1", VITE_COMISION_PB: DEFINIDA });
+    const archivo = JSON.stringify({ VITE_PAGOS: "1", VITE_EVENTO_EMPRESA_PRECIO: DEFINIDA });
     const { bajar, pedidos } = sitioDeMentira({ [URL_ARCHIVO]: archivo, [`${BASE}/`]: portada });
     const r = await leerDelSitio({ base: BASE, bajar });
     expect(r.fuente).toBe("archivo");

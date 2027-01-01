@@ -1,5 +1,4 @@
 import { PARA_MAS_CON_COBRO, cobroEnElBuild } from "./alta-textos-con-cobro";
-import { dolaresEnTexto, porcentajeEnTexto } from "./campana/comision-cuenta";
 import { comisionDelBuild } from "./stellar/comision-config";
 import { costoDelPremio, hayCostoDelPremio, montoConMoneda } from "./stellar/costos-config";
 import { costoDelRetiro, montoEnPalabras } from "./stellar/retiro-config";
@@ -33,72 +32,59 @@ const FAQ_CON_RETIRO = {
 };
 
 /**
- * La respuesta con lo que se cobra a una campaña de empresa además del costo del retiro. `{p}` es el porcentaje, `{m}` el mínimo
- * dicho de palabra (`1,50 dólares digitales`), `{e}` lo que cuesta mandar cada premio y `{c}` el costo del retiro, dichos igual.
+ * La respuesta con lo que paga una empresa además del costo del retiro. `{p}` es lo que cuesta organizar su sorteo, `{e}` lo que cuesta mandar
+ * cada premio y `{c}` el costo del retiro, los tres con la moneda adelante (`US$ 1,25`).
  */
 const FAQ_CON_RETIRO_Y_COMISION = {
   es:
     "Organizá tus primeros 3 sorteos oficiales gratis. Para más, usá un cupón. " +
-    "Si tu empresa sortea premios en dólares digitales, paga {p} de los premios, con un mínimo de {m}, y {e} por cada premio que se manda desde Tinkazo a quien gana. " +
+    "Organizar un sorteo con la marca de tu empresa cuesta {p}, siempre lo mismo. Mandar cada premio en dólares cuesta {e} más. " +
     "Participar, comprobar y recibir un premio son gratis siempre. Retirar cuesta {c}.",
   en:
     "Run your first 3 Live draws for free. For more, use a coupon. " +
-    "If your company gives away prizes in digital dollars, it pays {p} of the prizes, with a minimum of {m}, and {e} for each prize sent to a winner from Tinkazo. " +
+    "Organizing a draw with your company's brand costs {p}, always the same. Sending each prize in dollars costs {e} more. " +
     "Taking part, checking and receiving a prize are always free. Withdrawing costs {c}.",
 };
 
-/** Lo que cobra Tinkazo a una campaña, tal como lo necesita la respuesta: el porcentaje en puntos básicos y el mínimo en stroops. */
-export interface ComisionDeLaPortada {
-  pb: bigint;
-  minimo: bigint;
-}
-
 /**
- * La respuesta de la portada con un costo de retiro de esos stroops, en los dos idiomas. Con la comisión de las campañas
- * configurada, la respuesta dice también cuánto cobra Tinkazo a una empresa. `premio` es lo que cuesta mandar un premio cuando
- * tiene su propio costo: entonces los dos se dicen con la moneda adelante (`US$ 1,25`). Sin él, los dos cuestan lo mismo.
+ * La respuesta de la portada con un costo de retiro de esos stroops, en los dos idiomas. `evento` es lo que paga una empresa por su sorteo, si
+ * se cobra: entonces la respuesta lo dice también. `premio` es lo que cuesta mandar un premio cuando tiene su propio costo: sin él, lo mismo
+ * que retirar.
  */
 export function textoDeLaPortadaConRetiro(
   stroops: bigint,
-  comision: ComisionDeLaPortada | null = null,
+  evento: bigint | null = null,
   conCobro = false,
   premio: bigint | null = null,
 ): { es: string; en: string } {
-  const decir = (monto: bigint, l: "es" | "en"): string => (premio === null ? montoEnPalabras(monto, l) : montoConMoneda(monto, l));
+  const decir = (monto: bigint, l: "es" | "en"): string => (premio === null && evento === null ? montoEnPalabras(monto, l) : montoConMoneda(monto, l));
   // Con la compra, lo que se paga en lugar del cupón: la misma frase que dicen las demás páginas con la compra.
   const cobro = (l: "es" | "en", t: string): string => (conCobro ? t.split(PARA_MAS_CON_COBRO[l][0]).join(PARA_MAS_CON_COBRO[l][1]) : t);
-  if (comision === null) {
+  if (evento === null) {
     return {
       es: cobro("es", FAQ_CON_RETIRO.es.replace("{c}", () => decir(stroops, "es"))),
       en: cobro("en", FAQ_CON_RETIRO.en.replace("{c}", () => decir(stroops, "en"))),
     };
   }
-  const dicho = (l: "es" | "en"): string => {
-    const m = `${dolaresEnTexto(comision.minimo, l)} ${l === "es" ? "dólares digitales" : "digital dollars"}`;
-    return cobro(l, FAQ_CON_RETIRO_Y_COMISION[l].split("{p}").join(porcentajeEnTexto(comision.pb, l)).split("{m}").join(m).split("{e}").join(decir(premio ?? stroops, l)).split("{c}").join(decir(stroops, l)));
-  };
+  const dicho = (l: "es" | "en"): string =>
+    cobro(l, FAQ_CON_RETIRO_Y_COMISION[l].split("{p}").join(decir(evento, l)).split("{e}").join(decir(premio ?? stroops, l)).split("{c}").join(decir(stroops, l)));
   return { es: dicho("es"), en: dicho("en") };
 }
 
-/** La comisión de las campañas que dice el entorno, o `null` si no se cobra (las tres variables válidas, `comision-config.ts`). */
-function comisionDelEntorno(env: Entorno): ComisionDeLaPortada | null {
-  const c = comisionDelBuild(env);
-  return c === null ? null : { pb: c.pb, minimo: c.minimo };
-}
+/** Lo que paga una empresa por su sorteo según el entorno, o `null` si no se cobra. */
+const eventoDelEntorno = (env: Entorno): bigint | null => comisionDelBuild(env)?.precio ?? null;
 
 /** Lo que cuesta mandar un premio si tiene su propio costo, para la respuesta. */
 export const premioDelEntorno = (env: Entorno): bigint | null => (hayCostoDelPremio(env) ? costoDelPremio(env) : null);
 
 /**
- * El HTML de la portada con los dos costos en la respuesta, cuando mandar un premio tiene su propio costo. `escrita` es la que trae el
- * HTML de origen, con el costo de siempre: así cambiar un costo es cambiar la configuración, sin tocar la página. Sin un costo propio
- * para el premio, el HTML sale tal cual.
+ * El HTML de la portada con los números de este armado en la respuesta. `escrita` es la que trae el HTML de origen, con los de producción: así
+ * cambiar un precio es cambiar la configuración, sin tocar la página. Sin el costo del retiro, el HTML sale tal cual.
  */
-export function portadaConLosDosCostos(env: Entorno, html: string, escrita: string): string {
+export function portadaConSusCostos(env: Entorno, html: string, escrita: string): string {
   const stroops = costoDelRetiro(env);
-  const premio = premioDelEntorno(env);
-  if (stroops === null || premio === null) return html;
-  return html.split(escrita).join(textoDeLaPortadaConRetiro(stroops, comisionDelEntorno(env), false, premio).es);
+  if (stroops === null) return html;
+  return html.split(escrita).join(textoDeLaPortadaConRetiro(stroops, eventoDelEntorno(env), false, premioDelEntorno(env)).es);
 }
 
 /**
@@ -109,7 +95,7 @@ export function portadaConLosDosCostos(env: Entorno, html: string, escrita: stri
 export function faqConElRetiro(env?: Entorno): { es: string; en: string } | null {
   const stroops = costoDelRetiro(env ?? entornoDelBuild());
   if (stroops === null) return null;
-  return textoDeLaPortadaConRetiro(stroops, comisionDelEntorno(env ?? entornoDelBuild()), cobroEnElBuild(env), premioDelEntorno(env ?? entornoDelBuild()));
+  return textoDeLaPortadaConRetiro(stroops, eventoDelEntorno(env ?? entornoDelBuild()), cobroEnElBuild(env), premioDelEntorno(env ?? entornoDelBuild()));
 }
 
 /** La respuesta `faq3a` del HTML de una página, o `null` si la página no la trae. */
@@ -130,7 +116,7 @@ export function problemasDeLaPortadaConRetiro(env: Record<string, string | undef
   if (stroops === null) return [];
   const conCobro = cobroEnElBuild(env) && ventaAbiertaATodos(env);
   const html = paginas["index.html"] ?? "";
-  if (faqDelHtml(html) === textoDeLaPortadaConRetiro(stroops, comisionDelEntorno(env), conCobro, premioDelEntorno(env)).es) return [];
+  if (faqDelHtml(html) === textoDeLaPortadaConRetiro(stroops, eventoDelEntorno(env), conCobro, premioDelEntorno(env)).es) return [];
   return [
     "index.html todavía dice lo de antes sobre cuánto cuesta: con el costo del retiro prendido, la respuesta data-i=\"faq3a\" tiene que traer " +
       "el texto de costo-del-retiro-portada.ts, en el mismo commit que lo prende.",
