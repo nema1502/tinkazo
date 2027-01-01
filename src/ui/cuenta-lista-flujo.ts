@@ -352,6 +352,14 @@ function descartarAntesDeReleer(cuenta: string | null): void {
   w.olvidarQueEstaLista?.();
 }
 
+/** El rechazo de la cuenta desmiente también el paso terminado en esta carga. No reintenta el sello. */
+function falloLaCuentaAlSellar(): void {
+  const cuenta = billetera()?.address ?? null;
+  if (!cuenta) return;
+  if (listaEnEstaCarga === cuenta) listaEnEstaCarga = null;
+  descartarAntesDeReleer(cuenta);
+}
+
 /** Escucha, una vez por billetera, el aviso de otra pestaña de que la cuenta cambió: lo leído se borra y se vuelve a leer. */
 function oirLaCuenta(w: BilleteraOficial): void {
   if (avisosDe === w || typeof w.alCambiarLaCuenta !== "function") return;
@@ -879,7 +887,7 @@ export async function abrirParaElError(
   o: Pick<OpcionesDelPaso, "cupon"> & Pick<ParaGrabar, "sigue"> & { falloDelSello?: boolean } = {},
 ): Promise<boolean> {
   if (!aplica() || (para === "sello" && tocaronLaCuentaQueSalio())) return false;
-  if (para === "sello" && o.falloDelSello) descartarAntesDeReleer(billetera()?.address ?? null);
+  if (para === "sello" && o.falloDelSello) falloLaCuentaAlSellar();
   soltarLaMarca();
   return abrirPaso(para, { volverA, ...(o.cupon ? { cupon: o.cupon } : {}), ...(o.sigue ? { sigue: o.sigue } : {}), ...(alSorteo() ? { aPedido: "sorteo" as const } : {}) });
 }
