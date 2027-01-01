@@ -582,7 +582,8 @@ describe("la forma del paso", () => {
 describe("la sucesión de una cuenta nueva", () => {
   it("activar, proteger con el desbloqueo del celular y seguir: resuelve true y corre lo del final dentro del toque", async () => {
     const alSeguir = vi.fn();
-    const { promesa, llamadas } = await abrir({}, { celular: true, puedeUsarDesbloqueo: async () => true, alSeguir });
+    const alProteger = vi.fn();
+    const { promesa, llamadas, cuenta } = await abrir({}, { celular: true, puedeUsarDesbloqueo: async () => true, alSeguir, alProteger });
     principal().click();
     await pasa();
     expect(llamadas).toContain("activarCuenta");
@@ -591,6 +592,9 @@ describe("la sucesión de una cuenta nueva", () => {
     principal().click();
     await pasa();
     expect(llamadas).toContain("passkey");
+    expect(alProteger).toHaveBeenCalledOnce();
+    expect(cuenta.estadoOficial).toHaveBeenLastCalledWith(true);
+    expect(alSeguir).not.toHaveBeenCalled();
     expect(principal().textContent).toBe(t("clSeguir"));
     expect(textoDe()).toContain(t("clListaTitulo"));
     // Al final no hay salidas.
