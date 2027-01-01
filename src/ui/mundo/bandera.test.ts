@@ -91,6 +91,16 @@ describe("la bandera del mundo", () => {
     expect(espera).toContain(`html[lang="en"] ${cual} { content: "Loading..."; }`);
   });
 
+  it("mientras espera al mundo, la mesa escondida no se acomoda: cada turno del armado volvía a calcular la página entera", () => {
+    vi.useFakeTimers();
+    aplicarMundo("1", "");
+    const espera = document.head.querySelector("style")?.textContent ?? "";
+    expect(espera).toContain('body[data-mundo="1"][data-vista="app"]:not([data-mundo-listo]) main { content-visibility: hidden; }');
+    // Donde el navegador no lo entiende sigue escondida, y mientras baja lo del stand la mesa se mide: ahí no va.
+    expect(espera).toMatch(/:not\(\[data-mundo-listo\]\) main, body\[data-mundo-viene\] main \{ visibility: hidden; \}/);
+    expect(espera).not.toMatch(/data-mundo-viene\][^{}]*\{[^}]*content-visibility/);
+  });
+
   it("quien llega directo no ve el pie de la portada mientras la herramienta baja", () => {
     const hoja = readFileSync(join(RAIZ, "src/styles.css"), "utf8");
     expect(hoja).toContain("[data-directo] body:not([data-vista]) > footer { visibility: hidden; }");

@@ -26,7 +26,8 @@ export async function cumplirElToqueTemprano(): Promise<void> {
   const boton = document.querySelector<HTMLElement>("[data-tocado]");
   if (!boton) return;
   const conLoSuyo = elEnlaceTraeLoSuyo();
-  // Lo que `main.ts` arma después del ejemplo (el stand, la red, la mesa por momentos) corre en este mismo turno.
+  // Lo que `main.ts` arma después del ejemplo (el stand, la red) corre en este mismo turno. La mesa por momentos puede venir en el que
+  // sigue (`etapas-del-armado.ts`): se arma leyendo cómo quedó la página, así que lo que abre este toque no la necesita lista.
   await new Promise((listo) => setTimeout(listo));
   boton.removeAttribute("data-tocado");
   document.getElementById("toque-aviso")?.replaceChildren();
