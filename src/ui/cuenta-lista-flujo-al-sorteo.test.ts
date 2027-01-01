@@ -353,6 +353,18 @@ describe("prendida, al sellar", () => {
     expect(opciones().cupon).toBeUndefined();
   });
 
+  it("si la cuenta que terminó el paso falla al sellar y sale sin seguir, el siguiente toque vuelve a leer", async () => {
+    const f = await flujo();
+    expect(await f.abrirParaElError("sello", null)).toBe(true);
+    await asentar();
+    h.abrir.mockResolvedValue(false);
+    expect(await f.abrirParaElError("sello", null, { falloDelSello: true })).toBe(false);
+    expect(h.estado).not.toHaveBeenCalled();
+    h.estado.mockResolvedValue({ ...TODO, activacion: "falta" });
+    expect(await f.cuentaListaParaGrabar("sello")).toBe(false);
+    expect(h.estado).toHaveBeenCalledTimes(1);
+  });
+
   it("también recuerda la cuenta que terminó el paso abierto por el error del sello", async () => {
     const f = await flujo();
     expect(await f.abrirParaElError("sello", null)).toBe(true);

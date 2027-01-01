@@ -44,7 +44,7 @@ export async function protegerLaCuenta(volverA?: HTMLElement | null, estadoId?: 
     if (!flujo.aplica()) return false;
     if (sigue && !sigue()) return false;
     soltarPantallaCompleta();
-    return await flujo.abrirParaElError(para, volverA ?? null, sigue ? { sigue } : {});
+    return await flujo.abrirParaElError(para, volverA ?? null, { ...(sigue ? { sigue } : {}), falloDelSello: estadoId === "seal-status" });
   } catch (e) {
     console.warn("[tinkazo] no se pudo abrir el paso de la cuenta", e);
     return false;

@@ -135,6 +135,8 @@ export interface OpcionesDelPaso {
   volverA?: HTMLElement | null | undefined;
   /** Lo que hace el botón del final, dentro de su toque (pedir la pantalla completa, sellar). */
   alSeguir?: (() => void) | undefined;
+  /** La protección acaba de cambiar: descartar lo adelantado antes de volver a leer. */
+  alProteger?: () => void;
   /** Al abrirse de verdad (no si ya estaba abierto). */
   alAbrir?: (() => void) | undefined;
   /** Lo que ya se sabe de la cuenta, para pintar sin esperar la red. */
@@ -2684,10 +2686,9 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
       pintar();
       return;
     }
-    const antes = st.est;
+    op.alProteger?.();
     aplicar({ ...st.est, proteccion: "lista" });
-    if (antes.proteccion === "aparato-nuevo" && antes.activacion !== "lista") void leer(true);
-    else void leer(false);
+    void leer(true);
   }
 
   const aparato = (): boolean => st.est.proteccion === "aparato-nuevo";

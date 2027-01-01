@@ -562,10 +562,62 @@ describe("donde no hace falta, no se baja ni se lee nada", () => {
  * prepararse no se lee cada 20 segundos sin fin.
  */
 describe("lo leído no queda viejo ni se lee por debajo del toque", () => {
+  it.each(["protección", "fallo del sello"])("tras %s no usa lo leído hace un instante ni la memoria local lista", async (caso) => {
+    const f = await flujo();
+    let local = CREADA;
+    const olvidar = vi.fn(() => { local = CREADA; });
+    h.billetera = { ...pollar(CREADA), estadoOficialLocal: () => local, olvidarQueEstaLista: olvidar };
+    await conLaPaginaQuieta(f);
+    local = LISTA;
+    h.abrir.mockResolvedValue(false);
+    const { protegerLaCuenta } = await import("./proteger-flujo");
+    if (caso === "protección") {
+      await protegerLaCuenta(null, "draw-status");
+      expect(olvidar).not.toHaveBeenCalled();
+      h.abrir.mock.calls[0]![2].alProteger();
+    } else {
+      await protegerLaCuenta(null, "seal-status");
+    }
+    expect(olvidar).toHaveBeenCalledOnce();
+    expect(h.estado).toHaveBeenCalledTimes(1); // La lectura del paso no se duplica por debajo.
+    h.estado.mockResolvedValue({ ...TODO, proteccion: "falta" });
+    expect(await f.cuentaListaParaGrabar("sello")).toBe(false);
+    expect(h.estado).toHaveBeenCalledTimes(2);
+    expect(h.estado).toHaveBeenLastCalledWith(true);
+  });
+
   /** Lo que hace la página con las respuestas corre en las vueltas que siguen. */
   const vueltas = async (): Promise<void> => {
     for (let i = 0; i < 20; i++) await Promise.resolve();
   };
+
+  it("si el sello falló por la cuenta, la lectura anterior en vuelo no se guarda ni lanza otra debajo del paso", async () => {
+    const f = await flujo();
+    let resolver!: (estado: typeof TODO) => void;
+    h.estado.mockReturnValueOnce(new Promise<typeof TODO>((r) => { resolver = r; }));
+    await conLaPaginaQuieta(f);
+    const { protegerLaCuenta } = await import("./proteger-flujo");
+    h.abrir.mockResolvedValue(false);
+    await protegerLaCuenta(null, "seal-status");
+    resolver(TODO);
+    await vueltas();
+    expect(h.estado).toHaveBeenCalledTimes(1);
+    h.estado.mockResolvedValue({ ...TODO, proteccion: "falta" });
+    expect(await f.cuentaListaParaGrabar("sello")).toBe(false);
+    expect(h.estado).toHaveBeenCalledTimes(2);
+  });
+
+  it("la protección de una sesión anterior no descarta lo adelantado para la siguiente", async () => {
+    const f = await flujo();
+    await f.abrirParaElError("sorteo", null);
+    const olvidar = vi.fn();
+    h.billetera = { ...pollar(CREADA, "GBBB"), olvidarQueEstaLista: olvidar };
+    await conLaPaginaQuieta(f);
+    h.abrir.mock.calls[0]![2].alProteger();
+    expect(olvidar).not.toHaveBeenCalled();
+    expect(await f.cuentaListaParaGrabar("sello")).toBe(true);
+    expect(h.estado).toHaveBeenCalledTimes(1);
+  });
 
   it("sin lista para sellar, volver a la pestaña borra lo que decía que faltaba un paso: el toque no abre el paso con algo viejo", async () => {
     conLista(1);
