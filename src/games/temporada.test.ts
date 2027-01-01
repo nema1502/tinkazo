@@ -9,10 +9,11 @@ describe("temporada de la ronda sellada", () => {
   it.each([
     ["2026-11-30T23:59:59", null],
     ["2026-12-01T00:00:00", "navidad"],
-    ["2027-01-06T23:59:59", "navidad"],
-    ["2027-01-07T00:00:00", null],
+    ["2026-12-31T23:59:57", "navidad"],
+    ["2027-01-01T00:00:00", null],
+    ["2027-01-06T12:00:00", null],
     ["2028-12-25T12:00:00", "navidad"],
-    ["2029-01-07T00:00:00", null],
+    ["2029-01-01T00:00:00", null],
   ])("%s en Bolivia da %s", (fecha, esperada) => {
     expect(temporadaDe(rondaDe(fecha), "")).toBe(esperada);
   });
@@ -23,7 +24,7 @@ describe("temporada de la ronda sellada", () => {
       if (temporadaDe(roundAt(d / 1000), "") !== null) conNavidad.push(new Date(d).toISOString().slice(5, 10));
     }
     const dias = (mes: string, hasta: number): string[] => Array.from({ length: hasta }, (_, i) => `${mes}-${String(i + 1).padStart(2, "0")}`);
-    expect(conNavidad).toEqual([...dias("01", 6), ...dias("12", 31)]);
+    expect(conNavidad).toEqual(dias("12", 31));
   });
 
   it("respeta la vista solicitada incluso fuera de fecha o sin ronda", () => {
@@ -46,11 +47,11 @@ describe("dos aparatos con la misma ronda", () => {
 
   it("eligen lo mismo con otra fecha en el reloj y en otro huso", () => {
     // Los bordes de la ventana, donde el día de cada huso es distinto, y dos días de adentro y de afuera.
-    const rondas = ["2026-11-30T23:59:57", "2026-12-01T00:00:00", "2026-12-24T22:00:00", "2027-01-06T23:59:57", "2027-01-07T00:00:00", "2027-07-15T12:00:00"].map(rondaDe);
+    const rondas = ["2026-11-30T23:59:57", "2026-12-01T00:00:00", "2026-12-24T22:00:00", "2026-12-31T23:59:57", "2027-01-01T00:00:00", "2027-07-15T12:00:00"].map(rondaDe);
     const esperado = [null, "navidad", "navidad", "navidad", null, null];
     const corrimientos = new Set<number>();
     for (const huso of ["America/La_Paz", "Pacific/Kiritimati", "Pacific/Pago_Pago", "Asia/Kolkata", "America/Santiago"]) {
-      for (const reloj of ["2020-02-29T03:00:00Z", "2026-12-25T00:00:00Z", "2027-01-07T04:00:00Z", "2031-08-06T15:00:00Z"]) {
+      for (const reloj of ["2020-02-29T03:00:00Z", "2026-12-25T00:00:00Z", "2027-01-01T04:00:00Z", "2031-08-06T15:00:00Z"]) {
         process.env.TZ = huso;
         vi.useFakeTimers({ now: Date.parse(reloj) });
         corrimientos.add(new Date(Date.parse("2026-12-25T00:00:00Z")).getTimezoneOffset());

@@ -6,6 +6,7 @@ import { abrirPanel, CON_PREMIO_MS, RESPUESTA_MS, type ParaComprobar } from "./c
 import { PAUSA_MS, repartoMs, SERVICIO_MS } from "./comprobar-registro";
 import { TEXTOS_COMPROBAR } from "./textos-comprobar";
 import { MARGEN_DEL_DOBLE_CLIC_MS } from "../ui/fondo";
+import { cascada } from "../ui/ventanas/cascada-prueba";
 
 /** La hoja llega adentro del módulo: en las pruebas, una de mentira. */
 vi.mock("./comprobar-panel.css?inline", () => ({ default: ".cyo { color: teal }" }));
@@ -400,6 +401,22 @@ describe("la ventana de Comprobar yo", () => {
 it("un mensaje con una dirección larga se parte y no queda cortado en la ventana", () => {
   const hoja = readFileSync("src/campana/comprobar-panel.css", "utf8");
   expect(/\.cyo \.cyo-b \{([^}]*)\}/u.exec(hoja)?.[1]).toContain("overflow-wrap: anywhere");
+});
+
+describe("Listo", () => {
+  // Las hojas de cada página donde se abre la ventana. La suya viaja adentro del módulo y va al final.
+  const PAGINAS = { "el en vivo": ["src/styles.css", "src/iconos.css", "src/juntos/juntos.css", "src/juntos/mundo/vivo.css", "src/juntos/mundo/noche.css"], "la campaña": ["src/campana/cara/base.css"] };
+  const CARA = ["background", "border", "border-radius", "color", "box-shadow", "font-size", "font-weight", "line-height", "letter-spacing", "transform"];
+  const cara = (hojas: readonly string[], clase: string): (string | null)[] => {
+    document.body.innerHTML = `<dialog class="cyo" open><div class="cyo-caja"><div class="cyo-acc"><button class="primary ${clase}" type="button">Listo</button></div></div></dialog>`;
+    const de = cascada([...hojas, "src/campana/comprobar-panel.css"], { ancho: 390, alto: 844 }), b = document.querySelector("button") as Element;
+    return CARA.map((que) => de(b, que));
+  };
+  it.each(["", "con-dedo"])("es el mismo botón en el en vivo y en la campaña, redondeado y sin borde (%s)", (clase) => {
+    const enVivo = cara(PAGINAS["el en vivo"], clase);
+    expect(enVivo).toEqual(cara(PAGINAS["la campaña"], clase));
+    expect(enVivo.slice(0, 3)).toEqual(["#ff5cb3", "0", "18px"]);
+  });
 });
 
 describe("las palabras de la ventana", () => {

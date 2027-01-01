@@ -228,7 +228,8 @@ export function pintarHola(
   raiz.append(accion);
   if (datos.error) parrafo(accion, textoDeErrorDeAlta(deps, datos.error, datos.textoDelLimite), "cmp-error");
   if (cambiarEsLoPrincipal) {
-    boton(accion, deps.tx("cpOtraCuenta"), "primary", acciones.alSalir);
+    // Con la entrada vencida la cuenta sirve: lo que hay que hacer es entrar otra vez, como dice el error de arriba.
+    boton(accion, deps.tx(datos.error === "sesion" ? "cpEntrarDeNuevo" : "cpOtraCuenta"), "primary", acciones.alSalir);
     // Con una cuenta usada en otro navegador, anotarse igual sigue a mano, del alto de un botón pero sin ser la principal.
     if (!cuentaNoSirve) boton(accion, deps.tx("cpAnotarmeIgual"), "cmp-anotarme-igual", acciones.alAnotarIgual ?? acciones.alAnotar);
     return;

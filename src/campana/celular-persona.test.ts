@@ -269,7 +269,7 @@ describe("una campaña de personas: la previa", () => {
     await entrarYAceptar(mundo, g);
     expect(texto(mundo, "#cmp-hola .cmp-error")).toBe("No pudimos confirmar tu entrada con Google. Entrá de nuevo.");
     const otra = mundo.raiz.querySelector<HTMLButtonElement>("#cmp-hola .cmp-accion .primary");
-    expect(otra?.textContent).toBe("Usar otra cuenta");
+    expect(otra?.textContent).toBe("Entrar de nuevo");
     otra?.click();
     await asentar();
     expect(mundo.raiz.querySelector("#cmp-saber .cmp-google .google-falso")).not.toBeNull();

@@ -1,6 +1,6 @@
 # Temporadas de la carrera y la ruleta
 
-La carrera y la ruleta se visten de Navidad **del 1 de diciembre al 6 de enero, los dos días incluidos**, todos los años. Cuenta el día en Bolivia (UTC-4) de la ronda sellada, no la fecha del aparato: dos personas que miran el mismo sorteo ven lo mismo en cualquier país, y al repetirlo en otra época se conserva la decoración de ese día. Fuera de la ventana se ve la escena de siempre. Los demás juegos no cambian.
+La carrera y la ruleta se visten de Navidad **del 1 al 31 de diciembre, los dos días incluidos**, todos los años. Cuenta el día en Bolivia (UTC-4) de la ronda sellada, no la fecha del aparato: dos personas que miran el mismo sorteo ven lo mismo en cualquier país, y al repetirlo en otra época se conserva la decoración de ese día. Fuera de la ventana se ve la escena de siempre. Los demás juegos no cambian.
 
 Qué se agrega:
 
