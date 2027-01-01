@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { medidasMarcador, reservaDeMarcas } from "../pixi/kit/marcador";
 import { ALTO_DE_CORONADA, creceLaCoronada, EN_EL_AGUA, EN_EL_BORDE, lugarEnLaFuente, tamDeRanita } from "../pixi/sapo-coro";
-import { anclaDelNombre, apartarDelMedio, acomodarFichas, loQueTapa, seConfunde, type Lugar as Rect, nombreEnEl3D, puntoDelNombre } from "../pixi/sapo-fichas";
+import { anclaDelNombre, apartarDelMedio, acomodarFichas, loQueTapa, lugarDelCasi, seConfunde, type Lugar as Rect, nombreEnEl3D, nombreSobreLaCabeza, puntoDelNombre } from "../pixi/sapo-fichas";
 import { holeLayout, SAPO_MAX } from "../pixi/sapo-plan";
 import { PerspectiveCamera, Vector3 } from "three";
 import { aplicarPose, crearMapa } from "./camara";
@@ -110,6 +110,22 @@ describe("ningún nombre le tapa la cara a nadie", () => {
         // Y con la cámara alta del principio, a nadie le corta la cara el borde de arriba.
         expect(cabezas.filter((c) => c.y - 0.6 * c.r < 0), `${n}, ${toma}, arriba`).toEqual([]);
       }
+    }
+  });
+});
+
+describe("«¡Casi!» no tapa el nombre que va sobre la cabeza de su ranita", () => {
+  for (const p of PANTALLAS) it(`${p.nombre}: en el agujero del fondo, al medio, con cualquier cantidad`, () => {
+    const parado = p.h > p.w, w = 92 * p.u, h = 40 * p.u;
+    for (const n of [2, 3, 5, 8, 12, 24]) for (const toma of ["quieta", "tiro"] as const) {
+      const q = conMesa(p, n), L = lugaresDe(n, q), T = TOMAS[toma], [x0, y0, zoom] = q[toma], H = holeLayout(Math.min(SAPO_MAX, n)), s = H.holes.findIndex(nombreSobreLaCabeza), hoyo = H.holes[s]!;
+      const cam = camaraDelTiro(camaraDelSapo({ x: x0, y: y0, zoom, rot: 0, sacudonX: 0, sacudonY: 0 }, p.w, p.h), T.tiro, { x: 0, y: 0 }, q.mesa), perfil = conCielo(perfilDelTiro(perfilSapo(q.mesa.tilt, T.delta), T.tiro, q.mesa.tilt), q.mesa.tilt, zoom);
+      const l = lugarDelMundo(crearMapa(perfil, p.u), q.mesa), en = proyectorDe(cam, p.w, p.h, p.u, perfil) as (x: number, y: number, z: number) => { x: number; y: number }, R = H.holeR * tamDeRanita(parado);
+      const a = (x: number, alto: number): { x: number; y: number } => en(l.px + l.K * x, l.K * alto, l.pz + l.Kz * hoyo.y);
+      const rana: Rect = { x0: a(hoyo.x - R, 0).x, x1: a(hoyo.x + R, 0).x, y0: a(hoyo.x, 1.75 * R).y, y1: a(hoyo.x, 0).y }, [nx, ny, nw, nh] = enPantalla(q, L.a, L.tam, toma).nombres[s]!, nombre: Rect = { x0: nx, x1: nx + nw, y0: ny, y1: ny + nh };
+      const casi = lugarDelCasi(rana, w, h, p.u, nombreSobreLaCabeza(hoyo));
+      expect(loQueTapa(casi, nombre), `${n}, ${toma}`).toBe(0);
+      expect(loQueTapa(casi, rana), `${n}, ${toma}`).toBe(0);
     }
   });
 });
