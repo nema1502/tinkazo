@@ -749,12 +749,15 @@ describe("quién ganó se descubre en el show", () => {
     setLang("es");
     await respirar();
     expect([quien(), antes]).toEqual([[], []]);
+    expect(localStorage.getItem("tinkazo.shows-vistos")).toBeNull();
     document.getElementById("v-ver-quien")!.click();
     // La cuenta que ya existe, y recién ahí.
     await vi.waitFor(() => expect(document.getElementById("s-telon")?.dataset.cuenta).toBe(""));
     expect(quien()).toEqual([]);
     corono = true;
     await seRevela();
+    // Eligió saberlo sin el show: la página de su evento no se lo vuelve a esconder.
+    expect(localStorage.getItem("tinkazo.shows-vistos")).toBe(JSON.stringify([`${round}:${V.list_hash}:1`]));
     expect(document.getElementById("v-ver-quien")).toBeNull();
     expect(document.body.classList.contains("s-con-salida")).toBe(false);
   }, 20_000);

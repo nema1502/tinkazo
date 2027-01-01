@@ -127,6 +127,8 @@ export interface Entry {
   fromChain?: boolean;
   /** El enlace del comprobante. Es lo único que hace falta para rehacerlo. */
   proof?: string;
+  /** Con los premios de a uno, la sala todavía no vio el último. Queda anotado: recargar a la mitad no da por visto el sorteo. */
+  porVer?: boolean;
   /**
    * La lista sellada, solo en este equipo. Con ella un sorteo sellado y sin
    * sortear se retoma después de recargar, en vez de sellar otra lista: dos
@@ -203,7 +205,9 @@ function writeAll(list: Entry[]): void {
  * segunda vez completa la fila en vez de duplicarla.
  */
 export function remember(nueva: Entry): void {
-  const list = readAll(), premios = tomarLosDelSello(nueva.prize, nueva.listHash), entry = premios ? { ...nueva, premios } : nueva;
+  const list = readAll(), premios = tomarLosDelSello(nueva.prize, nueva.listHash), entry: Entry = premios ? { ...nueva, premios } : { ...nueva };
+  // El comprobante se anota con cada premio que se muestra. Quien completa la fila después, sin el sorteo en pantalla, no cambia lo que decía.
+  if (entry.proof) entry.porVer = entry.porVer === true || faltanLugaresDe(entry);
   const same = (e: Entry): boolean =>
     e.organizer === entry.organizer && e.listHash === entry.listHash && e.round === entry.round;
   const at = list.findIndex(same);

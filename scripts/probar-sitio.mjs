@@ -15,6 +15,7 @@ import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { join, normalize } from "node:path";
 import { launch, sleep } from "./lib/browser.mjs";
+import { LO_QUE_MUESTRA_EL_SHOW } from "./lib/evento-con-show.mjs";
 import { mirarLaLista } from "./lib/idioma.mjs";
 
 const args = process.argv.slice(2);
@@ -35,11 +36,13 @@ const EVENTO = { v: 1, kind: "evento", titulo: "Fiesta de fin de año", sorteos:
 const PAGINAS = {
   inicio: "/", precios: "/precios.html", juegos: "/juegos.html", "como-funciona": "/como-funciona.html", seguridad: "/seguridad.html", historia: "/historia.html", terminos: "/terminos.html",
   comprobar: `/verificar.html?instant=1#${enlace({ ...SORTEO, prize: LARGO })}`, "comprobar-mal": `/verificar.html?instant=1#${enlace({ ...SORTEO, signature: SORTEO.signature.replace("a77a", "a77b") })}`, "comprobar-vacio": "/verificar.html",
-  evento: `/evento.html#${enlace(EVENTO)}`, "evento-vacio": "/evento.html", corto: "/c.html",
+  evento: `/evento.html?instant=1#${enlace(EVENTO)}`, "evento-por-ver": `/evento.html#${enlace(EVENTO)}`, "evento-vacio": "/evento.html", corto: "/c.html",
   eventos: "/sorteo-para-eventos.html", clase: "/sorteo-en-clase.html", meetup: "/sorteo-para-meetup.html", ruleta: "/ruleta-de-nombres.html", verificable: "/sorteo-verificable.html", marca: "/marca.html", "no-esta": "/404.html",
   equipo: "/equipos.html", amigo: `/confirmar.html#${enlace({ v: 1, kind: "amigo", round: 32254977, from: "María Fernanda Gutiérrez", to: "Maximiliano Villarroel Condori", prize: "Fiesta de fin de año" })}`, "amigo-roto": "/confirmar.html#rx",
 };
 const elegidas = args[0] && !args[0].startsWith("--") ? args[0].split(",") : Object.keys(PAGINAS);
+/** Uno que todavía no se vio arranca solo, también con menos movimiento: sin lo que lo muestra, la página queda quieta con sus tarjetas cerradas. */
+const SIN_SU_SHOW = new Set(["evento-por-ver"]);
 /** Ancho, alto y si es de tocar con el dedo. La de 683 es una laptop de 1366 con el zoom al 200 %. */
 const TAMANOS = [[320, 568, true], [360, 640, true], [390, 844, true], [844, 390, true], [683, 384, false], [768, 1024, true], [1100, 700, false], [1280, 720, false], [1366, 768, false], [1920, 1080, false]];
 
@@ -130,14 +133,17 @@ const navegador = await launch({ port: PUERTO_CDP, width: 1366, height: 768 });
 let total = 0, vistas = 0;
 try {
   const p = await navegador.open("about:blank");
+  await p.send("Network.enable");
   for (const pagina of elegidas) for (const [ancho, alto, dedo] of TAMANOS) for (const [tema, idioma] of [["dark", "es"], ["light", "en"], ...(pagina === "inicio" ? [["dark", "pt"]] : [])]) {
     await p.send("Emulation.setDeviceMetricsOverride", { width: ancho, height: alto, deviceScaleFactor: 1, mobile: dedo });
     await p.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: tema }, { name: "prefers-reduced-motion", value: "reduce" }] });
     const destino = new URL(PAGINAS[pagina], base);
     destino.searchParams.set("lang", idioma);
     await p.send("Page.navigate", { url: "about:blank" });
+    await p.send("Network.setBlockedURLs", { urls: SIN_SU_SHOW.has(pagina) ? [LO_QUE_MUESTRA_EL_SHOW] : [] });
     await p.send("Page.navigate", { url: destino.href });
     await p.waitFor("document.readyState === 'complete' && document.querySelector('.s-pie') && !document.querySelector('.verdict.working') && !/none|^$/.test(document.getElementById('c-acciones') ? getComputedStyle(document.getElementById('c-acciones')).display : 'si')", 12_000);
+    if (SIN_SU_SHOW.has(pagina) && !(await p.waitFor("document.body.dataset.evShow === undefined && document.querySelector('#ev-lista [data-ver]:not([aria-busy])')", 30_000)).ok) throw new Error("la página del evento no quedó quieta con su show por ver");
     await sleep(250);
     // El portugués baja aparte: se mira cuando ya está puesto.
     if (idioma === "pt" && !(await p.waitFor("document.documentElement.lang === 'pt-BR'", 12_000)).ok) throw new Error("la portada no se puso en portugués");

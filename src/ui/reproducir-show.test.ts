@@ -34,6 +34,7 @@ beforeEach(() => {
   motor.tarjeta.mockImplementation(() => ({ ready: Promise.resolve(), hide: () => undefined, update: () => undefined }));
   document.body.innerHTML = "<header></header><main><button>Ver el show</button></main>";
   vi.stubGlobal("scrollTo", vi.fn());
+  localStorage.removeItem("tinkazo.shows-vistos");
 });
 
 it("repite por premio con la semilla comprobada, las medallas de la rueda y las exclusiones del resto", async () => {
@@ -246,10 +247,10 @@ it("sin Saltar, el foco va a la tarjeta apenas se deja ver: escondida, el navega
 
 it("solo pide la pantalla completa si alguien tocó para verlo", async () => {
   const funcion = { alAbrir: () => undefined, alAchicar: () => document.querySelector("main") as HTMLElement, alVolver: () => undefined };
-  for (const solo of [true, false]) {
+  for (const [solo, pagina] of [[true, funcion], [false, null], [false, { ...funcion, pedida: true }]] as const) {
     queCorre();
     completa.mockClear();
-    const fin = reproducir([unJuego], null, undefined, solo ? funcion : null);
+    const fin = reproducir([unJuego], null, undefined, pagina);
     await vi.waitFor(() => expect(motor.pixi).toHaveBeenCalled());
     expect(completa.mock.calls.length > 0, `solo ${solo}`).toBe(!solo);
     (document.getElementById("race-canvas") as HTMLElement).dataset.corona = "1";
@@ -277,7 +278,7 @@ it("prender el sonido en medio del juego trae también su música, y con quien g
   expect(motor.musica).toHaveBeenCalledTimes(1);
 });
 
-const unJuego = { ...sorteo, plan: sorteo.plan.slice(0, 1) }, equis = (): void => (document.querySelector(".rep-x") as HTMLElement).click();
+const unJuego = { ...sorteo, r: { ...r, huella: "ab", k: 3 }, plan: sorteo.plan.slice(0, 1) }, equis = (): void => (document.querySelector(".rep-x") as HTMLElement).click();
 it("cerrarlo con quien ganó ya a la vista es haberlo visto, y solo en el último juego", async () => {
   queCorre();
   const lienzo = (): HTMLElement => document.getElementById("race-canvas") as HTMLElement, hasta = (n: number) => vi.waitFor(() => expect(motor.pixi).toHaveBeenCalledTimes(n));
@@ -285,11 +286,15 @@ it("cerrarlo con quien ganó ya a la vista es haberlo visto, y solo en el últim
   await hasta(1);
   equis();
   expect(await antes).toBe(false);
+  expect(localStorage.getItem("tinkazo.shows-vistos")).toBeNull();
   const visto = reproducir([unJuego]);
   await hasta(2);
   lienzo().dataset.corona = "1";
   equis();
   expect(await visto).toBe(true);
+  // Queda anotado para las demás páginas de este aparato, y antes no.
+  expect(localStorage.getItem("tinkazo.shows-vistos")).toBe(JSON.stringify(["42:ab:3"]));
+  localStorage.removeItem("tinkazo.shows-vistos");
   // La corona del show de antes no cuenta para este.
   const otro = reproducir([unJuego]);
   await hasta(3);
@@ -300,6 +305,7 @@ it("cerrarlo con quien ganó ya a la vista es haberlo visto, y solo en el últim
   lienzo().dataset.corona = "1";
   equis();
   expect(await faltaban).toBe(false);
+  expect(localStorage.getItem("tinkazo.shows-vistos")).toBeNull();
 });
 
 it("si no está listo a tiempo falla sin tapar la página, y la hoja que llega tarde no queda puesta", async () => {

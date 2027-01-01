@@ -76,7 +76,8 @@ export function reglasDe(texto = "") {
 
 /**
  * Las páginas que se miden con `--paginas` (las de lectura, la herramienta y las que abre un enlace), con
- * la ruta que se abre. `{LIBRE}` y `{EVENTO}` se arman en el auditor con un comprobante sin red.
+ * la ruta que se abre. `{LIBRE}` y `{EVENTO}` se arman en el auditor con los de muestra, sin red. Con `true`, el show no baja:
+ * el evento se mide como lo encuentra quien no vio ninguno, sin que arranque.
  */
 export const PAGINAS = [
   ["index", "/"],
@@ -89,10 +90,17 @@ export const PAGINAS = [
   ["marca", "/marca.html"],
   ["lista", "/lista.html"],
   ["verificar", "/verificar.html?instant=1#{LIBRE}"],
-  ["evento", "/evento.html#{EVENTO}"],
+  ["evento", "/evento.html?instant=1#{EVENTO}"],
+  ["evento-por-ver", "/evento.html#{EVENTO}", true],
   ["c", "/c.html"],
   ["vivo", "/vivo.html"],
 ];
+
+/** Un comprobante sin anclar, con la ronda de los vectores: abre verificar.html y evento.html sin red. */
+const GENTE = ["María Quispe", "Jorge Mamani", "Lucía Flores", "Carlos Choque", "Ana Vargas", "Diego Rojas", "Elena Condori", "Pablo Gutiérrez", "Sofía Aguilar", "Rodrigo Peña", "Valeria Torrez", "Miguel Arce"];
+export const COMPROBANTE_DE_MUESTRA = { v: 2, names: GENTE, round: 32254977, signature: "a77a689daae687c7b16e6f9388d4ebbb7b368d09d7a6c33ad1dfd75d32e4114cfbdcf3e2cc54f4fee659abf2ac7ef9ac" };
+/** El mismo sorteo en la página de un evento, con quien sale de verdad: si no cuadra, no tiene show. */
+export const EVENTO_DE_MUESTRA = { v: 1, kind: "evento", titulo: "Evento de prueba", sorteos: [{ ...COMPROBANTE_DE_MUESTRA, ganadores: ["Valeria Torrez"] }] };
 
 /** Las pantallas de `docs/ux.md` y los anchos de celular que no cubren: [nombre, ancho, alto, celular]. */
 export const PANTALLAS = [

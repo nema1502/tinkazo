@@ -10,7 +10,7 @@ import { quienEsQuien, quienEsQuienDeATramos } from "../quien-es-quien";
 import { sinSuCuenta } from "../ui/repeated-names";
 import { SE_VEN } from "./cuantos-se-ven";
 import { traerEnteros, vestirLaLista, yaSeVio } from "./munecos";
-import { conPremio } from "./piezas";
+import { conPremio, rayos } from "./piezas";
 
 export { ponerCara } from "./munecos";
 export { yaSeVio };
@@ -79,6 +79,10 @@ export async function ponerGanadores(lugar: HTMLElement, nombres: readonly strin
   for (const caja of cajas) caja.classList.toggle("s-oro", oro);
   if (!(await traerEnteros(cajas, claves, oro, sigue)) && sigue()) lugar.innerHTML = ganadores(nombres, premio, oro, de);
 }
+
+/** Lo que se lleva quien gane, esperando en el escenario a que empiece el show: nadie al lado, porque todavía no se vio quién es. */
+export const ponerLosQueEsperan = (lugar: HTMLElement, premios: readonly Dibujo[]): void =>
+  void (lugar.innerHTML = rayos() + premios.map((cual) => conPremio(null, cual, { solo: true })).join(""));
 
 /**
  * Alguien con el paquete de su regalo en alto, sin abrir: lo que hay adentro no lo sabe nadie. Hasta que llega su muñeco se ve el paquete.

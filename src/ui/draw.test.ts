@@ -1546,6 +1546,41 @@ describe("nada adelanta a los que faltan (issue #630)", () => {
     expect(localStorage.getItem(clave)).toBeNull();
   });
 
+  it("la fila de Mis sorteos dice si la sala vio el último premio: recargar a la mitad no da por visto el sorteo", async () => {
+    await sellarCon(3, TRES);
+    // Las filas las guarda Mis sorteos de verdad, con lo que sabe del sorteo en pantalla en ese momento.
+    const { remember } = await vi.importActual<typeof import("./history")>("./history");
+    h.anotado.mockImplementation((f: Parameters<typeof remember>[0]) => remember(f));
+    const guardado: string[] = [], anotarLoGuardado = async (veces: number): Promise<void> => {
+      await vi.waitFor(() => expect(h.anotado.mock.calls.filter(([f]) => (f as { proof?: string }).proof)).toHaveLength(veces));
+      guardado.push(localStorage.getItem("tinkazo.history.testnet") ?? "");
+    };
+    const { m, app } = await verShows(1);
+    await anotarLoGuardado(1);
+    for (const s of [2, 3]) {
+      m.siguientePremio();
+      await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(s));
+      h.fin?.();
+      await vi.waitFor(() => expect(app.drawn?.revelados).toBe(s));
+      await anotarLoGuardado(s);
+    }
+    // Lo que sabe la página del evento, si se abre después de cada premio en este aparato: la marca de las otras pestañas ya no está.
+    const loVio: boolean[] = [];
+    for (const filas of guardado) {
+      localStorage.clear();
+      localStorage.setItem("tinkazo.history.testnet", filas);
+      vi.resetModules();
+      const [{ loVioAlSortear }, { claveDelShow }] = await Promise.all([import("../visto-al-sortear"), import("../shows-vistos")]);
+      loVio.push(loVioAlSortear(claveDelShow({ ronda: V.quicknet.round, huella: V.list_hash, k: 3 })));
+      // Terminar de guardar la fila después de recargar no cambia lo que se vio.
+      const { remember: otraVez, historyOf } = await vi.importActual<typeof import("./history")>("./history"), [fila] = JSON.parse(filas) as { organizer: string }[];
+      const suya = historyOf(fila?.organizer ?? "")[0] as Parameters<typeof otraVez>[0];
+      otraVez({ ...suya, porGrabar: false });
+      expect(historyOf(suya.organizer)[0]?.porVer).toBe(suya.porVer);
+    }
+    expect(loVio).toEqual([false, false, true]);
+  });
+
   it("con un premio solo, las otras pestañas esperan a que termine el show (issue #663)", async () => {
     const clave = `tinkazo.lugares-por-ver.${V.list_hash}.${V.quicknet.round}`;
     h.drawOnChain.mockResolvedValue({ winners: [P1], randomness: V.quicknet.randomness, txHash: TX });

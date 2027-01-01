@@ -17,6 +17,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createServer } from "vite";
 import { enLaPagina, launch, sleep } from "./lib/browser.mjs";
+import { cerrarElQueArrancoSolo } from "./lib/evento-con-show.mjs";
 import { servicioDeVerdad } from "./lib/servicio-enlaces-de-verdad.mjs";
 
 const args = process.argv.slice(2);
@@ -244,6 +245,9 @@ async function recorrer(vista, cara) {
   /* Y quien estaba mirando toca Volver a mirar. */
   await otra.tocar("#ev-mirar", 1500);
   await otra.hasta("los dos sorteos, desde otro navegador", "document.querySelectorAll('#ev-lista > *').length === 2");
+  // No vio ninguno: el show del primero arranca solo y tapa la página. Se lo cierra para mirar lo de atrás.
+  const conSuShow = await cerrarElQueArrancoSolo(otra.p);
+  check(`${pre}: a quien abre la página le arranca el show`, conSuShow === "", conSuShow);
   await sleep(2500);
   await otra.foto(`${pre}-10-pagina-con-dos`);
   await otra.p.eval("document.querySelector('.ev-cabeza').scrollIntoView()");

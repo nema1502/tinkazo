@@ -53,6 +53,7 @@ beforeEach(() => {
   }) as typeof setTimeout;
   vi.resetModules();
   document.body.removeAttribute("data-sellos");
+  localStorage.removeItem("tinkazo.shows-vistos");
   show.reproducir.mockReset().mockResolvedValue(true);
   show.adelantar.mockReset();
   contador.contarVeredicto.mockReset();
@@ -102,6 +103,7 @@ const JUEGO = "&juego=wheel";
 /** El aparato pide menos movimiento. */
 const conMenosMovimiento = () => vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("reduced-motion"), addEventListener() {}, addListener() {} }));
 const apurar = () => void (apuro = 10);
+const LO_VIO = `${round}:${V.list_hash}:3`, vistos = () => JSON.parse(localStorage.getItem("tinkazo.shows-vistos") ?? "[]") as string[];
 const detalle = (main: Element) => main.querySelector("#verdict-detail")?.textContent;
 
 const jugado = () => show.reproducir.mock.calls[0]![0][0] as { elegido?: boolean; plan: { juego: string; puestos: number[] }[]; r: Revision; suplentes?: number[] };
@@ -122,8 +124,11 @@ describe("un sorteo ya terminado", () => {
     expect(jugado().elegido).toBeUndefined();
     expect(telon()).toBeNull();
     expect(queGanaron(main)).toEqual([]);
+    expect(vistos()).toEqual([]);
     fin(true);
     await enVerde(main);
+    // Ya sabe quién ganó: la página de su evento no se lo vuelve a esconder.
+    expect(vistos()).toEqual([LO_VIO]);
     expect(queGanaron(main)).toEqual([uno, dos, tres]);
     // Para verlo otra vez.
     expect(verElShow(main)).toHaveLength(1);
@@ -163,6 +168,7 @@ describe("un sorteo ya terminado", () => {
     expect(telon()).toBeNull();
     await new Promise((r) => deVerdad(r, 600));
     expect(queGanaron(main)).toEqual([]);
+    expect(vistos()).toEqual([]);
   });
 
   it("para los controles, con ?instant=1 abre directo", async () => {
@@ -170,6 +176,8 @@ describe("un sorteo ya terminado", () => {
     await enVerde(main);
     expect(show.reproducir).not.toHaveBeenCalled();
     expect(queGanaron(main)).toEqual([uno, dos, tres]);
+    // Ninguna persona lo vio.
+    expect(vistos()).toEqual([]);
   });
 });
 
@@ -184,6 +192,7 @@ describe("lo que no se festeja", () => {
     const main = await abrir({ signature, show: "1:race.0.1.2" });
     await sinShow(main, "bad");
     expect(queGanaron(main)).toEqual([]);
+    expect(vistos()).toEqual([]);
   });
   it("uno que no se pudo mirar, también", async () => {
     leer.mockRejectedValue(new TypeError("Failed to fetch"));
