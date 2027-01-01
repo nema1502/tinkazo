@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { planNombres } from "../nombres";
-import { ANGOSTA, CON_LUZ, OJOS, ROZA, SE_ALEJA, SE_QUEDO, SE_RECONOCE, SIN_LUZ, caraDe, colitaDe, enSuBaranda, grandeEnSuBaranda, lugarDeLosNombres, lugarDelCartelito, nombreDeLosDemas, nombresDeLaGrada, nombresEncendidos, renglonesDeLaBaranda, seNombraAlQueSenala, seVeSuNombre, type Caja, type Cabeza } from "./wheel-nombres";
+import { ANGOSTA, aSuTamano, CON_LUZ, OJOS, ROZA, SE_ALEJA, SE_QUEDO, SE_RECONOCE, SIN_LUZ, caraDe, colitaDe, enSuBaranda, grandeEnSuBaranda, lugarDeLosNombres, lugarDelCartelito, nombreDeLosDemas, nombresDeLaGrada, nombresEncendidos, renglonesDeLaBaranda, seNombraAlQueSenala, seVeSuNombre, type Caja, type Cabeza } from "./wheel-nombres";
 
 /** La letra de la regla en un celular, y un ancho parecido al de la letra de la casa. */
 const LETRA = 16, medir = (s: string): number => [...s].reduce((a, c) => a + (/[ijlt.,'I ]/u.test(c) ? 0.34 : /[mwMW]/u.test(c) ? 0.9 : 0.6) * LETRA, 0);
@@ -164,6 +164,35 @@ describe("los nombres encendidos crecen lo que entra", () => {
     expect(poner(gradas(200), [], SE_QUEDO).cajas).toEqual([]);
   });
 
+  it("quien va angostado para no pisar al de al lado recupera su ancho al encenderse, si entra, y si no sigue igual", () => {
+    const gente = gradas(200), con = (quienes: number[], entero: number) => nombresEncendidos(quienes.map((i) => ({ p: gente[i] as Cabeza, ancho: 60, entero, renglones: 1 })), gente, { letra: LETRA, pide: 1, sw: SW, aire: AIRE }).cajas;
+    const [solo] = con([1], 72);
+    expect(solo?.entero).toBe(true);
+    expect((solo?.x1 ?? 0) - (solo?.x0 ?? 0)).toBeCloseTo(72 + 2 * AIRE, 9);
+    // Con dos vecinas encendidas entra una entera, y nunca pisa a la otra.
+    for (const entero of [72, 110, 200]) {
+      const [a, b] = con([1, 2], entero);
+      if (!a || !b) throw new Error("faltan cajas");
+      expect(pisan(a, b), `${entero}`).toBe(false);
+    }
+    expect(con([1, 2], 130).some((c) => c.entero)).toBe(false);
+    expect(con([1], 60)[0]?.entero).toBeUndefined();
+  });
+
+  it("mientras sigue encendido queda del mismo ancho en todos los cuadros, también si no crece, y al apagarse vuelve a angostarse", () => {
+    const gente = gradas(200), angosta = 0.85, tx = { natural: 72, x: angosta, y: 1, get width() { return this.natural * this.x; }, scale: { set: (x: number, y: number) => { tx.x = x; tx.y = y; } } };
+    for (const pide of [1, CON_LUZ]) {
+      const anchos = Array.from({ length: 6 }, () => {
+        const { crece, cajas } = nombresEncendidos([{ p: gente[1] as Cabeza, ...aSuTamano(tx, angosta), renglones: 1 }], gente, { letra: LETRA, pide, sw: SW, aire: AIRE });
+        tx.scale.set((cajas[0]?.entero ? 1 : angosta) * crece, crece);
+        return tx.width;
+      });
+      expect(new Set(anchos.map((a) => a.toFixed(6))).size, `${pide}`).toBe(1);
+      expect(anchos[0]).toBeGreaterThanOrEqual(72);
+      expect(aSuTamano(tx, angosta)).toEqual({ ancho: 72 * angosta, entero: 72 });
+    }
+  });
+
   it("dos vecinas premiadas no se pisan, van iguales y nunca más chicas que las demás", () => {
     for (const pide of [CON_LUZ, SE_QUEDO]) for (const [ancho, quienes] of [[60, [1, 2]], [87, [1, 2]], [87, [0, 1, 2, 3]], [60, [0, 3]], [87, [2, 3, 6, 7]]] as const) {
       const { crece, cajas } = poner(gradas(200), [...quienes], pide, ancho);
@@ -257,9 +286,12 @@ describe("dónde va el cartelito", () => {
 
 describe("cuándo se nombra al que señala la flecha", () => {
   it("a dos gajos y medio por segundo o menos cada uno dura al menos 0,4 s, y a más no", () => {
-    expect(seNombraAlQueSenala(2.5)).toBe(true);
-    expect(seNombraAlQueSenala(1.5)).toBe(true);
-    expect(seNombraAlQueSenala(2.51)).toBe(false);
-    expect(seNombraAlQueSenala(3)).toBe(false);
+    expect(seNombraAlQueSenala(2.5, true)).toBe(true);
+    expect(seNombraAlQueSenala(1.5, true)).toBe(true);
+    expect(seNombraAlQueSenala(2.51, true)).toBe(false);
+    expect(seNombraAlQueSenala(3, true)).toBe(false);
+  });
+  it("al arrancar, que también va lento, a nadie: recién cuando la rueda ya frena", () => {
+    for (const w of [0, 0.4, 2.5]) expect(seNombraAlQueSenala(w, false)).toBe(false);
   });
 });

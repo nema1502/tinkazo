@@ -32,7 +32,7 @@ import { enchufar3D, entradaBase } from "../tres/enchufe";
 import { decisivo as momentoDecisivo } from "./decisivo";
 import { HOLGURA_3D } from "./ganador-altura";
 import { CartelitosDeLaRuleta } from "./wheel-cartelitos";
-import { ANGOSTA, enSuBaranda, lugarDeLosNombres, nombreDeLosDemas, nombresDeLaGrada, nombresEncendidos, renglonesDeLaBaranda, seNombraAlQueSenala, CON_LUZ, SE_QUEDO, type Cabeza, type Caja as CajaDelCartel } from "./wheel-nombres";
+import { ANGOSTA, aSuTamano, enSuBaranda, lugarDeLosNombres, nombreDeLosDemas, nombresDeLaGrada, nombresEncendidos, renglonesDeLaBaranda, seNombraAlQueSenala, CON_LUZ, SE_QUEDO, type Cabeza, type Caja as CajaDelCartel } from "./wheel-nombres";
 import { SE_APAGA, T_TINC } from "./wheel-historia";
 import { ACERCA, ENTRA_EN, MIRA_ARRIBA, UNA_DESDE } from "./wheel-luz";
 import { ruedaParada } from "../tres/wheel-3d-plano"; // cuentas puras: no trae three.js
@@ -1606,7 +1606,7 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
     // entran: ahí, como en una pantalla ancha, el cartelito. Con grupos y varios premios los nombra la placa.
     if (G.alto && !grupos && tAll >= T_WIND && !nombresAbajo.length && !sinNombresAbajo) armarNombresAbajo(gente);
     // En la baranda el nombre de quien señala la flecha se enciende apenas la flecha pasa lenta, aunque la luz todavía no esté en una sola persona: si no, durante el arrastre queda uno más entre todos, sin distinguirse.
-    const enBaranda = nombresAbajo.length > 0, encendidas = (conLuz || (enBaranda && seNombraAlQueSenala(w))) && tAll < tCorona ? new Set(quienes.filter((i) => gente.has(i))) : new Set<number>();
+    const enBaranda = nombresAbajo.length > 0, encendidas = (conLuz || (enBaranda && seNombraAlQueSenala(w, tAll >= V.ti.brake))) && tAll < tCorona ? new Set(quienes.filter((i) => gente.has(i))) : new Set<number>();
     const centro = cam.toScreen(0, 0, S.sw(), S.sh()), R = cam.toScreen(G.R, 0, S.sw(), S.sh()).x - centro.x;
     const caja = (x: number, y: number, r: number): CajaDelCartel => ({ x0: x - r, x1: x + r, y0: y - r, y1: y + r });
     etiquetas.poner(
@@ -1627,10 +1627,8 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
     // El de quien tiene la luz va más grande y por encima de los demás, que se ven más tenues. Con la rueda ya quieta queda solo el suyo, y crece.
     // Con varios premios o varias flechas crecen lo que entra: dos vecinas no se pisan, y ninguno le tapa la cara a quien está adelante.
     const pide = trabada ? CON_LUZ + (SE_QUEDO - CON_LUZ) * Math.min(1, (tAll - V.ti.lock) / 0.25) : CON_LUZ, letra = letraMinima(G.u), renglones = (i: number): number => (nombresAbajo[i]?.text ?? "").split("\n").length;
-    nombresAbajo.forEach((tx, i) => {
-      if (tx.scale.y !== 1) tx.scale.set(angostas[i] as number, 1);
-    });
-    const conLuzEn = [...encendidas].filter((i) => nombresAbajo[i]), { crece, cajas } = nombresEncendidos(conLuzEn.map((i) => ({ p: gente.get(i) as Cabeza, ancho: (nombresAbajo[i] as Text).width, renglones: renglones(i) })), [...gente.values()], { letra, pide, sw: S.sw(), aire: 3 * G.u + 1 });
+    const miden = nombresAbajo.map((tx, i) => aSuTamano(tx, angostas[i] as number));
+    const conLuzEn = [...encendidas].filter((i) => nombresAbajo[i]), { crece, cajas } = nombresEncendidos(conLuzEn.map((i) => ({ p: gente.get(i) as Cabeza, ...(miden[i] as { ancho: number; entero: number }), renglones: renglones(i) })), [...gente.values()], { letra, pide, sw: S.sw(), aire: 3 * G.u + 1 });
     const demas = nombreDeLosDemas(conLuzEn.length > 0, tAll - V.ti.lock);
     nombresAbajo.forEach((tx, i) => {
       const p = gente.get(i), suCaja = cajas[conLuzEn.indexOf(i)];
@@ -1639,7 +1637,7 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
       const capa = suCaja ? nombresEncima : nombresDebajo;
       if (capa && tx.parent !== capa) capa.addChild(tx);
       if (suCaja) {
-        tx.scale.set((angostas[i] as number) * crece, crece);
+        tx.scale.set((suCaja.entero ? 1 : (angostas[i] as number)) * crece, crece);
         tx.position.set(suCaja.x, suCaja.y);
         tx.alpha = 1;
         resalte?.roundRect(suCaja.x0, suCaja.y0, suCaja.x1 - suCaja.x0, suCaja.y1 - suCaja.y0, 5 * G.u).fill(S.color(i)).stroke({ width: 2.5, color: INK });
