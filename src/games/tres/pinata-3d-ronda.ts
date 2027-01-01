@@ -5,8 +5,8 @@ import {
 import type { Clave } from "../../personajes/clave";
 import { clavesDeLasLineas } from "../../quien-es-quien";
 import {
-  ALTO, AL_COSTADO, AL_LADO, BAILE, BANCA, DE_PEGAR, DESPUES_DE_PEGAR, MISTURA, PARADA, REMOLINO, TOPE_AL_FRENTE, Viaje, aLasManos, alFrente, alMedio, cambioDePalo, dejarElMedio, clamp, enElAire, enElBaile, enElRemolino, estrellaAlEntrar, gestoDeMistura, papelEnElAire, repartir, siguienteEspera, suave,
-  type Lugar, type Punto,
+  ALTO, AL_COSTADO, AL_LADO, BAILE, BANCA, DE_PEGAR, DESPUES_DE_PEGAR, MISTURA, PARADA, REMOLINO, TOPE_AL_FRENTE, Viaje, aLasManos, alFrente, alMedio, cambioDePalo, dejarElMedio, clamp, enElAire, enElBaile, enElRemolino, estrellaAlEntrar, gestoDeMistura, hayTiempoDeRelevo, papelEnElAire, puntasDelRelevo, relevosDe, repartir, siguienteEspera, suave, RELEVO,
+  type Anda, type Lugar, type Punto, type Relevo,
 } from "../pixi/pinata-ronda";
 import { PASE, conElPalo, type Pase } from "../pixi/pinata-plan";
 import { EN_PENUMBRA } from "../pixi/salida";
@@ -29,6 +29,9 @@ import type { EntradaPinata } from "./pinata-3d-tipos";
  * con su lugar. Las últimas personas salen al frente, y cuando la piñata se abre
  * corren al medio: ahí bajan las estrellas y el último dulce.
  *
+ * En una pantalla parada no entra toda la gente. Quien ya tiene su dulce baja de un salto y se va corriendo con él, y recién entonces entra quien esperaba su
+ * lugar (`relevar`). La cantidad de gente no cambia: nadie desaparece ni aparece de golpe.
+ *
  * Todo sale de la hora del juego y de las cuentas puras de `pixi/pinata-ronda.ts`, en unidades del patio. Nada se acumula: a la misma hora,
  * el mismo cuadro. En la calidad baja y en la mínima, quien solo espera puede ir un instante atrás (`RITMO`). Acá no se sabe quién gana: para quién es cada estrella lo dice el 2D cuando ya baja a sus manos.
  */
@@ -46,6 +49,10 @@ const SE_ARMO = new WeakMap<readonly string[], Nivel3D>();
  * entraban si el patio se armaba así. Quien salta, corre, pega o tiene una luz se mueve en cada cuadro, y las de adelante, también al festejar.
  */
 const RITMO = { baja: [[Infinity, 8, Infinity], [10, 5, 15]], minima: [[12, 4, Infinity], [6, 3, 12]] } as const;
+/** A cuántas de las que siguen para entrar en una pantalla parada se las deja listas, para que ninguna se moldee al entrar. */
+const SE_PREPARAN = 40;
+/** Cuántas personas de las que van a entrar comparten una malla. */
+const EN_UN_BLOQUE = 4;
 /** Cuántas de adelante van con todo el detalle. */
 const DE_CERCA = 14;
 /** Un dulce sin atajar es de papel crema, igual para todos. */
@@ -99,6 +106,8 @@ interface Muneco { sala: Gente; j: number; lugar: Lugar | null; raiz: boolean }
 interface EnMarcha extends Pase { lugar: Lugar | null; deAtras: boolean; viene: Viaje; vuelve: Viaje }
 /** Si alguien pega desde atrás de la piñata, por lo que alcanza su palo: quien lo agarra con la otra mano se para delante. */
 const DE_ATRAS = 15;
+/** A qué escala se cuenta a quien pasa el palo, que es más grande y sigue a la piñata: con un poco de aire. */
+const AL_PASAR = 2.5;
 /** Quien sale de la escena queda así: sin tamaño y lejos. */
 const guardar = (m: Muneco): void => {
   if (m.raiz) m.sala.malla.visible = false;
@@ -206,16 +215,20 @@ export function crearRonda(c: Ctx, patio: Group, sigue = false): Ronda {
   let bancas: Mesh | null = null, claves: Clave[] = [], nombres: readonly string[] | null = null, armada = "", seArmo: Nivel3D = "alta", detalle: Nivel3D = "alta", sentados: number[] = [], conTodas = false, publico: Gente | null = null, entran: Gente | null = null;
   /** Quienes pegan en algún momento, cada quien con su malla, y de los pies a la punta del palo en el golpe, con escala 1: de ahí sale dónde se para. */
   let pegan = new Map<number, { sala: Gente; alcance: Vector3 }>();
-  /** Los lugares de la ronda y quién los ocupa: cuando alguien ataja su dulce, su lugar pasa a quien todavía espera. */
-  let puestos: { lugar: Lugar; quien: number; fijo?: boolean }[] = [], baseArmada = "", ultimoPuesto = -1;
-  const ocupados = new Set<number>();
   const gente = new Map<number, Muneco>(), adonde = new Map<number, Punto & { arriba: number; fila: number }>(), dorados = new Set<number>(), sacados = new Set<number>();
   /** A qué hora se movió por última vez cada quien, quiénes descansan en este cuadro, y dónde quedó el dulce de cada quien. */
   const movidos = new Map<number, number>(), descansan = new Set<number>(), enMano = new Map<number, Matrix4>();
+  /** En una pantalla parada: quién está en cada lugar y desde cuándo puede dejarlo, quiénes ya tuvieron el suyo, los relevos ya decididos, y quién fue la última en entrar. */
+  let asientos: { quien: number; lugar: Lugar; desde: number }[] = [], entro = -1;
+  const pasaron = new Set<number>(), relevos: (Relevo & { sale: number; entra: number; lugar: Lugar })[] = [];
+  /** A qué hora cae el dulce de cada quien (`caidas`). */
+  let caen = new Map<number, number>();
+  /** Quienes entran van en mallas de a varias, hechas recién cuando hacen falta: una por persona eran demasiados dibujos por cuadro para un celular. */
+  let bloques: { sala: Gente; quienes: readonly number[] }[] = [];
   let tarima: Punto | null = null, corridos: Map<number, Viaje> | null = null, enElHueco = false, frente: Map<number, Viaje> | null = null, medio: { viajes: Map<number, Viaje>; esc: number } | null = null, retiro: Viaje | null = null, pases: EnMarcha[] = [];
   // En la escena fija con `?gente=0`, el patio solo: es la imagen del mundo sin WebGL, donde las personas se paran después (`scripts/capturas-mundo.mjs`).
   const url = new URLSearchParams(typeof location === "undefined" ? "" : location.search), sola = url.has("pose") && url.get("gente") === "0";
-  const salas = (): (Gente | null)[] => [publico, entran, ...[...pegan.values()].map((p) => p.sala)], soltar = (): void => salas().forEach((s) => s?.destruir());
+  const salas = (): (Gente | null)[] => [publico, entran, ...bloques.map((b) => b.sala), ...[...pegan.values()].map((p) => p.sala)], soltar = (): void => salas().forEach((s) => s?.destruir());
   const palo = B.add(crearPalo(LARGO_DEL_PALO)), venda = B.add(crearVenda(0xd81f45)), enLaCara = new Group();
   enLaCara.add(venda.malla);
   palo.malla.userData.que = "palo";
@@ -252,6 +265,23 @@ export function crearRonda(c: Ctx, patio: Group, sigue = false): Ronda {
     previstas.push([quienes, detalle]);
     miradas = null;
   };
+  /** A quiénes de las que van a entrar ya se dejó listas. */
+  const preparadas = new Set<number>();
+  /**
+   * Deja listas a las que siguen en la lista después de `desde`, como las elige `relevar`: las que `puede` entrar. Con mucha gente, a buena parte de las primeras les cae su
+   * dulce antes de que les toque, y las que entran están más lejos. Va otra vez cada vez que entra un bloque.
+   */
+  const preparar = (desde: number, puede: (i: number) => boolean): void => {
+    const van = new Set<number>();
+    for (let i = desde; van.size < SE_PREPARAN; van.add(i)) if ((i = siguienteEspera((q) => puede(q) && !van.has(q), claves.length, i)) < 0) break;
+    const nuevas = [...van].filter((i) => !preparadas.has(i));
+    for (const i of nuevas) preparadas.add(i);
+    if (nuevas.length) for (const con of conTodas ? (["lejos", "muylejos"] as const) : (["muylejos"] as const)) {
+      // Se suman a lo que falta, sin volver a mirar a todas.
+      previstas.push([nuevas, con]);
+      if (miradas) piezas.push(...piezasQueFaltan(nuevas.map((i) => claves[i] as Clave), con));
+    }
+  };
   const adelantar = (): void => {
     // Los puntos son otros cuando llegan las formas propias de alguien: ahí se mira otra vez, porque sus piezas también son otras.
     const puntos = publico?.malla.geometry.getAttribute("position");
@@ -267,60 +297,16 @@ export function crearRonda(c: Ctx, patio: Group, sigue = false): Ronda {
     movidos.clear();
     sentados.forEach((_, j) => publico?.acercar(j, detalleDe(j)));
     // Quienes pegan y quienes entraron tarde, también.
-    if (justo()) for (const s of salas()) if (s !== publico) for (let j = 0; j < (s?.cuantos ?? 0); j++) s?.acercar(j, "lejos");
+    if (justo()) for (const s of salas()) if (s !== publico && !bloques.some((b) => b.sala === s)) for (let j = 0; j < (s?.cuantos ?? 0); j++) s?.acercar(j, "lejos");
+    for (const b of bloques) b.quienes.forEach((i, j) => b.sala.acercar(j, detalleDelRelevo(i)));
   };
-  /** Vuelve a armar solo la ronda del público, con los mismos lugares y quienes los ocupan ahora. */
-  const rehacerPublico = (): void => {
-    const antes = publico, activos = puestos.filter((p) => p.quien >= 0);
-    for (const [i, m] of [...gente]) if (m.sala === antes) {
-      gente.delete(i);
-      adonde.delete(i);
-    }
-    if (!activos.length) {
-      publico = null;
-      antes?.destruir();
-      return;
-    }
-    const sala = (publico = crearGente((sentados = activos.map((p) => p.quien)).map((i) => claves[i] as Clave), { distancia: detalleDe, cambia: true }));
-    sala.malla.name = "gente";
-    grupo.add(sala.malla);
-    movidos.clear();
-    activos.forEach((p, j) => gente.set(p.quien, { sala, j, lugar: p.lugar, raiz: false }));
-    antes?.destruir();
-  };
-  /** Quien ya atajó su dulce deja su lugar para quien todavía espera, sin cambiar quién gana ni las horas. */
-  const rotar = (e: EntradaPinata): void => {
-    if (e.rotura >= 0) return;
-    const r = e.ronda, t = e.t, n = r.nombres.length;
-    for (const p of puestos) {
-      if (p.quien < 0) continue;
-      const m = gente.get(p.quien);
-      if (!m || m.sala !== publico) p.quien = -1;
-    }
-    const esperan = new Set<number>();
-    for (let i = 0; i < n; i++) if (!ocupados.has(i) && !gente.has(i) && (r.sale[i] ?? -1) < 0 && (r.llega[i] ?? -1) < 0) esperan.add(i);
-    let cambio = false;
-    for (const p of puestos) {
-      if (p.quien < 0 || p.fijo) continue;
-      const i = p.quien, llega = r.llega[i] ?? -1;
-      // Se queda con el dulce en las manos un instante, y enseguida su lugar pasa a quien espera.
-      if (llega < 0 || t < llega + 0.35) continue;
-      const rep = siguienteEspera(esperan, n, ultimoPuesto >= 0 ? ultimoPuesto : i);
-      if (rep < 0) {
-        p.fijo = true;
-        continue;
-      }
-      esperan.delete(rep);
-      ocupados.add(rep);
-      ultimoPuesto = rep;
-      p.quien = rep;
-      cambio = true;
-    }
-    if (cambio) rehacerPublico();
+  /** Con cuánto detalle va quien entró en un relevo: en las gradas se ve chico. Si corre al medio se ve grande, igual que quien estaba desde el principio (`detalleDe`). */
+  const detalleDelRelevo = (i: number): Distancia => {
+    const nivel = motor.ajustes.nivel, alMedio = !!medio?.viajes.has(i);
+    return alMedio && !justo() ? "cerca" : nivel === "minima" && !alMedio ? "muylejos" : "lejos";
   };
   const armar = (e: EntradaPinata): void => {
     const r = e.ronda, parada = e.w < e.h, nivel = motor.ajustes.nivel, nueva = `${parada}|${r.pega}|${(r.pases ?? []).map((p) => p.a).join()}`;
-    const reiniciar = nombres !== r.nombres || `${parada}` !== baseArmada;
     if (nombres !== r.nombres) {
       nombres = r.nombres;
       seArmo = (sigue && SE_ARMO.get(nombres)) || nivel;
@@ -333,13 +319,6 @@ export function crearRonda(c: Ctx, patio: Group, sigue = false): Ronda {
       return;
     }
     armada = nueva;
-    baseArmada = `${parada}`;
-    if (reiniciar) {
-      puestos = [...repartir(claves.length, r.pega, parada, SE_VEN[seArmo][parada ? 1 : 0])].map(([i, lugar]) => ({ lugar, quien: i }));
-      ocupados.clear();
-      for (const p of puestos) ocupados.add(p.quien);
-      ultimoPuesto = -1;
-    }
     bancas?.geometry.dispose();
     bancas?.removeFromParent();
     bancas = new Mesh(B.add(moldeDeBancas(tema, parada).geometria()), matBancas);
@@ -350,6 +329,8 @@ export function crearRonda(c: Ctx, patio: Group, sigue = false): Ronda {
     enLaCara.removeFromParent();
     // Se sueltan al final, con la gente nueva ya armada: así los moldes de cada quien no se hacen otra vez en el medio del show.
     const deAntes = salas();
+    relevos.length = 0;
+    bloques = [];
     publico = entran = frente = medio = retiro = corridos = null;
     enElHueco = false;
     pegan = new Map();
@@ -360,20 +341,32 @@ export function crearRonda(c: Ctx, patio: Group, sigue = false): Ronda {
     movidos.clear();
     dorados.clear();
     buscaba = false;
-    const activos = puestos.filter((p) => p.quien >= 0);
-    sentados = activos.map((p) => p.quien);
+    const lugares = [...repartir(claves.length, r.pega, parada, SE_VEN[seArmo][parada ? 1 : 0])];
+    sentados = lugares.map(([i]) => i);
+    asientos = parada ? lugares.map(([quien, lugar]) => ({ quien, lugar, desde: 0 })) : [];
+    entro = -1;
+    caen = new Map((r.caidas ?? []).map((c) => [c.quien, c.at]));
+    pasaron.clear();
+    for (const i of [r.pega, ...sentados]) pasaron.add(i);
     conTodas = nivel !== "minima";
     [previstas, piezas] = [[], []];
-    if (activos.length) {
+    preparadas.clear();
+    if (lugares.length) {
       const sala = (publico = crearGente(sentados.map((i) => claves[i] as Clave), { distancia: detalleDe, cambia: true }));
       sala.malla.name = "gente";
       grupo.add(sala.malla);
-      activos.forEach((p, j) => gente.set(p.quien, { sala, j, lugar: p.lugar, raiz: false }));
+      lugares.forEach(([i, lugar], j) => gente.set(i, { sala, j, lugar, raiz: false }));
     }
     // Quien va a pegar más adelante ya está hecho, y hasta su turno se lo ve en su lugar, con los demás.
     const conPalo = [r.pega, ...(r.pases ?? []).map((p) => p.a)];
     if (!justo()) prever([...conPalo, ...(nivel === "alta" ? sentados.slice(0, DE_CERCA) : [])], "lejos");
     if (conTodas) prever(sentados, "muylejos");
+    // En una pantalla parada, también quienes van a entrar cuando otra persona les deje su lugar.
+    if (parada) {
+      // La primera en entrar lo hace después de que alguien atajó y se fue.
+      const desde = Math.min(Infinity, ...caen.values()) + RELEVO.festeja + RELEVO.todo;
+      preparar(-1, (i) => !pasaron.has(i) && !((caen.get(i) ?? Infinity) < desde));
+    }
     for (const i of conPalo) {
       const suya = crearGente([claves[i] as Clave], deCerca()), alcance = new Vector3();
       suya.malla.rotation.order = "YXZ";
@@ -409,6 +402,7 @@ export function crearRonda(c: Ctx, patio: Group, sigue = false): Ronda {
       const m = gente.get(i);
       movidos.delete(i);
       if (m && m.sala === publico) m.sala.acercar(m.j, detalleDe(m.j));
+      else if (m && relevos.some((x) => x.entra === i)) m.sala.acercar(m.j, detalleDelRelevo(i));
     }
   };
 
@@ -416,6 +410,11 @@ export function crearRonda(c: Ctx, patio: Group, sigue = false): Ronda {
   const lugarDe = (i: number, t: number): Aca | null => {
     const m = gente.get(i), v = medio?.viajes.get(i), f = frente?.get(i), l = m?.lugar;
     let a: Aca | null = l ? quieta(l) : m?.raiz && i === pega ? pegaEn : null;
+    for (const x of relevos) {
+      // Quien se va con su dulce, hasta que salió de la pantalla, y quien entra a su lugar, desde que aparece por el costado.
+      if (x.sale === i && t >= x.va.desde) a = t < x.va.desde + x.va.dura ? enViaje(x.va, t, quieta(x.lugar).giro, Math.sign(x.lugar.x) * 1.2, x.lugar.esc, x.lugar.esc) : null;
+      if (x.entra === i && t < x.viene.desde + x.viene.dura) a = t >= x.viene.desde ? enViaje(x.viene, t, -Math.sign(x.lugar.x) * 1.2, quieta(x.lugar).giro, x.lugar.esc, x.lugar.esc) : null;
+    }
     for (const p of pases) {
       if (p.a === i && t >= p.at && t < p.at + PASE.arrima) {
         // Llega al lado, toma el palo y se arrima.
@@ -452,6 +451,71 @@ export function crearRonda(c: Ctx, patio: Group, sigue = false): Ronda {
       if (e.t >= p.at + PASE.da && deja) deja.lugar = pases.find((x) => x.a === p.a)?.lugar ?? null;
     }
     pega = conElPalo(e.ronda.pega, e.ronda.pases ?? [], e.t);
+  };
+
+  /** La malla de quien va a entrar y de las que le siguen en la lista, que todavía no se ven. */
+  const otroBloque = (primera: number, esperan: (i: number) => boolean): (typeof bloques)[number] => {
+    const quienes = [primera];
+    while (quienes.length < EN_UN_BLOQUE) {
+      const i = siguienteEspera((q) => esperan(q) && !quienes.includes(q) && !bloques.some((b) => b.quienes.includes(q)), claves.length, quienes.at(-1) as number);
+      if (i < 0) break;
+      quienes.push(i);
+    }
+    const sala = crearGente(quienes.map((i) => claves[i] as Clave), { distancia: (j) => detalleDelRelevo(quienes[j] as number), cambia: true }), b = { sala, quienes };
+    grupo.add(sala.malla);
+    quienes.forEach((_, j) => guardar({ sala, j, lugar: null, raiz: false }));
+    bloques.push(b);
+    preparar(quienes.at(-1) as number, (q) => esperan(q) && !bloques.some((x) => x.quienes.includes(q)));
+    return b;
+  };
+  /**
+   * En una pantalla parada, el lugar de quien ya tiene su dulce pasa a quien todavía espera, siguiendo la lista. Se decide a su hora y con lo que se sabía a esa
+   * hora: si la vista se arma otra vez en el medio del show (gira la pantalla, se pierde la placa), salen los mismos relevos. No mira quién gana, que acá no se sabe.
+   */
+  const relevar = (e: EntradaPinata): void => {
+    const r = e.ronda, turnos = r.pases ?? [], fin = Math.min(e.rotura >= 0 ? e.t - e.rotura : Infinity, r.faltan ? r.desde : Infinity);
+    if (!asientos.length || pasaron.size >= claves.length) return;
+    /** A qué hora puede dejar su lugar quien está en él. El de quien se fue a pegar es de quien le dio el palo, que se queda. */
+    const libre = (a: (typeof asientos)[number]): number => {
+      const llega = r.llega[a.quien] ?? -1, en = llega < 0 ? Infinity : Math.max(a.desde, llega + RELEVO.festeja);
+      return turnos.some((p) => p.a === a.quien && p.at <= en) ? Infinity : en;
+    };
+    for (;;) {
+      const a = asientos.reduce<(typeof asientos)[number] | null>((q, x) => (libre(x) < (q ? libre(q) : Infinity) ? x : q), null), en = a ? libre(a) : Infinity;
+      if (!a || en > e.t || en >= fin) return;
+      const faltaba = (i: number): boolean => (r.sale[i] ?? -1) < 0 || (r.sale[i] as number) > en;
+      if (!hayTiempoDeRelevo(claves.reduce((q, _, i) => q + +faltaba(i), 0), r.estrellas, claves.length)) return;
+      // Las que pueden irse casi a la misma hora y por el mismo costado van juntas.
+      const juntas = asientos.filter((x) => Math.sign(x.lugar.x) === Math.sign(a.lugar.x) && libre(x) <= en + RELEVO.juntas).sort((x, y) => libre(x) - libre(y));
+      // Ni quien ya salió, ni quien ya está adentro, ni a quien le cae su dulce o tiene que ir a pegar antes de haber llegado.
+      const puede = (q: number): boolean => !pasaron.has(q) && faltaba(q) && !((caen.get(q) ?? Infinity) < en + RELEVO.todo);
+      let ultima = entro;
+      const entran: number[] = [];
+      for (const _ of juntas) {
+        const i = siguienteEspera((q) => puede(q) && !entran.includes(q) && !turnos.some((p) => p.a === q && p.at < en + RELEVO.todo), claves.length, ultima);
+        if (i >= 0) entran.push((ultima = i));
+      }
+      if (!entran.length) return;
+      const salen = juntas.slice(0, entran.length), suLugar = (i: number): Lugar | null => asientos.find((x) => x.quien === i)?.lugar ?? null, andan: Anda[] = [
+        ...relevos.flatMap((x) => [x.va, x.viene].map((v) => ({ v, esc: x.lugar.esc, desde: v.desde, hasta: v.desde + v.dura }))),
+        ...turnos.filter((p) => p.at < en + RELEVO.todo && p.at + PASE.enSuLugar > en).flatMap((p) => {
+          const { viene, vuelve } = cambioDePalo(suLugar(p.a), true, p.at, PASE, suDuena(p.de).alcance.z > DE_ATRAS);
+          return [viene, vuelve].map((v) => ({ v, esc: AL_PASAR, desde: p.at, hasta: p.at + PASE.enSuLugar }));
+        }),
+      ], hechos = relevosDe(salen.map((x) => ({ lugar: x.lugar, desde: libre(x) })), en, andan, puntasDelRelevo(e.w / e.mundo.k, e.h / e.mundo.k));
+      for (const [k, x] of salen.entries()) {
+        const h = hechos[k];
+        if (!h) {
+          x.desde = Math.max(libre(x), en) + RELEVO.otraVez;
+          continue;
+        }
+        const entra = entran.shift() as number, b = bloques.find((q) => q.quienes.includes(entra)) ?? otroBloque(entra, puede);
+        relevos.push({ ...h, sale: x.quien, entra, lugar: x.lugar });
+        gente.set(entra, { sala: b.sala, j: b.quienes.indexOf(entra), lugar: x.lugar, raiz: false });
+        pasaron.add((entro = entra));
+        Object.assign(x, { quien: entra, desde: h.viene.desde + h.viene.dura + RELEVO.festeja });
+      }
+    }
   };
 
   /** Arma los viajes de las últimas personas, una vez cada uno: cuando ya se sabe quiénes son, y cuando la piñata se abre. */
@@ -626,7 +690,7 @@ export function crearRonda(c: Ctx, patio: Group, sigue = false): Ronda {
       if (pose === "pega") pose = "quieto";
       cambia("corre", aca.corre);
       // Corre con su dulce contra el pecho.
-      if (dio !== undefined) como = { ...como, arriba: "sostiene" };
+      if (dio !== undefined || (llega >= 0 && t >= llega)) como = { ...como, arriba: "sostiene" };
     }
     if (m.raiz) {
       V.set(...mira).applyMatrix4(N.copy(m.sala.malla.matrix).invert());
@@ -642,13 +706,15 @@ export function crearRonda(c: Ctx, patio: Group, sigue = false): Ronda {
   /** Si en este cuadro alguien puede quedarse como estaba: en lo justo y con gente de más, quien está en su lugar sin nada que atajar (`RITMO`). */
   const descansa = (e: EntradaPinata, i: number, m: Muneco, aca: Aca): boolean => {
     const nivel = motor.ajustes.nivel, r = e.ronda, t = e.t, antes = movidos.get(i), llega = r.llega[i] ?? -1, ya = t - llega;
-    if ((nivel !== "baja" && nivel !== "minima") || m.sala !== publico || !aca.enSuSitio || antes === undefined || t <= antes) return false;
+    // Quien entró por relevo va en otra malla, y descansa igual que quien le dejó el lugar.
+    const puesto = m.sala === publico ? m.j : bloques.some((b) => b.sala === m.sala) ? asientos.findIndex((x) => x.quien === i) : -1;
+    if ((nivel !== "baja" && nivel !== "minima") || puesto < 0 || !aca.enSuSitio || antes === undefined || t <= antes) return false;
     if ((llega >= 0 && ya > -0.6 && ya < 0.7) || r.asoma?.quien === i || r.luces.some((l) => l.para === i) || r.pases?.some((p) => p.a === i && t > p.at)) return false;
     // Si el patio se armó con esta calidad, o la lista es corta, no hay a quién hacerle lugar.
     const caben = SE_VEN[nivel][parado ? 1 : 0];
     if (sentados.length <= caben) return false;
     // Cada quien a su hora, para que no se muevan todos en el mismo cuadro.
-    const ritmo = RITMO[nivel][m.j < caben ? 0 : 1][e.corona >= 0 ? 2 : llega >= 0 && ya > 0 ? 1 : 0], fase = hash(i, 607);
+    const ritmo = RITMO[nivel][puesto < caben ? 0 : 1][e.corona >= 0 ? 2 : llega >= 0 && ya > 0 ? 1 : 0], fase = hash(i, 607);
     return ritmo < Infinity && Math.floor(t * ritmo + fase) === Math.floor(antes * ritmo + fase);
   };
   /** Pone la malla entera de alguien donde va, y recostada si está pegando. */
@@ -762,8 +828,8 @@ export function crearRonda(c: Ctx, patio: Group, sigue = false): Ronda {
       const { alto, bajo } = alturas(parada), L = r.luces.length, medioDeLaRonda: Punto = { x: 0, y: e.rotura < 0 ? pin.y : enElBaile(0, 1, e.rotura, pin, alto, bajo).y, z: 50 };
 
       /* ---- la gente ---- */
+      relevar(e);
       ponerQuienPega(e, pin, R, medioDeLaRonda);
-      rotar(e);
       despejar(e);
       descansan.clear();
       for (const [i, m] of gente) {
@@ -786,6 +852,8 @@ export function crearRonda(c: Ctx, patio: Group, sigue = false): Ronda {
         const chica = 1 / (1 + Math.max(0, aca.y - suelo) / 90);
         alPiso(sombras, aca.x, suelo + 1, aca.z + 2, 21 * aca.esc * chica, 13 * aca.esc * chica);
       }
+      // De una malla en la que ya se fueron todas, o todavía no entró nadie, no se dibuja nada.
+      for (const b of bloques) b.sala.malla.visible = b.quienes.some((i) => adonde.has(i) && gente.get(i)?.sala === b.sala);
       pasarPalo(e);
       if (sola) {
         for (const s of salas()) if (s) s.malla.visible = false;
@@ -810,11 +878,15 @@ export function crearRonda(c: Ctx, patio: Group, sigue = false): Ronda {
         const sale = r.sale[i] ?? -1;
         if (sale < 0 || t < sale || sacados.has(i)) continue;
         const llega = r.llega[i] ?? sale, m = gente.get(i), k = (t - sale) / Math.max(1e-3, llega - sale);
-        if (!m) {
+        // Quien todavía no había entrado cuando le cayó no tiene manos donde ponerlo: el suyo también va hacia la sala.
+        if (!m || (relevos.some((x) => x.entra === i && sale < x.viene.desde) && (k < 1 || !adonde.has(i)))) {
           if (k < 1 && (entero || i % 2)) dulce(suelto(enElAire(boca(pin, R, 0, i), aLaSala(i, parada), k, 120), t * 7 + i, DULCE));
           continue;
         }
-        const aca = adonde.get(i), color = r.colores[i] ?? DORADO, esc = m.lugar?.esc ?? pegaEn.esc;
+        const aca = adonde.get(i), color = r.colores[i] ?? DORADO;
+        // Ya se fue, y se llevó su dulce.
+        if (!aca && relevos.some((x) => x.sale === i)) continue;
+        const esc = m.lugar?.esc ?? pegaEn.esc;
         V.setFromMatrixPosition(enLasManos(m, e, i, N));
         const mano = { x: V.x, y: V.y, z: V.z };
         if (k < 1) {

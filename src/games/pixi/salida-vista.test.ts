@@ -103,6 +103,24 @@ describe("la vista de una salida", () => {
     expect(enteras).toBeGreaterThan(200);
   });
 
+  it("si en el camino hay algo que se tiene que leer, la ficha se apaga donde está, sin irse hacia su persona", () => {
+    const camino = (seApagaAhi?: () => boolean): { corre: number; alfa: number } => {
+      const de = nueva(), ys: number[] = [], quien = salen[0] as Sale;
+      hechas.length = 0;
+      let alfa = 1;
+      for (let t = 2.4; t < quien.at + quien.llega + 0.25; t += 0.02) {
+        de.cuadro({ t, salen: [quien], conFicha: new Set([0]), donde, luz: () => ({ x: 30, y: 60, d: 10 }), zona: { x0: 8, y0: 8, x1: 382, y1: 780 }, contador: { x: 10, y: 10, w: 200, h: 60 }, cuida: () => [], ...(seApagaAhi ? { seApagaAhi } : {}) });
+        const f = hechas[0] as unknown as { position: { y: number }; alpha: number };
+        if (t > 2.6) ys.push(f.position.y);
+        alfa = f.alpha;
+      }
+      return { corre: Math.max(...ys) - Math.min(...ys), alfa };
+    };
+    expect(camino().corre).toBeGreaterThan(5);
+    expect(camino(() => true).corre).toBeLessThan(0.01);
+    expect(camino(() => true).alfa).toBeLessThan(0.3);
+  });
+
   it("al girar el celular las fichas se hacen de nuevo, del tamaño de esa pantalla, y las de antes se sueltan", () => {
     for (let t = 0; t < 3; t += 0.033) cuadro(t);
     const antes = [...hechas] as unknown as { destroyed: boolean }[];

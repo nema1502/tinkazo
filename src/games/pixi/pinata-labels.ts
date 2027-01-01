@@ -3,6 +3,8 @@
  * Every label is a rectangle whose (x, y) is its TOP-LEFT corner in screen pixels.
  */
 
+import { palabras, type Formas } from "../nombres";
+
 export interface Rect { x: number; y: number; w: number; h: number }
 /** `rings`: how far it may be moved, when far from its owner is worse than not at all. */
 export interface LabelItem extends Rect { id: number; priority: number; ignoreBlocked?: boolean; rings?: number }
@@ -13,7 +15,7 @@ export interface Placed { id: number; x: number; y: number }
 const MAX_RINGS = 12;
 const FALLBACK_RINGS = 3;
 /** Hard cap on labels processed per call; lower priorities beyond it are dropped. */
-export const MAX_LABEL_ITEMS = 64;
+export const MAX_LABEL_ITEMS = 40;
 
 const fin = (v: number, fallback = 0): number => (Number.isFinite(v) ? v : fallback);
 const size = (v: number): number => Math.max(0, fin(v));
@@ -103,4 +105,33 @@ export function capRecent(items: { id: number; seq: number }[], max: number): { 
   const m = Math.max(0, Math.floor(fin(max)));
   const sorted = [...items].sort((a, b) => b.seq - a.seq || a.id - b.id);
   return { shown: sorted.slice(0, m).map((x) => x.id), more: Math.max(0, sorted.length - m) };
+}
+
+/** Cuántos nombres hay como mucho en el piso de una pantalla parada, en tres columnas: con más renglones taparían a la gente. */
+export const EN_EL_PISO = 15;
+/** Cuántos lugares hay en el piso, entre los `pies` de la gente y el `fondo`, con renglones de `alto`: siempre uno, y renglones enteros. */
+export const lugaresEnElPiso = (pies: number, fondo: number, alto: number): number => Math.min(EN_EL_PISO, 3 * Math.max(1, Math.floor((fondo - pies) / Math.max(1, alto))));
+
+/**
+ * De los `lugares` del piso, cuántos quedan para quienes acaban de atajar cuando hay `esperan` personas que esperan sin verse: dos renglones. Uno solo si con eso
+ * entran todas las que esperan, o si en el piso no hay más de dos.
+ */
+export const paraQuienAtaja = (lugares: number, esperan: number): number => (lugares <= 6 || esperan <= lugares - 3 ? 3 : 6);
+
+/**
+ * Cómo va cada nombre en el piso cuando hay mucha gente, y cuántas columnas ocupa: con su apellido si entra, y si no o si lleva un número, con la inicial. Si
+ * tampoco entra, el nombre solo, cuando nadie más se llama así. Nunca se corta ni se achica más de lo que se lee: si no entra de ninguna forma en una columna,
+ * ocupa dos, y si no, el renglón. `cabe` prueba un texto con la letra más chica que se lee.
+ */
+export function nombresDelPiso(nombres: readonly string[], formas: readonly Formas[], cabe: (s: string, columnas: number) => boolean): { texto: string; columnas: number }[] {
+  const pila = nombres.map((s) => palabras(s)[0] ?? ""), cuantas = new Map<string, number>(), llano = (s: string): string => s.toLocaleLowerCase("es");
+  for (const p of pila) cuantas.set(llano(p), (cuantas.get(llano(p)) ?? 0) + 1);
+  return formas.map((f, i) => {
+    const solo = pila[i] as string, van = [...(/\s\d+$/.test(nombres[i] as string) ? [] : [f[2]]), f[1], ...(solo && cuantas.get(llano(solo)) === 1 ? [solo] : [])];
+    for (const columnas of [1, 2, 3]) {
+      const texto = van.find((s) => cabe(s, columnas));
+      if (texto) return { texto, columnas };
+    }
+    return { texto: van.at(-1) as string, columnas: 3 };
+  });
 }

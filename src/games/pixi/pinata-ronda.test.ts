@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   ALTO, AL_COSTADO, BAILE, BARRIDO, DESPUES_DE_PEGAR, EN_EL_HUECO, MEDIO, MIENTRAS_BAILAN, TOPE_AL_FRENTE, Viaje, aLasManos, acercaHasta, alFrente, alMedio, cadaCuanto, cambioDePalo, dejarElMedio, AL_LADO, DE_PEGAR, enElAire, enElBaile, enElMedio, enElRemolino, estrellaAlEntrar, gestoDeMistura, lugaresDe, luzDeAdentro, luzDelGolpe, papelEnElAire, quienesSeVen,
-  repartir, seTocan, siguienteEspera, suave, vueloDe, type Lugar, type Punto,
+  TOMA, hayTiempoDeRelevo, loQueSobra, puntasDelRelevo, relevosDe, repartir, RELEVO, seTocan, siguienteEspera, suave, vueloDe, type Anda, type Lugar, type Punto, zoomDeLosPalos,
 } from "./pinata-ronda";
-import { PASE } from "./pinata-plan";
+import { unidadDePantalla } from "./letra";
+import { PASE, calendarioDePalos, horasDelFinal, palosDeBase, turnosDePegar } from "./pinata-plan";
 
 /** Lo que una persona ocupa de costado: su cabeza, sin contar un gorro ancho ni los brazos abiertos. */
 const radio = (esc: number): number => MEDIO * esc * 0.95;
@@ -12,14 +13,15 @@ const PANTALLAS = [false, true];
 
 describe("dónde se para cada quien en la piñata", () => {
   it("cuando alguien ataja su dulce, su lugar pasa al siguiente que todavía espera, dando la vuelta a la lista", () => {
-    expect(siguienteEspera([0, 3, 5], 7, 0)).toBe(3);
-    expect(siguienteEspera([0, 3, 5], 7, 5)).toBe(0);
-    expect(siguienteEspera([0, 3, 5], 7, 6)).toBe(0);
-    expect(siguienteEspera([0, 3, 5], 7, 3)).toBe(5);
-    expect(siguienteEspera([], 7, 0)).toBe(-1);
-    expect(siguienteEspera([2], 7, 2)).toBe(2);
+    const sigue = (esperan: number[], desde: number): number => siguienteEspera((i) => esperan.includes(i), 7, desde);
+    expect(sigue([0, 3, 5], -1)).toBe(0);
+    expect(sigue([0, 3, 5], 0)).toBe(3);
+    expect(sigue([0, 3, 5], 5)).toBe(0);
+    expect(sigue([0, 3, 5], 6)).toBe(0);
+    expect(sigue([0, 3, 5], 3)).toBe(5);
+    expect(sigue([], 0)).toBe(-1);
+    expect(sigue([2], 2)).toBe(2);
   });
-
 
   it("hay lugar para sesenta y cuatro en una pantalla ancha y para dieciocho o más en una parada, y nadie se encima", () => {
     expect(lugaresDe(false).length).toBeGreaterThanOrEqual(64);
@@ -185,6 +187,78 @@ describe("el palo pasa de manos sin que nadie atraviese a nadie", () => {
       for (let t = 10; t < 12.8; t += 0.01) for (const [cual, v] of [["viene", viene], ["vuelve", vuelve]] as const) if (seTocan(v.a(t), 2.6, otra.a(t), 2.6)) r.anota(`toma ${a}, al frente ${b}: ${cual}, ${deja}`, t);
     }
     expect(r.largos()).toEqual([]);
+  });
+});
+
+describe("en una pantalla parada, quien ya tiene su dulce le deja el lugar a quien espera", () => {
+  const ls = lugaresDe(true), hasta = (v: Viaje): number => v.desde + v.dura, tramos = ({ va, viene }: { va: Viaje; viene: Viaje }, esc: number): Anda[] => [va, viene].map((v) => ({ v, esc, desde: v.desde, hasta: hasta(v) }));
+  const enPatio = (sw: number, sh: number): [w: number, h: number] => [sw / unidadDePantalla(sw, sh), sh / unidadDePantalla(sw, sh)], CELULAR = puntasDelRelevo(...enPatio(390, 844));
+  /** Si alguien parado en `p` no se ve ni en parte, con la cámara de los palos corrida hacia su lado todo lo que va. La piñata se mece hasta unas 130 unidades. */
+  const afuera = (p: Punto, w: number, h: number): boolean => [TOMA.siempre, TOMA.casi].every((t) => {
+    const zoom = zoomDeLosPalos(w, h, t.z);
+    return acercaHasta(Math.abs(p.x) - radio(1.6) - Math.min(130 * t.sigue, loQueSobra(w, h, zoom)), p.z, w, h) < zoom;
+  });
+
+  it("en un celular alto las puntas son las de siempre, y en una pantalla más ancha van más afuera", () => {
+    expect(CELULAR).toEqual({ va: 325, viene: 285 });
+    expect(puntasDelRelevo(...enPatio(360, 640))).toEqual({ va: 325, viene: 285 });
+    expect(puntasDelRelevo(...enPatio(768, 1024)).viene).toBeGreaterThan(330);
+  });
+
+  it.each([[390, 844], [320, 568], [375, 548], [768, 1024], [820, 1180], [700, 720]] as const)("en %i por %i, sale desde su lugar por su costado, después entra quien sigue, y ninguna toca a quienes esperan ni pisa donde barre la piñata", (sw, sh) => {
+    const [w, h] = enPatio(sw, sh);
+    ls.forEach((l, k) => {
+      const r = relevosDe([{ lugar: l, desde: 10 }], 10, [], puntasDelRelevo(w, h))[0];
+      if (!r) throw new Error(`desde ${k} no hay cómo`);
+      const { va, viene } = r, sale = va.a(hasta(va)), entra = viene.a(viene.desde), queda = viene.a(hasta(viene));
+      expect(va.a(va.desde)).toMatchObject({ x: l.x, y: l.y, z: l.z });
+      for (const p of [sale, entra]) {
+        expect(Math.sign(p.x)).toBe(Math.sign(l.x));
+        expect(afuera(p, w, h), `${k}: aparece y desaparece afuera de la pantalla`).toBe(true);
+      }
+      for (const c of ["x", "y", "z"] as const) expect(queda[c]).toBeCloseTo(l[c], 6);
+      expect(viene.desde).toBeGreaterThan(va.desde);
+      expect(hasta(viene)).toBeLessThanOrEqual(10 + RELEVO.todo + 1e-9);
+      for (const v of [va, viene]) for (let t = v.desde; t <= hasta(v); t += 0.01) {
+        const p = v.a(t);
+        ls.forEach((o, i) => o !== l && expect(seTocan(p, l.esc, o, o.esc), `desde ${k} toca a ${i}`).toBe(false));
+        expect(Math.abs(p.x) < BARRIDO.parada.x && Math.abs(p.z) < BARRIDO.parada.z, `desde ${k} pisa donde barre`).toBe(false);
+        expect(seTocan(va.a(t), l.esc, viene.a(t), l.esc) && t >= viene.desde && t <= hasta(va), `desde ${k} se tocan`).toBe(false);
+      }
+    });
+  });
+
+  it("si se van varias juntas, o alguien está pasando el palo, espera a que haya por dónde y nadie toca a nadie", () => {
+    let hechos = 0;
+    for (const deja of [true, false]) for (const [q, tomo] of [null, ...ls].entries()) for (let a = 0; a < ls.length; a++) {
+      const { viene, vuelve } = cambioDePalo(tomo, true, 9.6, PASE, deja), andan: Anda[] = [viene, vuelve].map((v) => ({ v, esc: 2.5, desde: 9.6, hasta: 9.6 + PASE.enSuLugar }));
+      // Las de un mismo costado salen juntas, y enseguida otras del otro.
+      for (const cuales of [[a, (a + 2) % ls.length, (a + 5) % ls.length], [(a + 6) % ls.length, (a + 11) % ls.length]]) {
+        const lado = Math.sign((ls[cuales[0] as number] as Lugar).x), salen = cuales.map((k) => ls[k] as Lugar).filter((l) => l !== tomo && Math.sign(l.x) === lado);
+        for (const [k, r] of relevosDe(salen.map((lugar, j) => ({ lugar, desde: 10 + 0.07 * j })), 10, andan, CELULAR).entries()) {
+          if (!r) continue;
+          hechos++;
+          expect(hasta(r.viene)).toBeLessThanOrEqual(10 + RELEVO.todo + 1e-9);
+          const esc = (salen[k] as Lugar).esc;
+          for (const x of tramos(r, esc)) for (let t = x.desde; t <= x.hasta; t += 0.013) for (const o of andan) if (t >= o.desde && t <= o.hasta) expect(seTocan(x.v.a(t), x.esc, o.v.a(t), o.esc), `${deja}, ${q}, ${a} a las ${t.toFixed(2)}`).toBe(false);
+          andan.push(...tramos(r, esc));
+        }
+      }
+    }
+    expect(hechos).toBeGreaterThan(1200);
+  });
+
+  it("ningún relevo que se puede empezar termina después de que se abre la piñata", () => {
+    for (const n of [20, 24, 40, 60, 120, 400, 2000]) for (const estrellas of [1, 3, 10]) for (const arco of ["susto", "remontada", "duelo", "tapada"]) {
+      const caen = n - estrellas - 1, nombres = Array.from({ length: n }, (_, i) => `Persona ${i}`), plan = turnosDePegar(n, nombres, calendarioDePalos(Array.from({ length: caen }, (_, i) => i), palosDeBase(n, caen, estrellas), arco === "remontada", 3));
+      const ultimo = plan.palos.at(-1)?.at ?? 0, { rotura } = horasDelFinal(ultimo, plan.fin, arco);
+      let quedan = n;
+      for (const [k, p] of plan.palos.entries()) {
+        quedan -= p.drop.length;
+        // Lo más tarde que puede empezar con esa gente: justo antes del palo que sigue.
+        if (hayTiempoDeRelevo(quedan, estrellas, n)) expect((plan.palos[k + 1]?.at ?? rotura) + RELEVO.todo, `${n}, ${estrellas}, ${arco}, palo ${k}`).toBeLessThanOrEqual(rotura);
+      }
+    }
   });
 });
 

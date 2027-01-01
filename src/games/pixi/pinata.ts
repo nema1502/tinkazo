@@ -4,18 +4,20 @@ import { paceFactor, setGameLength, type Beacon } from "../../state";
 import { beep, fanfare, note } from "../../sound";
 import { enOrden, writeStory } from "../drama";
 import { WINNER_HOLD, ease, winnersLabel } from "../overlay";
-import { planNombres } from "../nombres";
-import { capRecent, haciaAbajo, layoutLabels, type LabelItem, type Rect } from "./pinata-labels";
+import { nivelDeTodos, nombreEnCaja, planNombres } from "../nombres";
+import { EN_EL_PISO, capRecent, haciaAbajo, layoutLabels, lugaresEnElPiso, nombresDelPiso, paraQuienAtaja, type LabelItem, type Rect } from "./pinata-labels";
+import { BAJA, acomodarElPiso, libresEnElPiso, porDondeVa, sumarAlPiso, type EnElPiso } from "./pinata-piso";
 import { AL_FRENTE, AL_FRENTE_PARADA, ASOMADO, antesDelCartel, calendarioDePalos, conSuNombre, correnAlMedio, cuantasFaltan, horasDeLaPalabra, horasDelFinal, PASE, conElPalo, palosDeBase, quienPega, quienesCaen, turnoDelAsomo, turnosDePegar, type Pase } from "./pinata-plan";
-import { BAILE, LINGER, MEDIO, TOPE_DE_LA_OLA, acercaHasta, aLasManos, clamp, enElAire, enElBaile, enElMedio, repartir, vueloDe, suave, type Lugar, type Punto } from "./pinata-ronda";
+import { BAILE, MEDIO, TOMA, TOPE_DE_LA_OLA, acercaHasta, aLasManos, clamp, conTodaLaGente, enElAire, enElBaile, enElMedio, loQueSobra, piesEnLaToma, repartir, zoomDeLosPalos, vueloDe, suave, type Lugar, type Punto } from "./pinata-ronda";
 import { ASOMA_DESPUES, respuestasPinata } from "./pinata-nino";
 import { exponerNino } from "./nino";
-import { LATE, NOMBRE_SIN_COLOR, POCAS, TIEMPOS, aQuienMiran, apurar, caraDe, carasDeQuienesSiguen, conFicha, conHaz, laLuzQueMas, latido, luzDelContador, seVeElNombre, type EnLaPantalla, type Sale } from "./salida";
+import { LATE, NOMBRE_SIN_COLOR, POCAS, SE_VA, TIEMPOS, aQuienMiran, apurar, caraDe, carasDeQuienesSiguen, conFicha, conHaz, laLuzQueMas, latido, luzDelContador, seVeElNombre, terminaDe, type EnLaPantalla, type Sale } from "./salida";
 import { crearSalidas } from "./salida-vista";
 import { lugarDe } from "./kit/respuestas";
 import { pintarMarcas } from "./kit/marcador-vista";
 import { reservaDeMarcas, textoMarcador } from "./kit/marcador";
 import { LEGIBLE, escalaChipLegible } from "./letra";
+import { PALABRA } from "./palabra-sala";
 import { CHIP_SCALE, medidasContador, CREAM, INK, MONO, YELLOW, hash, mountPixi, type PixiStage } from "./stage";
 import { cajaDelContador, letraDelContador, textoDelContador } from "../placas";
 import { enchufar3D, entradaBase } from "../tres/enchufe";
@@ -50,10 +52,17 @@ const T_HANG = 3.0;
 const GRAV = 1500;
 /** Cuántos nombres de quienes acaban de atajar su dulce se ven a la vez, y cuánto se quedan. */
 const NOMBRES_A_LA_VEZ = 6;
+const LINGER = 1.25;
 /** Hasta cuántas personas entran esperando con su nombre en una pantalla ancha. */
 const CON_NOMBRE = 18;
-/** Hasta cuántas personas esperando tienen su nombre en el piso de una pantalla parada, en tres columnas. */
-const EN_EL_PISO = 15;
+/** Lo menos que se ve en el piso el nombre de quien atajó, aunque otra persona espere ese lugar, y cuánto sigue desde que su dulce le llegó. */
+const CEDE = 0.7, YA_LO_TIENE = 0.5;
+/** Cuánto tarda en prenderse, si cambió de lugar, y en desvanecerse. */
+const SE_PRENDE = 0.15, SE_APAGA = 0.35;
+/** Cuánto se queda quieto un nombre del piso desde que aparece. */
+const SE_QUEDA = 0.5;
+/** Hasta cuánto después de salir se le busca lugar en el piso a quien atajó, si en ese momento no había. */
+const TODAVIA = 2.4;
 /**
  * El chico del palo, en unidades de su dibujo: mide 137 de las zapatillas al
  * pelo y agarra el palo a la altura del pecho. El palo mide 115, lo que un
@@ -128,6 +137,8 @@ export async function pinataPixi(names: string[], winners: readonly number[], be
   // rotura, así que asomarse no dice quién gana.
   const peekIdx = K > 1 ? (faltan[Math.floor(rng() * faltan.length)] as number) : story.arc === "susto" && rivalIdx !== winnerIdx && rng() < 0.5 ? rivalIdx : winnerIdx;
 
+  /** A qué hora le cae su dulce a cada quien, según el calendario: a las últimas, nunca. */
+  const caeA = new Map(swings.flatMap((s) => s.drop.map((id) => [id, s.at] as const)));
   /** Quién tiene el palo ahora. */
   const pega = (): number => conElPalo(primera, pases, tAll);
   /** Lo último que se anotó de quién pega, para el auditor de delatores. */
@@ -486,10 +497,18 @@ export async function pinataPixi(names: string[], winners: readonly number[], be
    */
   const lugarDeMarcas = (): [ancho: number, filas: number] => (S.portrait() ? [Infinity, 2] : [S.sw() * 0.27, 4]);
   let chipLayer!: Container;
-  /** La ficha de cada persona, que se hace una vez, y su tamaño (medir un Container en cada cuadro sale caro). */
-  const fichas = new Map<number, { c: Container; w: number; h: number; conCara: boolean }>();
-  /** Cómo va cada nombre en las tres columnas del piso de una pantalla parada: todos en la misma forma. */
-  let enElPiso: string[] = [];
+  /** La ficha de cada persona y su tamaño (medir un Container en cada cuadro sale caro). Se hace una vez, y otra si cambia lo que dice o si deja la columna del piso a la que se ajustó. */
+  const fichas = new Map<number, { c: Container; w: number; h: number; conCara: boolean; texto: string; columna: number }>();
+  /** Cómo va cada nombre en el piso de una pantalla parada. */
+  let enElPiso: { texto: string; columnas: number }[] = [];
+  /** Con mucha gente, los nombres del piso y dónde está cada uno, y cuántos lugares hay: los renglones que entran debajo de los pies de la gente. */
+  let delPiso: EnElPiso[] = [], caben = 0;
+  /** Con mucha gente, desde qué hora tuvo su nombre en el piso cada quien, y desde cuándo le deja el lugar a otra persona. */
+  const enElPisoDesde = new Map<number, number>(), cedeDesde = new Map<number, number>();
+  /** A quiénes la ficha grande de otra persona las hizo cambiar de lugar: ahí aparecen de a poco, para que no parezca un salto. */
+  const corridos = new Set<number>();
+  /** El alto de un renglón del piso: el de una ficha cualquiera, sin mirar la de nadie. */
+  let altoDelRenglon = 0;
   let moreBadge!: Container;
   let moreBg!: Graphics;
   let moreTxt!: ReturnType<PixiStage["text"]>;
@@ -649,9 +668,39 @@ export async function pinataPixi(names: string[], winners: readonly number[], be
     S.hud.addChild(flash, box, chipLayer);
     // En un celular la fila de marcas ocupa casi todo el ancho de arriba.
     marcasH = reservaDeMarcas(n, k, g.w, ...lugarDeMarcas()).alto;
-    // Los nombres del piso: los repetidos llevan la inicial y su número (que el auditor reconoce), los demás el nombre y el apellido.
-    if (S.portrait()) enElPiso = formas.map((f, i) => (/\s\d+$/.test(names[i] ?? "") ? f[1] : f[2]));
+    // Quien estaba en el piso pierde su lugar: se le busca otro, también si le acaba de caer su dulce.
+    for (const q of delPiso) for (const de of [enElPisoDesde, cedeDesde]) de.delete(q.id);
+    delPiso = [];
+    caben = 0;
+    // Los nombres del piso. Con poca gente van todos en la misma forma: la que le entra al nombre típico en un tercio del ancho. Con mucha, cada uno en la
+    // más larga que le entra (`nombresDelPiso`), con la letra que se lee.
+    if (g.w < g.h) {
+      const escala = escalaDeLasFichas(), e = k * CHIP_SCALE * escala, minima = Math.min(1, escalaChipLegible(k) / escala), medida = S.text("", { fontSize: 12 * e, fontWeight: "800" });
+      const libre = g.w / 3 - 18 * e, mide = (s: string): number => {
+        medida.text = s;
+        return medida.width;
+      };
+      const nivel = nivelDeTodos(formas, libre, mide);
+      // Al lado del nombre, la ficha lleva su aire y su borde.
+      enElPiso = n <= EN_EL_PISO ? formas.map((f) => ({ texto: nombreEnCaja(f, nivel, libre, mide, 0.8).texto, columnas: 1 })) : nombresDelPiso(names, formas, (s, columnas) => (mide(s) + 16 * e) * minima <= columnaDelPiso(columnas));
+      medida.destroy();
+      const muestra = S.chip("A", escala, names[0] ?? "", null, false);
+      altoDelRenglon = muestra.height + 5 * k;
+      muestra.destroy({ children: true });
+      // Debajo de los pies de la gente con la toma de los palos ya quieta, y no con la cámara de ese cuadro: al girar la pantalla todavía está llegando.
+      caben = lugaresEnElPiso(g.h / 2 + k * piesEnLaToma(g.w / k, g.h / k, 8), fondoDelPiso(), altoDelRenglon);
+    }
     apagar2D();
+  }
+  /** La escala de las fichas con nombre, lo ancho de una columna del piso y hasta dónde bajan sus renglones. */
+  function escalaDeLasFichas(): number {
+    return Math.max(G().w <= 520 ? 1 : 1.05, escalaChipLegible(S.u()));
+  }
+  function columnaDelPiso(columnas: number): number {
+    return (G().w * columnas) / 3 - 2 * G().k;
+  }
+  function fondoDelPiso(): number {
+    return G().h - S.bottom() - 2 * G().k;
   }
   /** Con el 3D, el patio, la piñata y la gente los dibuja el 3D. Quedan en el 2D los nombres y el contador. */
   function apagar2D(): void {
@@ -668,7 +717,7 @@ export async function pinataPixi(names: string[], winners: readonly number[], be
   /** El ancho y el alto de la pantalla en unidades del patio, y hasta cuánto se puede acercar la cámara para que entre toda la gente. */
   const enPatio = (): { w: number; h: number; parada: boolean; todos: number } => {
     const g = G(), w = g.w / g.k, h = g.h / g.k, parada = g.w < g.h;
-    return { w, h, parada, todos: parada ? acercaHasta(222, -122, w, h) : Math.min(acercaHasta(616, -215, w, h), acercaHasta(572, -287, w, h)) };
+    return { w, h, parada, todos: conTodaLaGente(w, h) };
   };
   /** La altura del mundo 2D que queda a `Y` unidades del piso. */
   const altura = (Y: number): number => G().floor - Y * G().k;
@@ -698,8 +747,8 @@ export async function pinataPixi(names: string[], winners: readonly number[], be
       const near = story.arc === "susto" && tAll >= T_PEEK && tAll < T_PEEK + 1.7, alFrente = !e.parada && faltan.length <= 4 && tAll - said2At < 99 && lastSaid2;
       // Sigue a la piñata apenas: un cuarto de su vaivén. Con más, cortaba a la gente de un costado y del otro.
       // En una pantalla parada entra justo toda la gente: no se corre más de lo que sobra, o quien está en la punta quedaba cortado cuando le tocaba.
-      const z = Math.min(near && !alFrente ? 1.34 : alFrente ? 1.12 : 1.21, e.parada ? 0.96 * e.todos : e.todos), sobra = e.parada ? g.k * (e.w / 2) * (1 / z - 1 / e.todos) : Infinity;
-      cam.lookAt(g.ax + clamp((near ? 0.6 : 0.25) * (p.x - g.ax), -sobra, sobra), altura((e.parada ? 98 : 142) + (near ? 30 : 0)) + 0.25 * (p.y - g.restY), z, near ? 5 : 2.5);
+      const toma = near ? TOMA.casi : TOMA.siempre, z = e.parada ? zoomDeLosPalos(e.w, e.h, toma.z) : Math.min(alFrente ? 1.12 : toma.z, e.todos), sobra = e.parada ? g.k * loQueSobra(e.w, e.h, z) : Infinity;
+      cam.lookAt(g.ax + clamp(toma.sigue * (p.x - g.ax), -sobra, sobra), altura((e.parada ? TOMA.mira : 142) + (near ? 30 : 0)) + 0.25 * (p.y - g.restY), z, near ? 5 : 2.5);
     } else if (phase === "break") {
       // Con las luces: hacia el cielo mientras suben, y cuando bajan, a las manos que las esperan.
       const baja = tAll - T_BREAK > BAILE.quietas;
@@ -1044,6 +1093,8 @@ export async function pinataPixi(names: string[], winners: readonly number[], be
       t: tAll, salen, conFicha: enGrandes(), conHaz: conSuLuz().haz,
       donde: enPantalla,
       conElCartel: S.portrait() ? alLadoDeQuienGana : undefined,
+      // En un celular la palabra de la sala va entre la gente y su ficha grande: si está a la vista, la ficha no le pasa por detrás.
+      seApagaAhi: S.portrait() ? (s) => [T_DALE, T_DALE_FINAL].some((h) => s.at + terminaDe(s) > h && s.at + terminaDe(s) - SE_VA < h + PALABRA.fin) : undefined,
       luz: (orden) => {
         const p = luzDelContador(n - 1 - Math.max(0, fallen.indexOf((salen[orden] as Sale).quien)), { total: n, k, w: g.w, ancho: bw, anchoMax, filasMax });
         return { x: counterRoot.x + p.x, y: counterRoot.y + p.y, d: p.d };
@@ -1072,15 +1123,17 @@ export async function pinataPixi(names: string[], winners: readonly number[], be
 
   /* ------------------------------------------------------------------ los nombres */
   // El nombre solo: la cara la tiene su muñeco. El que va lejos del suyo la lleva también, y así se sabe de quién es.
-  const ficha = (i: number, texto: string, escala: number, conCara = false): { c: Container; w: number; h: number } => {
+  // `columna`: el lugar que tiene en el piso. Lo que se ajusta a ella vale solo ahí: sobre una cabeza el nombre va a su tamaño.
+  const ficha = (i: number, texto: string, escala: number, conCara = false, columna = Infinity): { c: Container; w: number; h: number } => {
     let f = fichas.get(i);
-    if (f && conCara && !f.conCara) {
+    if (f && ((conCara && !f.conCara) || f.texto !== texto || f.columna !== columna)) {
       f.c.destroy({ children: true });
       f = undefined;
     }
     if (!f) {
-      const c = chipLayer.addChild(S.chip(texto, escala, names[i] ?? "", null, conCara));
-      f = { c, w: c.width, h: c.height, conCara };
+      const c = chipLayer.addChild(S.chip(texto, escala, names[i] ?? "", null, conCara)), entra = Math.min(1, columna / Math.max(1, c.width));
+      f = { c, w: c.width * entra, h: c.height * entra, conCara, texto, columna };
+      if (entra < 1) c.scale.set(entra);
       fichas.set(i, f);
     }
     return f;
@@ -1117,11 +1170,11 @@ export async function pinataPixi(names: string[], winners: readonly number[], be
     moreBadge.visible = seVen.has(MAS);
   }
   function ponerNombres(seVen: Set<number>): void {
-    const g = G(), k = g.k, parada = g.w < g.h, phone = g.w <= 520;
+    const g = G(), k = g.k, parada = g.w < g.h;
     items.length = 0;
-    const escala = Math.max(phone ? 1 : 1.05, escalaChipLegible(S.u())), alfa = new Map<number, number>();
-    const poner = (i: number, x: number, y: number, prioridad: number, a = 1, porArriba = false, texto = corto(i), vueltas?: number): void => {
-      const f = ficha(i, texto, escala);
+    const escala = escalaDeLasFichas(), alfa = new Map<number, number>();
+    const poner = (i: number, x: number, y: number, prioridad: number, a = 1, porArriba = false, texto = corto(i), vueltas?: number, columna?: number): void => {
+      const f = ficha(i, texto, escala, false, columna);
       items.push({ id: i, x: x - f.w / 2, y: porArriba ? y - f.h : y, w: f.w, h: f.h, priority: prioridad, ignoreBlocked: prioridad >= 500, ...(vueltas === undefined ? {} : { rings: vueltas }) });
       alfa.set(i, a);
     };
@@ -1133,54 +1186,76 @@ export async function pinataPixi(names: string[], winners: readonly number[], be
       });
     } else {
       const ultimas = !brokeDone && faltan.length <= 4 && (lastSaid2 || n === faltan.length) && tAll >= T_HANG;
-      const queda = (i: number): number => ((sale[i] as number) < 0 ? 1 : clamp(((llega[i] as number) + LINGER - tAll) / 0.35, 0, 1));
+      /** Una pantalla parada: si se la ve en las gradas. Quien todavía no entró no tiene dónde llevar su nombre encima: lo conserva en el piso. */
+      const seLoVe = (i: number): boolean => ((q) => !!q && q.x > 0 && q.x < g.w)(dondeSeVe(i));
+      const encima = new Set(ultimas ? faltan.filter((i) => !parada || seLoVe(i)) : []);
+      const queda = (i: number): number => ((sale[i] as number) < 0 ? 1 : clamp(((llega[i] as number) + LINGER - tAll) / SE_APAGA, 0, 1));
       // Con la piñata abierta, quien ya es de oro lleva siempre el suyo. A las demás del frente, si no entra al lado, no se lo aleja.
       // Con la pantalla parada van todos al piso vacío, que encima le taparían la cara a alguien: primero los de adelante, cada uno a los
       // pies del suyo, y debajo de esa fila los de atrás. Todos con su cara: a quien está al costado lo puede tapar quien pegó.
       const aLosPies: LabelItem[] = [], deAtras: LabelItem[] = [], alPiso = brokeDone && parada;
       const pies = alPiso ? names.reduce((y, _, i) => { const q = dondeSeVe(i); return q && q.fila <= 0 ? Math.max(y, q.pie) : y; }, 0) : 0;
-      for (const { quien, deOro } of brokeDone ? conSuNombre(faltan, premiados, llegaEstrella, tAll, parada ? AL_FRENTE_PARADA : AL_FRENTE) : ultimas ? faltan.filter((i) => !grandes.has(i)).map((i) => ({ quien: i, deOro: true })) : []) {
+      for (const { quien, deOro } of brokeDone ? conSuNombre(faltan, premiados, llegaEstrella, tAll, parada ? AL_FRENTE_PARADA : AL_FRENTE) : ultimas ? [...encima].filter((i) => !grandes.has(i)).map((i) => ({ quien: i, deOro: true })) : []) {
         const q = dondeSeVe(quien);
         if (!q) continue;
         if (alPiso) {
           const atras = q.fila > 0, f = ficha(quien, corto(quien), escala, true);
           (atras ? deAtras : aLosPies).push({ id: quien, x: clamp(q.x - f.w / 2, 0, g.w - f.w), y: (atras ? pies : q.pie) + 6 * k, w: f.w, h: f.h, priority: atras ? 940 : 950, ignoreBlocked: true });
           alfa.set(quien, 1);
-        } else poner(quien, q.x, q.arriba - 8 * k, deOro ? 900 : 800, 1, true, corto(quien), deOro || faltan.length <= 4 ? undefined : 2);
+          // Encima de la cabeza, con poca gente lleva el mismo que tenía en el piso.
+        } else poner(quien, q.x, q.arriba - 8 * k, deOro ? 900 : 800, 1, true, (parada && n <= EN_EL_PISO ? enElPiso[quien]?.texto : undefined) ?? corto(quien), deOro || faltan.length <= 4 ? undefined : 2);
       }
       items.push(...haciaAbajo([...aLosPies, ...deAtras], 3 * k));
-      const resto = names.map((_, i) => i).filter((i) => !(ultimas && faltan.includes(i)) && queda(i) > 0 && !brokeDone && !grandes.has(i) && !((sale[i] as number) >= 0 && enGrandes().has(i)));
+      const resto = names.map((_, i) => i).filter((i) => !encima.has(i) && queda(i) > 0 && !brokeDone && !grandes.has(i) && !((sale[i] as number) >= 0 && enGrandes().has(i)));
       if (parada) {
-        // Con poca gente, cada quien tiene su lugar en el piso. Con mucha, primero quienes esperan y no tienen cuerpo a la vista,
-        // y si sobra lugar, quienes acaban de atajar su dulce.
-        const pocos = n <= EN_EL_PISO, columnas = 3, LIBRES = pocos ? 0 : 48;
-        const esperan = pocos ? [] : resto.filter((i) => (sale[i] as number) < 0 && !dondeSeVe(i));
-        const recientes = pocos || esperan.length > 12 ? [] : capRecent(resto.filter((i) => (sale[i] as number) >= 0).map((id) => ({ id, seq: fallen.indexOf(id) })), Math.min(6, LIBRES - esperan.length)).shown;
-        const van = pocos ? resto : [...esperan.slice(0, LIBRES), ...recientes.slice(0, Math.max(0, LIBRES - esperan.length))];
-        const holgura = 4 * k, tope = g.w - 2 * holgura, filas: { i: number; f: { w: number; h: number } }[][] = [];
-        let fila: { i: number; f: { w: number; h: number } }[] = [], ancho = 0;
-        for (const i of van) {
-          const f = ficha(i, enElPiso[i] ?? "", escala);
-          if (fila.length && ancho + holgura + f.w > tope) {
-            filas.push(fila);
-            fila = [];
-            ancho = 0;
-          }
-          ancho += (fila.length ? holgura : 0) + f.w;
-          fila.push({ i, f });
-        }
-        if (fila.length) filas.push(fila);
-        const altos = filas.map((r) => Math.max(...r.map(({ f }) => f.h)) + 3 * k);
-        let y = g.h - S.bottom() - 2 * k - altos.reduce((a, b) => a + b, 0);
-        filas.forEach((r, j) => {
-          const anchoFila = r.reduce((a, { f }) => a + f.w, 0) + holgura * (r.length - 1);
-          let x = (g.w - anchoFila) / 2;
-          r.forEach(({ i, f }, c) => {
-            poner(i, x + f.w / 2, y, 600 - j * columnas - c, queda(i), false, enElPiso[i]);
-            x += f.w + holgura;
+        const alto = altoDelRenglon, fondo = fondoDelPiso();
+        // Con poca gente, cada quien tiene su lugar en el piso.
+        if (n <= EN_EL_PISO) resto.forEach((i, j) => poner(i, g.w * ((i % 3) + 0.5) / 3, fondo - (Math.ceil(n / 3) - Math.floor(i / 3)) * alto, 500 - j, queda(i), false, enElPiso[i]?.texto));
+        else if (fallen.length) {
+          // Con mucha, desde que alguien ya tiene su dulce: quienes acaban de atajar y a quienes todavía no se nombró, se las haya visto en las gradas o no, y quienes
+          // esperan y no entran en las gradas, en el orden en que les toca entrar (`siguienteEspera`). Una parte queda siempre para las primeras (`paraQuienAtaja`).
+          // Los renglones se llenan desde abajo: cuando un nombre se va, los de arriba bajan deslizándose (`pinata-piso.ts`).
+          const conGrande = enGrandes(), enElPisoVa = (i: number): boolean => !encima.has(i) && !grandes.has(i) && !((sale[i] as number) >= 0 && conGrande.has(i));
+          const espera = (i: number): boolean => (sale[i] as number) < 0, seLee = (i: number): number => (enElPisoDesde.get(i) ?? -Infinity) + CEDE, seApaga = (desde: number): number => clamp((desde + SE_APAGA - tAll) / SE_APAGA, 0, 1);
+          /** Cuánto se ve el nombre de alguien en el piso: a quien atajó y esperó un lugar, lo que tarda en leerse. */
+          const seVeAbajo = (i: number): number => Math.min(corridos.has(i) ? clamp((tAll - (enElPisoDesde.get(i) ?? 0)) / SE_PRENDE, 0, 1) : 1, espera(i) ? 1 : Math.min(Math.max(queda(i), seApaga(seLee(i))), seApaga(cedeDesde.get(i) ?? Infinity)));
+          const ancho = g.w / 3, cajas = [...grandes.values()], tapada = (fila: number, c: number): boolean => cajas.some((q) => q.x < (c + 1) * ancho && q.x + q.w > c * ancho && q.y < fondo - fila * alto - 5 * k && q.y + q.h > fondo - (fila + 1) * alto);
+          // Quien atajó tiene poco tiempo: si la ficha grande de otra persona le cae encima antes de que se lo lea, va a otro lugar.
+          const tapado = (q: EnElPiso): boolean => !espera(q.id) && tAll < Math.max(sale[q.id] as number, enElPisoDesde.get(q.id) ?? 0) + CEDE && Array.from({ length: q.ancho }, (_, c) => q.columna + c).some((c) => tapada(q.fila, c));
+          delPiso = delPiso.filter((q) => {
+            const sigue = enElPisoVa(q.id) && (espera(q.id) ? !seLoVe(q.id) : (seVeAbajo(q.id) > 0 || tAll < seLee(q.id))), seCorre = tapado(q);
+            // Quien pasó del piso a las gradas todavía no atajó: cuando le caiga, se la nombra.
+            if (seCorre || (!sigue && espera(q.id))) enElPisoDesde.delete(q.id);
+            if (seCorre) corridos.add(q.id);
+            return sigue && !seCorre;
           });
-          y += altos[j] as number;
-        });
+          const filas = caben / 3, entrar = (i: number): boolean => {
+            if (!sumarAlPiso(delPiso, filas, i, enElPiso[i]?.columnas ?? 1, tAll, tapada)) return false;
+            enElPisoDesde.set(i, tAll);
+            return true;
+          };
+          const suyo = (i: number): number => enElPiso[i]?.columnas ?? 1, estan = new Set(delPiso.map((q) => q.id)), atajaron = fallen.filter((i) => tAll < (sale[i] as number) + TODAVIA && enElPisoVa(i) && !estan.has(i) && !enElPisoDesde.has(i));
+          // Primero quienes esperan, que se quedan más: así van abajo, y cuando se va el nombre de quien atajó no queda un hueco. Pero nunca sacándole el lugar a quien acaba de atajar.
+          const esperan = resto.filter((i) => espera(i) && !seLoVe(i)), deEspera = caben - paraQuienAtaja(caben, esperan.length), libres = libresEnElPiso(delPiso, filas, tAll, tapada) - atajaron.reduce((s, i) => s + suyo(i), 0);
+          let usan = delPiso.reduce((s, q) => s + (espera(q.id) ? q.ancho : 0), 0), tope = Math.min(deEspera, usan + libres), noEntran = false;
+          for (const i of esperan) {
+            if (estan.has(i)) continue;
+            if (usan + suyo(i) <= tope && entrar(i)) usan += suyo(i);
+            else noEntran = true;
+          }
+          noEntran &&= usan < deEspera;
+          const sinLugar = atajaron.filter((i) => !entrar(i)).length > 0;
+          // Si hay quien espere su lugar, quien ya atajó lo deja de a poco, apenas se vio que tiene su dulce y que su nombre perdió el color.
+          if (sinLugar || noEntran) for (const { id } of delPiso) if (!espera(id) && !cedeDesde.has(id) && tAll >= Math.max((llega[id] as number) + YA_LO_TIENE, seLee(id))) cedeDesde.set(id, tAll);
+          // Ninguno se mueve apenas aparece, ni mientras su persona ataja o está por atajar, ni cuando ya se está yendo.
+          acomodarElPiso(delPiso, filas, tAll, (i) => tAll < (enElPisoDesde.get(i) ?? 0) + SE_QUEDA || (espera(i) ? tAll + BAJA >= (caeA.get(i) ?? Infinity) : tAll < (llega[i] as number) || seVeAbajo(i) < 1), tapada);
+          const entra = clamp((tAll - (sale[fallen[0] as number] as number)) / 0.35, 0, 1);
+          for (const q of delPiso) {
+            const { fila, columna } = porDondeVa(q, tAll);
+            // Si la ficha grande de alguien le cae encima, la espera donde está: corrido taparía a la gente.
+            poner(q.id, (g.w * (columna + q.ancho / 2)) / 3, fondo - (fila + 1) * alto, 560 - 3 * q.fila - q.columna, Math.min(entra, seVeAbajo(q.id)), false, enElPiso[q.id]?.texto, 0, columnaDelPiso(q.ancho));
+          }
+        }
       } else {
         // Quien pega y quien viene a tomar el palo llevan el suyo encima de la cabeza.
         const conPalo = new Set([pega(), ...pases.filter((p) => tAll >= p.at + PASE.sale && tAll < p.at + PASE.da).map((p) => p.a)]);
@@ -1285,7 +1360,7 @@ export async function pinataPixi(names: string[], winners: readonly number[], be
   const olla3D = { x: 0, y: 0, rot: 0, escX: 1, escY: 1, ver: true, grietas: 0 };
   const cuerda3D = { x: 0, y: 0 };
   // Lo que se le pasa a la vista en cada cuadro (`src/games/tres/pinata-3d.ts`). No lleva quién gana.
-  const ronda3D: Ronda3D = { nombres: names, colores, pega: primera, pases, estrellas: K, sale, llega, faltan: null, desde: 0, corren: [], luces: [], ritmo: paceFactor(), asoma: null };
+  const ronda3D: Ronda3D = { nombres: names, colores, pega: primera, pases, caidas: swings.flatMap((s) => s.drop.map((quien) => ({ quien, at: s.at }))), estrellas: K, sale, llega, faltan: null, desde: 0, corren: [], luces: [], ritmo: paceFactor(), asoma: null };
   function frame3D(): void {
     if (!v3) return;
     const g = G(), p = pinPos();

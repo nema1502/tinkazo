@@ -33,6 +33,11 @@ export interface Ronda3D {
    * gente, y cada uno se ve recién a su hora. Salen de quiénes faltan y de sus nombres: tampoco dicen quién gana.
    */
   pases?: readonly Pase[];
+  /**
+   * A qué hora suelta un palo el dulce de cada quien. Se usa solo para no hacer entrar a alguien cuando le está por caer (`relevar`), y se mira solo ese ratito:
+   * de quien no está, que son las últimas, no se dice nada.
+   */
+  caidas?: readonly { quien: number; at: number }[];
   /** Cuántas estrellas hay en la piñata: tantas como premios. */
   estrellas: number;
   /** A qué hora salió el dulce de cada quien, y a qué hora llega a sus manos. −1 si sigue adentro. */

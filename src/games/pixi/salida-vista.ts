@@ -3,7 +3,7 @@ import { AMARILLO, CLARO } from "../cara";
 import { INK, type PixiStage } from "./stage";
 import { hashDe } from "./kit/azar";
 import type { Caja, Zona } from "./encuadre";
-import { DE_OTRA, INTOCABLE, LUZ_QUE_VIAJA, NOMBRE_SIN_COLOR, despegar, enViaje, lugarDelFarol, lugarDeLaFicha, luzCorta, momentoDe, pisa, sigueEnSuLugar, terminaDe, type EnLaPantalla, type Sale } from "./salida";
+import { DE_OTRA, INTOCABLE, LUZ_QUE_VIAJA, NOMBRE_SIN_COLOR, SE_VA, despegar, enViaje, lugarDelFarol, lugarDeLaFicha, luzCorta, momentoDe, pisa, sigueEnSuLugar, terminaDe, type EnLaPantalla, type Sale } from "./salida";
 
 /**
  * Dibuja cómo sale alguien (`salida.ts`): el haz de luz y la ficha grande de a quién le toca, el apagón del hecho, la luz que se va del
@@ -39,6 +39,8 @@ export interface CuadroDeSalidas {
   libre?(): readonly Caja[];
   /** Con el cartel puesto en una pantalla parada la interfaz se apaga entera. A estas personas el farolito les queda igual: están adelante, al lado de quien gana, y es lo que dice que no ganaron. */
   conElCartel?: ReadonlySet<number> | undefined;
+  /** Si la ficha grande de alguien se apaga donde está, sin irse hacia su persona: en el camino hay algo que se tiene que leer. */
+  seApagaAhi?: ((s: Sale) => boolean) | undefined;
 }
 
 export interface VistaDeSalidas {
@@ -371,7 +373,7 @@ export function crearSalidas(S: PixiStage, o: { nombre(i: number): string; enter
         const caja = despegar(sigueEnSuLugar(ancla, w0, h0, zona, contador, 10 * k, f.puesto)
           ?? lugarDeLaFicha(ancla, w0, h0, zona, [...(cuida ??= [contador, ...c.cuida()]), ...otras.map((b) => ({ ...b, peso: DE_OTRA }))], 10 * k, f.puesto), otras, zona);
         f.puesto = caja.puesto;
-        const seVa = s.casi ? 0 : Math.max(0, (x - terminaDe(s) + 0.2) / 0.2), tono = tonoDeLaFicha(x, s, colorDe(s.quien));
+        const seVa = s.casi || c.seApagaAhi?.(s) ? 0 : Math.max(0, (x - terminaDe(s) + SE_VA) / SE_VA), tono = tonoDeLaFicha(x, s, colorDe(s.quien));
         // Se achica hacia donde se prende su farolito.
         const cx = caja.x + w0 / 2, cy = caja.y + h0 / 2, x1 = cx + (q.x - cx) * seVa, y1 = cy + (q.arriba - cy) * seVa, w = f.w * ficha, h = f.h * ficha;
         if (pisa({ x: x1 - w / 2, y: y1 - h / 2, w, h }, contador) > 0.03 * w * h) continue;

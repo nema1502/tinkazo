@@ -73,6 +73,8 @@ export interface Momento {
 
 /** Hasta cuándo dura lo de alguien, desde su hecho. */
 export const terminaDe = (s: Pick<Sale, "llega" | "casi" | "fin">): number => s.fin ?? s.llega + (s.casi ? TIEMPOS.alivio : TIEMPOS.sigue);
+/** Cuánto tarda la ficha grande en irse hacia donde se prende el farolito. */
+export const SE_VA = 0.2;
 const avisaDe = (s: Pick<Sale, "antes">): number => s.antes ?? TIEMPOS.avisa;
 
 export function momentoDe(x: number, s: Pick<Sale, "llega" | "casi" | "callada" | "neutra" | "antes" | "fin">): Momento {
