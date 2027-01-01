@@ -107,6 +107,8 @@ export function aplicarMundo(valor?: unknown, search?: string): boolean {
   // La foto de la mesa no se arma mientras tanto: escondida igual se bajaba, y el lugar ya pide la suya. Si queda la mesa, baja ahí.
   // El sello de la red y el pie son los de antes, y el mundo no los lleva: la misma lista que esconde su hoja.
   const esperando = 'body[data-mundo="1"][data-vista="app"]:not([data-mundo-listo])', cab = `${esperando} > header`;
+  // Lo escondido tampoco se acomoda: la mesa se arma ahí abajo en varios turnos (`../etapas-del-armado.ts`), y en cada uno el navegador volvía a
+  // calcular la página entera sin que nadie la viera. Donde no lo entiende, queda escondida igual.
   // Tres cuadraditos dicen que algo viene, recién a las tres décimas: nadie mira una pantalla vacía. También mientras baja lo del stand
   // (`data-mundo-viene`, mundo.ts). Van en esta misma hoja: pedidos aparte llegaban cuando el mundo ya casi estaba. Cuelgan de la página y no de
   // la herramienta, que sin sus hojas está transparente. Con menos movimiento, o con las animaciones apagadas, aparecen igual y quedan quietos.
@@ -116,6 +118,7 @@ export function aplicarMundo(valor?: unknown, search?: string): boolean {
   const yaEsperaba = document.documentElement.hasAttribute("data-directo"), sigue = `${esperando}::before { animation: none; }`;
   espera.textContent = `${esperando} { overflow: hidden; }
 ${esperando} main, body[data-mundo-viene] main { visibility: hidden; }
+${esperando} main { content-visibility: hidden; }
 ${esperando} :is(.mesa-vitrina, .ficha-escena), ${esperando} > :is(#siguiente, #sin-cuenta-franja, footer) { display: none !important; }
 ${cab} { position: fixed; inset: 0 0 auto; background: none; border: 0; }
 ${cab} .bar { max-width: none; min-height: 60px; padding: 7px 12px; gap: 8px; flex-wrap: nowrap; }
