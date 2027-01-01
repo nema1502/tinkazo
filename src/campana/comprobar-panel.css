@@ -25,6 +25,9 @@
 .cyo-que small { display: block; margin-top: 2px; color: var(--ink2); font-size: 16px; font-weight: 600; }
 .cyo-acc { display: grid; gap: 14px; }
 .cyo-acc .primary { width: 100%; min-height: 58px; margin: 0; font-size: 19px; }
+/* La tecla trae su cara: la de la página donde se abre la ventana puede ser la de antes, también con el mouse encima y al apretarla. */
+.cyo:not(#_) .primary { border: 0; border-radius: 18px; background: #ff5cb3; color: #191919; box-shadow: 0 7px 0 var(--canto-tecla, #a52f6e); font-weight: 900; line-height: 1.12; letter-spacing: -.015em; transform: none; }
+.cyo:not(#_) .primary:active { transform: translateY(6px); box-shadow: 0 1px 0 var(--canto-tecla, #a52f6e); }
 .cyo-acc a.primary { display: flex; align-items: center; justify-content: center; text-align: center; text-decoration: none; }
 .cyo-otro { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 50px; padding: 8px 16px; border: 0; border-radius: 14px; background: var(--boton, var(--field)); color: var(--ink); box-shadow: 0 4px 0 var(--canto-boton, var(--line)); font: inherit; font-size: 17px; font-weight: 800; line-height: 1.2; text-align: center; text-decoration: none; cursor: pointer; }
 .cyo-otro:active { transform: translateY(4px); box-shadow: none; }

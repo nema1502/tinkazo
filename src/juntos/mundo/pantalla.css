@@ -48,7 +48,7 @@
 @keyframes vp-late { 50% { transform: scale(1.012); } }
 .vp-qr p { font-size: max(18px, 3.2vh); font-weight: 900; line-height: 1.15; letter-spacing: -.02em; text-wrap: balance; }
 .vp-qr img + p { margin-top: 1.2vh; }
-.vp-qr .vp-estado:empty, .vp-qr p:empty, .vp-qr[data-sin-qr] img + p { display: none; }
+.vp-qr > p:empty, .vp-qr[data-sin-qr] img + p { display: none; }
 .vp .vp-a-mano { width: 100%; min-height: 48px; margin: 0; padding: 0 12px; border: 0; border-radius: 12px; background: var(--vp-panel); color: var(--vp-tinta); font: 700 16px/1.2 var(--vp-letra); }
 .vp .vp-enlace { display: inline-block; max-width: 100%; min-height: 48px; margin: 0; padding: .5vh 1.8vh .8vh; border: 0; border-radius: 1.4vh; background: var(--vp-tinta); color: var(--vp-base); box-shadow: none; font: 800 max(16px, 2.3vh)/1.25 var(--vp-letra); letter-spacing: 0; text-transform: none; overflow-wrap: anywhere; cursor: pointer; }
 
@@ -243,12 +243,20 @@
 /* Con el nombre puesto, lo de abajo ocupa un renglón más: la nota va más chica y, en uno muy bajo, la gente y los premios le dejan el lugar. */
 @media (max-aspect-ratio: 1/1) {
   .vp:has(.vp-nom .nom) .vp-nota:not([data-aviso]) { bottom: calc(90px + env(safe-area-inset-bottom, 0px)); font-size: 14px; line-height: 1.2; }
+  /* En un celular angosto, o con otra letra, la nota lleva un renglón más y caía encima de la gente: su alto lo dice la medida. */
+  .vp:has(.vp-nom .nom):has(.vp-nota:not([hidden], [data-aviso])) .vp-gente { bottom: calc(max(160px, 92px + var(--vp-nota-alto, 0px)) + env(safe-area-inset-bottom, 0px)); }
   .vp[data-lista]:has(.vp-nom .nom):has(.vp-nota:not([hidden])) .vp-dice { bottom: calc(182px + env(safe-area-inset-bottom, 0px)); }
 }
 @media (max-aspect-ratio: 1/1) and (max-height: 700px) and (min-width: 301px) {
   .vp:has(.vp-nom .nom) .vp-premios { display: none; }
   .vp:has(.vp-nom .nom) .vp-gente { height: 0; overflow: hidden; }
   .vp .vp-nom .nom-dir { font-size: 17px; }
+}
+/* Lo mismo en uno más alto donde tampoco entra, que lo dice la medida (`acomodarElQr`): primero se van los premios, y la gente solo si todavía
+   no alcanza. */
+@media (max-aspect-ratio: 1/1) and (min-width: 301px) {
+  .vp[data-apretada] .vp-premios { display: none; }
+  .vp[data-apretada="2"] .vp-gente { height: 0; overflow: hidden; }
 }
 /* Acostado y bajo: el celular de quien organiza de costado. */
 @media (min-aspect-ratio: 1/1) and (max-height: 520px) {

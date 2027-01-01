@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { cascada } from "../../ui/ventanas/cascada-prueba";
 import { loDeAbajo } from "./gano";
 
 const css = readFileSync("src/juntos/mundo/vivo.css", "utf8");
@@ -102,6 +103,24 @@ describe("Ver de nuevo en el celular", () => {
     expect(seVe(false)).toBe(true);
     // Y no se esconde solo a los pocos segundos, como en la sala.
     expect(noche).toMatch(/body\.pagina-viva \.stadium \.st-actions \{ opacity: 1;/);
+  });
+});
+
+describe("elegir el nombre del enlace", () => {
+  const ELIGE = '<div class="nom" data-paso="elige"><p class="nom-placa borrador">x</p><p class="nom-estado"></p><button data-nom-usar></button></div>';
+  it.each([
+    ["la pantalla grande", "src/juntos/mundo/pantalla.css", `<div class="vp"><div class="vp-qr"><p class="vp-lema"></p><div class="sala-nom vp-nom">${ELIGE}</div><p class="vp-estado"></p></div></div>`, ".vp-lema, .vp-estado"],
+    ["la invitación", "src/juntos/invitar.css", `<div class="jv-invitar"><div class="jv-invitar-lado"><p class="jv-invitar-chica"></p><div class="nom-lugar">${ELIGE}</div></div></div>`, ".jv-invitar-chica"],
+  ])("en %s, lo que dice si está libre guarda su lugar aunque no diga nada: si aparece de golpe, el botón se corre debajo del dedo", (_, hoja, html, suyos) => {
+    document.body.innerHTML = html;
+    const estado = document.querySelector(".nom-estado") as Element;
+    // Las dos hojas bajan por separado, y cualquiera puede llegar última.
+    for (const hojas of [["src/nombre/nombre.css", hoja], [hoja, "src/nombre/nombre.css"]]) for (const p of [{ ancho: 390, alto: 844 }, { ancho: 1366, alto: 768 }]) {
+      const de = cascada(hojas, p);
+      expect([de(estado, "display"), de(estado, "min-height")], hojas.join(" ")).toEqual(["flex", "1.55em"]);
+      // Los textos propios de esa pantalla, sin nada que decir, siguen sin ocupar lugar.
+      for (const e of document.querySelectorAll(suyos)) expect(de(e, "display"), e.className).toBe("none");
+    }
   });
 });
 
