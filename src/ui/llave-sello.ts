@@ -48,7 +48,8 @@ import { amigoRepetido, ordenNoCabe } from "./turnos";
 import { contar } from "../participaciones";
 import { modesVisible } from "../modos/bandera";
 import { app } from "../state";
-import { marcarToqueQueEspera } from "./toque-que-espera";
+import { alCambiarLaEsperaDelToque, esperaALaRed, hayToqueQueEspera, marcarToqueQueEspera } from "./toque-que-espera";
+import { alCambiarElToqueDeSellar, sorteoSinTerminar } from "./logo-a-tiempo";
 import { enPlenoMomento } from "../ingreso/resultado-cerrado";
 import { AVISO_QUIETA, ETIQUETA_PROPIA, anotarToqueQueEspera, decirJuntoALaTecla, enElMomento, hacerDeLaTecla, ingresoPropioEn, lineaDeLaPerdida, seEstaArmandoLaLista, tocoSellar } from "../ingreso/tecla";
 import { porElProveedor } from "../ingreso/por-el-proveedor";
@@ -287,7 +288,7 @@ function seFueLaCuentaEnOtraPestana(antes: string | null, alCambiar: () => void)
   const tenia = hayCuentaGuardada(red, { getItem: () => antes }, quien);
   alCambiar();
   if (!(import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) return;
-  if (!tenia || hayCuentaGuardada(red, almacenDelNavegador(), quien) || selloEnCurso || enElMomento()) return;
+  if (!tenia || hayCuentaGuardada(red, almacenDelNavegador(), quien) || conservarLaCuenta() || enElMomento() || seEstaArmandoLaLista()) return;
   const btn = document.getElementById("btn-freeze");
   if (!btn || btn.dataset.momento === undefined) return;
   decirJuntoALaTecla(lineaDeLaPerdida(btn), getLang() === "en" ? "en" : "es");
@@ -442,13 +443,33 @@ const horaDeLaRed = {
   },
 };
 
+/** La cuenta sigue siendo de esta lista también con el resultado a la vista, hasta armar la siguiente. */
+const conservarLaCuenta = (): boolean => selloEnCurso || !!app.frozen || sorteoSinTerminar() || hayToqueQueEspera() || esperaALaRed();
+
+function alQuedarQuieta(hacer: () => void): void {
+  // Al pasar de una espera a otra se suelta primero la anterior. Mirar después de ese relevo.
+  let pendiente = true;
+  const mirar = (): void => queueMicrotask(() => {
+    if (!pendiente || conservarLaCuenta()) return;
+    pendiente = false;
+    soltarToque();
+    soltarEspera();
+    document.removeEventListener("tinkazo:paso", mirar);
+    hacer();
+  });
+  const soltarToque = alCambiarElToqueDeSellar(mirar);
+  const soltarEspera = alCambiarLaEsperaDelToque(mirar);
+  document.addEventListener("tinkazo:paso", mirar);
+  mirar();
+}
+
 /**
  * La llave de esta página, si su módulo ya está cargado y se ofrece acá. Nace con el aparato que el botón ya miró: un toque que
  * esperó al módulo sigue con su camino de verdad, sin esperar otra vez la respuesta del navegador.
  */
 export function laLlave(): LlaveDeLaPagina | null {
   const m = llaveCargada();
-  return m ? m.laLlaveDeLaPagina(m.contextoDelArmado, { persona, correoDeLaSesion, horaDeLaRed, tokenDelProveedor, usaLaCuentaDelProveedor, ...(cache.aparato ? { aparato: cache.aparato } : {}), ...((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") ? { alSesionDeCrear, sesionReciente } : {}) }) : null;
+  return m ? m.laLlaveDeLaPagina(m.contextoDelArmado, { persona, correoDeLaSesion, horaDeLaRed, tokenDelProveedor, usaLaCuentaDelProveedor, enElMomento: conservarLaCuenta, alQuedarQuieta, ...(cache.aparato ? { aparato: cache.aparato } : {}), ...((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") ? { alSesionDeCrear, sesionReciente } : {}) }) : null;
 }
 
 /**
@@ -1991,8 +2012,8 @@ async function seguir(
 }
 
 /**
- * El sello que el servicio rechazó porque la cuenta de este aparato estaba marcada perdida (#608): la llave ya la olvidó
- * (`seguirSello`), y la línea de arriba de la tecla dice que la lista no se selló y que este aparato ya no puede sellar, con
+ * El sello que el servicio rechazó porque la cuenta de este aparato estaba marcada perdida (#608): la llave espera a que
+ * se suelte el toque para olvidarla, y la línea de arriba de la tecla dice que la lista no se selló y que este aparato ya no puede sellar, con
  * Preparar este celular (o esta compu), que abre la misma parte del aparato que la pantalla de antes, y Sellar de otra forma. Si la
  * tecla ya ofrece preparar (con el ingreso propio dice Preparar antes del toque), la línea no repite ese botón. Preparar el aparato
  * tampoco se abre solo después: la línea ya lo ofrece. Como la pantalla de antes, la línea se anuncia a quien usa lector de pantalla,

@@ -20,7 +20,7 @@
  * - Con la página quieta se leen el aparato, los sorteos que quedan y los del mes, y se vuelven a leer al volver a la pestaña, al
  *   volver a la tecla (también al cerrar una pantalla de la llave), al armar la lista siguiente y después de cada salida de esas
  *   pantallas: la tecla dice Recibir mis sorteos del mes o Sumar sorteos antes del toque, nunca después de la huella. Si el estado
- *   dice que la llave de este aparato quedó marcada perdida, se olvida, la línea junto a la tecla lo dice una vez por página (también
+ *   dice que la llave de este aparato quedó marcada perdida, se olvida, la línea junto a la tecla lo dice una vez por pérdida (también
  *   si ya se había olvidado en otra pestaña) y la tecla ofrece prepararlo otra vez, sin abrir la pantalla sola encima (#608). Si el navegador
  *   dice que no hay red, una línea junto a la tecla lo avisa, pero la tecla sigue igual y el toque intenta: ese aviso a veces falla.
  */
@@ -28,13 +28,15 @@ import { getLang } from "../i18n";
 import { cargarLlave } from "../llave/carga";
 import { revisarAparato, type Aparato } from "../llave/dispositivo";
 import type { AccionesDeLaPagina } from "../llave/pagina";
-import { ahoraNoVigente, anotarMisCuentas, claveDeLasCuentas, enDescanso, hayCuentaGuardada, llavePerdidaEnEsteAparato, misCuentas, olvidarLasPerdidas } from "../llave/sin-resolver";
+import { ahoraNoVigente, anotarMisCuentas, borrarLaPerdida, claveDeLasCuentas, enDescanso, hayCuentaGuardada, llavePerdidaEnEsteAparato, misCuentas, olvidarLasPerdidas } from "../llave/sin-resolver";
 import { despuesDeSellar, leerEvento } from "../evento-cuenta";
 import { app } from "../state";
 import { cuponGuardado } from "../stellar/cupon-guardado";
 import { laCuentaYaSalio } from "../ui/cuenta-tapada";
 import { consumirPasoDelCupon, hayPedidoDePasoDelCupon } from "../ui/cupon-paso";
 import { hayAlgoPorGuardar } from "../ui/grabacion-en-curso";
+import { sorteoSinTerminar } from "../ui/logo-a-tiempo";
+import { esperaALaRed, hayToqueQueEspera } from "../ui/toque-que-espera";
 import { marcarPrimerOficial, practicarEnPrueba } from "../ui/modo-ui";
 import { anotarLaOferta } from "../ui/oferta-de-entrada";
 import { llego, mirarLaLlegada } from "../ui/recien-llegada";
@@ -45,7 +47,7 @@ import { pasoDespuesDeGoogle, ofertaAlAbrir, type AparatoDelMomento } from "./mo
 import { MARGEN_PARA_USARLA_MS, clavePersona, guardarSesionPropia, hastaCuandoCreaConLaSesion, olvidarSesionPropia, olvidarSesionesPropias, porVencer, sesionPropia, type RedDelIngreso, type SesionPropia } from "./sesion-propia";
 import { olvidarPorElProveedor } from "./por-el-proveedor";
 import { anotarPorUnir } from "./por-unir";
-import { AVISO_QUIETA, anotarDelMomento, decirJuntoALaTecla, enElMomento, estadoDe, fotoDeLaLista, loQueLeQueda, mirarLaListaCon, olvidarLecturas, ponerAcciones, seEstaArmandoLaLista, seTocoLaListaDesde, teclaDe, tipoDelAparato } from "./tecla";
+import { AVISO_QUIETA, anotarDelMomento, decirJuntoALaTecla, enElMomento, estadoDe, fotoDeLaLista, lineaDeLaPerdida, loQueLeQueda, mirarLaListaCon, olvidarLecturas, ponerAcciones, seEstaArmandoLaLista, seTocoLaListaDesde, teclaDe, tipoDelAparato } from "./tecla";
 import { clave, type Clave } from "../personajes/clave";
 import { tx as textoDeLaEntrada } from "./escena/textos";
 import type { FormasDeEntrar, Salio } from "./escena/ventana";
@@ -205,8 +207,8 @@ async function leerLoQueQueda(p: PuenteDelSitio, s: SesionPropia): Promise<void>
   if (!r) return sinRespuesta();
   // Mientras se leía salió, o entró otra persona: esto ya no es de quien está adentro.
   if (p.persona() !== persona) return;
-  // Mientras se leía empezó un sorteo: nada cambia ahora. La lista siguiente vuelve a leer.
-  if (enElMomento()) return;
+  // Mientras se leía pudo empezar un sorteo, incluso un toque que seguirá solo al volver la red.
+  if (sorteoEnCurso()) return;
   // En otra pestaña se tocó Salir mientras se leía, y acá falta guardar su sorteo: esta cuenta sale cuando termine.
   if (r.tipo === "entrar" && esperaASuSorteo(p)) return;
   if (r.tipo === "entrar") {
@@ -249,7 +251,9 @@ async function leerLoQueQueda(p: PuenteDelSitio, s: SesionPropia): Promise<void>
   p.repintar();
   // Y la línea junto a la tecla dice por qué: este aparato ya no puede sellar. También si la cuenta ya se había olvidado en otra
   // pestaña o antes de recargar: lo dice la marca que deja olvidarla, hasta que el aparato quede preparado otra vez.
-  if (perdida || (!perdidaDicha.has(persona) && llavePerdidaEnEsteAparato(red, persona, Date.now(), almacen()))) void decirLaPerdidaAlAbrir(p, red, persona);
+  if (perdida) perdidaDicha.delete(persona);
+  if (hayCuentaGuardada(red, almacen(), persona)) recuperarLaLlave(red, persona);
+  else if (perdida || llavePerdidaEnEsteAparato(red, persona, Date.now(), almacen())) void decirLaPerdidaAlAbrir(p, red, persona);
 }
 
 /**
@@ -267,8 +271,16 @@ function pintarMisSorteos(p: PuenteDelSitio, persona: string): void {
   void import("../ui/history").then((h) => p.persona() === persona && h.renderHistory(persona)).catch(() => undefined);
 }
 
+/** enElMomento incluye la lista sellada aun con el resultado a la vista. */
+const sorteoEnCurso = (): boolean => enElMomento() || sorteoSinTerminar() || hayToqueQueEspera() || esperaALaRed();
+
 /** A quiénes ya se les dijo en esta página que este aparato perdió su llave: se dice una vez, y no en cada lectura. */
 const perdidaDicha = new Set<string>();
+
+function recuperarLaLlave(red: RedDelIngreso, persona: string): void {
+  perdidaDicha.delete(persona);
+  borrarLaPerdida(red, persona, almacen());
+}
 
 /**
  * La línea de la llave perdida, al abrir la herramienta: con la portada a la vista no se escribe ni se anuncia, porque ahí no hay tecla
@@ -276,23 +288,20 @@ const perdidaDicha = new Set<string>();
  */
 async function decirLaPerdidaAlAbrir(p: PuenteDelSitio, red: RedDelIngreso, persona: string): Promise<void> {
   await cuandoSeAbraLaHerramienta();
-  if (p.persona() !== persona || enElMomento() || perdidaDicha.has(persona)) return;
-  if (decirLaPerdida(red, persona)) p.repintar();
+  if (p.persona() === persona) decirLaPerdida(red, persona);
 }
 
 /**
  * La línea junto a la tecla de la llave perdida (#608), según lo que la tecla ofrece: si dice Preparar, que se puede preparar otra vez.
  * Si ofrece otra cosa (Ahora no vigente, o un aparato sin bloqueo de pantalla), solo que este aparato ya no sella, y la tecla dice lo
- * que sí se puede hacer. Nunca una línea que ofrece algo que la tecla no hace: la pintada de la tecla que sigue la ajusta (`tecla.ts`).
- * Si a este aparato le queda otra cuenta suya, sella con ella y no hay nada que decir. Devuelve si la dijo.
+ * que sí se puede hacer. Sin tecla o mientras se escribe la lista, la marca queda para la lectura siguiente.
  */
-function decirLaPerdida(red: RedDelIngreso, persona: string): boolean {
-  if (hayCuentaGuardada(red, almacen(), persona)) return false;
+function decirLaPerdida(red: RedDelIngreso, persona: string): void {
+  if (perdidaDicha.has(persona) || sorteoEnCurso() || seEstaArmandoLaLista() || hayCuentaGuardada(red, almacen(), persona)) return;
+  const btn = document.getElementById("btn-freeze");
+  if (!btn) return;
+  decirJuntoALaTecla(lineaDeLaPerdida(btn), idioma());
   perdidaDicha.add(persona);
-  const compu = tipoDelAparato() === "compu";
-  const preparar = teclaDe({ red, sesion: { label: "Tinkazo", address: persona }, retomando: false, llave: false, ganadores: 1 }) === "preparar";
-  decirJuntoALaTecla(preparar ? (compu ? "inPerdidaCompu" : "inPerdidaCelular") : compu ? "inPerdidaCompuSola" : "inPerdidaCelularSola", idioma());
-  return true;
 }
 
 /** La lectura en curso, y cuándo empezó la última. */
@@ -453,6 +462,7 @@ function accionesDeLaTecla(ls: typeof import("../ui/llave-sello"), p: PuenteDelS
     ahoraNo: volver,
     alQuedarListo: (sorteos) => {
       const persona = p.persona();
+      if (persona) recuperarLaLlave(p.red(), persona);
       if (persona && sorteos !== null) anotarDelMomento({ quedan: sorteos, de: persona });
       // Este aparato recién quedó listo: es el momento de ofrecer confirmar una sola vez (issue 850), si nada tarda.
       if (import.meta.env.VITE_PERMISO === "1") llego();
@@ -852,12 +862,17 @@ async function ofrecerAlAbrir(p: PuenteDelSitio, persona: string): Promise<void>
   const oferta = ofertaAlAbrir(estadoDe({ red, sesion: { label: "Tinkazo", address: persona }, retomando: false, llave, ganadores: 1 }));
   // Este aparato perdió su llave: la línea junto a la tecla ya dice por qué y la tecla ofrece prepararlo. La pantalla no se abre sola
   // encima de esa línea, donde no diría el motivo.
-  if (oferta === "preparar" && (perdidaDicha.has(persona) || llavePerdidaEnEsteAparato(red, persona, ahora, almacen()))) return;
+  if (oferta === "preparar") {
+    if (sorteoEnCurso()) return;
+    // Sin cuentas, el estado se lee de fondo y la marca de antes de recargar puede llegar primero.
+    if (llavePerdidaEnEsteAparato(red, persona, ahora, almacen())) decirLaPerdida(red, persona);
+    if (perdidaDicha.has(persona)) return;
+  }
   // Canceló el aviso del sistema, o preparar falló, hace unas horas: la tecla lo sigue ofreciendo, y la pantalla no se abre sola (#694).
   if (oferta === "preparar" && enDescanso(red, persona, almacenDeLaPestana(), almacen(), ahora)) return;
   if (oferta === "preparar") {
     const ls = await llaveDelSello().catch(() => null);
-    if (p.persona() === persona && !enElMomento() && !seEstaArmandoLaLista() && !hayOtraVentana()) ls?.laLlave()?.abrirAparato(accionesDeLaTecla(ls, p));
+    if (p.persona() === persona && !perdidaDicha.has(persona) && !sorteoEnCurso() && !seEstaArmandoLaLista() && !hayOtraVentana()) ls?.laLlave()?.abrirAparato(accionesDeLaTecla(ls, p));
   }
 }
 

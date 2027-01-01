@@ -313,11 +313,17 @@ let relojDelAnuncio: ReturnType<typeof setTimeout> | undefined;
  * escribe un instante después, que es lo que los lectores oyen. Una región creada en el mismo momento que su texto suele no oírse.
  */
 export function anunciar(texto: string): void {
+  programarAnuncio(texto);
+}
+
+function programarAnuncio(texto: string, perdida?: HTMLElement): void {
   const vivo = typeof document === "undefined" ? null : document.getElementById("cuenta-aviso");
   if (!vivo) return;
   vivo.textContent = "";
   clearTimeout(relojDelAnuncio);
   relojDelAnuncio = setTimeout(() => {
+    // Durante la pausa pudo empezar la edición, o la llave pudo recuperarse.
+    if (perdida && (!perdida.isConnected || perdida.textContent !== texto || seEstaArmandoLaLista())) return;
     vivo.textContent = texto;
   }, PAUSA_DEL_ANUNCIO_MS);
 }
@@ -355,7 +361,7 @@ export function decirJuntoALaTecla(clave: ClaveDelIngreso | null, idioma: "es" |
   }
   linea.textContent = textoDelIngreso(clave, idioma);
   describirLaTeclaCon(boton, "llave-espera", true);
-  if (!laDiceElla) anunciar(linea.textContent);
+  if (!laDiceElla) programarAnuncio(linea.textContent, LINEAS_DE_LA_PERDIDA.includes(clave) ? linea : undefined);
 }
 
 /** Las líneas de la llave perdida (#608): la que ofrece prepararlo otra vez y la que solo dice que este aparato ya no sella. */

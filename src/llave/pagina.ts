@@ -152,6 +152,9 @@ export interface HoraDeLaRed {
 }
 
 export interface OpcionesDeLaLlave {
+  /** Desde el toque (aunque espere) hasta el fallo o la lista siguiente, también con el resultado a la vista. */
+  enElMomento?: () => boolean;
+  alQuedarQuieta?: (hacer: () => void) => void;
   /**
    * El token de la sesión del proveedor abierta en este navegador, o null si no hay (#570): al preparar el aparato se une esa cuenta
    * de siempre con la persona de la llave (`unir-al-preparar.ts`). Sin esto, no se une nada.
@@ -961,6 +964,23 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
     return { ...r, motivo: "fallo", salida: "reintentar" };
   }
 
+  /** Una lectura o un rechazo pueden volver durante el sorteo. No arrastrar la pérdida a otra sesión ni a una llave nueva. */
+  function olvidarEnCalma(quien: string | null, originales: LlaveDelAparato[], motivo: "llave-perdida" | "llave-desconocida"): void {
+    if (!quien || !originales.length) return;
+    const hacer = (): void => {
+      if (o.enElMomento?.() || persona() !== quien) return;
+      const mismas = cuentasDe(red, quien, almacen()).filter((c) => originales.some((l) => l.cuenta === c.cuenta && l.credentialId === c.credentialId && l.publicKey === c.publicKey));
+      if (!mismas.length) return;
+      if (motivo === "llave-desconocida") {
+        for (const c of mismas) olvidarCuenta(red, c.cuenta, almacen());
+      } else if (!olvidarLasPerdidas(red, quien, mismas.map(({ cuenta }) => ({ cuenta, estado: "perdida" })), almacen())) return;
+      soltarPreparadoAjeno();
+      avisar();
+    };
+    if (o.enElMomento?.()) o.alQuedarQuieta?.(hacer);
+    else hacer();
+  }
+
   async function seguirSello(r: ResultadoDelToque, lista: ListaParaSellar & { huellaHex: string }, resolver: ResolverDelSello): Promise<DesenlaceDelSello> {
     if (r.tipo === "revisando" || r.tipo === "otro-toque") return { tipo: r.tipo };
     // No se sabe en qué quedó (el servicio no contestó la ruta 9, o la misma firma ya no se pudo reenviar): lo dice la red.
@@ -969,11 +989,11 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
     // La cuenta de este aparato se marcó perdida (desde otro aparato) o el portero no la conoce: no va a sellar más. El aparato
     // la olvida y la pantalla ofrece prepararlo de nuevo (decisión del 9-dic). La alterada no: esa se sigue avisando.
     if (fallo === "F5b" && r.tipo === "rechazado" && (r.motivo === "llave-perdida" || r.motivo === "llave-desconocida")) {
-      olvidarCuenta(red, r.sello.cuenta, almacen());
+      // Solo este rechazo firme resuelve su nonce. El olvido de la cuenta espera al fin del toque.
       olvidarPendiente(red, r.sello.cuenta, r.sello.nonce, almacen());
       if (import.meta.env.VITE_PERMISO === "1") void permiso?.cortar(r.sello.cuenta);
-      preparado = null;
-      avisar();
+      const quien = persona();
+      olvidarEnCalma(quien, cuentasDe(red, quien, almacen()).filter((c) => c.cuenta === r.sello.cuenta), r.motivo);
       return { tipo: "fallo", fallo: "F5b-perdida" };
     }
     if (fallo) {
@@ -1425,6 +1445,7 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
    */
   async function leerEstadoDeLaPersona(): Promise<EstadoConSesion> {
     const quien = persona();
+    const originales = cuentasDe(red, quien, almacen());
     const r = await estadoConSesion(ctx.cliente, red, ahora(), undefined, o.pestana, quien);
     if ((import.meta.env.VITE_PEDIR_EVENTOS === "1" || !!import.meta.env.VITE_WHATSAPP_EVENTOS) && r.tipo === "estado" && quien !== null) anotarMesRecibido(quien, r.estado.regalo.estado === "dado" ? (r.estado.gratisMes ?? null) : null, ahora());
     // Las que llegaron a existir, en cualquier estado: lo que selló una marcada perdida sigue siendo de la persona.
@@ -1438,12 +1459,12 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
     if (r.tipo === "estado" && quien !== null) {
       const suyas = r.estado.llaves.filter((l) => l.estado !== "creando" && l.estado !== "rechazada").map((l) => l.cuenta);
       anotarMisCuentas(red, quien, suyas, almacen());
-      // La cuenta de este aparato quedó marcada perdida desde otro (#608): se olvida ya, con lo que se leyó, también con la sesión del
-      // proveedor. Lo revisado con ella no vale más, y el botón se vuelve a pintar antes del toque.
-      if (persona() === quien && olvidarLasPerdidas(red, quien, r.estado.llaves, almacen())) {
-        soltarPreparadoAjeno();
-        avisar();
-      }
+      // Sin estados contradictorios (#608). No hace falta otra lectura al terminar el sorteo.
+      const perdidas = originales.filter((c) => {
+        const filas = r.estado.llaves.filter((l) => l.cuenta === c.cuenta);
+        return filas.length && filas.every((l) => l.estado === "perdida" && l.credentialId === c.credentialId && l.publicKey === c.publicKey);
+      });
+      if (persona() === quien) olvidarEnCalma(quien, perdidas, "llave-perdida");
     }
     return r;
   }
