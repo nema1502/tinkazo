@@ -73,6 +73,7 @@ const CUMPLE: Readonly<Record<string, (px: number, p: Pantalla) => boolean>> = {
   "min-height": (px, p) => p.alto >= px,
   "max-height": (px, p) => p.alto <= px,
   "min-aspect-ratio": (forma, p) => p.ancho / p.alto >= forma,
+  "max-aspect-ratio": (forma, p) => p.ancho / p.alto <= forma,
   "min-resolution": (dppx, p) => (p.dppx ?? 1) >= dppx,
 };
 /** Lo que no es un tamaño (el movimiento, el tema del aparato, lo impreso) acá no se cumple. */

@@ -243,6 +243,8 @@
 /* Con el nombre puesto, lo de abajo ocupa un renglón más: la nota va más chica y, en uno muy bajo, la gente y los premios le dejan el lugar. */
 @media (max-aspect-ratio: 1/1) {
   .vp:has(.vp-nom .nom) .vp-nota:not([data-aviso]) { bottom: calc(90px + env(safe-area-inset-bottom, 0px)); font-size: 14px; line-height: 1.2; }
+  /* En un celular angosto, o con otra letra, la nota lleva un renglón más y caía encima de la gente: su alto lo dice la medida. */
+  .vp:has(.vp-nom .nom):has(.vp-nota:not([hidden], [data-aviso])) .vp-gente { bottom: calc(max(160px, 92px + var(--vp-nota-alto, 0px)) + env(safe-area-inset-bottom, 0px)); }
   .vp[data-lista]:has(.vp-nom .nom):has(.vp-nota:not([hidden])) .vp-dice { bottom: calc(182px + env(safe-area-inset-bottom, 0px)); }
 }
 @media (max-aspect-ratio: 1/1) and (max-height: 700px) and (min-width: 301px) {

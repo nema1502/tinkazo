@@ -26,12 +26,16 @@ describe("la lista sellada del comprobante", () => {
 describe("los títulos con la letra agrandada", () => {
   it.each([
     ["la portada y las demás", "src/sitio/portada.css", '<main><h1 class="s-titulo">x</h1></main>', "h1"],
+    ["las cartas de la portada", "src/sitio/portada.css", '<div class="s-portada"><section class="s-para"><h3>x</h3></section></div>', "h3"],
+    ["los precios", "src/sitio/precios-nueva.css", '<main><div class="px-plan"><h2>x</h2></div></main>', "h2"],
+    ["las dudas de una guía", "src/blog/cara-nueva.css", '<main><section class="bl-dudas"><h3>x</h3></section></main>', "h3"],
     ["una página de lectura", "src/sitio/lectura.css", '<main><div class="s-contenido"><h2>x</h2></div></main>', "h2"],
     ["un título chico de lectura", "src/sitio/lectura.css", '<main><div class="s-contenido"><h3>x</h3></div></main>', "h3"],
     ["una guía", "src/blog/cara-nueva.css", '<main class="bl-mundo"><h1>x</h1></main>', "h1"],
     ["adentro de una guía", "src/blog/cara-nueva.css", '<main class="bl-mundo"><h2>x</h2></main>', "h2"],
   ])("en %s, una palabra que no entra baja de renglón en vez de cortarse", (_, hoja, html, cual) => {
-    document.body.className = "sitio";
+    // El cuerpo de la portada es el de la herramienta, sin la clase del sitio.
+    document.body.className = html.includes("s-portada") ? "" : "sitio";
     document.body.innerHTML = html;
     for (const p of PANTALLAS) expect(cascada([...SITIO, hoja], p)(document.querySelector(cual) as Element, "overflow-wrap"), `${p.ancho}`).toBe("anywhere");
   });

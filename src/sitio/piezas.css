@@ -27,7 +27,8 @@
 
 /* ---------- La letra ---------- */
 /* Con la letra del teléfono al doble, una palabra larga es más ancha que la pantalla: se parte, y no se corta. */
-.s-titulo { max-width: none; font-size: clamp(42px, 11.6vw, 72px); font-weight: 900; letter-spacing: -.045em; line-height: .98; text-wrap: balance; overflow-wrap: anywhere; color: var(--ink); }
+.s-titulo, :is(.sitio, .s-portada) :is(h1, h2, h3) { overflow-wrap: anywhere; }
+.s-titulo { max-width: none; font-size: clamp(42px, 11.6vw, 72px); font-weight: 900; letter-spacing: -.045em; line-height: .98; text-wrap: balance; color: var(--ink); }
 .s-esc .s-titulo { color: var(--s-titulo); -webkit-text-stroke: 9px var(--s-trazo); paint-order: stroke fill; }
 /* Chrome anterior a 123 reconoce paint-order en SVG, pero en HTML pinta el borde encima, y ahí va una sombra, que siempre queda detrás.
    light-dark llegó a Chrome en 123. Safari y Firefox lo tuvieron más tarde que paint-order, y el borde lo dibujan bien desde mucho antes: las

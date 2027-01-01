@@ -33,15 +33,16 @@ vi.mock("./grupo", () => ({
 
 import { abrirPantalla } from "./pantalla";
 import { app } from "../../state";
+import { cascada } from "../../ui/ventanas/cascada-prueba";
 
 const $ = <T extends HTMLElement>(sel: string): T => document.querySelector<T>(sel) as T;
 /** Lo que mide el celular de la prueba: el alto de la pantalla, lo de arriba sin los premios, los premios y lo que va debajo del QR. */
-const m = { alto: 844, dice: 150, premios: 120, gente: 110, nombre: 120 };
+const m = { alto: 844, dice: 150, premios: 120, gente: 110, nombre: 120, nota: 67 };
 const paso = (): string => $(".vp").dataset.apretada ?? "";
 const altoDeLaGente = (): number => (innerWidth <= innerHeight && paso() === "2" ? 0 : m.gente);
 const PIE = 160, LEMA = 24;
 const mide = (e: HTMLElement): number =>
-  e.matches(".vp-dice") ? m.dice + (innerWidth <= innerHeight && paso() ? 0 : m.premios) : e.matches(".vp-gente") ? altoDeLaGente() : e.matches(".vp-nom") ? (e.childElementCount ? m.nombre : 0) : e.matches(".vp-lema") ? LEMA : 0;
+  e.matches(".vp-dice") ? m.dice + (innerWidth <= innerHeight && paso() ? 0 : m.premios) : e.matches(".vp-gente") ? altoDeLaGente() : e.matches(".vp-nom") ? (e.childElementCount ? m.nombre : 0) : e.matches(".vp-lema") ? LEMA : e.matches(".vp-nota") ? m.nota : 0;
 const arranca = (e: HTMLElement): number => (e.matches(".vp-dice") ? 72 : e.matches(".vp-gente") ? m.alto - PIE - altoDeLaGente() : 0);
 
 const girar = (ancho: number, alto: number): void => {
@@ -70,7 +71,7 @@ beforeEach(() => {
   localStorage.clear();
   document.body.innerHTML = '<button id="abre"></button><div id="names"></div><input id="prize" value="Una bici"><input id="nw" value="1"><div id="stadium" style="display:none"></div>';
   Object.assign(h, { cambiar: null, medidas: 0, dibujados: 0, lista: ["Ana Quispe", "Beto Rojas", "Nora Vargas"] });
-  Object.assign(m, { dice: 150, premios: 120, gente: 110, nombre: 120 });
+  Object.assign(m, { dice: 150, premios: 120, gente: 110, nombre: 120, nota: 67 });
   h.pintar.mockReset();
   app.frozen = null;
   app.drawn = null;
@@ -136,6 +137,15 @@ describe("la pantalla parada con la dirección puesta", () => {
       expect(altoDeLaGente(), volver[0]).toBeGreaterThan(0);
       expect(h.dibujados, volver[0]).toBe(h.lista.length);
     }
+  });
+
+  it("si la nota lleva un renglón más, la gente sube lo que haga falta: no le cae encima", async () => {
+    const nota = cascada(["src/nombre/nombre.css", "src/juntos/mundo/pantalla.css"], { ancho: 360, alto: 800 });
+    m.nota = 84;
+    await abrir(412, 1100);
+    await ponerle("https://tinkazo.example.org/devfest");
+    expect($(".vp").style.getPropertyValue("--vp-nota-alto")).toBe("84px");
+    expect(nota($(".vp-gente"), "bottom")).toContain("92px + var(--vp-nota-alto, 0px)");
   });
 
   it("acostada no se va nada, y de vuelta parada se acomoda otra vez", async () => {

@@ -14,7 +14,6 @@
 .s-contenido > section { margin-top: 64px; }
 .s-contenido h2 { max-width: 20em; font-size: clamp(31px, 8vw, 50px); font-weight: 900; letter-spacing: -.04em; line-height: 1.04; color: var(--ink); text-wrap: balance; }
 .s-contenido h3 { font-size: 25px; font-weight: 900; letter-spacing: -.03em; line-height: 1.12; }
-.s-contenido :is(h2, h3) { overflow-wrap: anywhere; }
 .s-contenido p, .s-contenido li { color: var(--ink2); font-size: 18px; font-weight: 500; line-height: 1.55; }
 .s-contenido b { color: var(--ink); }
 .sec-b, .s-contenido section > p:not(.note):not(.row) { max-width: 44em; margin-top: 16px; font-size: 20px; }
