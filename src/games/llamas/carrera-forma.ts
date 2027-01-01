@@ -249,13 +249,13 @@ const AIRE_ULTIMA = 0.17;
 /**
  * La cámara de la largada, que tiene que mostrar a cada persona con su llama. Sin tarjeta arriba (acostada) mira el corral a `camX`; si la fila es tan
  * larga que la última (`atras`) queda afuera, se corre y se aleja lo justo. En un celular parado la tarjeta ocupa el cielo hasta `yTop`: el corral baja
- * y se achica para quedar entero debajo, no menos de 0,6.
+ * y se achica para quedar entero debajo, no menos de 0,6 (o de `lejos`).
  */
-export function vistaDelCorral(P: Pantalla, forma: Pick<Forma, "y0" | "y1">, o: { camX: number; atras: number; yTop: number | null }): { x: number; y: number; z: number } {
+export function vistaDelCorral(P: Pantalla, forma: Pick<Forma, "y0" | "y1">, o: { camX: number; atras: number; yTop: number | null; lejos?: number }): { x: number; y: number; z: number } {
   if (o.yTop === null) {
     const falta = Math.max(0, o.camX - (o.atras + (0.5 - AIRE_ULTIMA) * P.w)), z = Math.max(0.86, 1 - (0.9 * falta) / P.w);
     return { x: falta ? Math.min(o.camX, o.atras + ((0.5 - AIRE_ULTIMA) * P.w) / z) : o.camX, y: P.h / 2, z };
   }
-  const z = Math.max(0.6, Math.min(1, (P.bottom - o.yTop) / (forma.y1 - forma.y0 + 20 * P.u)));
+  const z = Math.max(o.lejos ?? 0.6, Math.min(1, (P.bottom - o.yTop) / (forma.y1 - forma.y0 + 20 * P.u)));
   return { x: o.camX, y: forma.y0 - 14 * P.u - (o.yTop - P.h / 2) / z, z };
 }

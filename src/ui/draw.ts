@@ -4,7 +4,7 @@ import { esSorteoDeCampana } from "../campana/en-curso";
 import { conQuienOrganiza, juntarAlEvento, nombreDelEvento, yaNoVaASuPagina } from "../evento-ahora/cual";
 import { esLineaDePersona } from "../campana/forma-persona";
 import { T, getLang, onLangChange, t, type Dict } from "../i18n";
-import { CUENTA_SECONDS, LCOLORS, app, conCuenta, currentPace, params, playableGame, classicPlayable, juegoQueSeJuega, motorNuevo, forceMotion, setMiraEnSuCelular, hayCadenaEnElShow, setShowJunto, setCardSeconds, setLugarDelShow, setNumerosDelShow, setRepeticion, setShowGate, setYaContaron, skipMotion, skippedForReducedMotion, type Beacon, type Drawn, type Frozen, type Game } from "../state";
+import { CUENTA_SECONDS, LCOLORS, app, conCuenta, currentPace, params, playableGame, classicPlayable, juegoQueSeJuega, motorNuevo, forceMotion, setMiraEnSuCelular, hayCadenaEnElShow, setShowJunto, setCardSeconds, setLugarDelShow, setFaltanDespues, setNumerosDelShow, setRepeticion, setShowGate, setYaContaron, skipMotion, skippedForReducedMotion, type Beacon, type Drawn, type Frozen, type Game } from "../state";
 import { enEnsayo, enStand, faroDeStand, sinGrabar } from "../ensayo-modo";
 import { beep, note, sonidoDelJuego } from "../sound";
 import { QUICKNET, bytesToHex, fetchRound, hexToBytes, randomnessOf, roundTime, roundUrl } from "../protocol/quicknet";
@@ -3067,6 +3067,7 @@ function abrirTarjeta(
  * del show (`show/`), y su escena no le guarda el lugar.
  * `extra.juntos`: los lugares (desde cero) de cada uno de `winners`, si en este juego salen varios premios de un sorteo que los podía
  * mostrar de a uno (#809): todos, o los que faltaban. La tarjeta dice cuántos ganan y el cartel, qué se lleva cada quien.
+ * `extra.faltan`: cuántos premios quedan por salir después de este show, si no es de un lugar: quien se va del juego sigue para esos.
  */
 function playGame(
   names: string[],
@@ -3075,7 +3076,7 @@ function playGame(
   finish: () => void,
   orden: boolean,
   previa: Previa | null = null,
-  extra: { conHora?: { horario: Horario; avisos: Avisos } | null; espectador?: boolean; lugar?: number; anteriores?: readonly number[]; lugares?: readonly number[]; juntos?: readonly number[]; sinResultado?: boolean; sinJuego?: boolean } = {},
+  extra: { conHora?: { horario: Horario; avisos: Avisos } | null; espectador?: boolean; lugar?: number; anteriores?: readonly number[]; lugares?: readonly number[]; juntos?: readonly number[]; sinResultado?: boolean; sinJuego?: boolean; faltan?: number } = {},
 ): void {
   // Lo del video se corre antes de que se vea nada: también con Siguiente premio y Ver de nuevo, y si gana sin juego (#748).
   if (import.meta.env.VITE_VIDEO_DESCARGA !== "0") avisarQueEmpiezaElJuego();
@@ -3144,12 +3145,14 @@ function playGame(
   // Con todos en un juego desde el principio no salió ninguno antes: van del primero al último, como en el comprobante.
   const deEsteShow = extra.lugar !== undefined ? [extra.lugar] : anteriores.length ? extra.juntos?.map((k) => k + 1) : undefined;
   setNumerosDelShow(deEsteShow ?? null);
+  setFaltanDespues(extra.faltan ?? 0);
   const fin = (): void => {
     if (cerrado) return;
     cerrado = true;
     marcarShow(false);
     setLugarDelShow(null);
     setNumerosDelShow(null);
+    setFaltanDespues(0);
     setShowJunto(null);
     card?.hide();
     setCardSeconds(0);
@@ -3719,7 +3722,7 @@ export function verDeNuevo(juego?: Game): void {
   // Con premios iguales los vistos son los primeros lugares, y cada juego los numera bien por su posición.
   const vistos = lugaresVistos(drawn.winners.length, drawn.revelados, frozen.prize).map((k) => drawn.winners[k] as number);
   playGame(frozen.names, vistos, drawn.beacon, terminar, esOrdenDeTurnos(frozen, frozen.names.length, drawn.winners.length), null,
-    { sinResultado: true, ...(frozen.enUnJuego ? { juntos: vistos.map((_, k) => k) } : {}) });
+    { sinResultado: true, faltan: drawn.winners.length - vistos.length, ...(frozen.enUnJuego ? { juntos: vistos.map((_, k) => k) } : {}) });
 }
 
 /**
