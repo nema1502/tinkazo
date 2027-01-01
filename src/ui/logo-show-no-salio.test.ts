@@ -152,3 +152,22 @@ describe("la ventana Tu logo lo muestra", () => {
     expect(css).toContain(".no-sale .lv-no { display: grid; }");
   });
 });
+
+describe("la marca en grande, atrás de quienes ganan", () => {
+  it("al abrirse el juego se le pide a la pantalla del show con el logo del sorteo, y al cerrarse se saca", async () => {
+    const { ponerPantallaDelShow } = await import("./show/enganche"), marca = vi.fn();
+    document.body.dataset.mundo = "1";
+    try {
+      ponerPantallaDelShow({ marca, gente: () => () => true } as never);
+      await abrirElShow();
+      const { logoPorHuella } = await import("../logo-guardado"), logo = logoPorHuella(HUELLA);
+      expect(logo).not.toBeNull();
+      expect(marca.mock.calls).toEqual([[logo, logo]]);
+      document.getElementById("stadium")!.style.display = "none";
+      await tic();
+      expect(marca.mock.lastCall).toEqual([null, null]);
+    } finally {
+      delete document.body.dataset.mundo;
+    }
+  });
+});

@@ -3,11 +3,11 @@ import { AdditiveBlending, BoxGeometry, type BufferAttribute, BufferGeometry, Co
 import { torno } from "../gente/malla";
 import { crearCosa, type Cosa } from "../gente/utileria";
 import { hash } from "../ids";
-import type { Lugar } from "./pasos";
+import { ADELANTE, type Lugar } from "./pasos";
 import type { Grada } from "./tribuna";
 
-/** El orden en que se dibuja: primero el mundo, después la luz de atrás y al final quienes festejan. */
-export const ATRAS = 20, ADELANTE = 21;
+/** El orden en que se dibuja: primero el mundo, después la luz de atrás y al final quienes festejan (`ADELANTE`). */
+export const ATRAS = 20;
 
 /**
  * Otra igual, con la misma forma y el mismo vinilo: en el golpe no hay que moldear nada. `alDia`, en cada cuadro: si la placa no pudo

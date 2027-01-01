@@ -1,0 +1,13 @@
+/* Con la marca en grande atrás de quienes ganaron, el cartelito de la esquina sobra: queda solo Hecho con Tinkazo (#749). Si el mundo del juego
+   se cae, la pancarta deja de entrar al girar el celular, o la lista de quienes ganaron la tapa, vuelve. Se va solo de la vista y no ocupa lugar:
+   quien escucha la pantalla sigue sabiendo que hay un logo, que en el dibujo del juego no se puede leer. En la
+   propia capa, `data-pancarta` es de una que quedó con la foto de su fiesta. */
+:is(body[data-pancarta] .sg, .sg[data-pancarta]).sg-en-el-mundo:not(.sg-sin-podio) .sg-logo .logo-placa { position: absolute; clip-path: inset(50%); pointer-events: none; }
+/* Con todos juntos, lo oscuro de arriba deja leer el título (`show.css`). Pasaba también por delante de la marca y le apagaba los colores: queda solo
+   atrás del título, que en la compu está en su esquina. Lo de arriba es lo mismo con otra forma, y pasa de una a la otra de a poco mientras baja la
+   tela: de golpe, el cielo se aclaraba en un cuadro en pleno festejo. */
+@property --sg-velo { syntax: "<number>"; inherits: false; initial-value: 1; }
+.sg-todos.sg-en-el-mundo:not(.sg-sin-podio)::before { --sg-velo: 1; transition: --sg-velo .45s ease-out; background: linear-gradient(rgb(23 17 38 / calc(.8 * var(--sg-velo))), rgb(23 17 38 / 0) 24%), radial-gradient(ellipse 58vmin 44vmin at 0 0, rgb(23 17 38 / calc(.82 * (1 - var(--sg-velo)))), rgb(23 17 38 / calc(.5 * (1 - var(--sg-velo)))) 55%, rgb(23 17 38 / 0)), linear-gradient(rgb(23 17 38 / 0) 56%, rgb(23 17 38 / .9) 92%); }
+@media (max-aspect-ratio: 20/21) { .sg-todos.sg-en-el-mundo:not(.sg-sin-podio)::before { background: linear-gradient(rgb(23 17 38 / calc(.8 * var(--sg-velo))), rgb(23 17 38 / 0) 24%), linear-gradient(rgb(23 17 38 / calc(.8 * (1 - var(--sg-velo)))), rgb(23 17 38 / 0) calc(var(--sg-hasta-el-titulo, 0px) + 4px)), linear-gradient(rgb(23 17 38 / 0) 56%, rgb(23 17 38 / .9) 92%); } }
+:is(body[data-pancarta] .sg, .sg[data-pancarta]).sg-todos.sg-en-el-mundo:not(.sg-sin-podio)::before { --sg-velo: 0; }
+@media (prefers-reduced-motion: reduce) { .sg-todos.sg-en-el-mundo::before { transition: none; } }

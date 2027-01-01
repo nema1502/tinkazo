@@ -1,5 +1,6 @@
 import type { Clave } from "../../../personajes/clave";
 import type { Dibujo } from "../../../premios-vivos/dibujos";
+import type { Pancarta } from "./puesto-de-la-pancarta";
 
 /**
  * Entre la pantalla de quien ganó y el juego en 3D que se acaba de jugar (#773): el juego se anota acá mientras está vivo, y la
@@ -68,3 +69,8 @@ export const anotarFiesta = (f: FiestaAbierta | null): void => void (abierta = f
 export const fiestaAbierta = (): FiestaAbierta | null => abierta;
 /** Antes de armar otro mundo: nunca hay dos contextos a la vez. Su pantalla puede seguir a la vista un momento, y no cambia. */
 export const cerrarLaFiesta = (): void => abierta?.congelar();
+
+/** Quien hace la pancarta de la marca (`puesto-de-la-pancarta.ts`), anotada antes del golpe. Va acá para no sumar otro archivo a lo que baja el juego. */
+let anotada: (() => Pancarta) | null = null;
+export const anotarPancarta = (hace: (() => Pancarta) | null): void => void (anotada = hace);
+export const pancartaAnotada = (): (() => Pancarta) | null => anotada;

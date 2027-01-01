@@ -6,6 +6,7 @@
  * de cada cuadro, así que el mismo sorteo da el mismo video. Este módulo se baja con `import()` recién cuando alguien toca el botón.
  */
 
+import { cargaOpcional } from "../carga-opcional";
 import { videoDescarga } from "../flags";
 import { cualPremio } from "../premios-vivos/cual";
 import type { Dibujo } from "../premios-vivos/dibujos";
@@ -27,6 +28,7 @@ import { abrirElJuego, type FuenteDelJuego } from "./juego";
 import { nombresCortos } from "./letra";
 import { lienzoNuevo } from "./lienzo";
 import { munecosDe, type Munecos } from "./munecos";
+import type { MarcaDelVideo } from "./pancarta";
 import { abrirPlato } from "./plato";
 import { componer } from "./sonido";
 import { CUADROS_POR_SEGUNDO, MEDIDAS_DEL_VIDEO, type Escena, type Forma, type SorteoDelVideo } from "./tipos";
@@ -146,6 +148,8 @@ interface Gente {
   readonly cortos: readonly string[];
   readonly dibujos: readonly Dibujo[];
   readonly munecos: Munecos | null;
+  /** La marca de quien pone los premios, si el sorteo lleva un logo. Es un adorno: si no llega, el video sale igual. */
+  readonly marca: MarcaDelVideo | null;
   /** La ropa del juego, si viste a todos (`carrera-edicion.ts`). */
   readonly vestuario: Vestuario | undefined;
 }
@@ -181,6 +185,9 @@ async function escenaDelMedio(s: SorteoDelVideo, o: OpcionesDelVideo, { caras, c
   }
 }
 
+/** Lo que se espera la marca de quien pone los premios cuando lo demás ya está. */
+const PLAZO_DE_LA_MARCA = 4_000;
+
 /** Arma el video. Falla si el navegador no puede (`caminoDelVideo` lo dice antes) o si se cancela. */
 export async function armarVideo(s: SorteoDelVideo, o: OpcionesDelVideo = {}): Promise<VideoArmado> {
   if (!videoDescarga()) throw new Error("el video del sorteo está apagado");
@@ -196,8 +203,12 @@ export async function armarVideo(s: SorteoDelVideo, o: OpcionesDelVideo = {}): P
     o.senal?.throwIfAborted();
     o.alAvanzar?.(ABRIR * 0.1);
     const dibujos = s.ganaron.map((g) => g.dibujo ?? cualPremio(g.premio, s.idioma)), caras = carasDe(s.participantes);
+    const { logo } = s, suMarca = logo && cargaOpcional(import("./pancarta").then((x) => x.marcaDelVideo(logo)));
     const [{ qrLienzo }, { conOrigen }, vestuario] = await Promise.all([import("../ui/qr"), import("../contar"), ropaDe(s.juego), cargarPremios(dibujos, PLAZO, true), traerLasPiezas(caras)]);
-    const gente: Gente = { caras, cortos: nombresCortos(s.participantes), dibujos, vestuario, munecos: await munecosDe(caras, { siempre: juego === "siempre", senal: o.senal, alAvanzar: (k) => o.alAvanzar?.(ABRIR * (0.1 + 0.15 * k)) }) };
+    const munecos = await munecosDe(caras, { siempre: juego === "siempre", senal: o.senal, alAvanzar: (k) => o.alAvanzar?.(ABRIR * (0.1 + 0.15 * k)) });
+    // La marca es un adorno: tuvo todo el rato de lo demás y un poco más. Con un pedido colgado, el video sale sin ella.
+    const marca = suMarca ? ((await Promise.race([suMarca, new Promise<undefined>((r) => setTimeout(r, PLAZO_DE_LA_MARCA, undefined))])) ?? null) : null;
+    const gente: Gente = { caras, cortos: nombresCortos(s.participantes), dibujos, vestuario, marca, munecos };
     o.senal?.throwIfAborted();
     o.alAvanzar?.(ABRIR * 0.25);
     // Un video que dice que se puede comprobar lleva cómo: si el enlace es tan largo que ningún teléfono lo leería, no lo dice.
@@ -257,7 +268,7 @@ async function unIntento(s: SorteoDelVideo, o: OpcionesDelVideo, gente: Gente, c
     o.alAvanzar?.(ABRIR);
     const guion = guionDe([...escenas.map((e) => e.segundos), DURA.gana]), { cuadros, segundos } = guion, [, todos = 0, juego = 0, congela = 0, golpe = 0] = guion.empieza;
     let va = 0;
-    const quienGano = (): Escena => (escenas[4] ??= escenaDeQuienGano(s, plato, caras, dibujos, qr, foto.dorada));
+    const quienGano = (): Escena => (escenas[4] ??= escenaDeQuienGano(s, plato, caras, dibujos, qr, foto.dorada, gente.marca));
     const trabajo: Trabajo = {
       medida: m, lienzo, senal: o.senal, cuadros,
       async preparar(avance) {

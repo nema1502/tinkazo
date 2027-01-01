@@ -11,6 +11,17 @@
 /* Por encima de la tarjeta, del juego y de quien ganó (66 la más alta), y debajo de los cuadritos: qué es esto, y la equis. */
 body[data-repitiendo] { --rep-lado: clamp(48px, 5.4vh, 80px); --rep-borde: max(12px, env(safe-area-inset-right, 0px)); }
 .rep-arriba { position: fixed; inset: 0 0 auto; z-index: 67; display: flex; justify-content: space-between; align-items: center; pointer-events: none; padding: max(12px, env(safe-area-inset-top, 0px)) var(--rep-borde) 0 max(12px, env(safe-area-inset-left, 0px)); }
+/* La marca que trae el comprobante, al lado de la llama. Con la pancarta a la vista va una sola vez: en ella. */
+.rep-arriba > .logo-pieza { margin: 0 auto 0 10px; }
+body[data-pancarta] .rep-arriba > .logo-pieza { visibility: hidden; }
+/* En un celular angosto la llama se junta un poco con su palabra, y en el más angosto el logo va en su lugar, como en el estadio de la herramienta
+   (`logo.css`): así entra antes del sonido sin quedar diminuto (`enLaEsquina` lo achica a lo que queda). */
+@media (max-width: 380px) {
+  .rep-arriba:has(> .logo-pieza) > .st-brand { gap: 6px; padding-right: 4px; }
+  .rep-arriba:has(> .logo-pieza) .st-repeticion { padding-right: 2px; }
+  .rep-arriba > .logo-pieza { margin-left: 6px; }
+}
+@media (max-width: 340px) { .rep-arriba:has(> .logo-pieza) .wm-llama { display: none; } }
 .rep-x {
   --ico-lado: max(24px, 2.6vh);
   display: grid; flex: none; place-content: center; width: var(--rep-lado); height: var(--rep-lado); min-height: 0; margin: 0; padding: 0;

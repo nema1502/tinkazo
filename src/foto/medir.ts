@@ -68,6 +68,8 @@ export type Pieza =
   /** Una estrella lisa de cuatro puntas, con su centro en `x, y` y `radio` hasta cada punta. */
   | { tipo: "estrella"; x: number; y: number; radio: number; color: string }
   | { tipo: "logo"; x: number; y: number; w: number; h: number }
+  /** La pancarta de quien pone los premios, sin contar sus palos, que llegan hasta `piso`. */
+  | { tipo: "tela"; x: number; y: number; w: number; h: number; piso: number }
   | { tipo: "qr"; x: number; y: number; lado: number }
   /** El ícono de ubicación. */
   | { tipo: "lugar"; x: number; y: number; alto: number; color: string };
