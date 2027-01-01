@@ -150,6 +150,17 @@ describe("dónde va cada quien", () => {
         expect(tabla.classList.contains("sg-hay-mas")).toBe(false);
       }
     });
+    it("la letra agrandada nunca parte una palabra ancha ni baja de la de siempre", () => {
+      const regla = readFileSync(join(process.cwd(), "src/ui/show/show.css"), "utf8").split("\n").find((l) => l.includes("--sg-nombre")) ?? "";
+      const [, siempre, crecido] = /font-size: clamp\(12px, (\d+)cqi \/ var\(--ocupa, var\(--largo\)\), max\(1em, min\(var\(--sg-nombre, 1em\), (\d+)cqi \/ var\(--largo\)\)\)\)/.exec(regla) ?? [];
+      // Las mayúsculas más anchas de un apellido miden, de promedio, 0,72 de la letra a este grosor.
+      const MAYUSCULAS = 0.74;
+      for (const largo of [8, 10, 12, 14]) for (const caja of [140, 170, 200, 250]) {
+        const letra = Math.max(12, Math.min((Number(siempre) * caja) / 100 / largo, Math.max(18, Math.min(22, (Number(crecido) * caja) / 100 / largo))));
+        if (letra > 18) expect(letra * MAYUSCULAS * largo, `${largo} letras en ${caja}`).toBeLessThanOrEqual(caja);
+        expect(letra).toBeGreaterThanOrEqual(Math.max(12, Math.min(18, (145 * caja) / 100 / largo)));
+      }
+    });
     it("al volver a los bloques se quita la letra de la lista", () => {
       vi.stubGlobal("innerWidth", 390);
       vi.stubGlobal("innerHeight", 844);
@@ -310,6 +321,30 @@ describe("dónde va cada quien", () => {
     const [li] = tablaDeGanadores([{ nombre: "Maximiliano Paz", clave: null, premio: "", lugar: 0 }], { turnos: true }).children, b = li?.querySelector<HTMLElement>(".pantalla-nombre");
     expect(b?.textContent).toBe("Maximiliano Paz");
     expect(Number(b?.style.getPropertyValue("--largo"))).toBe(11);
+  });
+  it("una palabra de letras anchas cuenta lo que mide, así no se parte, y a ninguna que ya entraba le cambia nada", () => {
+    // Lo que mide cada letra con ese grosor, en una tipografía de las más usadas, contra su tamaño.
+    const MIDE: Record<string, number> = { M: 0.96, O: 0.81, S: 0.6, Q: 0.81, U: 0.73, E: 0.57, R: 0.68, A: 0.76, G: 0.74, T: 0.62, I: 0.35, Z: 0.61, W: 1.12, N: 0.8, K: 0.72 };
+    let letra = 0;
+    const papel = { set font(f: string) { letra = Number(/(\d+)px/.exec(f)?.[1]); }, measureText: (x: string) => ({ width: [...x].reduce((s, c) => s + (MIDE[c] ?? 0.58), 0) * letra }) };
+    const lienzo = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(papel as never);
+    try {
+      const CAJA = 95, en = (nombre: string): { ocupa: string; letra: number; antes: number; mide: number } => {
+        const b = tablaDeGanadores([{ nombre, clave: null, premio: "", lugar: 0 }]).querySelector(".pantalla-nombre") as HTMLElement, largo = Number(b.style.getPropertyValue("--largo")), ocupa = b.style.getPropertyValue("--ocupa");
+        const palabra = b.querySelector(".sg-junto")?.textContent ?? nombre.split(" ").reduce((x, y) => (y.length > x.length ? y : x)), con = (n: number): number => Math.max(12, Math.min(18, (1.45 * CAJA) / n));
+        return { ocupa, letra: con(Number(ocupa) || largo), antes: con(largo), mide: [...palabra].reduce((s, c) => s + (MIDE[c] ?? 0.58), 0) - 0.015 * palabra.length };
+      };
+      for (const ancho of ["Valeria MOSQUERA", "Jorge WAMANWANK", "Ana MOSQUERA 2"]) {
+        const x = en(ancho);
+        expect(x.antes * x.mide, `${ancho}, como antes`).toBeGreaterThan(CAJA);
+        expect(x.letra * x.mide, ancho).toBeLessThanOrEqual(CAJA);
+        // Se achica lo justo.
+        expect(x.letra * x.mide, ancho).toBeGreaterThan(0.98 * CAJA);
+      }
+      for (const igual of ["Elena GUTIERREZ", "Maximiliano Paz", "Valeria Mosquera", "Ana Paz"]) expect(en(igual), igual).toMatchObject({ ocupa: "", letra: en(igual).antes });
+    } finally {
+      lienzo.mockRestore();
+    }
   });
   it("con dos que se llaman igual, el apellido y su número no se parten: cuentan juntos", () => {
     const largos = ["Ana Gutiérrez (2)", "Maximiliano Paz (2)", "Ana (2)"].map((nombre) => Number(tablaDeGanadores([{ nombre, clave: null, premio: "", lugar: 0 }]).querySelector<HTMLElement>(".pantalla-nombre")?.style.getPropertyValue("--largo")));
