@@ -42,10 +42,9 @@
    relator, que en ese momento calla: así nunca tapa a una persona ni su nombre. */
 .mundo-palabra { position: absolute; left: 3%; right: 3%; bottom: 22px; z-index: 3000; text-align: center; color: #f6efe2; font-weight: 900; line-height: 1.04; letter-spacing: 0.02em; font-size: clamp(34px, min(9.6vh, 11vw), 104px); text-wrap: balance; overflow-wrap: anywhere; paint-order: stroke fill; transform-origin: 50% 100%; -webkit-text-stroke: 0.2em #171126; animation: mundo-palabra 1.3s ease-out both; }
 
-/* Un celular girado: el contador va en la barra de arriba, al lado del logo. Lo mismo mira `pantallaDelMundo`. */
-@media (max-height: 519px) {
-  .mundo-cuenta { top: 17px; left: 74px; }
-}
+/* Una pantalla baja (un celular girado): el contador va en la barra de arriba, al lado del logo. La clase la pone `vista.ts` con el mismo alto
+   que mira `pantallaDelMundo`, que es el de esta capa y no el de la pantalla: la primera fila nunca empieza encima. */
+.mundo-baja .mundo-cuenta { top: 17px; left: 74px; }
 
 /*
  * La carrera: cada quien en su llama, al trote. Lo que dice que corren es el piso, que pasa por debajo en dos hileras de rayas, la de cerca
@@ -124,3 +123,13 @@
 @keyframes mundo-gira { to { transform: rotate(1turn); } }
 @keyframes mundo-golpe { from { transform: scale(0.2); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 @keyframes mundo-cae { from { transform: translateY(0) rotate(0); } to { transform: translateY(108vh) rotate(3turn); } }
+
+/* En su propio celular, quien pidió menos movimiento lo ve quieto (#955): quien sale se apaga en su lugar, quien ganó aparece, y nada salta, tiembla
+   ni gira. La pantalla de la sala no: ahí el festejo es de todos los que miran (`showTranquilo`). */
+.stadium .mundo-tranquilo :is(.mundo-cuerpo, .mundo-sombra, .mundo-figuras, .mundo-rayos), .stadium .mundo-tranquilo .mundo-figuras .mundo-fig, .mundo-tranquilo .mundo-duerme::after { animation: none; }
+.mundo-tranquilo :is(.mundo-suelo, .mundo-polvo, .mundo-papel) { display: none; }
+.mundo-tranquilo :is(.mundo-pista, .mundo-p, .mundo-cuerpo) { transition: none; }
+.mundo-tranquilo .mundo-sale:not(.mundo-duerme) .mundo-cuerpo { animation: mundo-apaga 0.65s ease-in both; }
+.mundo-tranquilo :is(.mundo-podio, .mundo-cartel) { animation: mundo-entra 0.6s ease-out both; }
+.mundo-tranquilo .mundo-palabra { animation-name: mundo-dicha; }
+@keyframes mundo-dicha { 0%, 100% { opacity: 0; } 15%, 82% { opacity: 1; } }

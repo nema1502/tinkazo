@@ -50,6 +50,7 @@ vi.mock("../games/webgl", () => ({ hasWebGL: () => true }));
 import { bytesToHex, hexToBytes, randomnessOf, roundTime } from "../protocol/quicknet";
 import { listHash } from "../protocol/canonical";
 import { select } from "../protocol/select";
+import { anotarQueVi } from "../lo-que-vi";
 import { app, hayCadenaEnElShow, paceSeconds } from "../state";
 import { t } from "../i18n";
 import { ponerEtiquetas } from "../equipos/etiquetas";
@@ -106,6 +107,7 @@ const abrir = (d: DatosEspectador, op: OpcionesDeLaVista = {}): boolean =>
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date", "performance"] });
   vi.setSystemTime(NACE - 30_000);
+  localStorage.clear();
   for (const f of [h.fetchRound, h.showALaPar, h.showDelEspectador, h.jugar, h.cancelar, h.actualizar, h.soltar]) f.mockReset();
   h.verifyRoundAsync.mockReset().mockResolvedValue(true);
   h.fetchRound.mockResolvedValue({ round: R, signature: h.firma });
@@ -167,7 +169,7 @@ describe("el celular a la par de la sala", () => {
     const llegada = performance.now() - 400;
     expect(await resultado).toEqual({ terminaEn: llegada + 5_600 });
     expect(juegoTrasLaLlegada(true, true)).toBe(5.6);
-    expect(jugado?.horario).toEqual({ inicio: llegada + 5_600, retener: true, alcanzar: true });
+    expect(jugado?.horario).toEqual({ inicio: llegada + 5_600, retener: true, alcanzar: true, dura: segundosDelJuego(paceSeconds("normal"), true) });
     // El número es el del ancla: no se pidió otra vez. Los ganadores, calculados con el protocolo.
     expect(h.fetchRound).not.toHaveBeenCalled();
     expect(app.drawn?.winners).toEqual(ganadores());
@@ -304,6 +306,19 @@ describe("sin show en el celular (menos movimiento, sin el motor nuevo)", () => 
     await vi.advanceTimersByTimeAsync(fin - performance.now() - 200);
     expect(capa().querySelector(".espectador-ganadores")).toBeNull();
     await vi.advanceTimersByTimeAsync(400);
+    // No aparece de golpe: antes cuenta tres (#955).
+    expect([capa().querySelector(".espectador-ganadores"), capa().querySelector(".jv-tres")?.textContent]).toEqual([null, "3"]);
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(capa().querySelector(".espectador-ganadores")).not.toBeNull();
+  });
+
+  it("quien escanea con todo terminado, si acá el show no sale, no espera otra vez lo que dura: cuenta tres y lo ve (#955)", async () => {
+    vi.setSystemTime(NACE + 10 * 60_000);
+    h.virtual = performance.now() - 10 * 60_000;
+    abrir(datos());
+    await vi.advanceTimersByTimeAsync(3_000);
+    alTerminar?.(false);
+    await vi.advanceTimersByTimeAsync(4_000);
     expect(capa().querySelector(".espectador-ganadores")).not.toBeNull();
   });
 
@@ -315,6 +330,33 @@ describe("sin show en el celular (menos movimiento, sin el motor nuevo)", () => 
     expect(capa().querySelector(".espectador-ganadores")).toBeNull();
     await vi.advanceTimersByTimeAsync(20_000);
     expect(capa().querySelector(".espectador-ganadores")).not.toBeNull();
+  });
+});
+
+describe("quien recarga después de haberlo visto (#955)", () => {
+  it("vuelve a ver el show, solo y desde el principio, y quién ganó se lee recién cuando termina", async () => {
+    anotarQueVi(datos(), [0]);
+    vi.setSystemTime(NACE + 10 * 60_000);
+    h.virtual = performance.now() - 10 * 60_000;
+    abrir(datos());
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(h.jugar).toHaveBeenCalledTimes(1);
+    expect(performance.now() - (jugado?.horario.inicio ?? 0)).toBeLessThan(5_000);
+    expect(capa().querySelector(".espectador-ganadores")).toBeNull();
+    alTerminar?.(true);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(capa().querySelector(".espectador-ganadores")?.textContent).toContain(NOMBRES[ganadores()[0] ?? 0]);
+  });
+
+  it("si lo grabado es otra cosa no se llega a leer a nadie, y se dice", async () => {
+    anotarQueVi(datos(), [0]);
+    vi.setSystemTime(NACE + 90_000);
+    abrir(datos(), { leer: cadena(NACE + 10_000, [(ganadores()[0] ?? 0) === 0 ? 1 : 0]) });
+    for (let n = 0; n < 40; n++) {
+      await vi.advanceTimersByTimeAsync(250);
+      expect(capa().querySelector(".espectador-ganadores")).toBeNull();
+    }
+    expect(capa().textContent).toContain(t("espNoCoincide"));
   });
 });
 

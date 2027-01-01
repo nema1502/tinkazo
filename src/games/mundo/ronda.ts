@@ -32,6 +32,8 @@ export interface Ronda {
   decisivo: number;
   /** Desde cuándo ya se ve, si es antes de `duracion` (`Plan.seVe`): ahí espera el celular del en vivo (`en-hora.ts`, `yaSePuede`). */
   seVe?: number;
+  /** Desde cuándo quedan a la vista solo quienes ganan, si acá eso no espera al golpe (el Toborochi con varios premios). */
+  quedanSolos?: number;
   /** Quiénes siguen en el segundo `t`, en el orden de la lista. */
   siguen(t: number): readonly number[];
   /** Quién va adelante, si el juego es una carrera. */
