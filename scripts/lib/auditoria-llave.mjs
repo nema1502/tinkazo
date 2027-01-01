@@ -30,7 +30,7 @@ import { createHash, generateKeyPairSync, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { launch, sleep } from "./browser.mjs";
+import { enLaPagina, launch, sleep } from "./browser.mjs";
 import { esDelOrigen, esDeLaDireccion, esDeLocalhost, rutaAdentro } from "./sitio-local.mjs";
 import { teclaDeSellar } from "./textos-de-la-tecla.mjs";
 
@@ -332,9 +332,9 @@ const INSTRUMENTO = `(() => {
   }
 })();`;
 
-/** La parte del aparato como se ve ahora: la principal, lo que se lee, contraste, toques y jerga, en un solo viaje. */
-const medir = (selector) => `JSON.stringify((() => {
-  const a = document.querySelector(${JSON.stringify(selector)});
+/** Una parte de la página como se ve ahora: la principal, lo que se lee, contraste, toques y jerga, en un solo viaje. Corre adentro de la página (`enLaPagina`). */
+const medir = (selector) => {
+  const a = document.querySelector(selector);
   if (!a) return { abierta: false };
   const caja = (el) => { if (!el) return null; const cs = getComputedStyle(el); if (cs.display === 'none' || cs.visibility === 'hidden' || el.closest('[hidden]')) return null; const r = el.getBoundingClientRect(); return r.width && r.height ? { top: r.top, bottom: r.bottom, left: r.left, right: r.right, h: r.height, w: r.width } : null; };
   const tocable = (el, r) => { const x = (r.left + r.right) / 2, y = (r.top + r.bottom) / 2; const e = document.elementFromPoint(x, y); return !!e && (e === el || el.contains(e)); };
@@ -380,7 +380,7 @@ const medir = (selector) => `JSON.stringify((() => {
     scrollX: document.documentElement.scrollWidth - document.documentElement.clientWidth,
     toques, texto, visible,
   };
-})())`;
+};
 
 // ---------------------------------------------------------------- el sitio servido
 
@@ -571,7 +571,7 @@ export async function auditarLaLlave(o) {
     /** Lo que se comprueba en cada pantalla de la parte del aparato. */
     async function mirar(page, quien, ctx, esperada, captura = esperada) {
       await sleep(400);
-      const m = JSON.parse(await page.eval(medir(".ll-aparato")));
+      const m = await enLaPagina(page, medir, ".ll-aparato");
       check(`${quien}: se ve ${esperada}`, m.abierta && m.pantalla === esperada, m.abierta ? `${m.pantalla}` : "cerrada");
       if (!m.abierta) return m;
       check(`${quien}: una sola acción principal`, m.principales === 1, `${m.principales}`);
@@ -707,7 +707,7 @@ export async function auditarLaLlave(o) {
         await tocar(page, "#btn-freeze");
         const linea = await page.waitFor("!!document.querySelector('#seal-status button')", 30000);
         await sleep(400); // Dejar que la línea llegue a la vista, como las pantallas de la llave.
-        const m = JSON.parse(await page.eval(medir("#seal-status")));
+        const m = await enLaPagina(page, medir, "#seal-status");
         const preparar = ctx.celular ? /^(Preparar este celular|Set up this phone)$/ : /^(Preparar esta compu|Set up this computer)$/;
         check(`${ctx.quien}: sin pantalla encima, la línea dice por qué`, linea.ok && !m.pantalla && /ya no puede sellar|can no longer seal/.test(m.motivo), m.motivo);
         check(`${ctx.quien}: ofrece preparar este aparato con un botón tocable`, m.botones?.some((b) => b.activo && preparar.test(b.t)), JSON.stringify(m.botones));

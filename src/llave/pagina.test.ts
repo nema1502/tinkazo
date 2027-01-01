@@ -15,7 +15,7 @@ import type { ContextoDeLaLlave } from "./modulo";
 import { crearLlaveDeLaPagina, type AccionesDeLaPagina, type DatosDeLaPagina, type LlaveDeLaPagina } from "./pagina";
 import { pantallaAbierta } from "./pantalla";
 import { cierreDeAhora, guardarSesion, olvidarSesiones } from "./sesion";
-import { guardarPendiente, pendienteDe, pendienteDeLaLista } from "./pendiente";
+import { guardarPendiente, marcarFirmando, pendienteDe, pendienteDeLaLista, soltarFirmando } from "./pendiente";
 import { MAX_PERMISOS_ABIERTOS, VIDA_DEL_PERMISO_LEDGERS, leerLlamadaDePermiso, leerReglaDePermiso, reglaDeLaFirmaEnXdr } from "./permiso";
 import { guardaDelPermiso } from "./permiso-aparato";
 import { PAUSA_PARA_PREGUNTAR_MS, PAUSA_TRAS_UN_RECHAZO_MS, TOPE_PARA_SABERLO_MS, VOLVER_A_MIRAR_MS } from "./permiso-pagina";
@@ -24,7 +24,7 @@ import { crearClientePortero } from "./portero-llave";
 import { REDES_DE_LLAVE } from "./redes";
 import type { RpDeLaLlave } from "./rp";
 import { crearLlamadorRpc } from "./rpc-llave";
-import { DESCANSO_MS, ahoraNoVigente, claveDeAtiendeElPermiso, claveDelPermisoCerrado, enDescanso, llavePerdidaEnEsteAparato, misCuentas } from "./sin-resolver";
+import { DESCANSO_MS, VIDA_DE_LA_MARCA_MS, ahoraNoVigente, claveDeAtiendeElPermiso, claveDeLaMarca, claveDelPermisoCerrado, enDescanso, llavePerdidaEnEsteAparato, misCuentas } from "./sin-resolver";
 
 /**
  * La llave en la página (paquete F), de punta a punta y sin red de verdad: un portero y una red de mentira, un autenticador
@@ -163,6 +163,7 @@ function nonceDe(auth: string): string {
 interface OpcionesDelMundo {
   enElMomento?: () => boolean;
   alQuedarQuieta?: (hacer: () => void) => void;
+  alPerderLaCuenta?: () => void;
   idioma?: () => "es" | "en";
   semilla?: string;
   autenticador?: Partial<OpcionesDelAutenticador>;
@@ -444,6 +445,7 @@ function mundo(o: OpcionesDelMundo = {}) {
     persona: () => adentro.quien?.direccion ?? null,
     ...(o.enElMomento ? { enElMomento: o.enElMomento } : {}),
     ...(o.alQuedarQuieta ? { alQuedarQuieta: o.alQuedarQuieta } : {}),
+    ...(o.alPerderLaCuenta ? { alPerderLaCuenta: o.alPerderLaCuenta } : {}),
     correoDeLaSesion: () => adentro.quien?.correo ?? null,
     ...(o.tokenDelProveedor
       ? {
@@ -1015,7 +1017,8 @@ describe("el sello con la llave y sus finales", () => {
     const pendientes: (() => void)[] = [];
     return {
       activo: false,
-      alQuedarQuieta: (hacer: () => void) => pendientes.push(hacer),
+      pendientes,
+      alQuedarQuieta: (hacer: () => void) => void pendientes.push(hacer),
       terminar() {
         this.activo = false;
         for (const hacer of pendientes.splice(0)) hacer();
@@ -1023,17 +1026,107 @@ describe("el sello con la llave y sus finales", () => {
     };
   }
 
-  it.each(["llave-perdida", "llave-desconocida"])("%s: olvida al terminar el toque, solo la pérdida se recuerda al recargar", async (motivo) => {
+  it.each(["llave-perdida", "llave-desconocida"])("%s: el rechazo la olvida sin esperar a la página quieta, y solo la pérdida se recuerda al recargar", async (motivo) => {
     const paso = momento();
     paso.activo = true;
     const { m, fin } = await sellado({ enElMomento: () => paso.activo, alQuedarQuieta: paso.alQuedarQuieta, guion: { sellar: [motivo] } });
     expect(fin).toEqual({ tipo: "fallo", fallo: "F5b-perdida" });
-    const cuenta = m.lp.cuentaDeEsteAparato();
-    expect(cuenta).not.toBeNull();
-    paso.terminar();
+    expect(m.lp.cuentaDeEsteAparato()).toBeNull();
+    expect(paso.pendientes).toHaveLength(0);
     expect(m.recargada().cuentaDeEsteAparato()).toBeNull();
     expect(llavePerdidaEnEsteAparato("testnet", ANA.direccion, Date.now(), m.almacen)).toBe(motivo === "llave-perdida");
-    expect(pendienteDe("testnet", cuenta!.cuenta, LISTA.huellaHex, m.reloj.t, m.almacen)).toBeNull();
+    expect(pendienteDeLaLista("testnet", LISTA.huellaHex, m.reloj.t, m.almacen)).toBeNull();
+  });
+
+  /** La cuenta de este aparato, ya sembrada, y cómo la da el servicio de ahí en más. */
+  async function conLaCuenta(o: OpcionesDelMundo = {}) {
+    const m = mundo(o);
+    await hastaP3(m);
+    await calma(100);
+    const cuenta = m.lp.cuentaDeEsteAparato()!;
+    const dice = (estado: LlaveDeEstado["estado"]): void => {
+      for (const [id, l] of m.llaves) m.llaves.set(id, { ...l, estado });
+    };
+    return { m, cuenta, dice };
+  }
+
+  /** El aviso que le llega a esta pestaña cuando otra escribe en el almacén. */
+  function avisoDelAlmacen(clave: string): void {
+    const ev = new (window as unknown as { Event: typeof Event }).Event("storage");
+    Object.defineProperty(ev, "key", { value: clave });
+    window.dispatchEvent(ev);
+  }
+
+  it("con la página ocupada, varias lecturas que la dan por perdida dejan una sola espera, y se olvida una sola vez", async () => {
+    const paso = momento();
+    const alPerder = vi.fn();
+    const { m, dice } = await conLaCuenta({ enElMomento: () => paso.activo, alQuedarQuieta: paso.alQuedarQuieta, alPerderLaCuenta: alPerder });
+    dice("perdida");
+    paso.activo = true;
+    for (let i = 0; i < 5; i++) expect(await m.lp.refrescarMisCuentas()).toBe(true);
+    expect(paso.pendientes).toHaveLength(1);
+    expect(m.lp.cuentaDeEsteAparato()).not.toBeNull();
+    expect(alPerder).not.toHaveBeenCalled();
+    paso.terminar();
+    expect(m.lp.cuentaDeEsteAparato()).toBeNull();
+    expect(alPerder).toHaveBeenCalledOnce();
+    // Nada quedó esperando: la que sigue empieza de cero.
+    expect(paso.pendientes).toHaveLength(0);
+    expect(await m.lp.refrescarMisCuentas()).toBe(true);
+    expect(alPerder).toHaveBeenCalledOnce();
+  });
+
+  it("si al quedar quieta la última lectura ya no la da por perdida, la cuenta queda", async () => {
+    const paso = momento();
+    const { m, cuenta, dice } = await conLaCuenta({ enElMomento: () => paso.activo, alQuedarQuieta: paso.alQuedarQuieta });
+    paso.activo = true;
+    dice("perdida");
+    await m.lp.refrescarMisCuentas();
+    dice("activa");
+    await m.lp.refrescarMisCuentas();
+    paso.terminar();
+    expect(m.lp.cuentaDeEsteAparato()).toEqual(cuenta);
+  });
+
+  it("no la olvida mientras otra pestaña sella con ella, y la olvida una vez cuando esa termina", async () => {
+    const alPerder = vi.fn();
+    const { m, cuenta, dice } = await conLaCuenta({ alPerderLaCuenta: alPerder });
+    dice("perdida");
+    marcarFirmando("testnet", cuenta.cuenta, LISTA.huellaHex, m.reloj.t, m.almacen, "otra-pestana");
+    for (let i = 0; i < 3; i++) await m.lp.refrescarMisCuentas();
+    expect(m.lp.cuentaDeEsteAparato()).toEqual(cuenta);
+    // La otra ya firmó y lo está mandando: el sello guardado la sigue cuidando.
+    const func = Buffer.from("func").toString("base64");
+    const guardado = { cuenta: cuenta.cuenta, huella: LISTA.huellaHex, cantidad: 20, ganadores: 1, meta: LISTA.meta, ronda: 5, nonce: "77", vence: 9, func, auth: func, desde: m.reloj.t };
+    expect(guardarPendiente("testnet", guardado, m.reloj.t, m.almacen)).toBe(true);
+    soltarFirmando("testnet", cuenta.cuenta, LISTA.huellaHex, m.almacen, "otra-pestana");
+    avisoDelAlmacen(claveDeLaMarca("testnet"));
+    expect(m.lp.cuentaDeEsteAparato()).toEqual(cuenta);
+    // No se sabe si entró, y la otra pestaña se cerró: pasado su tope se olvida la cuenta, y ese sello no se toca.
+    m.reloj.t += VIDA_DE_LA_MARCA_MS + 1;
+    avisoDelAlmacen("otra-cosa");
+    expect(m.lp.cuentaDeEsteAparato()).toEqual(cuenta);
+    avisoDelAlmacen(claveDeLaMarca("testnet"));
+    expect(m.lp.cuentaDeEsteAparato()).toBeNull();
+    expect(alPerder).toHaveBeenCalledOnce();
+    expect(pendienteDeLaLista("testnet", LISTA.huellaHex, m.reloj.t, m.almacen)?.nonce).toBe("77");
+    avisoDelAlmacen(claveDeLaMarca("testnet"));
+    expect(alPerder).toHaveBeenCalledOnce();
+  });
+
+  it("si en esa espera se toca Sellar acá, sigue esperando a que esta página quede quieta", async () => {
+    const paso = momento();
+    const { m, cuenta, dice } = await conLaCuenta({ enElMomento: () => paso.activo, alQuedarQuieta: paso.alQuedarQuieta });
+    dice("perdida");
+    marcarFirmando("testnet", cuenta.cuenta, LISTA.huellaHex, m.reloj.t, m.almacen, "otra-pestana");
+    await m.lp.refrescarMisCuentas();
+    paso.activo = true;
+    soltarFirmando("testnet", cuenta.cuenta, LISTA.huellaHex, m.almacen, "otra-pestana");
+    avisoDelAlmacen(claveDeLaMarca("testnet"));
+    expect(m.lp.cuentaDeEsteAparato()).toEqual(cuenta);
+    expect(paso.pendientes).toHaveLength(1);
+    paso.terminar();
+    expect(m.lp.cuentaDeEsteAparato()).toBeNull();
   });
 
   it.each(["misma", "otra persona", "otra credencial"])("el estado vuelve tras tocar Sellar: espera a la lista siguiente y comprueba la cuenta (%s)", async (caso) => {

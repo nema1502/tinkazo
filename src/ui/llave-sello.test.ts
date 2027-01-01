@@ -2495,7 +2495,41 @@ describe("otra pestaña olvida la cuenta de este aparato (#608)", () => {
       expect(boton().dataset.momento).toBe("preparar");
       expect(document.getElementById("llave-espera")?.textContent ?? "").toBe("");
       expect(document.activeElement).toBe(texto);
+      // Al salir del campo la dice, pero no en el acto: si salió para tocar la tecla, nada se mueve bajo el dedo.
+      texto.blur();
+      expect(document.getElementById("llave-espera")?.textContent ?? "").toBe("");
+      await vi.waitFor(() => expect(document.getElementById("llave-espera")?.textContent).toContain("ya no puede sellar"), 3_000);
     } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("la que se olvidó al quedar quieta también dice por qué, junto con la tecla, y nunca con la portada ni con una lista sellada a la vista", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    const { app } = await import("../state");
+    try {
+      h.lp = llaveFalsa();
+      (await import("./llave-sello")).laLlave();
+      const { alPerderLaCuenta } = h.alCrear.mock.calls[0]![0] as { alPerderLaCuenta: () => void };
+      const linea = (): string => document.getElementById("llave-espera")?.textContent ?? "";
+      boton().dataset.momento = "preparar";
+      // Todavía tiene su cuenta: no hay nada que decir.
+      alPerderLaCuenta();
+      expect(linea()).toBe("");
+      localStorage.removeItem("tinkazo.llave.testnet.cuentas");
+      document.body.dataset.vista = "portada";
+      alPerderLaCuenta();
+      expect(linea()).toBe("");
+      document.body.dataset.vista = "app";
+      app.frozen = {} as never;
+      alPerderLaCuenta();
+      expect(linea()).toBe("");
+      app.frozen = null;
+      alPerderLaCuenta();
+      expect(linea()).toMatch(/ya no puede sellar\. Podés preparar(lo|la) otra vez\.$/);
+    } finally {
+      app.frozen = null;
+      delete document.body.dataset.vista;
       vi.unstubAllEnvs();
     }
   });
