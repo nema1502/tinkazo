@@ -92,6 +92,8 @@ export interface EnvLlave {
   LLAVE_AVISO_CORREO?: string;
   /** Con `1`, y con la llave prendida, el permiso por horas (`permiso.ts`): abrirlo, renovarlo y sellar con él. */
   LLAVE_PERMISO?: string;
+  /** Con `1`, y con la llave prendida, entrar con la huella (`rutas-huella.ts`) y anotar quién es cada uno que entra con Google. */
+  HUELLA_ENTRA?: string;
   /** El enlace de envío de correo de Cloudflare: con el aviso prendido, tiene que estar. */
   CORREO?: unknown;
   /** El remitente del correo: con el aviso prendido, una dirección con forma de correo. */
@@ -139,6 +141,8 @@ export interface ConfigLlave {
   avisoCorreo: boolean;
   /** El permiso por horas (`LLAVE_PERMISO`). Apagado, su ruta no existe y una firma hecha con él se rechaza como cualquier otra. */
   permiso: boolean;
+  /** Entrar con la huella (`HUELLA_ENTRA`). Apagado, su ruta no existe y no se guarda el nombre de nadie. */
+  huella: boolean;
   /** Lo que falta o está mal, con nombres fijos y sin valores. Vacío si `LLAVE` no es "1". */
   falta: string[];
   /**
@@ -154,7 +158,7 @@ export interface ConfigLlave {
 export const CLAVE_LLAVE_MINIMO = 32;
 
 /** La llave apagada: lo que vale siempre que `LLAVE` no sea "1". Un objeto nuevo cada vez: nadie comparte sus listas. */
-const apagada = (): ConfigLlave => ({ activa: false, soloLocal: false, googleClientId: null, rpId: null, origenes: [], desplegador: null, selladoras: [], avisoCorreo: false, permiso: false, falta: [], renta: null, faltaRenta: [] });
+const apagada = (): ConfigLlave => ({ activa: false, soloLocal: false, googleClientId: null, rpId: null, origenes: [], desplegador: null, selladoras: [], avisoCorreo: false, permiso: false, huella: false, falta: [], renta: null, faltaRenta: [] });
 
 const ANFITRION = /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/;
 
@@ -337,6 +341,7 @@ export function leerConfigLlave(env: Partial<EnvLlave>): ConfigLlave {
     selladoras: selladoras ?? [],
     avisoCorreo: env.LLAVE_AVISO_CORREO === "1",
     permiso: interruptor && falta.length === 0 && env.LLAVE_PERMISO === "1",
+    huella: interruptor && falta.length === 0 && env.HUELLA_ENTRA === "1",
     falta,
     renta: faltaRenta.length === 0 ? renta : null,
     faltaRenta,

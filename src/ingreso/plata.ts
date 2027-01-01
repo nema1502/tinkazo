@@ -19,6 +19,7 @@ import { enPlenoMomento } from "./resultado-cerrado";
 import { esSesionPropia, fotoDeLaLista, seTocoLaListaDesde } from "./tecla";
 import { textoDelIngreso } from "./textos";
 import { recargarPagina } from "../se-va";
+import { conSuCorreo } from "../entrar-con-la-huella/enganche";
 
 /** Cuánto vale haber tocado Mis dólares: si entra mucho después, entró para otra cosa. */
 const VALE_MS = 10 * 60_000;
@@ -209,6 +210,7 @@ async function volverALaDeAntes(persona: string, pausa: (ms: number) => Promise<
  * que está haciendo. Nunca en el momento del sorteo, y con la cuenta de los dólares en la página no se sella (`deVisitaEnLosDolares`). Nunca lanza.
  */
 export async function irAMisDolares(o: { falta?: string; alVolver?: () => void } = {}, pausa = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))): Promise<void> {
+  if ((import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") && !yendo && !enPlenoMomento() && modoDeRampa() !== "apagada" && !(await conSuCorreo(currentSession()))) return;
   const s = currentSession();
   if (yendo || !s || !esSesionPropia(s) || enPlenoMomento() || modoDeRampa() === "apagada") return;
   yendo = true;

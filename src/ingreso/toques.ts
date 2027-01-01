@@ -70,6 +70,12 @@ export const CON_LOS_DEL_MES_POR_PEDIR: readonly Paso[] = [
   { tipo: "desbloqueo" },
 ];
 
+/**
+ * Volver a entrar en un aparato que ya tiene su llave, con `VITE_HUELLA_ENTRA` (#557): Entrar y la huella. Sin esa bandera son 3 toques, los
+ * tres primeros de `PRIMERA_VEZ`. En una compu nueva con su Gmail puede ser un toque más, el de la ventana del sistema.
+ */
+export const VOLVER_A_ENTRAR: readonly Paso[] = [{ tipo: "toque", que: "Entrar" }, { tipo: "desbloqueo" }];
+
 /** Cuántos toques y cuántos desbloqueos tiene un recorrido. */
 export function contar(pasos: readonly Paso[]): { toques: number; desbloqueos: number } {
   return { toques: pasos.filter((p) => p.tipo === "toque").length, desbloqueos: pasos.filter((p) => p.tipo === "desbloqueo").length };

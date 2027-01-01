@@ -36,6 +36,7 @@ import { grupoDeFreno } from "./freno-de-grupo";
 import { frescura, verificarIdentidadDeGoogle } from "./identidad-google";
 import type { ContextoLlave, ManejadorLlave } from "./index-llave";
 import { type FilaPersona, Personas, huellaDeCorreo, normalizarCorreo, personaDe, topesDeCrear } from "./personas";
+import { prepararQuienEntra } from "./quien-entra";
 import { reglasDelRegalo } from "./regalo-del-mes";
 import { type CargaDeSesion, SESION_PARA_CREAR_MS, emitirSesion, leerSesion, vigente } from "./sesion";
 import { unionesListas } from "./tablas-llave";
@@ -179,6 +180,7 @@ const entrar: ManejadorLlave = async (p, c) => {
   const { token } = p.pedido as PedidoEntrar;
   const id = await identidadDe(token, "entrar", c);
   if (!id.ok) return id.respuesta;
+  const anotarQuien = await prepararQuienEntra(c, id, token);
   const personas = new Personas(c.sql, c.cupos);
   // La hora de después de todas las esperas: para gastar el desafío, anotar la entrada y emitir la sesión.
   const ahora = c.reloj();
@@ -195,6 +197,7 @@ const entrar: ManejadorLlave = async (p, c) => {
     if (e === "ok") {
       union = unirAlEntrar(c, id, ahora);
       corte = personas.leer(id.persona)?.sesion_desde ?? 0;
+      anotarQuien(Math.max(ahora, corte));
     }
     return e;
   });
@@ -286,6 +289,7 @@ const perdida: ManejadorLlave = async (p, c) => {
   const { token, cuenta } = p.pedido as PedidoPerdida;
   const id = await identidadDe(token, "perdida", c);
   if (!id.ok) return id.respuesta;
+  const anotarQuien = await prepararQuienEntra(c, id, token);
   const personas = new Personas(c.sql, c.cupos);
   // La hora de después de todas las esperas. Las sesiones emitidas hasta este instante quedan cortadas; la nueva se emite un
   // milisegundo después y vale.
@@ -304,6 +308,8 @@ const perdida: ManejadorLlave = async (p, c) => {
     if (m === "ok") {
       personas.cortarSesiones(id.persona, desde);
       personas.anotarPerdidaHecha(id.desafio, cuenta, id.persona);
+      // Con la hora de este corte: los demás aparatos de la persona siguen entrando con la huella.
+      anotarQuien(desde);
     }
     return m;
   });

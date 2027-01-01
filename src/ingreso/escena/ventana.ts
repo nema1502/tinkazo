@@ -413,6 +413,7 @@ export function abrirEntrada(o: OpcionesDeLaEntrada): VentanaDeEntrar {
     if (paso !== base && paso !== "correo") return;
     if (clave === null) {
       if (linea.dataset.dice === "noAbre" || linea.dataset.dice === "noSalio") ver(paso, false);
+      if ((import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") && linea.dataset.dice?.startsWith("huella")) ver(paso, false);
       return;
     }
     if (linea.hidden) decirAparte(tx(clave));
