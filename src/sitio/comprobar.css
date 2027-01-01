@@ -166,7 +166,9 @@
 .s-lista-t { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; margin-top: 26px; }
 .s-lista-t h3 { font-size: 24px; font-weight: 900; letter-spacing: -.03em; }
 .names { position: relative; display: flex; flex-wrap: wrap; gap: 8px; max-height: 330px; margin-top: 14px; padding: 4px 4px 14px; overflow: auto; }
-.names i { display: inline-flex; align-items: flex-end; gap: 7px; min-height: 46px; padding: 0 14px 0 6px; border-radius: 13px; background: var(--s-panel); box-shadow: 0 3px 0 var(--s-canto); font-size: 17px; font-style: normal; font-weight: 700; line-height: 46px; overflow-wrap: anywhere; }
+.names i { display: inline-flex; align-items: center; gap: 7px; min-height: 46px; padding: 0 14px 0 6px; border-radius: 13px; background: var(--s-panel); box-shadow: 0 3px 0 var(--s-canto); font-size: 17px; font-style: normal; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+/* El muñeco, apoyado abajo. Un nombre de dos renglones va junto, a su lado. */
+.names .s-carita { align-self: flex-end; }
 /* Su renglón es del color de la letra, así que el contorno va del color de la página: con el de los demás, el pelo se perdía. */
 .names i.match { background: var(--ink); color: var(--paper); }
 .names small { font-size: 16px; }

@@ -17,7 +17,7 @@
 }
 .bl-mundo > .s-fondo { z-index: -3; }
 .bl-mundo h1, .bl-mundo h2 {
-  max-width: 14em; font-size: clamp(36px, 10vw, 64px); font-weight: 900; letter-spacing: -.045em; line-height: 1; text-wrap: balance;
+  max-width: 14em; font-size: clamp(36px, 10vw, 64px); font-weight: 900; letter-spacing: -.045em; line-height: 1; text-wrap: balance; overflow-wrap: anywhere;
   color: var(--s-titulo); -webkit-text-stroke: 9px var(--s-trazo); paint-order: stroke fill;
 }
 .bl-mundo > p { max-width: 27em; margin-top: 16px; padding: 8px 16px 10px; border-radius: 14px; background: rgba(var(--s-velo), .9); font-size: clamp(18px, 4.6vw, 24px); font-weight: 700; line-height: 1.32; text-wrap: balance; }

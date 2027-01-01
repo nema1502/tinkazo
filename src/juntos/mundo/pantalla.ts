@@ -281,8 +281,27 @@ export async function abrirPantalla(desde: HTMLElement | null = null, op: { list
   const grupo = crearGrupo(caja, { noche: deNoche });
 
   /* ------------------------------------------------------------------ el enlace */
-  /** El lado del QR y, en una pantalla parada, dónde va: lo de arriba crece con el nombre del evento, el logo y los premios. */
+  /**
+   * El lado del QR, con su lugar hecho. En una pantalla parada con el nombre puesto, si queda chico se van los premios, y la gente solo si
+   * todavía no alcanza. Las marcas se sacan y se ponen en la misma pasada: al girar, o sin el nombre, vuelve todo.
+   */
+  let seVeLaGente = true;
   const acomodarElQr = (): number => {
+    capa.removeAttribute("data-apretada");
+    let mide = medirElQr();
+    for (const paso of ["1", "2"]) {
+      if (mide >= QR_CHICO || laLista || !parada() || !conNombres?.offsetHeight) break;
+      capa.dataset.apretada = paso;
+      mide = medirElQr();
+    }
+    // Sin su lugar, quien llega no se dibuja: se dibuja al volver a tenerlo.
+    const seVe = caja.clientHeight > 0;
+    if (seVe && !seVeLaGente) grupo.medir();
+    seVeLaGente = seVe;
+    return mide;
+  };
+  /** El lado del QR y, en una pantalla parada, dónde va: lo de arriba crece con el nombre del evento, el logo y los premios. */
+  const medirElQr = (): number => {
     const mide = ladoDelQrDeLaPantalla(innerWidth, innerHeight);
     lado.style.removeProperty("--vp-qr-arriba");
     lado.removeAttribute("data-justo");
