@@ -17,7 +17,8 @@
  * una letra suelta en pantalla (la del "¿Quién es?") no cuente como alguien.
  */
 export function crearReconocedor(nombres) {
-  const norm = (s) => String(s).normalize("NFC").toLowerCase().replace(/\s+/g, " ").trim();
+  // "Ro-\ndrigo": la baranda de la ruleta parte un nombre largo entre sílabas y deja el guion al final del renglón. Se lee entero.
+  const norm = (s) => String(s).normalize("NFC").toLowerCase().replace(/-\s+/g, "").replace(/\s+/g, " ").trim();
   const ns = nombres.map(norm);
   const exactos = new Map();
   ns.forEach((nm, i) => exactos.set(nm, [...(exactos.get(nm) || []), i]));

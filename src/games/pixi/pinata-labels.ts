@@ -104,3 +104,13 @@ export function capRecent(items: { id: number; seq: number }[], max: number): { 
   const sorted = [...items].sort((a, b) => b.seq - a.seq || a.id - b.id);
   return { shown: sorted.slice(0, m).map((x) => x.id), more: Math.max(0, sorted.length - m) };
 }
+
+/**
+ * Quién tiene su nombre en cada lugar del piso (−1: nadie). Quien ya lo tiene se queda donde está mientras `sigue`, y los que `esperan` van a los lugares
+ * libres, en su orden: un nombre nunca se corre porque otro se fue.
+ */
+export function lugaresDelPiso(antes: readonly number[], cuantos: number, sigue: (id: number) => boolean, esperan: readonly number[]): number[] {
+  const quedan = Array.from({ length: cuantos }, (_, j) => ((id) => (id >= 0 && sigue(id) ? id : -1))(antes[j] ?? -1)), ya = new Set(quedan), entran = esperan.filter((id) => !ya.has(id));
+  let j = 0;
+  return quedan.map((id) => (id >= 0 ? id : (entran[j++] ?? -1)));
+}

@@ -7,7 +7,7 @@ import { gajoDe, repartir } from "../wheel-layout";
 import { sembrar, semillaDe } from "./kit/azar";
 import { COMPLETO, T_CREEP, TIEMPOS_LUGAR, TIEMPOS_ULTIMO, sePuedeNombrar } from "./wheel-beats";
 import { planWheelMotion } from "./wheel-motion";
-import { CORRE_LA_FLECHA, azarDelLugar, flechasA, flechasDeLosPremios, gajoTomado, personasDe, planGiro, ruedaDe, unidadDe, type PlanDeGiro, type Rueda } from "./wheel-lugares";
+import { CORRE_LA_FLECHA, azarDelLugar, flechasA, flechasDeLosPremios, flechasEnteras, gajoTomado, personasDe, planGiro, ruedaDe, unidadDe, type PlanDeGiro, type Rueda } from "./wheel-lugares";
 
 /**
  * El plan del giro de la ruleta (`wheel-lugares.ts`): el de siempre con uno o con varios premios, el de cada Siguiente premio con su
@@ -543,6 +543,8 @@ describe("las flechas de los premios de más", () => {
     expect(medio[1]).toBeCloseTo(2.5, 9);
     expect(medio[2]).toBeCloseTo(-2, 9);
     expect(flechasA(f, 24, T_CREEP + CORRE_LA_FLECHA, T_CREEP)).toEqual([0, 5, 20]);
+    expect(flechasEnteras(medio)).toEqual([0]);
+    expect(flechasEnteras(flechasA(f, 24, T_CREEP + CORRE_LA_FLECHA, T_CREEP))).toEqual([0, 5, 20]);
   });
 
   it("lo que separa dos flechas no favorece a nadie: con la misma separación, cada quien gana lo mismo", () => {

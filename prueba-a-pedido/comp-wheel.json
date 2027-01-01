@@ -1,0 +1,1724 @@
+[
+ {
+  "juego": "wheel",
+  "pantalla": 390,
+  "corridas": 48,
+  "parte": {
+   "g": "18 personas, 3 premios",
+   "parte": 0.8984911422269436
+  },
+  "tramo": {
+   "caso": {
+    "juego": "wheel",
+    "pantalla": 390,
+    "n": 18,
+    "nw": 3,
+    "semilla": 2,
+    "motor": "",
+    "romper": "",
+    "calidad": ""
+   },
+   "parte": 0.4175365344467641,
+   "tramo": {
+    "dura": 8.59375,
+    "desde": 14.088,
+    "hasta": 18.362,
+    "t": 16.224999999999998,
+    "porque": [
+     "no se lee el nombre que señala la flecha"
+    ]
+   },
+   "motivos": {
+    "no se lee el nombre que señala la flecha": 8.71875
+   },
+   "mirado": 14.96875,
+   "vistos": [
+    0,
+    9,
+    1
+   ],
+   "gano": true,
+   "enContra": "llegan en otro orden: 0, 9, 1",
+   "lee": 0.15625,
+   "letra": 21.9
+  },
+  "gano": 48,
+  "noGano": null,
+  "lee": {
+   "caso": {
+    "juego": "wheel",
+    "pantalla": 390,
+    "n": 60,
+    "nw": 3,
+    "semilla": 1,
+    "motor": "",
+    "romper": "",
+    "calidad": ""
+   },
+   "parte": 0.935871743486974,
+   "tramo": {
+    "dura": 1,
+    "desde": 10.568,
+    "hasta": 11.008,
+    "t": 10.788,
+    "porque": [
+     "no se lee el nombre que señala la flecha"
+    ]
+   },
+   "motivos": {
+    "no se lee el nombre que señala la flecha": 1
+   },
+   "mirado": 15.59375,
+   "vistos": [
+    18,
+    17,
+    32
+   ],
+   "gano": true,
+   "enContra": "llegan en otro orden: 18, 17, 32",
+   "lee": 0.328125,
+   "letra": 21
+  },
+  "letra": {
+   "caso": {
+    "juego": "wheel",
+    "pantalla": 390,
+    "n": 60,
+    "nw": 3,
+    "semilla": 5,
+    "motor": "",
+    "romper": "",
+    "calidad": ""
+   },
+   "parte": 0.8969555035128806,
+   "tramo": {
+    "dura": 1.375,
+    "desde": 1.516,
+    "hasta": 12.328,
+    "t": 6.922,
+    "porque": [
+     "no se lee el nombre que señala la flecha"
+    ]
+   },
+   "motivos": {
+    "no se lee el nombre que señala la flecha": 1.375
+   },
+   "mirado": 13.34375,
+   "vistos": [
+    39,
+    20,
+    41
+   ],
+   "gano": true,
+   "enContra": "llegan en otro orden: 39, 20, 41",
+   "lee": 0.15625,
+   "letra": 18.9
+  },
+  "motivos": [
+   [
+    "no se lee el nombre que señala la flecha",
+    0.04165200562983814
+   ]
+  ],
+  "comprobaciones": [
+   {
+    "medida": "adelante",
+    "nombre": "se ve quién va adelante",
+    "ok": false,
+    "detalle": "90 % del juego (18 personas, 3 premios), lo más largo sin verse 8,6 s (18 personas, 3 premios, semilla 2, desde el segundo 14,1): no se lee el nombre que señala la flecha. Lo que más pasa, el 4 % del tiempo: no se lee el nombre que señala la flecha"
+   },
+   {
+    "medida": "gano",
+    "nombre": "quien termina primero en la pantalla es quien ganó",
+    "ok": true,
+    "detalle": "48 de 48"
+   },
+   {
+    "medida": "lee",
+    "nombre": "el nombre de quien ganó se lee antes de 1 s",
+    "ok": true,
+    "detalle": "0,33 s desde el golpe"
+   },
+   {
+    "medida": "letra",
+    "nombre": "ese nombre se lee desde el fondo",
+    "ok": false,
+    "detalle": "letra de 19 px, hacen falta 22"
+   }
+  ],
+  "medidas": [
+   {
+    "caso": {
+     "juego": "wheel",
+     "pantalla": 390,
+     "n": 8,
+     "nw": 1,
+     "semilla": 1,
+     "motor": "",
+     "romper": "",
+     "calidad": ""
+    },
+    "parte": 0.9576271186440678,
+    "tramo": {
+     "dura": 0.625,
+     "desde": 1.768,
+     "hasta": 10.316,
+     "t": 6.042000000000001,
+     "porque": [
+      "no se lee el nombre que señala la flecha"
+     ]
+    },
+    "motivos": {
+     "no se lee el nombre que señala la flecha": 0.625
+    },
+    "mirado": 14.75,
+    "vistos": [
+     1
+    ],
+    "gano": true,
+    "enContra": "llegan en otro orden: 1",
+    "lee": 0.015625,
+    "letra": 64
+   },
+   {
+    "caso": {
+     "juego": "wheel",
+     "pantalla": 390,
+     "n": 8,
+     "nw": 1,
+     "semilla": 2,
+     "motor": "",
+     "romper": "",
+     "calidad": ""
+    },
+    "parte": 1,
+    "tramo": {
+     "dura": 0,
+     "desde": 0,
+     "hasta": 0,
+     "t": 0,
+     "porque": []
+    },
+    "motivos": {},
+    "mirado": 13.375,
+    "vistos": [
+     6
+    ],
+    "gano": true,
+    "enContra": "llegan en otro orden: 6",
+    "lee": 0.015625,
+    "letra": 64
+   },
+   {
+    "caso": {
+     "juego": "wheel",
+     "pantalla": 390,
+     "n": 8,
+     "nw": 1,
+     "semilla": 3,
+     "motor": "",
+     "romper": "",
+     "calidad": ""
+    },
+    "parte": 0.9927007299270073,
+    "tramo": {
+     "dura": 0.125,
+     "desde": 8.996,
+     "hasta": 8.996,
+     "t": 8.996,
+     "porque": [
+      "no se lee el nombre que señala la flecha"
+     ]
+    },
+    "motivos": {
+     "no se lee el nombre que señala la flecha": 0.125
+    },
+    "mirado": 17.125,
+    "vistos": [
+     7
+    ],
+    "gano": true,
+    "enContra": "llegan en otro orden: 7",
+    "lee": 0.015625,
+    "letra": 64
+   },
+   {
+    "caso": {
+     "juego": "wheel",
+     "pantalla": 390,
+     "n": 8,
+     "nw": 1,
+     "semilla": 4,
+     "motor": "",
+     "romper": "",
+     "calidad": ""
+    },
+    "parte": 0.9913793103448276,
+    "tramo": {
+     "dura": 0.125,
+     "desde": 1.768,
+     "hasta": 1.768,
+     "t": 1.768,
+     "porque": [
+      "no se lee el nombre que señala la flecha"
+     ]
+    },
+    "motivos": {
+     "no se lee el nombre que señala la flecha": 0.125
+    },
+    "mirado": 14.5,
+    "vistos": [
+     7
+    ],
+    "gano": true,
+    "enContra": "llegan en otro orden: 7",
+    "lee": 0.015625,
+    "letra": 64
+   },
+   {
+    "caso": {
+     "juego": "wheel",
+     "pantalla": 390,
+     "n": 8,
+     "nw": 1,
+     "semilla": 5,
+     "motor": "",
+     "romper": "",
+     "calidad": ""
+    },
+    "parte": 0.9914529914529915,
+    "tramo": {
+     "dura": 0.125,
+     "desde": 1.768,
+     "hasta": 1.768,
+     "t": 1.768,
+     "porque": [
+      "no se lee el nombre que señala la flecha"
+     ]
+    },
+    "motivos": {
+     "no se lee el nombre que señala la flecha": 0.125
+    },
+    "mirado": 14.625,
+    "vistos": [
+     5
+    ],
+    "gano": true,
+    "enContra": "llegan en otro orden: 5",
+    "lee": 0.015625,
+    "letra": 55
+   },
+   {
+    "caso": {
+     "juego": "wheel",
+     "pantalla": 390,
+     "n": 8,
+     "nw": 1,
+     "semilla": 6,
+     "motor": "",
+     "romper": "",
+     "calidad": ""
+    },
+    "parte": 1,
+    "tramo": {
+     "dura": 0,
+     "desde": 0,
+     "hasta": 0,
+     "t": 0,
+     "porque": []
+    },
+    "motivos": {},
+    "mirado": 16.625,
+    "vistos": [
+     1
+    ],
+    "gano": true,
+    "enContra": "llegan en otro orden: 1",
+    "lee": 0.015625,
+    "letra": 64
+   },
+   {
+    "caso": {
+     "juego": "wheel",
+     "pantalla": 390,
+     "n": 8,
+     "nw": 1,
+     "semilla": 7,
+     "motor": "",
+     "romper": "",
+     "calidad": ""
+    },
+    "parte": 0.9925373134328358,
+    "tramo": {
+     "dura": 0.125,
+     "desde": 1.768,
+     "hasta": 1.768,
+     "t": 1.768,
+     "porque": [
+      "no se lee el nombre que señala la flecha"
+     ]
+    },
+    "motivos": {
+     "no se lee el nombre que señala la flecha": 0.125
+    },
+    "mirado": 16.75,
+    "vistos": [
+     7
+    ],
+    "gano": true,
+    "enContra": "llegan en otro orden: 7",
+    "lee": 0.015625,
+    "letra": 64
+   },
+   {
+    "caso": {
+     "juego": "wheel",
+     "pantalla": 390,
+     "n": 8,
+     "nw": 1,
+     "semilla": 8,
+     "motor": "",
+     "romper": "",
+     "calidad": ""
+    },
+    "parte": 1,
+    "tramo": {
+     "dura": 0,
+     "desde": 0,
+     "hasta": 0,
+     "t": 0,
+     "porque": []
+    },
+    "motivos": {},
+    "mirado": 13.125,
+    "vistos": [
+     3
+    ],
+    "gano": true,
+    "enContra": "llegan en otro orden: 3",
+    "lee": 0.015625,
+    "letra": 64
+   },
+   {
+    "caso": {
+     "juego": "wheel",
+     "pantalla": 390,
+     "n": 8,
+     "nw": 3,
+     "semilla": 1,
+     "motor": "",
+     "romper": "",
+     "calidad": ""
+    },
+    "parte": 0.9617590822179732,
+    "tramo": {
+     "dura": 0.625,
+     "desde": 1.768,
+     "hasta": 10.316,
+     "t": 6.042000000000001,
+     "porque": [
+      "no se lee el nombre que señala la flecha"
+     ]
+    },
+    "motivos": {
+     "no se lee el nombre que señala la flecha": 0.625
+    },
+    "mirado": 16.34375,
+    "vistos": [
+     1,
+     4,
+     0
+    ],
+    "gano": true,
+    "enContra": "llegan en otro orden: 1, 4, 0",
+    "lee": 0.15625,
+    "letra": 21.9
+   },
+   {
+    "caso": {
+     "juego": "wheel",
+     "pantalla": 390,
+     "n": 8,
+     "nw": 3,
+     "semilla": 2,
+     "motor": "",
+     "romper": "",
+     "calidad": ""
+    },
+    "parte": 1,
+    "tramo": {
+     "dura": 0,
+     "desde": 0,
+     "hasta": 0,
+     "t": 0,
+     "porque": []
+    },
+    "motivos": {},
+    "mirado": 14.96875,
+    "vistos": [
+     6,
+     3,
+     7
+    ],
+    "gano": true,
+    "enContra": "llegan en otro orden: 6, 3, 7",
+    "lee": 0.15625,
+    "letra": 20
+   },
+   {
+    "caso": {
+     "juego": "wheel",
+     "pantalla": 390,
+     "n": 8,
+     "nw": 3,
+     "semilla": 3,
+     "motor": "",
+     "romper": "",
+     "calidad": ""
+    },
+    "parte": 0.993322203672788,
+    "tramo": {
+     "dura": 0.125,
+     "desde": 8.996,
+     "hasta": 8.996,
+     "t": 8.996,
+     "porque": [
+      "no se lee el nombre que señala la flecha"
+     ]
+    },
+    "motivos": {
+     "no se lee el nombre que señala la flecha": 0.125
+    },
+    "mirado": 18.71875,
+    "vistos": [
+     7,
+     6,
+     1
+    ],
+    "gano": true,
+    "enContra": "llegan en otro orden: 7, 6, 1",
+    "lee": 0.15625,
+    "letra": 20
+   },
+   {
+    "caso": {
+     "juego": "wheel",
+     "pantalla": 390,
+     "n": 8,
+     "nw": 3,
+     "semilla": 4,
+     "motor": "",
+     "romper": "",
+     "calidad": ""
+    },
+    "parte": 0.9922330097087378,
+    "tramo": {
+     "dura": 0.125,
+     "desde": 1.768,
+     "hasta": 1.768,
+     "t": 1.768,
+     "porque": [
+      "no se lee el nombre que señala la flecha"
+     ]
+    },
+    "motivos": {
+     "no se lee el nombre que señala la flecha": 0.125
+    },
+    "mirado": 16.09375,
+    "vistos": [
+     7,
+     4,
+     2
+    ],
+    "gano": true,
+    "enContra": "llegan en otro orden: 7, 4, 2",
+    "lee": 0.15625,
+    "letra": 20
+   },
+   {
+    "caso": {
+     "juego": "wheel",
+     "pantalla": 390,
+     "n": 8,
+     "nw": 3,
+     "semilla": 5,
+     "motor": "",
+     "romper": "",
+     "calidad": ""
+    },
+    "parte": 0.9922928709055877,
+    "tramo": {
+     "dura": 0.125,
+     "desde": 1.768,
+     "hasta": 1.768,
+     "t": 1.768,
+     "porque": [
+      "no se lee el nombre que señala la flecha"
+     ]
+    },
+    "motivos": {
+     "no se lee el nombre que señala la flecha": 0.125
+    },
+    "mirado": 16.21875,
+    "vistos": [
+     5,
+     7,
+     3
+    ],
+    "gano": true,
+    "enContra": "llegan en otro orden: 5, 7, 3",
+    "lee": 0.15625,
+    "letra": 20
+   },
+   {
+    "caso": {
+     "juego": "wheel",
+     "pantalla": 390,
+     "n": 8,
+     "nw": 3,
+     "semilla": 6,
+     "motor": "",
+     "romper": "",
+     "calidad": ""
+    },
+    "parte": 1,
+    "tramo": {
+     "dura": 0,
+     "desde": 0,
+     "hasta": 0,
+     "t": 0,
+     "porque": []
+    },
+    "motivos": {},
+    "mirado": 18.21875,
+    "vistos": [
+     1,
+     6,
+     3
+    ],
+    "gano": true,
+    "enContra": "llegan en otro orden: 1, 6, 3",
+    "lee": 0.15625,
+    "letra": 21.9
+   },
+   {
+    "caso": {
+     "juego": "wheel",
+     "pantalla": 390,
+     "n": 8,
+     "nw": 3,
+     "semilla": 7,
+     "motor": "",
+     "romper": "",
+     "calidad": ""
+    },
+    "parte": 0.9931856899488927,
+    "tramo": {
+     "dura": 0.125,
+     "desde": 1.768,
+     "hasta": 1.768,
+     "t": 1.768,
+     "porque": [
+      "no se lee el nombre que señala la flecha"
+     ]
+    },
+    "motivos": {
+     "no se lee el nombre que señala la flecha": 0.125
+    },
+    "mirado": 18.34375,
+    "vistos": [
+     7,
+     5,
+     3
+    ],
+    "gano": true,
+    "enContra": "llegan en otro orden: 7, 5, 3",
+    "lee": 0.15625,
+    "letra": 20
+   },
+   {
+    "caso": {
+     "juego": "wheel",
+     "pantalla": 390,
+     "n": 8,
+     "nw": 3,
+     "semilla": 8,
+     "motor": "",
+     "romper": "",
+     "calidad": ""
+    },
+    "parte": 1,
+    "tramo": {
+     "dura": 0,
+     "desde": 0,
+     "hasta": 0,
+     "t": 0,
+     "porque": []
+    },
+    "motivos": {},
+    "mirado": 14.71875,
+    "vistos": [
+     3,
+     6,
+     4
+    ],
+    "gano": true,
+    "enContra": "llegan en otro orden: 3, 6, 4",
+    "lee": 0.15625,
+    "letra": 21.9
+   },
+   {
+    "caso": {
+     "juego": "wheel",
+     "pantalla": 390,
+     "n": 18,
+     "nw": 1,
+     "semilla": 1,
+     "motor": "",
+     "romper": "",
+     "calidad": ""
+    },
+    "parte": 1,
+    "tramo": {
+     "dura": 0,
+     "desde": 0,
+     "hasta": 0,
+     "t": 0,
+     "porque": []
+    },
+    "motivos": {},
+    "mirado": 13.875,
+    "vistos": [
+     11
+    ],
+    "gano": true,
+    "enContra": "llegan en otro orden: 11",
+    "lee": 0.015625,
+    "letra": 54
+   },
+   {
+    "caso": {
+     "juego": "wheel",
+     "pantalla": 390,
+     "n": 18,
+     "nw": 1,
+     "semilla": 2,
+     "motor": "",
+     "romper": "",
+     "calidad": ""
+    },
+    "parte": 0.9906542056074766,
+    "tramo": {
+     "dura": 0.125,
+     "desde": 1.768,
+     "hasta": 1.768,
+     "t": 1.768,
+     "porque": [
+      "no se lee el nombre que señala la flecha"
+     ]
+    },
+    "motivos": {
+     "no se lee el nombre que señala la flecha": 0.125
+    },
+    "mirado": 13.375,
+    "vistos": [
+     0
+    ],
+    "gano": true,
+    "enContra": "llegan en otro orden: 0",
+    "lee": 0.015625,
+    "letra": 64
+   },
+   {
+    "caso": {
+     "juego": "wheel",
+     "pantalla": 390,
+     "n": 18,
+     "nw": 1,
+     "semilla": 3,
+     "motor": "",
+     "romper": "",
+     "calidad": ""
+    },
+    "parte": 1,
+    "tramo": {
+     "dura": 0,
+     "desde": 0,
+     "hasta": 0,
+     "t": 0,
+     "porque": []
+    },
+    "motivos": {},
+    "mirado": 11.125,
+    "vistos": [
+     2
+    ],
+    "gano": true,
+    "enContra": "llegan en otro orden: 2",
+    "lee": 0.015625,
+    "letra": 64
+   },
+   {
+    "caso": {
+     "juego": "wheel",
+     "pantalla": 390,
+     "n": 18,
+     "nw": 1,
+     "semilla": 4,
+     "motor": "",
+     "romper": "",
+     "calidad": ""
+    },
+    "parte": 1,
+    "tramo": {
+     "dura": 0,
+     "desde": 0,
+     "hasta": 0,
+     "t": 0,
+     "porque": []
+    },
+    "motivos": {},
+    "mirado": 11.75,
+    "vistos": [
+     10
+    ],
+    "gano": true,
+    "enContra": "llegan en otro orden: 10",
+    "lee": 0.015625,
+    "letra": 64
+   },
+   {
+    "caso": {
+     "juego": "wheel",
+     "pantalla": 390,
+     "n": 18,
+     "nw": 1,
+     "semilla": 5,
+     "motor": "",
+     "romper": "",
+     "calidad": ""
+    },
+    "parte": 1,
+    "tramo": {
+     "dura": 0,
+     "desde": 0,
+     "hasta": 0,
+     "t": 0,
+     "porque": []
+    },
+    "motivos": {},
+    "mirado": 16.25,
+    "vistos": [
+     0
+    ],
+    "gano": true,
+    "enContra": "llegan en otro orden: 0",
+    "lee": 0.015625,
+    "letra": 64
+   },
+   {
+    "caso": {
+     "juego": "wheel",
+     "pantalla": 390,
+     "n": 18,
+     "nw": 1,
+     "semilla": 6,
+     "motor": "",
+     "romper": "",
+     "calidad": ""
+    },
+    "parte": 1,
+    "tramo": {
+     "dura": 0,
+     "desde": 0,
+     "hasta": 0,
+     "t": 0,
+     "porque": []
+    },
+    "motivos": {},
+    "mirado": 16.5,
+    "vistos": [
+     8
+    ],
+    "gano": true,
+    "enContra": "llegan en otro orden: 8",
+    "lee": 0.015625,
+    "letra": 64
+   },
+   {
+    "caso": {
+     "juego": "wheel",
+     "pantalla": 390,
+     "n": 18,
+     "nw": 1,
+     "semilla": 7,
+     "motor": "",
+     "romper": "",
+     "calidad": ""
+    },
+    "parte": 0.96875,
+    "tramo": {
+     "dura": 0.375,
+     "desde": 1.768,
+     "hasta": 11.699,
+     "t": 6.7335,
+     "porque": [
+      "no se lee el nombre que señala la flecha"
+     ]
+    },
+    "motivos": {
+     "no se lee el nombre que señala la flecha": 0.375
+    },
+    "mirado": 12,
+    "vistos": [
+     4
+    ],
+    "gano": true,
+    "enContra": "llegan en otro orden: 4",
+    "lee": 0.015625,
+    "letra": 64
+   },
+   {
+    "caso": {
+     "juego": "wheel",
+     "pantalla": 390,
+     "n": 18,
+     "nw": 1,
+     "semilla": 8,
+     "motor": "",
+     "romper": "",
+     "calidad": ""
+    },
+    "parte": 0.9626168224299065,
+    "tramo": {
+     "dura": 0.5,
+     "desde": 10.694,
+     "hasta": 10.882,
+     "t": 10.788,
+     "porque": [
+      "no se lee el nombre que señala la flecha"
+     ]
+    },
+    "motivos": {
+     "no se lee el nombre que señala la flecha": 0.5
+    },
+    "mirado": 13.375,
+    "vistos": [
+     4
+    ],
+    "gano": true,
+    "enContra": "llegan en otro orden: 4",
+    "lee": 0.015625,
+    "letra": 64
+   },
+   {
+    "caso": {
+     "juego": "wheel",
+     "pantalla": 390,
+     "n": 18,
+     "nw": 3,
+     "semilla": 1,
+     "motor": "",
+     "romper": "",
+     "calidad": ""
+    },
+    "parte": 1,
+    "tramo": {
+     "dura": 0,
+     "desde": 0,
+     "hasta": 0,
+     "t": 0,
+     "porque": []
+    },
+    "motivos": {},
+    "mirado": 15.46875,
+    "vistos": [
+     11,
+     0,
+     3
+    ],
+    "gano": true,
+    "enContra": "llegan en otro orden: 11, 0, 3",
+    "lee": 0.15625,
+    "letra": 24.1
+   },
+   {
+    "caso": {
+     "juego": "wheel",
+     "pantalla": 390,
+     "n": 18,
+     "nw": 3,
+     "semilla": 2,
+     "motor": "",
+     "romper": "",
+     "calidad": ""
+    },
+    "parte": 0.4175365344467641,
+    "tramo": {
+     "dura": 8.59375,
+     "desde": 14.088,
+     "hasta": 18.362,
+     "t": 16.224999999999998,
+     "porque": [
+      "no se lee el nombre que señala la flecha"
+     ]
+    },
+    "motivos": {
+     "no se lee el nombre que señala la flecha": 8.71875
+    },
+    "mirado": 14.96875,
+    "vistos": [
+     0,
+     9,
+     1
+    ],
+    "gano": true,
+    "enContra": "llegan en otro orden: 0, 9, 1",
+    "lee": 0.15625,
+    "letra": 21.9
+   },
+   {
+    "caso": {
+     "juego": "wheel",
+     "pantalla": 390,
+     "n": 18,
+     "nw": 3,
+     "semilla": 3,
+     "motor": "",
+     "romper": "",
+     "calidad": ""
+    },
+    "parte": 1,
+    "tramo": {
+     "dura": 0,
+     "desde": 0,
+     "hasta": 0,
+     "t": 0,
+     "porque": []
+    },
+    "motivos": {},
+    "mirado": 12.71875,
+    "vistos": [
+     2,
+     4,
+     8
+    ],
+    "gano": true,
+    "enContra": "llegan en otro orden: 2, 4, 8",
+    "lee": 0.15625,
+    "letra": 21.9
+   },
+   {
+    "caso": {
+     "juego": "wheel",
+     "pantalla": 390,
+     "n": 18,
+     "nw": 3,
+     "semilla": 4,
+     "motor": "",
+     "romper": "",
+     "calidad": ""
+    },
+    "parte": 0.8313817330210773,
+    "tramo": {
+     "dura": 2.25,
+     "desde": 13.082,
+     "hasta": 14.151,
+     "t": 13.6165,
+     "porque": [
+      "no se lee el nombre que señala la flecha"
+     ]
+    },
+    "motivos": {
+     "no se lee el nombre que señala la flecha": 2.25
+    },
+    "mirado": 13.34375,
+    "vistos": [
+     10,
+     17,
+     16
+    ],
+    "gano": true,
+    "enContra": "llegan en otro orden: 10, 17, 16",
+    "lee": 0.15625,
+    "letra": 23
+   },
+   {
+    "caso": {
+     "juego": "wheel",
+     "pantalla": 390,
+     "n": 18,
+     "nw": 3,
+     "semilla": 5,
+     "motor": "",
+     "romper": "",
+     "calidad": ""
+    },
+    "parte": 1,
+    "tramo": {
+     "dura": 0,
+     "desde": 0,
+     "hasta": 0,
+     "t": 0,
+     "porque": []
+    },
+    "motivos": {},
+    "mirado": 17.84375,
+    "vistos": [
+     0,
+     15,
+     5
+    ],
+    "gano": true,
+    "enContra": "llegan en otro orden: 0, 15, 5",
+    "lee": 0.15625,
+    "letra": 25.9
+   },
+   {
+    "caso": {
+     "juego": "wheel",
+     "pantalla": 390,
+     "n": 18,
+     "nw": 3,
+     "semilla": 6,
+     "motor": "",
+     "romper": "",
+     "calidad": ""
+    },
+    "parte": 1,
+    "tramo": {
+     "dura": 0,
+     "desde": 0,
+     "hasta": 0,
+     "t": 0,
+     "porque": []
+    },
+    "motivos": {},
+    "mirado": 18.09375,
+    "vistos": [
+     8,
+     7,
+     15
+    ],
+    "gano": true,
+    "enContra": "llegan en otro orden: 8, 7, 15",
+    "lee": 0.15625,
+    "letra": 20
+   },
+   {
+    "caso": {
+     "juego": "wheel",
+     "pantalla": 390,
+     "n": 18,
+     "nw": 3,
+     "semilla": 7,
+     "motor": "",
+     "romper": "",
+     "calidad": ""
+    },
+    "parte": 0.9724137931034482,
+    "tramo": {
+     "dura": 0.375,
+     "desde": 1.768,
+     "hasta": 11.699,
+     "t": 6.7335,
+     "porque": [
+      "no se lee el nombre que señala la flecha"
+     ]
+    },
+    "motivos": {
+     "no se lee el nombre que señala la flecha": 0.375
+    },
+    "mirado": 13.59375,
+    "vistos": [
+     4,
+     14,
+     1
+    ],
+    "gano": true,
+    "enContra": "llegan en otro orden: 4, 14, 1",
+    "lee": 0.15625,
+    "letra": 20
+   },
+   {
+    "caso": {
+     "juego": "wheel",
+     "pantalla": 390,
+     "n": 18,
+     "nw": 3,
+     "semilla": 8,
+     "motor": "",
+     "romper": "",
+     "calidad": ""
+    },
+    "parte": 0.9665970772442589,
+    "tramo": {
+     "dura": 0.5,
+     "desde": 10.694,
+     "hasta": 10.882,
+     "t": 10.788,
+     "porque": [
+      "no se lee el nombre que señala la flecha"
+     ]
+    },
+    "motivos": {
+     "no se lee el nombre que señala la flecha": 0.5
+    },
+    "mirado": 14.96875,
+    "vistos": [
+     4,
+     13,
+     8
+    ],
+    "gano": true,
+    "enContra": "llegan en otro orden: 4, 13, 8",
+    "lee": 0.15625,
+    "letra": 23
+   },
+   {
+    "caso": {
+     "juego": "wheel",
+     "pantalla": 390,
+     "n": 60,
+     "nw": 1,
+     "semilla": 1,
+     "motor": "",
+     "romper": "",
+     "calidad": ""
+    },
+    "parte": 0.9285714285714286,
+    "tramo": {
+     "dura": 1,
+     "desde": 10.568,
+     "hasta": 11.008,
+     "t": 10.788,
+     "porque": [
+      "no se lee el nombre que señala la flecha"
+     ]
+    },
+    "motivos": {
+     "no se lee el nombre que señala la flecha": 1
+    },
+    "mirado": 14,
+    "vistos": [
+     18
+    ],
+    "gano": true,
+    "enContra": "llegan en otro orden: 18",
+    "lee": 0.015625,
+    "letra": 64
+   },
+   {
+    "caso": {
+     "juego": "wheel",
+     "pantalla": 390,
+     "n": 60,
+     "nw": 1,
+     "semilla": 2,
+     "motor": "",
+     "romper": "",
+     "calidad": ""
+    },
+    "parte": 0.9453125,
+    "tramo": {
+     "dura": 0.875,
+     "desde": 9.562,
+     "hasta": 9.939,
+     "t": 9.750499999999999,
+     "porque": [
+      "no se lee el nombre que señala la flecha"
+     ]
+    },
+    "motivos": {
+     "no se lee el nombre que señala la flecha": 0.875
+    },
+    "mirado": 16,
+    "vistos": [
+     35
+    ],
+    "gano": true,
+    "enContra": "llegan en otro orden: 35",
+    "lee": 0.015625,
+    "letra": 64
+   },
+   {
+    "caso": {
+     "juego": "wheel",
+     "pantalla": 390,
+     "n": 60,
+     "nw": 1,
+     "semilla": 3,
+     "motor": "",
+     "romper": "",
+     "calidad": ""
+    },
+    "parte": 0.9550561797752809,
+    "tramo": {
+     "dura": 0.5,
+     "desde": 12.014,
+     "hasta": 12.202,
+     "t": 12.108,
+     "porque": [
+      "no se lee el nombre que señala la flecha"
+     ]
+    },
+    "motivos": {
+     "no se lee el nombre que señala la flecha": 0.5
+    },
+    "mirado": 11.125,
+    "vistos": [
+     6
+    ],
+    "gano": true,
+    "enContra": "llegan en otro orden: 6",
+    "lee": 0.015625,
+    "letra": 64
+   },
+   {
+    "caso": {
+     "juego": "wheel",
+     "pantalla": 390,
+     "n": 60,
+     "nw": 1,
+     "semilla": 4,
+     "motor": "",
+     "romper": "",
+     "calidad": ""
+    },
+    "parte": 0.8875,
+    "tramo": {
+     "dura": 1.125,
+     "desde": 1.579,
+     "hasta": 13.082,
+     "t": 7.330500000000001,
+     "porque": [
+      "no se lee el nombre que señala la flecha"
+     ]
+    },
+    "motivos": {
+     "no se lee el nombre que señala la flecha": 1.125
+    },
+    "mirado": 10,
+    "vistos": [
+     33
+    ],
+    "gano": true,
+    "enContra": "llegan en otro orden: 33",
+    "lee": 0.015625,
+    "letra": 64
+   },
+   {
+    "caso": {
+     "juego": "wheel",
+     "pantalla": 390,
+     "n": 60,
+     "nw": 1,
+     "semilla": 5,
+     "motor": "",
+     "romper": "",
+     "calidad": ""
+    },
+    "parte": 0.8829787234042553,
+    "tramo": {
+     "dura": 1.375,
+     "desde": 1.516,
+     "hasta": 12.328,
+     "t": 6.922,
+     "porque": [
+      "no se lee el nombre que señala la flecha"
+     ]
+    },
+    "motivos": {
+     "no se lee el nombre que señala la flecha": 1.375
+    },
+    "mirado": 11.75,
+    "vistos": [
+     39
+    ],
+    "gano": true,
+    "enContra": "llegan en otro orden: 39",
+    "lee": 0.015625,
+    "letra": 64
+   },
+   {
+    "caso": {
+     "juego": "wheel",
+     "pantalla": 390,
+     "n": 60,
+     "nw": 1,
+     "semilla": 6,
+     "motor": "",
+     "romper": "",
+     "calidad": ""
+    },
+    "parte": 0.96875,
+    "tramo": {
+     "dura": 0.375,
+     "desde": 11.574,
+     "hasta": 11.699,
+     "t": 11.6365,
+     "porque": [
+      "no se lee el nombre que señala la flecha"
+     ]
+    },
+    "motivos": {
+     "no se lee el nombre que señala la flecha": 0.375
+    },
+    "mirado": 12,
+    "vistos": [
+     4
+    ],
+    "gano": true,
+    "enContra": "llegan en otro orden: 4",
+    "lee": 0.015625,
+    "letra": 64
+   },
+   {
+    "caso": {
+     "juego": "wheel",
+     "pantalla": 390,
+     "n": 60,
+     "nw": 1,
+     "semilla": 7,
+     "motor": "",
+     "romper": "",
+     "calidad": ""
+    },
+    "parte": 0.9453125,
+    "tramo": {
+     "dura": 0.875,
+     "desde": 9.562,
+     "hasta": 9.939,
+     "t": 9.750499999999999,
+     "porque": [
+      "no se lee el nombre que señala la flecha"
+     ]
+    },
+    "motivos": {
+     "no se lee el nombre que señala la flecha": 0.875
+    },
+    "mirado": 16,
+    "vistos": [
+     49
+    ],
+    "gano": true,
+    "enContra": "llegan en otro orden: 49",
+    "lee": 0.015625,
+    "letra": 64
+   },
+   {
+    "caso": {
+     "juego": "wheel",
+     "pantalla": 390,
+     "n": 60,
+     "nw": 1,
+     "semilla": 8,
+     "motor": "",
+     "romper": "",
+     "calidad": ""
+    },
+    "parte": 0.9302325581395349,
+    "tramo": {
+     "dura": 1.125,
+     "desde": 1.516,
+     "hasta": 10.002,
+     "t": 5.759,
+     "porque": [
+      "no se lee el nombre que señala la flecha"
+     ]
+    },
+    "motivos": {
+     "no se lee el nombre que señala la flecha": 1.125
+    },
+    "mirado": 16.125,
+    "vistos": [
+     50
+    ],
+    "gano": true,
+    "enContra": "llegan en otro orden: 50",
+    "lee": 0.015625,
+    "letra": 60
+   },
+   {
+    "caso": {
+     "juego": "wheel",
+     "pantalla": 390,
+     "n": 60,
+     "nw": 3,
+     "semilla": 1,
+     "motor": "",
+     "romper": "",
+     "calidad": ""
+    },
+    "parte": 0.935871743486974,
+    "tramo": {
+     "dura": 1,
+     "desde": 10.568,
+     "hasta": 11.008,
+     "t": 10.788,
+     "porque": [
+      "no se lee el nombre que señala la flecha"
+     ]
+    },
+    "motivos": {
+     "no se lee el nombre que señala la flecha": 1
+    },
+    "mirado": 15.59375,
+    "vistos": [
+     18,
+     17,
+     32
+    ],
+    "gano": true,
+    "enContra": "llegan en otro orden: 18, 17, 32",
+    "lee": 0.328125,
+    "letra": 21
+   },
+   {
+    "caso": {
+     "juego": "wheel",
+     "pantalla": 390,
+     "n": 60,
+     "nw": 3,
+     "semilla": 2,
+     "motor": "",
+     "romper": "",
+     "calidad": ""
+    },
+    "parte": 0.9502664298401421,
+    "tramo": {
+     "dura": 0.875,
+     "desde": 9.562,
+     "hasta": 9.939,
+     "t": 9.750499999999999,
+     "porque": [
+      "no se lee el nombre que señala la flecha"
+     ]
+    },
+    "motivos": {
+     "no se lee el nombre que señala la flecha": 0.875
+    },
+    "mirado": 17.59375,
+    "vistos": [
+     35,
+     27,
+     0
+    ],
+    "gano": true,
+    "enContra": "llegan en otro orden: 35, 27, 0",
+    "lee": 0.15625,
+    "letra": 20
+   },
+   {
+    "caso": {
+     "juego": "wheel",
+     "pantalla": 390,
+     "n": 60,
+     "nw": 3,
+     "semilla": 3,
+     "motor": "",
+     "romper": "",
+     "calidad": ""
+    },
+    "parte": 0.9606879606879607,
+    "tramo": {
+     "dura": 0.5,
+     "desde": 12.014,
+     "hasta": 12.202,
+     "t": 12.108,
+     "porque": [
+      "no se lee el nombre que señala la flecha"
+     ]
+    },
+    "motivos": {
+     "no se lee el nombre que señala la flecha": 0.5
+    },
+    "mirado": 12.71875,
+    "vistos": [
+     6,
+     18,
+     45
+    ],
+    "gano": true,
+    "enContra": "llegan en otro orden: 6, 18, 45",
+    "lee": 0.15625,
+    "letra": 21.1
+   },
+   {
+    "caso": {
+     "juego": "wheel",
+     "pantalla": 390,
+     "n": 60,
+     "nw": 3,
+     "semilla": 4,
+     "motor": "",
+     "romper": "",
+     "calidad": ""
+    },
+    "parte": 0.9029649595687331,
+    "tramo": {
+     "dura": 1.125,
+     "desde": 1.579,
+     "hasta": 13.082,
+     "t": 7.330500000000001,
+     "porque": [
+      "no se lee el nombre que señala la flecha"
+     ]
+    },
+    "motivos": {
+     "no se lee el nombre que señala la flecha": 1.125
+    },
+    "mirado": 11.59375,
+    "vistos": [
+     33,
+     51,
+     15
+    ],
+    "gano": true,
+    "enContra": "llegan en otro orden: 33, 51, 15",
+    "lee": 0.15625,
+    "letra": 21.9
+   },
+   {
+    "caso": {
+     "juego": "wheel",
+     "pantalla": 390,
+     "n": 60,
+     "nw": 3,
+     "semilla": 5,
+     "motor": "",
+     "romper": "",
+     "calidad": ""
+    },
+    "parte": 0.8969555035128806,
+    "tramo": {
+     "dura": 1.375,
+     "desde": 1.516,
+     "hasta": 12.328,
+     "t": 6.922,
+     "porque": [
+      "no se lee el nombre que señala la flecha"
+     ]
+    },
+    "motivos": {
+     "no se lee el nombre que señala la flecha": 1.375
+    },
+    "mirado": 13.34375,
+    "vistos": [
+     39,
+     20,
+     41
+    ],
+    "gano": true,
+    "enContra": "llegan en otro orden: 39, 20, 41",
+    "lee": 0.15625,
+    "letra": 18.9
+   },
+   {
+    "caso": {
+     "juego": "wheel",
+     "pantalla": 390,
+     "n": 60,
+     "nw": 3,
+     "semilla": 6,
+     "motor": "",
+     "romper": "",
+     "calidad": ""
+    },
+    "parte": 0.9724137931034482,
+    "tramo": {
+     "dura": 0.375,
+     "desde": 11.574,
+     "hasta": 11.699,
+     "t": 11.6365,
+     "porque": [
+      "no se lee el nombre que señala la flecha"
+     ]
+    },
+    "motivos": {
+     "no se lee el nombre que señala la flecha": 0.375
+    },
+    "mirado": 13.59375,
+    "vistos": [
+     4,
+     50,
+     49
+    ],
+    "gano": true,
+    "enContra": "llegan en otro orden: 4, 50, 49",
+    "lee": 0.328125,
+    "letra": 21
+   },
+   {
+    "caso": {
+     "juego": "wheel",
+     "pantalla": 390,
+     "n": 60,
+     "nw": 3,
+     "semilla": 7,
+     "motor": "",
+     "romper": "",
+     "calidad": ""
+    },
+    "parte": 0.9502664298401421,
+    "tramo": {
+     "dura": 0.875,
+     "desde": 9.562,
+     "hasta": 9.939,
+     "t": 9.750499999999999,
+     "porque": [
+      "no se lee el nombre que señala la flecha"
+     ]
+    },
+    "motivos": {
+     "no se lee el nombre que señala la flecha": 0.875
+    },
+    "mirado": 17.59375,
+    "vistos": [
+     49,
+     16,
+     21
+    ],
+    "gano": true,
+    "enContra": "llegan en otro orden: 49, 16, 21",
+    "lee": 0.15625,
+    "letra": 20
+   },
+   {
+    "caso": {
+     "juego": "wheel",
+     "pantalla": 390,
+     "n": 60,
+     "nw": 3,
+     "semilla": 8,
+     "motor": "",
+     "romper": "",
+     "calidad": ""
+    },
+    "parte": 0.9365079365079365,
+    "tramo": {
+     "dura": 1.125,
+     "desde": 1.516,
+     "hasta": 10.002,
+     "t": 5.759,
+     "porque": [
+      "no se lee el nombre que señala la flecha"
+     ]
+    },
+    "motivos": {
+     "no se lee el nombre que señala la flecha": 1.125
+    },
+    "mirado": 17.71875,
+    "vistos": [
+     50,
+     40,
+     19
+    ],
+    "gano": true,
+    "enContra": "llegan en otro orden: 50, 40, 19",
+    "lee": 0.328125,
+    "letra": 21
+   }
+  ]
+ }
+]

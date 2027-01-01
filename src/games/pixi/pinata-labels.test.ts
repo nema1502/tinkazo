@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_LABEL_ITEMS, capRecent, haciaAbajo, layoutLabels, type LabelItem } from "./pinata-labels";
+import { MAX_LABEL_ITEMS, capRecent, haciaAbajo, layoutLabels, lugaresDelPiso, type LabelItem } from "./pinata-labels";
 
 const B = { w: 390, h: 844, top: 100, bottom: 118 };
 const item = (id: number, x: number, y: number, priority = 0, w = 100, h = 30): LabelItem => ({ id, x, y, w, h, priority });
@@ -157,5 +157,16 @@ describe("layoutLabels performance guards", () => {
     const out = layoutLabels(its, B, blocked);
     expect(performance.now() - t0).toBeLessThan(200);
     expect(out.length).toBeLessThanOrEqual(MAX_LABEL_ITEMS);
+  });
+});
+
+describe("los nombres del piso, con mucha gente en una pantalla parada", () => {
+  it("cuando uno se va, el que sigue ocupa su lugar y los demás no se mueven", () => {
+    const empieza = lugaresDelPiso([], 6, () => true, [4, 7, 9, 12, 15, 18, 21]);
+    expect(empieza).toEqual([4, 7, 9, 12, 15, 18]);
+    expect(lugaresDelPiso(empieza, 6, (id) => id !== 7 && id !== 15, [4, 9, 21, 30, 40])).toEqual([4, 21, 9, 12, 30, 18]);
+    // Sin nadie más, el lugar queda vacío.
+    expect(lugaresDelPiso(empieza, 6, (id) => id > 9, [])).toEqual([-1, -1, -1, 12, 15, 18]);
+    expect(lugaresDelPiso([], 3, () => true, [])).toEqual([-1, -1, -1]);
   });
 });

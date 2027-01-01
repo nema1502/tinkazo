@@ -192,6 +192,7 @@ body[data-mundo] :is(.sg-titulo, #_#_) { margin: 0; padding-right: 64px; font: 9
 body[data-mundo] :is(.sg-dice b, #_#_) { display: block; font-size: 1em; font-weight: 900; line-height: 1.1; letter-spacing: -.015em; overflow-wrap: anywhere; }
 /* Una palabra larga achica su letra antes de partirse. */
 body[data-mundo] :is(:is(.sg-todos:not(.sg-al-pie), .sg-turnos) .sg-dice b, #_#_) { font-size: clamp(12px, 145cqi / var(--largo), 1em); }
+body[data-mundo] :is(.sg-todos:not(.sg-al-pie) .sg-tabla:not(.sg-turnos, .sg-bloques:not(.sg-en-lista)) .sg-dice b, #_#_) { font-size: clamp(12px, 145cqi / var(--largo), var(--sg-nombre, 1em)); }
 .sg-dice :is(span:not(.sr-only), em) { display: block; margin-top: .16em; font-style: normal; font-size: max(16px, .76em); font-weight: 700; line-height: 1.2; color: var(--sg-tinta-2); }
 .sg-tabla.sg-ya li, .sg-ya-entraron .sg-tabla li { animation: none; }
 .sg-apretada { gap: .3em; margin: .6vh calc(var(--sg-lado) * -.4) .8vh; }
