@@ -111,7 +111,7 @@ export const oyeElCierreLaHerramienta = (): boolean => oyeLaHerramienta;
 export function soltarLaCuentaAbierta(sesiones: readonly string[], borradas: readonly SesionBorrada[] | null = null, como: ComoSeSuelta = {}): CuentaSoltada | CuentaOcupada | null {
   try {
     // Se mira antes: al soltarla ya no se sabe qué sesión era.
-    const paraCambiar = laPaginaTieneAbierta([...sesionesDe(SALIR_PENDIENTE, "cambio"), ...sesionesDe(SE_CERRO_EL_PROVEEDOR, "cambio")]);
+    const paraCambiar = laPaginaTieneAbierta([...paraCambiarEn(SALIR_PENDIENTE), ...paraCambiarEn(SE_CERRO_EL_PROVEEDOR)]);
     const soltada = soltar?.(sesiones, borradas, como) ?? null;
     return paraCambiar && soltada && "cuenta" in soltada ? { ...soltada, paraCambiar } : soltada;
   } catch {
@@ -122,10 +122,11 @@ export function soltarLaCuentaAbierta(sesiones: readonly string[], borradas: rea
 const listaDeTextos = (x: unknown): string[] => (Array.isArray(x) ? x.filter((s): s is string => typeof s === "string") : []);
 
 /**
- * Las sesiones que dice una de las listas guardadas (`{ en, sesiones, cambio }`), o ninguna si no se puede leer. `cambio`: las de esa lista
- * que no son de un Salir, sino de alguien que quiso entrar con otra cuenta. Falta si no hay ninguna.
+ * Las sesiones que dice una de las listas guardadas (`{ en, sesiones, cambio, duenos, relevo }`), o ninguna si no se puede leer. `cambio`:
+ * las de esa lista que no son de un Salir, sino de alguien que quiso entrar con otra cuenta. `relevo`: las de `cambio` después de las que
+ * alguien tocó Salir, sin que se sepa que fue la misma persona. Lo que no tiene nada que decir falta.
  */
-function sesionesDe(clave: string, cuales: "sesiones" | "cambio" = "sesiones"): string[] {
+function sesionesDe(clave: string, cuales: "sesiones" | "cambio" | "relevo" = "sesiones"): string[] {
   try {
     const texto = localStorage.getItem(clave);
     if (texto === null) return [];
@@ -135,9 +136,63 @@ function sesionesDe(clave: string, cuales: "sesiones" | "cambio" = "sesiones"): 
   }
 }
 
+/** De qué persona es cada sesión, con el número que le da el kit. De la que no se sabe, no hay nada. */
+type Duenos = Map<string, string>;
+
+/** Las personas que dice una de esas listas, o nadie si no se puede leer. */
+function duenosDe(clave: string): Duenos {
+  try {
+    const pares = (JSON.parse(localStorage.getItem(clave) ?? "null") as { duenos?: unknown } | null)?.duenos;
+    return new Map(Array.isArray(pares) ? pares.map(listaDeTextos).flatMap(([s, d]) => (s && d ? [[s, d] as const] : [])) : []);
+  } catch {
+    return new Map();
+  }
+}
+
+/** Las personas de las filas que guarda el kit. */
+function duenosDeLasFilas(filas: readonly { id: string | null; fila: string }[]): Duenos {
+  const van: Duenos = new Map();
+  for (const { id, fila } of filas) {
+    try {
+      const { userId, user } = JSON.parse(fila) as { userId?: unknown; user?: { id?: unknown } };
+      const dueno = userId ?? user?.id;
+      if (id && typeof dueno === "string" && dueno) van.set(id, dueno);
+    } catch {
+      /* una fila que no se entiende no dice de quién es */
+    }
+  }
+  return van;
+}
+
+/** De quién es cada sesión guardada en este navegador, o de nadie si no se puede leer. Se pide antes de borrarlas: después ya no se sabe. */
+export function duenosDeLasGuardadas(): Duenos {
+  try {
+    return duenosDeLasFilas(filasDeSesion());
+  } catch {
+    return new Map();
+  }
+}
+
+/**
+ * Las de `cambio` que siguen siendo de un cambio de cuenta después de que salieron `salen`: un Salir de verdad manda sobre las de esa misma
+ * persona, y nunca sobre las de otra (#718). Si no se sabe de quién es una, queda como estaba.
+ */
+function sinLasDeQuienSale(cambio: readonly string[], salen: readonly string[], duenos: Duenos): string[] {
+  const personas = new Set(salen.flatMap((s) => duenos.get(s) ?? []));
+  return cambio.filter((s) => !salen.includes(s) && !personas.has(duenos.get(s) ?? ""));
+}
+
+/** Las de una lista que se cerraron para cambiar de cuenta, sin las de quien después tocó Salir, aunque ese Salir todavía espere. */
+function paraCambiarEn(clave: string): string[] {
+  const pendientes = sesionesDe(SALIR_PENDIENTE, "cambio");
+  const salen = sesionesDe(SALIR_PENDIENTE).filter((s) => !pendientes.includes(s));
+  return sinLasDeQuienSale(sesionesDe(clave, "cambio"), salen, new Map([...duenosDe(SE_CERRO_EL_PROVEEDOR), ...duenosDe(SALIR_PENDIENTE)]));
+}
+
 /** Escribe una de esas listas. Falla si el navegador no deja escribir. */
-function anotarLista(clave: string, en: number, sesiones: readonly string[], cambio: readonly string[]): void {
-  localStorage.setItem(clave, JSON.stringify({ en, sesiones, cambio: cambio.length > 0 ? cambio : undefined }));
+function anotarLista(clave: string, en: number, sesiones: readonly string[], cambio: readonly string[], duenos: Duenos, relevo: readonly string[] = []): void {
+  const siHay = <T>(x: readonly T[]): readonly T[] | undefined => (x.length > 0 ? x : undefined);
+  localStorage.setItem(clave, JSON.stringify({ en, sesiones, cambio: siHay(cambio), duenos: siHay([...duenos].filter(([s]) => sesiones.includes(s))), relevo: siHay(relevo) }));
 }
 
 /** Cuándo se anotó el Salir que espera, o `null` si no hay ninguno o no se puede leer. */
@@ -156,22 +211,34 @@ export const sesionesQueSeCerraron = (): string[] => sesionesDe(SE_CERRO_EL_PROV
 /** Las sesiones del kit que un Salir anotado todavía tiene que cerrar, o ninguna. */
 export const salirPendiente = (): string[] => sesionesDe(SALIR_PENDIENTE);
 
-/** Solo para la cabecera: un cambio no es Salir, pero si entra otra persona ya no se muestra la cuenta anterior (#718). */
-export function cambioDeLaPagina(): "sin-relevo" | "con-relevo" | null {
+/**
+ * Solo para la cabecera (#718): un cambio de cuenta no es Salir, pero si después entró otra persona ya no se muestra la cuenta anterior.
+ * También si entró y salió mientras esta pestaña dormía: su sesión quedó anotada después de la de esta página, o quedó anotado que alguien
+ * tocó Salir, si en el navegador no había ninguna guardada. La misma persona que vuelve a entrar trae otro número de sesión y no es otra: se
+ * mira de quién es cada una, y la que no se sabe cuenta como de otra. `deAntes`: las sesiones que ya estaban guardadas cuando entró la cuenta de esta página (la de la otra red). No son de alguien que entró después.
+ */
+export function cambioDeLaPagina(deAntes: readonly string[] = []): "sin-relevo" | "con-relevo" | null {
   let cambia = false;
+  const suyas: string[] = [], otras: (string | null)[] = [];
   for (const clave of [SALIR_PENDIENTE, SE_CERRO_EL_PROVEEDOR]) {
-    const sesiones = sesionesDe(clave);
-    if (!laPaginaTieneAbierta(sesiones)) continue;
-    const cambio = sesionesDe(clave, "cambio");
+    const sesiones = sesionesDe(clave), suya = sesiones.findIndex((s) => laPaginaTieneAbierta([s])), sesion = sesiones[suya];
+    if (sesion === undefined) continue;
+    const cambio = paraCambiarEn(clave);
     if (laPaginaTieneAbierta(sesiones.filter((s) => !cambio.includes(s)))) return null;
     cambia = true;
+    suyas.push(sesion);
+    if (laPaginaTieneAbierta(sesionesDe(clave, "relevo"))) otras.push(null);
+    otras.push(...sesiones.slice(suya + 1));
   }
   if (!cambia) return null;
   try {
-    return filasDeSesion().some(({ id }) => !id || !laPaginaTieneAbierta([id])) ? "con-relevo" : "sin-relevo";
+    otras.push(...filasDeSesion().map(({ id }) => id));
   } catch {
     return "con-relevo";
   }
+  const duenos: Duenos = new Map([...duenosDe(SE_CERRO_EL_PROVEEDOR), ...duenosDe(SALIR_PENDIENTE), ...duenosDeLasGuardadas()]);
+  const personas = new Set(suyas.flatMap((s) => duenos.get(s) ?? []));
+  return otras.some((id) => id === null || !(deAntes.includes(id) || laPaginaTieneAbierta([id]) || personas.has(duenos.get(id) ?? ""))) ? "con-relevo" : "sin-relevo";
 }
 
 const esFilaDelKit = (clave: string | null): clave is string => !!clave?.startsWith("pollar:") && (clave.endsWith(":session") || clave.endsWith(":walletType"));
@@ -264,16 +331,23 @@ export function haySesionDelKitGuardada(): boolean {
  * Salir anterior que todavía vale) y suelta la cuenta de esta página, que le avisa al proveedor por detrás. Si la página no tenía
  * ninguna abierta, el aviso de las sesiones borradas lo da igual la billetera, sin que nadie lo espere. Lo primero no depende de lo
  * demás: si el navegador no deja escribir, la cuenta de esta página se cierra igual. Devuelve la cuenta que soltó, con el cierre que
- * sigue por detrás, o `null` si no tenía ninguna. `paraCambiar`: las que se cierran sin que nadie tocara Salir.
+ * sigue por detrás, o `null` si no tenía ninguna. `paraCambiar`: las que se cierran sin que nadie tocara Salir. Un Salir de verdad manda
+ * también sobre las que esa misma persona cerró antes para cambiar de cuenta y otra pestaña todavía conserva. Las de otra persona quedan
+ * como un cambio: nadie salió de ellas, y el sorteo que tienen a la vista queda (#718). `anotados`: de quién son las que ya no están guardadas.
  */
-export function cerrarElProveedorDeEsteNavegador(solo?: readonly string[], conLaPaginaQuieta = false, paraCambiar: readonly string[] = []): CuentaSoltada | null {
+export function cerrarElProveedorDeEsteNavegador(solo?: readonly string[], conLaPaginaQuieta = false, paraCambiar: readonly string[] = [], anotados: Duenos = new Map()): CuentaSoltada | null {
   const borradas = borrarLoDelProveedorGuardado(solo);
   // Las de un Salir anotado van todas, aunque su fila ya no esté: una pestaña puede tenerla todavía en memoria.
   const sesiones = solo ? [...solo] : borradas.map((b) => b.id);
   try {
     const todas = [...sesionesQueSeCerraron().filter((s) => !sesiones.includes(s)), ...sesiones].slice(-SESIONES_QUE_SE_RECUERDAN);
-    const cambio = [...sesionesDe(SE_CERRO_EL_PROVEEDOR, "cambio").filter((s) => !sesiones.includes(s) && todas.includes(s)), ...paraCambiar];
-    anotarLista(SE_CERRO_EL_PROVEEDOR, Date.now(), todas, cambio);
+    const salen = solo ? sesiones.filter((s) => !paraCambiar.includes(s)) : sesiones;
+    const duenos: Duenos = new Map([...duenosDe(SE_CERRO_EL_PROVEEDOR), ...anotados, ...duenosDeLasFilas(borradas)]);
+    const deAntes = sinLasDeQuienSale(sesionesDe(SE_CERRO_EL_PROVEEDOR, "cambio").filter((s) => !sesiones.includes(s) && todas.includes(s)), salen, duenos);
+    const cambio = [...deAntes, ...sinLasDeQuienSale(paraCambiar, salen, duenos)];
+    const relevo = !solo || salen.length > 0 ? deAntes : sesionesDe(SE_CERRO_EL_PROVEEDOR, "relevo").filter((s) => deAntes.includes(s));
+    // De quién es se guarda solo de las de un cambio, que son las que un Salir puede pisar después.
+    anotarLista(SE_CERRO_EL_PROVEEDOR, Date.now(), todas, cambio, new Map([...duenos].filter(([s]) => cambio.includes(s))), relevo);
   } catch {
     /* sin poder escribir, las otras pestañas no se enteran: lo guardado ya no está */
   }
@@ -394,7 +468,8 @@ export function anotarSalirPendiente(paraCambiar = false): string[] {
     const antes = salirPendiente().length > 0 ? cuandoSeAnoto() : null;
     const yaEstaban = salirPendiente(), eranCambio = sesionesDe(SALIR_PENDIENTE, "cambio");
     const cambio = paraCambiar ? [...eranCambio, ...ahora.filter((s) => !yaEstaban.includes(s))] : eranCambio.filter((s) => !ahora.includes(s));
-    if (ahora.length > 0) anotarLista(SALIR_PENDIENTE, antes ?? Date.now(), [...new Set([...yaEstaban, ...ahora])], cambio);
+    const duenos: Duenos = new Map([...duenosDe(SALIR_PENDIENTE), ...duenosDeLasFilas(filasDeSesion())]);
+    if (ahora.length > 0) anotarLista(SALIR_PENDIENTE, antes ?? Date.now(), [...new Set([...yaEstaban, ...ahora])], cambio, duenos);
   } catch {
     return [];
   }
@@ -469,13 +544,13 @@ export function cumplirElSalirPendiente(forzar = false): CuentaSoltada | null {
     if (estaOcupada() || otraPestanaOcupada()) return null;
     if (!laPaginaPuedeSoltar(sesiones)) return null;
   }
-  const paraCambiar = sesionesDe(SALIR_PENDIENTE, "cambio");
+  const paraCambiar = sesionesDe(SALIR_PENDIENTE, "cambio"), duenos = duenosDe(SALIR_PENDIENTE);
   try {
     localStorage.removeItem(SALIR_PENDIENTE);
   } catch {
     /* sin almacenamiento, la próxima vuelta lo cumple otra vez: no queda nada que borrar */
   }
-  return cerrarElProveedorDeEsteNavegador(sesiones, conLaPaginaQuieta, paraCambiar);
+  return cerrarElProveedorDeEsteNavegador(sesiones, conLaPaginaQuieta, paraCambiar, duenos);
 }
 
 /** Lo que hace la página con la cuenta que soltó un Salir anotado (la herramienta se pinta sin cuenta). */

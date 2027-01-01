@@ -33,6 +33,7 @@ import {
   cerrarLoApartado,
   cumplirElSalirCuandoSePueda,
   cumplirElSalirPendiente,
+  duenosDeLasGuardadas,
   esperaUnSalir,
   estaApartado,
   haySesionDelKitGuardada,
@@ -3042,10 +3043,11 @@ class PollarWallet implements SubmittingWallet {
       this.#soltarSinCerrar();
       return void cumplirElSalirCuandoSePueda();
     }
-    // Se miran antes: quien entre en otra pestaña mientras esta cierra tiene otra sesión, y queda.
-    const sesiones = sesionesGuardadas();
+    // Se miran antes: quien entre en otra pestaña mientras esta cierra tiene otra sesión, y queda. También de quién son, porque cerrar
+    // borra la fila que lo dice, y sin eso un Salir posterior de la misma persona no mandaba sobre este cambio (#718).
+    const sesiones = sesionesGuardadas(), duenos = duenosDeLasGuardadas();
     await this.disconnect();
-    if (sesiones.length > 0) cerrarElProveedorDeEsteNavegador(sesiones, false, sesiones);
+    if (sesiones.length > 0) cerrarElProveedorDeEsteNavegador(sesiones, false, sesiones, duenos);
   }
 
   /**

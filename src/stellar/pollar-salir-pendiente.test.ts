@@ -283,6 +283,70 @@ describe("un Salir con otra pestaña ocupada", () => {
     }
   });
 
+  it.each([
+    ["ana", undefined],
+    ["beto", true],
+    [undefined, true],
+  ])("un Salir de %s pisa el cambio de cuenta de Ana solo si es ella, mientras espera y después de cumplirse", (quien, sigue) => {
+    g.alSoltarLaCuenta(() => ({ cuenta: "GANA", cierre: Promise.resolve(false) }));
+    g.alMirarLaCuentaAbierta((sesiones) => sesiones.includes("de-ana"));
+    const paraCambiar = (): unknown => (g.soltarLaCuentaAbierta(["de-ana"]) as { paraCambiar?: true } | null)?.paraCambiar;
+    const entra = (clientSessionId: string, userId?: string): void => localStorage.setItem(FILA_DE_ANA, JSON.stringify({ clientSessionId, userId }));
+    const cumplir = (): void => {
+      localStorage.removeItem(OTRA);
+      g.cumplirElSalirPendiente();
+      expect(g.salirPendiente()).toEqual([]);
+    };
+    // El cambio ya se cumplió, o todavía espera junto con el Salir.
+    for (const cumplido of [true, false]) {
+      localStorage.clear();
+      entra("de-ana", "ana");
+      otraOcupada();
+      g.anotarSalirPendiente(true);
+      if (cumplido) cumplir();
+      expect(paraCambiar()).toBe(true);
+      otraOcupada();
+      entra("la-nueva", quien);
+      g.anotarSalirPendiente();
+      expect(paraCambiar()).toBe(sigue);
+      expect(g.cambioDeLaPagina()).toBe(sigue ? "con-relevo" : null);
+      cumplir();
+      expect(g.sesionesQueSeCerraron()).toEqual(["de-ana", "la-nueva"]);
+      expect(paraCambiar()).toBe(sigue);
+      expect(g.cambioDeLaPagina()).toBe(sigue ? "con-relevo" : null);
+    }
+  });
+
+  it.each([
+    ["ana", "ana", "sin-relevo"],
+    ["ana", "beto", "con-relevo"],
+    ["ana", undefined, "con-relevo"],
+    [undefined, "ana", "con-relevo"],
+    [undefined, undefined, "con-relevo"],
+  ])("tras el cambio de cuenta de %s entra %s: %s, y no cambia si esa también se cierra para cambiar", (suya, quien, dice) => {
+    g.alMirarLaCuentaAbierta((sesiones) => sesiones.includes("de-ana"));
+    const entra = (clientSessionId: string, userId?: string): void => localStorage.setItem(FILA_DE_ANA, JSON.stringify({ clientSessionId, userId }));
+    const cambia = (): void => {
+      otraOcupada();
+      g.anotarSalirPendiente(true);
+      localStorage.removeItem(OTRA);
+      g.cumplirElSalirPendiente();
+      expect(g.salirPendiente()).toEqual([]);
+    };
+    entra("de-ana", suya);
+    cambia();
+    expect(g.cambioDeLaPagina()).toBe("sin-relevo");
+    entra("la-nueva", quien);
+    expect(g.cambioDeLaPagina()).toBe(dice);
+    cambia();
+    expect(g.cambioDeLaPagina()).toBe(dice);
+    // Si en el medio entró otra persona, que después vuelva la misma no lo borra.
+    entra("de-beto", "beto");
+    cambia();
+    entra("la-de-despues", "ana");
+    expect(g.cambioDeLaPagina()).toBe("con-relevo");
+  });
+
   it("si lo cumplió otra pestaña, la espera termina sin borrar nada más", async () => {
     otraOcupada();
     g.anotarSalirPendiente();
