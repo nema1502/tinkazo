@@ -48,9 +48,10 @@ import { amigoRepetido, ordenNoCabe } from "./turnos";
 import { contar } from "../participaciones";
 import { modesVisible } from "../modos/bandera";
 import { app } from "../state";
-import { marcarToqueQueEspera } from "./toque-que-espera";
+import { alCambiarLaEsperaDelToque, esperaALaRed, hayToqueQueEspera, marcarToqueQueEspera } from "./toque-que-espera";
+import { alCambiarElToqueDeSellar, sorteoSinTerminar } from "./logo-a-tiempo";
 import { enPlenoMomento } from "../ingreso/resultado-cerrado";
-import { AVISO_QUIETA, ETIQUETA_PROPIA, anotarToqueQueEspera, decirJuntoALaTecla, enElMomento, hacerDeLaTecla, ingresoPropioEn, lineaDeLaPerdida, seEstaArmandoLaLista, tocoSellar } from "../ingreso/tecla";
+import { AVISO_QUIETA, ETIQUETA_PROPIA, ajustarLaLineaDePerdida, anotarToqueQueEspera, darPorDichaLaPerdida, decirJuntoALaTecla, decirLaPerdida, enElMomento, hacerDeLaTecla, ingresoPropioEn, olvidarQueSeDijoLaPerdida, seEstaArmandoLaLista, tocoSellar } from "../ingreso/tecla";
 import { porElProveedor } from "../ingreso/por-el-proveedor";
 import { clavePersona, hastaCuandoCreaConLaSesion, sesionPropia, tomarLaSesionDeCrear } from "../ingreso/sesion-propia";
 import { conSalida } from "../carga-con-salida";
@@ -286,11 +287,27 @@ function seFueLaCuentaEnOtraPestana(antes: string | null, alCambiar: () => void)
   const quien = persona();
   const tenia = hayCuentaGuardada(red, { getItem: () => antes }, quien);
   alCambiar();
+  if (tenia) decirQueSePerdio();
+}
+
+/**
+ * La cuenta de quien está adentro ya no está en este aparato, y la tecla ya se pintó: con el ingreso propio, la línea junto a ella dice
+ * por qué. Nunca en el momento del sorteo ni con la portada a la vista: ahí la dice la lectura siguiente, por la marca que quedó.
+ */
+function decirQueSePerdio(): void {
   if (!(import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) return;
-  if (!tenia || hayCuentaGuardada(red, almacenDelNavegador(), quien) || selloEnCurso || enElMomento()) return;
-  const btn = document.getElementById("btn-freeze");
-  if (!btn || btn.dataset.momento === undefined) return;
-  decirJuntoALaTecla(lineaDeLaPerdida(btn), getLang() === "en" ? "en" : "es");
+  const quien = persona();
+  if (quien === null) return;
+  const sePuede = (): boolean =>
+    persona() === quien &&
+    document.body.dataset.vista !== "portada" &&
+    !hayCuentaGuardada(network.name === "mainnet" ? "mainnet" : "testnet", almacenDelNavegador(), quien) &&
+    !conservarLaCuenta() &&
+    !enElMomento() &&
+    document.getElementById("btn-freeze")?.dataset.momento !== undefined;
+  if (!sePuede()) return;
+  olvidarQueSeDijoLaPerdida(quien);
+  decirLaPerdida(quien, sePuede, () => (getLang() === "en" ? "en" : "es"));
 }
 
 /**
@@ -442,13 +459,34 @@ const horaDeLaRed = {
   },
 };
 
+/** La cuenta sigue siendo de esta lista también con el resultado a la vista, hasta armar la siguiente. */
+const conservarLaCuenta = (): boolean => selloEnCurso || !!app.frozen || sorteoSinTerminar() || hayToqueQueEspera() || esperaALaRed();
+
+/** Avisa una vez, cuando la cuenta deja de ser de esta lista. La llave pide una sola espera a la vez (`olvidarEnCalma`). */
+function alQuedarQuieta(hacer: () => void): void {
+  // Al pasar de una espera a otra se suelta primero la anterior. Mirar después de ese relevo.
+  let pendiente = true;
+  const mirar = (): void => queueMicrotask(() => {
+    if (!pendiente || conservarLaCuenta()) return;
+    pendiente = false;
+    soltarToque();
+    soltarEspera();
+    document.removeEventListener("tinkazo:paso", mirar);
+    hacer();
+  });
+  const soltarToque = alCambiarElToqueDeSellar(mirar);
+  const soltarEspera = alCambiarLaEsperaDelToque(mirar);
+  document.addEventListener("tinkazo:paso", mirar);
+  mirar();
+}
+
 /**
  * La llave de esta página, si su módulo ya está cargado y se ofrece acá. Nace con el aparato que el botón ya miró: un toque que
  * esperó al módulo sigue con su camino de verdad, sin esperar otra vez la respuesta del navegador.
  */
 export function laLlave(): LlaveDeLaPagina | null {
   const m = llaveCargada();
-  return m ? m.laLlaveDeLaPagina(m.contextoDelArmado, { persona, correoDeLaSesion, horaDeLaRed, tokenDelProveedor, usaLaCuentaDelProveedor, ...(cache.aparato ? { aparato: cache.aparato } : {}), ...((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") ? { alSesionDeCrear, sesionReciente } : {}) }) : null;
+  return m ? m.laLlaveDeLaPagina(m.contextoDelArmado, { persona, correoDeLaSesion, horaDeLaRed, tokenDelProveedor, usaLaCuentaDelProveedor, enElMomento: conservarLaCuenta, alQuedarQuieta, alPerderLaCuenta: decirQueSePerdio, ...(cache.aparato ? { aparato: cache.aparato } : {}), ...((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") ? { alSesionDeCrear, sesionReciente } : {}) }) : null;
 }
 
 /**
@@ -2011,9 +2049,15 @@ function decirLlavePerdida(lp: LlaveDeLaPagina, acciones: AccionesDeLaPagina, bt
   // El motivo en su propio elemento: es lo que describe la tecla, sin el texto de los botones de la línea.
   const texto = document.createElement("span");
   texto.id = "seal-status-motivo";
+  texto.dataset.perdida = "";
   texto.textContent = motivo;
   estado.replaceChildren(texto);
   lineaDePerdida = motivo;
+  // El motivo se dice una sola vez: si la línea de abajo de la tecla ya lo decía, se va, y la lectura siguiente no la vuelve a poner.
+  if (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") {
+    ajustarLaLineaDePerdida(true, getLang() === "en" ? "en" : "es");
+    if (quien !== null) darPorDichaLaPerdida(quien);
+  }
   // Con el foco en la tecla, el lector de pantalla lee el motivo con ella mientras esté a la vista.
   describirLaTeclaConLaLinea(btn, true);
   let foco: HTMLElement = btn;

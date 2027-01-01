@@ -582,15 +582,22 @@ describe("la forma del paso", () => {
 describe("la sucesión de una cuenta nueva", () => {
   it("activar, proteger con el desbloqueo del celular y seguir: resuelve true y corre lo del final dentro del toque", async () => {
     const alSeguir = vi.fn();
-    const { promesa, llamadas } = await abrir({}, { celular: true, puedeUsarDesbloqueo: async () => true, alSeguir });
+    const alProteger = vi.fn();
+    const { promesa, llamadas, cuenta } = await abrir({}, { celular: true, puedeUsarDesbloqueo: async () => true, alSeguir, alProteger });
     principal().click();
     await pasa();
     expect(llamadas).toContain("activarCuenta");
     expect(textoDe()).toContain(t("clActivada"));
     expect(principal().textContent).toBe(t("clDesbloqueoCel"));
+    const antes = vi.mocked(cuenta.estadoOficial).mock.calls.length;
     principal().click();
-    await pasa();
+    await pasa(10_000);
     expect(llamadas).toContain("passkey");
+    expect(alProteger).toHaveBeenCalledOnce();
+    // Una sola lectura al terminar de proteger: ni dos, ni otra detrás de esa.
+    expect(vi.mocked(cuenta.estadoOficial).mock.calls.length - antes).toBe(1);
+    expect(cuenta.estadoOficial).toHaveBeenLastCalledWith(true);
+    expect(alSeguir).not.toHaveBeenCalled();
     expect(principal().textContent).toBe(t("clSeguir"));
     expect(textoDe()).toContain(t("clListaTitulo"));
     // Al final no hay salidas.

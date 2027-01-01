@@ -44,9 +44,21 @@ export async function protegerLaCuenta(volverA?: HTMLElement | null, estadoId?: 
     if (!flujo.aplica()) return false;
     if (sigue && !sigue()) return false;
     soltarPantallaCompleta();
-    return await flujo.abrirParaElError(para, volverA ?? null, sigue ? { sigue } : {});
+    return await flujo.abrirParaElError(para, volverA ?? null, { ...(sigue ? { sigue } : {}), falloDelSello: estadoId === "seal-status" });
   } catch (e) {
     console.warn("[tinkazo] no se pudo abrir el paso de la cuenta", e);
     return false;
+  }
+}
+
+/**
+ * El sello volvió a fallar por la cuenta después de protegerla: lo que se sabía de `cuenta` se olvida, sin abrir el paso, sin leer nada y sin
+ * sellar otra vez. El toque siguiente la lee de nuevo. Nunca lanza.
+ */
+export async function olvidarLoLeidoDeLaCuenta(cuenta: string): Promise<void> {
+  try {
+    (await import("./cuenta-lista-flujo")).falloLaCuentaAlSellar(cuenta);
+  } catch (e) {
+    console.warn("[tinkazo] no se pudo olvidar lo leído de la cuenta", e);
   }
 }

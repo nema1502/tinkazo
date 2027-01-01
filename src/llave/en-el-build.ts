@@ -119,11 +119,12 @@ export const esModuloDeLaLlave = (id: string): boolean => /\/src\/llave\/[^/]+$/
  * La puerta: los archivos chicos de la carpeta que la herramienta puede importar sin el módulo. No traen el SDK, ni el código
  * de la cuenta, ni ninguna fila de red (lo vigila `aislamiento.test.ts`). `sin-resolver.ts` lee del almacén si una lista quedó
  * con algo de la llave sin resolver, para que el botón no la selle por el camino de hoy cuando el módulo no bajó.
+ * `otra-pestana.ts` espera a que otra pestaña termine de sellar con una cuenta de este aparato, antes de olvidarla por perdida.
  * `dueno.ts` dice de quién es cada cosa guardada, y lo usa `sin-resolver.ts` dentro del toque.
  * `espera.ts` es la línea de un toque que llegó antes que todo eso. `activada.ts` recuerda quién ya activó su cuenta del proveedor,
  * para que su toque no espere la lectura con red.
  */
-export const PUERTA_DE_LA_LLAVE: readonly string[] = ["carga.ts", "bandera.ts", "rp.ts", "camino.ts", "dispositivo.ts", "sin-resolver.ts", "dueno.ts", "espera.ts", "activada.ts"];
+export const PUERTA_DE_LA_LLAVE: readonly string[] = ["carga.ts", "bandera.ts", "rp.ts", "camino.ts", "dispositivo.ts", "sin-resolver.ts", "otra-pestana.ts", "dueno.ts", "espera.ts", "activada.ts"];
 
 export const esPuertaDeLaLlave = (id: string): boolean => {
   const ruta = rutaNormal(id).replace(/\?.*$/, "");

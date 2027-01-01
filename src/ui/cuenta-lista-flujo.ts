@@ -77,6 +77,7 @@ interface BilleteraOficial {
   label: string;
   estadoOficialLocal(): { activacion: "lista" | "falta" | "no-se-sabe"; proteccion: "lista" | "no-se-sabe" };
   estadoOficial(fresco?: boolean): Promise<EstadoOficial>;
+  olvidarQueEstaLista?(): void;
   /** Avisa cuando la cuenta pudo cambiar (otra pestaña, el kit, volver a la pestaña). Devuelve con qué soltar. */
   alCambiarLaCuenta?(cb: (origen: "canal" | "kit" | "vista") => void, o?: { armar?: boolean }): () => void;
 }
@@ -342,6 +343,26 @@ function olvidarLoLeido(): void {
   lecturasSinServir = 0;
 }
 
+/** El paso ya va a leer. Ni la respuesta anterior ni una que siga en vuelo deben adelantarse a esa lectura. */
+function descartarAntesDeReleer(cuenta: string | null): void {
+  const w = billetera();
+  if (!cuenta || w?.address !== cuenta) return;
+  olvidarLoLeido();
+  generacionDelToque = generacion;
+  w.olvidarQueEstaLista?.();
+}
+
+/**
+ * El rechazo de la cuenta desmiente también el paso terminado en esta carga. No abre nada, no lee y no reintenta el sello. Con `cual`, solo
+ * si sigue siendo la cuenta activa.
+ */
+export function falloLaCuentaAlSellar(cual: string | null = billetera()?.address ?? null): void {
+  const cuenta = billetera()?.address ?? null;
+  if (!cuenta || cuenta !== cual) return;
+  if (listaEnEstaCarga === cuenta) listaEnEstaCarga = null;
+  descartarAntesDeReleer(cuenta);
+}
+
 /** Escucha, una vez por billetera, el aviso de otra pestaña de que la cuenta cambió: lo leído se borra y se vuelve a leer. */
 function oirLaCuenta(w: BilleteraOficial): void {
   if (avisosDe === w || typeof w.alCambiarLaCuenta !== "function") return;
@@ -566,6 +587,7 @@ async function prepararPaso(para: Para, extra: Extra = {}): Promise<Apertura> {
         volverA: extra.volverA,
         alAbrir: extra.alAbrir,
         alSeguir,
+        alProteger: () => descartarAntesDeReleer(cuentaQueAbre),
         acceso,
         cupon: extra.cupon,
         ...(extra.aPedido ? { aPedido: extra.aPedido } : {}),
@@ -865,9 +887,10 @@ export async function abrirDesdeTusDolares(): Promise<boolean> {
 export async function abrirParaElError(
   para: "sello" | "sorteo",
   volverA: HTMLElement | null,
-  o: Pick<OpcionesDelPaso, "cupon"> & Pick<ParaGrabar, "sigue"> = {},
+  o: Pick<OpcionesDelPaso, "cupon"> & Pick<ParaGrabar, "sigue"> & { falloDelSello?: boolean } = {},
 ): Promise<boolean> {
   if (!aplica() || (para === "sello" && tocaronLaCuentaQueSalio())) return false;
+  if (para === "sello" && o.falloDelSello) falloLaCuentaAlSellar();
   soltarLaMarca();
   return abrirPaso(para, { volverA, ...(o.cupon ? { cupon: o.cupon } : {}), ...(o.sigue ? { sigue: o.sigue } : {}), ...(alSorteo() ? { aPedido: "sorteo" as const } : {}) });
 }

@@ -1281,6 +1281,16 @@ describe("al abrir la herramienta, nada tapa la lista que se está armando", () 
 });
 
 describe("la llave de este aparato marcada perdida se dice al abrir la herramienta, antes del toque (#608)", () => {
+  /** Como en freeze.ts, la línea encuentra la tecla ya pintada. */
+  function puenteConTecla(): Puente {
+    const p = puente();
+    p.repintar = () => {
+      const btn = document.getElementById("btn-freeze");
+      if (btn) tecla.pintarLaTecla(btn, teclaDe(false), "es");
+    };
+    return p;
+  }
+
   /** La cuenta de sellar de quien entra, guardada en este aparato. */
   async function suCuentaEnElAparato(): Promise<void> {
     const { marcaPara } = await import("../llave/dueno");
@@ -1292,7 +1302,7 @@ describe("la llave de este aparato marcada perdida se dice al abrir la herramien
     await suCuentaEnElAparato();
     h.estado.perdidas = [C];
     localStorage.setItem("tinkazo.ingreso.sesion.mainnet", JSON.stringify(SESION));
-    e.retomar(puente());
+    e.retomar(puenteConTecla());
     await calma();
     expect(hayCuentaGuardada("mainnet", localStorage, TK)).toBe(false);
     expect(document.getElementById("llave-espera")?.textContent).toBe("Este celular ya no puede sellar. Podés prepararlo otra vez.");
@@ -1313,7 +1323,7 @@ describe("la llave de este aparato marcada perdida se dice al abrir la herramien
     anotarAhoraNo("mainnet", Date.now(), TK, localStorage);
     h.estado.perdidas = [C];
     localStorage.setItem("tinkazo.ingreso.sesion.mainnet", JSON.stringify(SESION));
-    e.retomar(puente());
+    e.retomar(puenteConTecla());
     await calma();
     expect(teclaDe(false)).not.toBe("preparar");
     expect(document.getElementById("llave-espera")?.textContent).toBe("Este celular ya no puede sellar.");
@@ -1325,7 +1335,7 @@ describe("la llave de este aparato marcada perdida se dice al abrir la herramien
     // Otra pestaña ya leyó el estado y la olvidó.
     expect(olvidarLasPerdidas("mainnet", TK, [{ cuenta: C, estado: "perdida" }], localStorage)).toBe(true);
     h.estado.perdidas = [C];
-    const p = puente();
+    const p = puenteConTecla();
     localStorage.setItem("tinkazo.ingreso.sesion.mainnet", JSON.stringify(SESION));
     e.retomar(p);
     await calma();
@@ -1336,12 +1346,172 @@ describe("la llave de este aparato marcada perdida se dice al abrir la herramien
     expect(document.getElementById("llave-espera")).toBeNull();
   });
 
+  it("sin tecla no se da por dicha la línea ni se cancela la oferta por la marca sola", async () => {
+    const btn = document.getElementById("btn-freeze")!;
+    btn.remove();
+    await suCuentaEnElAparato();
+    h.estado.perdidas = [C];
+    const p = puenteConTecla();
+    localStorage.setItem("tinkazo.ingreso.sesion.mainnet", JSON.stringify(SESION));
+    e.retomar(p);
+    await calma();
+    expect(h.abrirAparato).toHaveBeenCalledTimes(1);
+    document.body.append(btn);
+    await e.releer(p, true);
+    expect(document.getElementById("llave-espera")?.textContent).toContain("Podés prepararlo otra vez.");
+  });
+
+  it("mientras escribe la lista no la interrumpe: la dice en la primera pausa, una sola vez y sin abrir nada", async () => {
+    const lista = document.createElement("textarea");
+    lista.id = "ta";
+    document.body.append(lista);
+    lista.focus();
+    await suCuentaEnElAparato();
+    h.estado.perdidas = [C];
+    const p = puenteConTecla();
+    localStorage.setItem("tinkazo.ingreso.sesion.mainnet", JSON.stringify(SESION));
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const sumar = vi.spyOn(document, "addEventListener");
+      e.retomar(p);
+      await vi.advanceTimersByTimeAsync(100);
+      for (let i = 0; i < 4; i++) {
+        lista.value += "Ana\n";
+        lista.dispatchEvent(new Event("input", { bubbles: true }));
+        await e.releer(p, true);
+        await vi.advanceTimersByTimeAsync(1_000);
+      }
+      expect(document.getElementById("llave-espera")).toBeNull();
+      expect(document.getElementById("cuenta-aviso")?.textContent).toBe("");
+      // Cuatro lecturas más, y una sola espera.
+      expect(sumar.mock.calls.filter(([t]) => t === "input")).toHaveLength(1);
+      const soltar = vi.spyOn(document, "removeEventListener");
+      await vi.advanceTimersByTimeAsync(tecla.PAUSA_AL_ESCRIBIR_MS);
+      expect(document.getElementById("llave-espera")?.textContent).toBe("Este celular ya no puede sellar. Podés prepararlo otra vez.");
+      expect(soltar.mock.calls.map(([t]) => t)).toEqual(expect.arrayContaining(["input", "focusout"]));
+      await vi.advanceTimersByTimeAsync(200);
+      expect(document.getElementById("cuenta-aviso")?.textContent).toContain("ya no puede sellar");
+      expect(document.activeElement).toBe(lista);
+      expect(h.abrirAparato).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("con la lista a medio escribir y sin el foco en ella, la dice enseguida", async () => {
+    const lista = document.createElement("textarea");
+    lista.id = "ta";
+    lista.value = "Ana\nBeto";
+    document.body.append(lista);
+    await suCuentaEnElAparato();
+    h.estado.perdidas = [C];
+    localStorage.setItem("tinkazo.ingreso.sesion.mainnet", JSON.stringify(SESION));
+    e.retomar(puenteConTecla());
+    await calma();
+    expect(document.getElementById("btn-freeze")?.dataset.momento).toBe("preparar");
+    expect(document.getElementById("llave-espera")?.textContent).toContain("Podés prepararlo otra vez.");
+    expect(h.abrirAparato).not.toHaveBeenCalled();
+  });
+
+  it("si el sello rechazado ya dice el motivo arriba de la tecla, otra lectura no lo repite abajo", async () => {
+    const { olvidarLasPerdidas } = await import("../llave/sin-resolver");
+    await suCuentaEnElAparato();
+    const p = puenteConTecla();
+    h.estado.llaves = [C];
+    localStorage.setItem("tinkazo.ingreso.sesion.mainnet", JSON.stringify(SESION));
+    e.retomar(p);
+    await calma();
+    // Lo que deja el rechazo (`llave-sello.ts`): la cuenta olvidada con su marca, y el motivo en la línea de arriba.
+    olvidarLasPerdidas("mainnet", TK, [{ cuenta: C, estado: "perdida" }], localStorage);
+    const arriba = document.createElement("div");
+    arriba.id = "seal-status";
+    arriba.innerHTML = '<span id="seal-status-motivo" data-perdida="">No se selló.</span>';
+    document.body.append(arriba);
+    h.estado.llaves = [];
+    h.estado.perdidas = [C];
+    await e.releer(p, true);
+    await calma();
+    expect(document.getElementById("llave-espera")).toBeNull();
+    // Tampoco después, cuando la persona ya usó esa línea.
+    arriba.remove();
+    await e.releer(p, true);
+    await calma();
+    expect(document.getElementById("llave-espera")).toBeNull();
+  });
+
+  it("si otra pestaña está sellando con ella no cambia nada, y cuando termina se vuelve a leer una sola vez (#663)", async () => {
+    const { claveDeLaMarca, hayCuentaGuardada } = await import("../llave/sin-resolver");
+    await suCuentaEnElAparato();
+    h.estado.perdidas = [C];
+    localStorage.setItem(claveDeLaMarca("mainnet"), JSON.stringify([{ cuenta: C, huella: "ab", desde: Date.now(), pestana: "otra-pestana" }]));
+    const p = puenteConTecla();
+    localStorage.setItem("tinkazo.ingreso.sesion.mainnet", JSON.stringify(SESION));
+    e.retomar(p);
+    await calma();
+    await e.releer(p, true);
+    await calma();
+    expect(hayCuentaGuardada("mainnet", localStorage, TK)).toBe(true);
+    expect(document.getElementById("llave-espera")).toBeNull();
+    expect(h.abrirAparato).not.toHaveBeenCalled();
+    const lecturas = h.lecturas;
+    localStorage.removeItem(claveDeLaMarca("mainnet"));
+    window.dispatchEvent(new StorageEvent("storage", { key: claveDeLaMarca("mainnet") }));
+    await calma();
+    expect(h.lecturas - lecturas).toBe(1);
+    expect(hayCuentaGuardada("mainnet", localStorage, TK)).toBe(false);
+    expect(document.getElementById("llave-espera")?.textContent).toContain("Podés prepararlo otra vez.");
+  });
+
+  it("al recuperar la llave borra la marca y puede avisar otra pérdida en la misma página", async () => {
+    const { llavePerdidaEnEsteAparato } = await import("../llave/sin-resolver");
+    await suCuentaEnElAparato();
+    h.estado.perdidas = [C];
+    const p = puenteConTecla();
+    localStorage.setItem("tinkazo.ingreso.sesion.mainnet", JSON.stringify(SESION));
+    e.retomar(p);
+    await calma();
+    expect(document.getElementById("llave-espera")).not.toBeNull();
+    tecla.decirJuntoALaTecla(null, "es");
+    await suCuentaEnElAparato();
+    h.estado.perdidas = [];
+    h.estado.llaves = [C];
+    await e.releer(p, true);
+    localStorage.removeItem("tinkazo.llave.mainnet.cuentas");
+    expect(llavePerdidaEnEsteAparato("mainnet", TK, Date.now(), localStorage)).toBe(false);
+    await suCuentaEnElAparato();
+    h.estado.llaves = [];
+    h.estado.perdidas = [C];
+    await e.releer(p, true);
+    expect(document.getElementById("llave-espera")?.textContent).toContain("Podés prepararlo otra vez.");
+  });
+
+  it.each(["foco", "nombres"])("si la edición empieza durante la pausa del anuncio (%s), solo se calla la pérdida", (modo) => {
+    vi.useFakeTimers();
+    try {
+      const lista = document.createElement("textarea");
+      lista.id = "ta";
+      document.body.append(lista);
+      tecla.decirJuntoALaTecla("inPerdidaCelular", "es");
+      vi.advanceTimersByTime(149);
+      if (modo === "foco") lista.focus();
+      else lista.value = "Ana";
+      vi.advanceTimersByTime(1);
+      const aviso = document.getElementById("cuenta-aviso")!;
+      expect(aviso.textContent).toBe("");
+      tecla.anunciar("Otro aviso");
+      vi.advanceTimersByTime(150);
+      expect(aviso.textContent).toBe("Otro aviso");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("en una compu, la línea dice compu, y en inglés también", async () => {
     h.aparato = { enApp: false, puedeSellar: true, tipo: "compu" };
     await suCuentaEnElAparato();
     h.estado.perdidas = [C];
     localStorage.setItem("tinkazo.ingreso.sesion.mainnet", JSON.stringify(SESION));
-    e.retomar(puente());
+    e.retomar(puenteConTecla());
     await calma();
     expect(document.getElementById("llave-espera")?.textContent).toBe("Esta compu ya no puede sellar. Podés prepararla otra vez.");
     tecla.decirJuntoALaTecla("inPerdidaCompu", "en");
@@ -1353,7 +1523,7 @@ describe("la llave de este aparato marcada perdida se dice al abrir la herramien
     await suCuentaEnElAparato();
     h.estado.llaves = [C];
     localStorage.setItem("tinkazo.ingreso.sesion.mainnet", JSON.stringify(SESION));
-    e.retomar(puente());
+    e.retomar(puenteConTecla());
     await calma();
     expect(hayCuentaGuardada("mainnet", localStorage, TK)).toBe(true);
     expect(document.getElementById("llave-espera")).toBeNull();
@@ -1369,7 +1539,7 @@ describe("la llave de este aparato marcada perdida se dice al abrir la herramien
     h.estado.perdidas = [C];
     h.estado.llaves = [otra];
     localStorage.setItem("tinkazo.ingreso.sesion.mainnet", JSON.stringify(SESION));
-    e.retomar(puente());
+    e.retomar(puenteConTecla());
     await calma();
     expect(hayCuentaGuardada("mainnet", localStorage, TK)).toBe(true);
     expect(document.getElementById("llave-espera")).toBeNull();
@@ -1380,7 +1550,7 @@ describe("la llave de este aparato marcada perdida se dice al abrir la herramien
     await suCuentaEnElAparato();
     h.estado.perdidas = [C];
     localStorage.setItem("tinkazo.ingreso.sesion.mainnet", JSON.stringify(SESION));
-    e.retomar(puente());
+    e.retomar(puenteConTecla());
     await calma();
     await new Promise((r) => setTimeout(r, 200));
     expect(document.getElementById("llave-espera")).toBeNull();
@@ -1392,11 +1562,43 @@ describe("la llave de este aparato marcada perdida se dice al abrir la herramien
     expect(h.abrirAparato).not.toHaveBeenCalled();
   });
 
+  it.each(["toque", "espera", "red", "resultado"])("no olvida por una lectura que vuelve durante %s", async (fase) => {
+    const { app } = await import("../state");
+    const { marcarTocoSellar } = await import("../ui/logo-a-tiempo");
+    const { marcarQueEsperaALaRed, marcarToqueQueEspera } = await import("../ui/toque-que-espera");
+    const { hayCuentaGuardada } = await import("../llave/sin-resolver");
+    await suCuentaEnElAparato();
+    const p = puenteConTecla();
+    localStorage.setItem("tinkazo.ingreso.sesion.mainnet", JSON.stringify(SESION));
+    e.retomar(p);
+    await calma();
+    h.estado.perdidas = [C];
+    h.alLeer = () => {
+      if (fase === "toque") marcarTocoSellar(true);
+      if (fase === "espera") marcarToqueQueEspera(Date.now() + 5000);
+      if (fase === "red") marcarQueEsperaALaRed(true);
+      if (fase === "resultado") {
+        app.frozen = {} as NonNullable<typeof app.frozen>;
+        app.drawn = {} as NonNullable<typeof app.drawn>;
+      }
+    };
+    try {
+      await e.releer(p, true);
+      expect(hayCuentaGuardada("mainnet", localStorage, TK)).toBe(true);
+      expect(document.getElementById("llave-espera")).toBeNull();
+    } finally {
+      marcarTocoSellar(false);
+      marcarToqueQueEspera(null);
+      marcarQueEsperaALaRed(false);
+      app.frozen = app.drawn = null;
+    }
+  });
+
   it("si la marcan perdida durante un sorteo, nada cambia hasta que la página queda quieta", async () => {
     const { hayCuentaGuardada } = await import("../llave/sin-resolver");
     await suCuentaEnElAparato();
     h.estado.llaves = [C];
-    const p = puente();
+    const p = puenteConTecla();
     localStorage.setItem("tinkazo.ingreso.sesion.mainnet", JSON.stringify(SESION));
     e.retomar(p);
     await calma();
