@@ -13,10 +13,12 @@ import type { Dibujo } from "../premios-vivos/dibujos";
 import { CAE_PARADO, caeEn, DURA, LISTA_EN, NOMBRE_EN, PULSO, QR_EN, REMATE_EN, TOMAS_DEL_PODIO } from "./compas";
 import { armarPersona, armarPremio } from "./cuerpos";
 import { nombresParaGanar, RENGLON, type Acomodado } from "./letra";
+import { marcaASalvo } from "./marca-a-salvo";
+import type { MarcaDelVideo, TomaDeLaMarca } from "./pancarta";
 import { conCuerpo, etiqueta, golpeDeLetra, nombreQueCae, pega } from "./letrero";
 import { azar, COLOR, entre01, escribir, lienzoNuevo, llamita, marca, medidor, medirLugar, mezcla, parrafo, ponerPremio, premioSuelto, suave } from "./lienzo";
 import { ponerMuneco } from "./munecos";
-import { armarArena, armarGente, armarGolpe, armarPapelitos, encuadrar, temblor, type LugarDeLaGente, type Plato } from "./plato";
+import { armarArena, armarGente, armarGolpe, armarPapelitos, encuadrar, temblor, type Encuadre, type LugarDeLaGente, type Plato } from "./plato";
 import { TEXTOS_DEL_VIDEO } from "./textos";
 import type { Escena, Pincel, SorteoDelVideo } from "./tipos";
 
@@ -27,6 +29,12 @@ export const LADO_DEL_QR = 372;
 /** Lo que mide el premio que alza cada uno, y lo que ocupa quien ganó con los brazos y su premio en alto. */
 const LADO_DEL_SUYO = 27;
 const OCUPA = { ancho: 66, alto: 94 };
+/** Hasta dónde llega el premio en alto, también cuando brinca. Con una sola persona, además, dónde está y hasta dónde llega su gorro. */
+const CON_SU_PREMIO = 86, SU_PREMIO = { x0: 14, x1: 44, y0: 43, y1: CON_SU_PREMIO, techo: 74 } as const;
+/** Cuándo ya está plantada la pancarta: con una sola persona, un momento después de que cayó parada. Con varias, con la última, y nunca antes que esto. */
+const MARCA_EN = { una: CAE_PARADO + 0.34, varias: 1.5 * PULSO } as const;
+/** Hasta dónde baja el título cuando ganaron varios, desde el margen de arriba: ahí empieza la pancarta. */
+const ALTO_DEL_TITULO = 130;
 /** Con qué nombre se encuentra a quien ganó en la escena. */
 export const GANO = "gano";
 /** Dónde se para cada uno: el escalón y su altura. */
@@ -72,6 +80,17 @@ const RETRATO = 220;
 const SE_LEE_ENTERO = 40;
 /** Lo menos que mide lo que ganó cada uno, para que se lea en un teléfono. Si no entra así, va en la lista o va su dibujo. */
 const PREMIO_SE_LEE = 24;
+/** Hasta cuántos pasos se corre alguien del público a quien la pancarta taparía, cuánto mide cada uno, y lo menos que hay de una persona a la de al lado. */
+const SE_CORREN = 60, PASO = 5, HOMBROS = 34;
+/** Entre el título y la tela de la marca, cuando va a su lado. */
+const AL_LADO_DEL_TITULO = 26;
+/** Lo que mide como mucho al lado del título del podio, que llega casi hasta los premios. */
+const ALTO_AL_LADO_DEL_TITULO = 104;
+/** Al cerrar con una sola persona, dónde va la tela: arriba de su gorro, y del lado donde no tiene su premio o, acostado, también arriba de él. */
+const TELA_AL_CERRAR = { vertical: { x0: 18, x1: 194, y0: 176, y1: 244 }, horizontal: { x0: 24, x1: 384, y0: 36, y1: 126 } } as const;
+interface LugarDeLaTela { readonly x0: number; readonly x1: number; readonly y0: number; readonly y1: number }
+/** Lo que sobresale a cada lado el travesaño de la que va sola, en partes de su alto. Y lo más que baja el renglón del título para que ella crezca. */
+const SOBRESALE = 0.22, BAJA_EL_TITULO = 80;
 /** Lo que queda entre carta y carta, dónde van y cómo quedaron repartidas. */
 const AIRE = 10;
 interface Zona {
@@ -96,7 +115,7 @@ interface Cartas extends Zona {
   readonly enteros: boolean;
 }
 
-export function escenaDeQuienGano(s: SorteoDelVideo, p: Plato, caras: readonly (Clave | null)[], dibujos: readonly Dibujo[], qr: HTMLCanvasElement | null, foto: HTMLCanvasElement): Escena {
+export function escenaDeQuienGano(s: SorteoDelVideo, p: Plato, caras: readonly (Clave | null)[], dibujos: readonly Dibujo[], qr: HTMLCanvasElement | null, foto: HTMLCanvasElement, marcaSuya: MarcaDelVideo | null = null): Escena {
   const m = p.medida, vertical = m.alto > m.ancho, textos = TEXTOS_DEL_VIDEO[s.idioma], van = s.ganaron.slice(0, CABEN), uno = van.length === 1, camara = new PerspectiveCamera();
   const nombres = nombresParaGanar(s.participantes, van.map((g) => g.persona)), deMas = s.ganaron.length - van.length, tope = m.alto - m.abajo;
   const arena = armarArena(p, { cenit: "#1d0d33", medio: "#7a2a52", horizonte: "#ffb52e", piso: "#ffb52e", haces: [COLOR.amarillo, "#fff1c4", COLOR.naranja] });
@@ -151,8 +170,48 @@ export function escenaDeQuienGano(s: SorteoDelVideo, p: Plato, caras: readonly (
       arena.escena.add(b);
     }
   }
+  /* La cámara, en cada toma. `k`, de 0 a 1: cuánto va de ella. */
+  const deUno: readonly ((k: number) => Encuadre)[] = [0, 1, 2].map((toma) => (k) => {
+    // Al cerrar en vertical, entero arriba del rótulo del sitio, y el premio que levanta termina antes del nombre.
+    const cierra = toma === 2, en = cierra ? (vertical ? { x: 0, y: m.arriba + 4, ancho: 326, alto: 374 } : { x: 10, y: 90, ancho: 380, alto: 600 }) : vertical ? { x: 40, y: m.arriba + 14, ancho: 640, alto: 500 } : { x: 30, y: 70, ancho: 540, alto: 590 };
+    // El plano nunca se queda quieto: se acerca, y a mitad de camino cambia de costado.
+    const otro = toma === 1, cerca = cierra ? 1 + 0.02 * k * (DURA.gana - QR_EN) : otro ? mezcla(1.02, 1.09, k) : mezcla(0.88, 1, suave(k));
+    return { mira: [0, cierra ? 47 : 54, 0], ancho: OCUPA.ancho / cerca, alto: (cierra ? OCUPA.alto : 78) / cerca, en, lente: cierra ? 34 : 42, gira: cierra ? mezcla(8, 16, (k * (DURA.gana - QR_EN)) / 2) : otro ? mezcla(24, 12, k) : mezcla(LLEGA_DE, -6, suave(k)), sube: cierra ? 5 : otro ? 3 : mezcla(-3, 6, k), cae: cierra ? 0 : otro ? 3 : mezcla(-5, 0, suave(k)) };
+  });
+  const altoDelPodio = arriba + OCUPA.alto + 22, anchoDelPodio = derecha - izquierda + 92, dondeElPodio = vertical ? { x: 14, y: m.arriba + 130, ancho: m.ancho - 28, alto: tope - m.arriba - 170 } : { x: 60, y: 142, ancho: m.ancho - 120, alto: 440 };
+  // En cada corte se mira de otro lado, y con una fila larga gira menos: la punta no se sale.
+  const deVarios: readonly ((k: number) => Encuadre)[] = MIRAN.map(({ gira, sube, lente, cae }) => (k) => {
+    const abre = Math.min(1, 200 / anchoDelPodio);
+    return { mira: [(izquierda + derecha) / 2, altoDelPodio / 2, 0], ancho: anchoDelPodio, alto: altoDelPodio, en: dondeElPodio, lente, gira: mezcla(gira[0], gira[1], k) * abre, sube: mezcla(sube[0], sube[1], k), cae };
+  });
+  /** El nombre de cada uno y qué ganó, en su escalón. `px`, cuántos píxeles mide una unidad ahí. */
+  const enSuEscalon = (c: Pincel, px: number): { readonly w: number; readonly letra: number; readonly premios: readonly (Acomodado | null)[]; readonly seLeen: boolean } => {
+    const w = 84 * px - 10, letra = Math.min(...nombres.map((n) => medirLugar(c, n, { ancho: w - 10, max: Math.min(44, w * 0.2), renglones: 2 }).px));
+    const premios = van.map((g) => (g.premio.trim() ? medirLugar(c, g.premio.trim(), { ancho: w - 10, max: letra * 0.72, renglones: 1 }) : null));
+    return { w, letra, premios, seLeen: Math.min(...premios.map((x) => x?.px ?? Infinity)) >= PREMIO_SE_LEE };
+  };
+  /** La pancarta de quien pone los premios, atrás de todos. Con una persona no llega a su nombre, que en acostado va al costado, y al cerrar, con todo más chico, va
+   * la tela sola (`TELA_AL_CERRAR`). */
+  const marcaPuesta = marcaSuya && marcaASalvo(() => marcaSuya.plantar(p, uno
+    ? { techo: CON_SU_PREMIO, premio: SU_PREMIO, z: 0, alta: 20, llega: MARCA_EN.una, tomas: deUno.slice(0, 2).map((encuadre, i): TomaDeLaMarca => ({ encuadre, de: i ? 0 : 0.4, x0: 0, x1: vertical ? m.ancho : 590, y0: vertical ? m.arriba : m.arriba - 20 })) }
+    : { techo: arriba + CON_SU_PREMIO, z: Math.min(...escalones.map((e) => e.z)), alta: Math.min(58, 0.34 * anchoDelPodio), llega: Math.max(MARCA_EN.varias, ...escalones.map((e) => e.en)), brota: true, tomas: deVarios.map((encuadre, i): TomaDeLaMarca => ({ encuadre, de: i ? 0 : 0.6, x0: 0, x1: m.ancho, y0: m.arriba + ALTO_DEL_TITULO })) }));
+  if (marcaPuesta) arena.escena.add(marcaPuesta.grupo);
+
+  // Con una marca, quien quedaría detrás de su pancarta se para a un costado de su misma fila: no falta nadie y no se tapa ninguna cara.
   const lugares: LugarDeLaGente[] = [], ancho = Math.max(130, derecha - izquierda + 150), columnas = Math.ceil(ancho / 34);
-  for (let f = 0; f < 3; f++) for (let i = 0; i < columnas; i++) lugares.push({ x: (i - (columnas - 1) / 2) * 40 + (f % 2) * 20, y: f * 20, z: -112 - f * 32 - (uno ? 0 : 60), talla: 0.82, penumbra: [0.15, 0.4, 0.6][f] ?? 0 });
+  for (let f = 0; f < 3; f++) {
+    const fila = Array.from({ length: columnas }, (_, i): LugarDeLaGente => ({ x: (i - (columnas - 1) / 2) * 40 + (f % 2) * 20, y: f * 20, z: -112 - f * 32 - (uno ? 0 : 60), talla: 0.82, penumbra: [0.15, 0.4, 0.6][f] ?? 0 })), estan = fila.filter((l) => !marcaPuesta?.tapa(l));
+    // El más cercano al suyo donde se lo ve y no le toca el hombro a nadie.
+    for (const l of fila.filter((q) => !estan.includes(q)).sort((a, b) => Math.abs(a.x) - Math.abs(b.x))) {
+      let va = l;
+      for (let k = 1; va === l && k <= SE_CORREN; k++) for (const lado of [Math.sign(l.x) || 1, -Math.sign(l.x) || -1]) {
+        const otro = { ...l, x: l.x + lado * k * PASO };
+        if (va === l && estan.every((q) => Math.abs(q.x - otro.x) >= HOMBROS) && !marcaPuesta?.tapa(otro)) va = otro;
+      }
+      estan.push(va);
+    }
+    lugares.push(...estan);
+  }
   const publico = armarGente(p, caras, lugares, s.ganaron.map((g) => g.persona)), papeles = armarPapelitos(p, 240), otros = armarPapelitos(p, 200), golpe = armarGolpe(p, COLOR.amarillo), pedazos = armarPedazos(p, foto);
   arena.escena.add(publico.grupo, papeles.malla, otros.malla, golpe.grupo, camara);
   camara.add(pedazos.malla);
@@ -206,6 +265,13 @@ export function escenaDeQuienGano(s: SorteoDelVideo, p: Plato, caras: readonly (
     c.restore();
   };
 
+  /** La tela sola, tan grande como entra en ese lugar, colgada de su borde de arriba. */
+  const telaEn = (c: Pincel, { x0, x1, y0, y1 }: LugarDeLaTela, t: number): void => {
+    const tela = marcaSuya?.tela;
+    if (!tela) return;
+    const r = tela.width / Math.max(1, tela.height), h = Math.min(y1 - y0, (x1 - x0) / r);
+    laTelaSola(c, tela, (x0 + x1) / 2, y0 + h / 2, h * r, h, t);
+  };
   const conUno = (c: Pincel, t: number): void => {
     const nombre = nombres[0] ?? "", premio = van[0]?.premio.trim() ?? "", cierra = t >= QR_EN;
     if (!cierra) {
@@ -215,6 +281,7 @@ export function escenaDeQuienGano(s: SorteoDelVideo, p: Plato, caras: readonly (
       if (premio) conPremio(c, premio, dibujos[0] ?? "sorpresa", x, base + 48, vertical ? 46 : 44, w - 40, t - NOMBRE_EN - 0.12);
       return;
     }
+    telaEn(c, TELA_AL_CERRAR[vertical ? "vertical" : "horizontal"], t - QR_EN);
     const d = t - QR_EN, x = vertical ? 522 : 560, w = vertical ? 360 : 380, n = medirLugar(c, nombre, { ancho: w, max: 92, renglones: 3, alto: 230, entera: SE_LEE_ENTERO }), alto = n.lineas.length * n.px * RENGLON, y = (vertical ? 384 : 340) - alto / 2;
     etiqueta(c, textos.gano, x, y - 34, 38, d, { color: COLOR.magenta, tinta: COLOR.tinta, giro: -0.04 });
     n.lineas.forEach((linea, i) => golpeDeLetra(c, linea, x, y + (i + 0.8) * n.px * RENGLON, n.px, d - 0.04 * i, { color: COLOR.amarillo, canto: "#a8480c" }));
@@ -227,16 +294,23 @@ export function escenaDeQuienGano(s: SorteoDelVideo, p: Plato, caras: readonly (
     return { titulo, x: !vertical && cuando === "cierre" ? 390 : m.ancho / 2, y, y1: y + titulo * 0.2 + 8 };
   };
   const conVarios = (c: Pincel, t: number, px: number): void => {
-    const cuando = t >= QR_EN ? "cierre" : t >= LISTA_EN && listaDeAntes(c) ? "lista" : "podio", cierra = cuando !== "podio", d = cuando === "cierre" ? t - QR_EN + 0.1 : cuando === "lista" ? t - LISTA_EN + 0.1 : t, { titulo, x, y } = tituloDeVarios(c, cuando);
+    const cuando = t >= QR_EN ? "cierre" : t >= LISTA_EN && listaDeAntes(c) ? "lista" : "podio", cierra = cuando !== "podio", d = cuando === "cierre" ? t - QR_EN + 0.1 : cuando === "lista" ? t - LISTA_EN + 0.1 : t, { titulo: entero, x: medio, y: arribaDeTodo } = tituloDeVarios(c, cuando);
+    const cartas = cuando === "cierre" ? alCierre(c) : cuando === "lista" ? lista : null, tela = cierra ? marcaSuya?.tela : null, r = tela ? tela.width / Math.max(1, tela.height) : 1;
     // Cuántos más ganaron va al lado del título o, si es enorme, abajo. Nunca encima.
-    const mas = textos.yMas(deMas), px2 = Math.max(26, titulo * 0.32), wMas = deMas > 0 ? medidor(c)(mas) * px2 + px2 * 1.1 + 12 : 0, wT = medidor(c)(textos.ganaron) * titulo;
+    const mas = textos.yMas(deMas), px2 = Math.max(26, entero * 0.32), wMas = deMas > 0 ? medidor(c)(mas) * px2 + px2 * 1.1 + 12 : 0;
+    // Con las cartas adelante la pancarta queda a oscuras o tapada: la misma tela va limpia al lado del título.
+    // Crece en el alto que las cartas dejan libre, y si a lo ancho no entra, la que cede es la letra del título: nunca falta.
+    const baja = tela && cartas ? Math.min(BAJA_EL_TITULO, loQueSobra(cartas)) : 0, queda = (cuando === "cierre" && !vertical ? 740 : m.ancho - 40) - wMas - AL_LADO_DEL_TITULO, porAlto = r + 2 * SOBRESALE, deLetra = medidor(c)(textos.ganaron);
+    const titulo = tela ? Math.min(entero, Math.max(0.6 * entero, (queda - 0.8 * entero * porAlto) / deLetra)) : entero, wT = deLetra * titulo, y = arribaDeTodo + baja / 2;
+    const altoTela = tela ? Math.min(entero * 1.05 + baja, (queda - wT) / porAlto) : 0, wTela = tela ? altoTela * porAlto + AL_LADO_DEL_TITULO : 0, x = medio - wTela / 2;
+    if (tela) laTelaSola(c, tela, x + (wT + wMas + wTela + AL_LADO_DEL_TITULO) / 2, y - entero * 0.33, altoTela * r, altoTela, d - 0.1);
+    // Acostado y con el podio a todo el alto la pancarta no entra arriba de los premios: la tela va al lado del título, que queda en su lugar.
+    if (!cierra && !vertical && !marcaPuesta) telaEn(c, { x0: x + wT / 2 + AL_LADO_DEL_TITULO, x1: m.ancho - 30, y0: m.arriba - 8, y1: m.arriba - 8 + ALTO_AL_LADO_DEL_TITULO }, t - MARCA_EN.varias);
     golpeDeLetra(c, textos.ganaron, cierra ? x - wMas / 2 : x, y, titulo, d, { color: COLOR.amarillo, canto: "#a8480c" });
     if (deMas > 0) etiqueta(c, mas, cierra ? x + wT / 2 + 6 : Math.min(m.ancho - 24 - wMas / 2, x + wT * 0.42), cierra ? y - titulo * 0.3 : y + titulo * 0.3 + px2, px2, d - (cierra ? 0.1 : 0.6), { color: COLOR.magenta, tinta: COLOR.tinta, giro: -0.05 });
-    if (cuando === "cierre") return enCartas(c, t - QR_EN, alCierre(c));
-    if (cuando === "lista" && lista) return enCartas(c, t - LISTA_EN, lista);
+    if (cartas) return enCartas(c, t - (cuando === "cierre" ? QR_EN : LISTA_EN), { ...cartas, y0: cartas.y0 + baja });
     // El nombre de cada uno, en su escalón, y qué ganó si ahí se llega a leer. Todos del mismo tamaño.
-    const w = 84 * px - 10, letra = Math.min(...nombres.map((n) => medirLugar(c, n, { ancho: w - 10, max: Math.min(44, w * 0.2), renglones: 2 }).px));
-    const premios = van.map((g) => (g.premio.trim() ? medirLugar(c, g.premio.trim(), { ancho: w - 10, max: letra * 0.72, renglones: 1 }) : null)), seLeen = Math.min(...premios.map((x) => x?.px ?? Infinity)) >= PREMIO_SE_LEE;
+    const { w, letra, premios, seLeen } = enSuEscalon(c, px);
     van.forEach((_, i) => {
       const e = escalones[i];
       if (!e) return;
@@ -330,6 +404,11 @@ export function escenaDeQuienGano(s: SorteoDelVideo, p: Plato, caras: readonly (
       c.restore();
     });
   };
+  /** El alto de su zona que las cartas no usan. */
+  const loQueSobra = ({ y0, y1, h, columnas }: Cartas): number => {
+    const filas = Math.ceil(van.length / columnas);
+    return Math.max(0, y1 - y0 - filas * h - (filas - 1) * AIRE);
+  };
   /** Con varios, las cartas del cierre, al lado del QR. */
   let cierre: Cartas | null = null, lista: Cartas | null = null;
   const alCierre = (c: Pincel): Cartas => {
@@ -360,21 +439,17 @@ export function escenaDeQuienGano(s: SorteoDelVideo, p: Plato, caras: readonly (
       golpe.mover(0, uno ? 0 : 40, pegoAlCaer / 0.6);
       const nombre = t - NOMBRE_EN, [a, b] = temblor(pegoAlCaer, 7, 0.4), [a2, b2] = temblor(nombre, 5, 0.3), [a3, b3] = temblor(d, 4, 0.25), [a4, b4] = temblor(remata, 5, 0.3), tiembla = [a + a2 + a3 + a4, b + b2 + b3 + b4] as const;
       let px = 1;
-      if (uno) {
-        // Al cerrar en vertical, entero arriba del rótulo del sitio, y el premio que levanta termina antes del nombre.
-        const en = cierra ? (vertical ? { x: 0, y: m.arriba + 4, ancho: 326, alto: 374 } : { x: 10, y: 90, ancho: 380, alto: 600 }) : vertical ? { x: 40, y: m.arriba + 14, ancho: 640, alto: 500 } : { x: 30, y: 70, ancho: 540, alto: 590 };
-        // El plano nunca se queda quieto: se acerca, y a mitad de camino cambia de costado.
-        const otro = t >= 4 * PULSO, k = otro ? (t - 4 * PULSO) / (2 * PULSO) : t / (4 * PULSO), cerca = cierra ? 1 + 0.02 * d : otro ? mezcla(1.02, 1.09, k) : mezcla(0.88, 1, suave(k));
-        px = encuadrar(camara, m, { mira: [0, cierra ? 47 : 54, 0], ancho: OCUPA.ancho / cerca, alto: (cierra ? OCUPA.alto : 78) / cerca, en, lente: cierra ? 34 : 42, gira: cierra ? mezcla(8, 16, d / 2) : otro ? mezcla(24, 12, k) : mezcla(LLEGA_DE, -6, suave(k)), sube: cierra ? 5 : otro ? 3 : mezcla(-3, 6, k), cae: cierra ? 0 : otro ? 3 : mezcla(-5, 0, suave(k)), tiembla });
-      } else {
-        const alto = arriba + OCUPA.alto + 22, w = derecha - izquierda + 92, en = vertical ? { x: 14, y: m.arriba + 130, ancho: m.ancho - 28, alto: tope - m.arriba - 170 } : { x: 60, y: 142, ancho: m.ancho - 120, alto: 440 };
-        // En cada corte se mira de otro lado, y con una fila larga gira menos: la punta no se sale.
-        const toma = Math.max(0, TOMAS_DEL_PODIO.filter((desde) => t >= desde - 1e-6).length - 1), desde = TOMAS_DEL_PODIO[toma] ?? 0, k = (t - desde) / ((TOMAS_DEL_PODIO[toma + 1] ?? QR_EN) - desde), { gira, sube, lente, cae } = MIRAN[toma] ?? MIRAN[0], abre = Math.min(1, 200 / w);
-        px = encuadrar(camara, m, { mira: [(izquierda + derecha) / 2, alto / 2, 0], ancho: w, alto, en, lente, gira: mezcla(gira[0], gira[1], k) * abre, sube: mezcla(sube[0], sube[1], k), cae, tiembla });
-      }
+      // Con una marca, la cámara se aleja lo justo mientras baja la pancarta. En el golpe es la de siempre.
+      const toma = uno ? (cierra ? 2 : t >= 4 * PULSO ? 1 : 0) : Math.max(0, TOMAS_DEL_PODIO.filter((desde) => t >= desde - 1e-6).length - 1), desde = uno ? ([0, 4 * PULSO, QR_EN][toma] ?? 0) : (TOMAS_DEL_PODIO[toma] ?? 0);
+      const hasta = uno ? ([4 * PULSO, QR_EN, DURA.gana][toma] ?? 0) : (TOMAS_DEL_PODIO[toma + 1] ?? QR_EN), mirar = (uno ? deUno : deVarios)[toma] ?? (uno ? deUno : deVarios)[0]!, encuadre = { ...mirar((t - desde) / (hasta - desde)), tiembla };
+      marcaPuesta?.mover(t);
+      // Con las cartas adelante, o al cerrar, la marca va una sola vez: la tela sola.
+      const enLasCartas = !uno && (cierra || (t >= LISTA_EN && !!listaDeAntes(c)));
+      if (marcaPuesta && (enLasCartas || cierra)) marcaPuesta.grupo.visible = false;
+      px = encuadrar(camara, m, marcaPuesta ? marcaPuesta.con(toma, encuadre) : encuadre);
       pedazos.mover(t, camara);
-      p.pintar(c, arena.escena, camara, 0.42);
-      if (!uno && (cierra || (t >= LISTA_EN && listaDeAntes(c)))) {
+      p.pintar(c, arena.escena, camara, 0.42, marcaPuesta?.puntas(camara));
+      if (enLasCartas) {
         // El podio queda atrás, a oscuras: ahora se leen las cartas.
         c.fillStyle = "rgba(29,13,51,.72)";
         c.fillRect(0, 0, m.ancho, m.alto);
@@ -415,6 +490,44 @@ export function escenaDeQuienGano(s: SorteoDelVideo, p: Plato, caras: readonly (
       }
     },
   };
+}
+
+/** La tela de la marca colgada de su travesaño, sin los palos, con su medio en `x` e `y`: la misma que se vio plantada. Pega en el segundo 0 de `t`. Si no se puede pintar, el cuadro sigue sin ella. */
+function laTelaSola(c: Pincel, tela: HTMLCanvasElement, x: number, y: number, w: number, h: number, t: number): void {
+  c.save();
+  try {
+    pintarLaTelaSola(c, tela, x, y, w, h, t);
+  } catch {
+    /* es un adorno */
+  } finally {
+    c.restore();
+  }
+}
+function pintarLaTelaSola(c: Pincel, tela: HTMLCanvasElement, x: number, y: number, w: number, h: number, t: number): void {
+  const e = pega(t);
+  if (e <= 0) return;
+  c.translate(x, y);
+  c.scale(e, e);
+  // Lo que mide una unidad de la plantada.
+  const u = h / 26;
+  c.fillStyle = "rgba(10,5,24,.45)";
+  c.fillRect(-w / 2 + 0.8 * u, -h / 2 + 1.6 * u, w, h);
+  c.imageSmoothingEnabled = true;
+  c.imageSmoothingQuality = "high";
+  c.drawImage(tela, -w / 2, -h / 2, w, h);
+  const madera = c.createLinearGradient(0, -h / 2 - 1.8 * u, 0, -h / 2 + 0.8 * u);
+  for (const [k, color] of [[0, "#7c4726"], [0.3, "#d69a66"], [0.62, "#a9693a"], [1, "#5f3419"]] as const) madera.addColorStop(k, color);
+  c.fillStyle = madera;
+  c.fillRect(-w / 2 - 3 * u, -h / 2 - 1.8 * u, w + 6 * u, 2.6 * u);
+  for (const lado of [-1, 1]) {
+    // El lazo que la ata y la punta de su color.
+    c.fillStyle = COLOR.naranja;
+    c.fillRect(lado * (w / 2 - 3 * u) - 0.8 * u, -h / 2 - 2.1 * u, 1.6 * u, 4 * u);
+    c.fillStyle = lado < 0 ? COLOR.magenta : COLOR.turquesa;
+    c.beginPath();
+    c.arc(lado * (w / 2 + 3.2 * u), -h / 2 - 0.5 * u, 2.4 * u, 0, 2 * Math.PI);
+    c.fill();
+  }
 }
 
 /** Lo que ganó: su dibujo en chico y su nombre, juntos y centrados. Pegan en el segundo 0 de `t`. */

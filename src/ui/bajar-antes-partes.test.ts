@@ -79,9 +79,17 @@ it("las partes que traen su hoja de estilos la esperan: sin ella no se dan por b
   expect(conHoja.filter((m) => !esperan.includes(m))).toEqual([]);
 });
 
+/** Lo de la foto que no está en la lista, con quién lo baja antes. */
+const LO_BAJA_OTRO: Readonly<Record<string, readonly string[]>> = {
+  // La pancarta, solo con un logo: con su show (`show/show-la-marca-antes.test.ts`), y con Mis sorteos a la vista para compartir uno de otro día.
+  "foto/pancarta": ["ui/show/pancarta", "ui/history"],
+};
+
 it("la foto de quien ganó tiene sus personajes y su placa antes de que haga falta", () => {
   // Se piden recién al compartir y su falta se calla: en una pestaña de antes de publicar, la foto salía pelada.
-  expect(modulos("ui/bajar-antes", APARTE)).toEqual(expect.arrayContaining(modulos("ui/foto", APARTE)));
+  const estan = modulos("ui/bajar-antes", APARTE), pide = modulos("ui/foto", APARTE);
+  expect(pide.filter((m) => !estan.includes(m))).toEqual(Object.keys(LO_BAJA_OTRO));
+  for (const [m, quienes] of Object.entries(LO_BAJA_OTRO)) for (const de of quienes) expect(modulos(de, APARTE), de).toContain(m);
 });
 
 it("lo que se pide con el resultado, hasta compartirlo, también bajó antes", () => {

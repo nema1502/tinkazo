@@ -216,6 +216,7 @@ body[data-mundo] :is(.sg-tabla .sg-ausente button, #_#_) { min-height: 48px; pad
   /* El título no le deja lugar al lado: el logo va en su renglón, arriba. */
   .sg-todos .sg-logo { position: static; order: -1; align-self: flex-end; max-width: calc(100% - var(--sg-lq) - 80px); margin: 0 62px 8px 0; }
   .sg-todos:has(.sg-nota) .sg-logo { margin-top: 48px; }
+  .sg-guarda { visibility: hidden; }
   .sg-todos .sg-abajo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 8px; }
   .sg-todos .sg-abajo > :is(#again-acciones, .hero-ctas, .row) { display: contents; }
   .sg-todos .sg-abajo .primary { grid-column: 1 / -1; }

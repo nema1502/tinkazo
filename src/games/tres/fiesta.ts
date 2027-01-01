@@ -35,6 +35,8 @@ export interface PedidoDeFiesta {
   readonly ganadores: readonly number[];
   /** La pantalla está parada, como un celular. */
   readonly retrato: boolean;
+  /** Atrás de quien ganó va la pancarta de una marca (`fiesta/pancarta.ts`): lo que flota arriba de su cabeza la taparía. */
+  readonly pancarta?: true;
 }
 
 /** Qué cae en la fiesta: nada, el papel picado o lo que pinta cada mundo. */
@@ -98,6 +100,8 @@ export interface MundoDeFiesta {
    * juntar a los de todos los premios, que pueden ser más que los de este juego.
    */
   alArmarPodio?(podios: readonly { readonly x: number; readonly z: number }[]): void;
+  /** Si la pancarta de la marca entró en esta pantalla o no: hasta que se sabe, vale lo que dijo el pedido (`PedidoDeFiesta.pancarta`). */
+  conPancarta?(si: boolean): void;
   /**
    * Lo que cae del cielo en la fiesta. Sin decirlo, nada: el papel picado (`"mistura"`) es solo de la piñata. Una función pinta lo
    * propio del mundo (la lluvia, el algodón, las luciérnagas) con los segundos desde el golpe: a la misma hora, lo mismo, y sigue

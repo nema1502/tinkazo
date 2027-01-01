@@ -610,6 +610,39 @@ describe("para todos: el teclado, el lector y la voz", () => {
     expect(h.soltar).toHaveBeenCalledTimes(1);
   });
 
+  it("en un celular con todos juntos, el renglón de Hecho con Tinkazo tiene su lugar desde el golpe: el título no baja cuando llega el resultado", () => {
+    const antes = innerWidth, sitios = (): string[] => [...(escena()?.querySelectorAll(":scope > .sg-logo") ?? [])].map((e) => e.className), css = readFileSync("src/ui/show/show.css", "utf8");
+    const van = (ancho: number, logo: boolean, mas: Partial<ShowQueEmpieza> = {}): string[] => {
+      Object.assign(window, { innerWidth: ancho });
+      h.logo = logo;
+      sortear("Termo", [1, 3]);
+      pantallaDelShow()?.empieza(show({ ganadores: [1, 3], total: 2, ...mas }));
+      golpe();
+      expect(escena()?.classList.contains("sg-todos")).toBe(true);
+      return sitios();
+    };
+    const cerrar = (): void => void escena()?.querySelector<HTMLButtonElement>("[data-cerrar]")?.click();
+    try {
+      expect(van(390, true)).toEqual(["sg-logo sg-guarda"]);
+      expect(css).toMatch(/\.sg-guarda \{ visibility: hidden; \}/);
+      // Con el resultado llega el de verdad, y queda uno solo.
+      pantallaDelShow()?.resultado(show({ ganadores: [1, 3], total: 2 }), resultado({ vistos: [0, 1], recien: 1 }));
+      expect(sitios()).toEqual(["sg-logo"]);
+      cerrar();
+      // Sin logo, en la compu y donde no llega ningún resultado, nada.
+      expect(van(390, false)).toEqual([]);
+      pantallaDelShow()?.resultado(show({ ganadores: [1, 3], total: 2 }), resultado({ vistos: [0, 1], recien: 1 }));
+      cerrar();
+      expect(van(1366, true)).toEqual([]);
+      pantallaDelShow()?.resultado(show({ ganadores: [1, 3], total: 2 }), resultado({ vistos: [0, 1], recien: 1 }));
+      cerrar();
+      expect(van(390, true, { sinResultado: true })).toEqual([]);
+    } finally {
+      h.logo = false;
+      Object.assign(window, { innerWidth: antes });
+    }
+  });
+
   it("con los colores forzados del sistema, cada botón tiene su borde", () => {
     const css = readFileSync("src/ui/show/show.css", "utf8"), forzado = css.slice(css.indexOf("@media (forced-colors: active)"));
     expect(forzado).toMatch(/\.sg :is\(button[^{]*\{ border: 2px solid ButtonText; \}/);

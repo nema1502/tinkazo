@@ -13,6 +13,7 @@ import { filaDeLaLlave, misCuentas } from "../llave/sin-resolver";
 import { buscandoLoDe, loDeAntes } from "../ingreso/las-de-antes";
 import { anotarBorrado, borradoHasta, eventoBorrado } from "../ingreso/borrado";
 import { ahoraEnLaRed } from "../stellar/hora-de-la-red";
+import { cargaOpcional } from "../carga-opcional";
 import type { Logo } from "../logo";
 import { barrerOcultos, logoComun, logoPorHuella } from "../logo-guardado";
 import { contratosOficiales } from "../stellar/oficiales";
@@ -1852,6 +1853,9 @@ function paint(organizer: string | null): void {
   if (import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") ofrecerLosDeOtroAparato(organizer, false);
   if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) avisarLoPorUnir(organizer, false);
   box.style.display = "block";
+  // Con un logo, la pancarta de su foto baja con la lista a la vista: compartir uno de otro día no pasa por ningún show, y al pedirla recién ahí, en
+  // una pestaña de antes de publicar o sin internet la foto salía sin ella. Si no baja, el logo va en su lugar de siempre.
+  if (list.some((e) => e.logo)) void cargaOpcional(import("../foto/pancarta"));
   ponerVerElVideo(box, "[data-compartir], [data-evento], [data-evento-compartir], [data-compartir-enlace]", sorteosQueManda);
 }
 

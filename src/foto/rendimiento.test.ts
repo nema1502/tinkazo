@@ -43,6 +43,20 @@ describe("armar la foto no traba la página", () => {
     planVertical(medir, f);
     expect(veces()).toBeLessThan(60_000);
   });
+
+  it.each([1, 3, 6, 12])("con el logo de una marca y %i que ganan, buscarle lugar a su pancarta no multiplica la cuenta", (n) => {
+    const nombres = [...SEIS, "Nora Vaca", "Dani Luna", "Rosa Paz", "Tito Arce", "Eva Nina", "Carla Soto"].slice(0, n);
+    for (const premio of [n === 1 ? PREMIOS[0]! : lugares(PREMIOS.slice(0, n)), "Un vale de 500 Bs"]) {
+      const f: Foto = { ...foto(nombres, premio), logo: 2.5 };
+      for (const plan of [(m: Medidor, x: Foto) => planCuadrada(m, x, true), planVertical]) for (const enSuLugar of [1, 0.42]) {
+        const sin = contado(), con = contado();
+        plan(sin.medir, f);
+        plan(con.medir, { ...f, tela: { ancho: 2.9, logo: 0.5, enSuLugar } });
+        expect(con.veces(), `${premio.slice(0, 20)}, sin ella ${sin.veces()}`).toBeLessThan(Math.max(6_000, 5 * sin.veces()));
+        expect(con.veces()).toBeLessThan(45_000);
+      }
+    }
+  });
 });
 
 describe("una persona con muchos premios", () => {
