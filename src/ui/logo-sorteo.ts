@@ -7,6 +7,7 @@ import { texto as t } from "../idioma";
 import { AMARILLO, bandaDelShow } from "../logo-lugares";
 import { logoSobreLoOscuro } from "../marca-de-empresa/puesta";
 import { crearPieza, fondoDe, type OpcionesPieza } from "./logo-pieza";
+import { pantallaDelShow } from "./show/enganche";
 
 /**
  * Dónde se ve el logo del sorteo que está en pantalla: la lista en grande, la
@@ -115,8 +116,10 @@ export function iniciarLogoEnElEstadio(): void {
     if ((arriba.dataset.logo ?? "") === huella) return;
     arriba.dataset.logo = huella;
     sacar();
+    // La misma marca, en grande atrás de quienes ganan: baja mientras se juega y espera el golpe. La pide el show, que ya baja aparte.
     // El show es oscuro: si la marca tiene una versión para eso, va esa.
-    const logo = huella ? logoSobreLoOscuro(huella, logoDelSorteo()) : null;
+    const suyo = huella ? logoDelSorteo() : null, logo = huella ? logoSobreLoOscuro(huella, suyo) : null;
+    pantallaDelShow()?.marca?.(suyo, logo);
     if (!logo) return;
     const envoltorio = document.createElement("span");
     envoltorio.className = "st-logo";

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Proof } from "../../protocol/proof";
 import type { Beacon } from "../../state";
 import { nombresParaGanar } from "../../video/letra";
-import { DE_A_UNO_HASTA, videosDe, videosDelComprobante, videosDelEvento, type SorteoVisto } from "./datos";
+import { conLaMarca, DE_A_UNO_HASTA, videosDe, videosDelComprobante, videosDelEvento, type SorteoVisto } from "./datos";
 import { anotarLoJugado, JUNTOS, loJugado } from "./lo-jugado";
 
 const ronda: Beacon = { round: 7, signature: "", randomness: "ab".repeat(32) };
@@ -42,6 +42,15 @@ describe("los videos de un sorteo", () => {
     expect(todos?.quienes.map((q) => q.premio)).toEqual(["Gorra", "Gorra"]);
     expect([todos?.sorteo.seJugo, uno?.sorteo.seJugo]).toEqual([{ ganan: [3, 0] }, { ganan: [3, 0] }]);
     expect(uno?.sorteo.ganaron).toEqual([{ persona: 3, premio: "Gorra" }]);
+  });
+
+  it("con el logo de quien pone los premios van todos con él, y cada marca es otro video", () => {
+    const sin = videosDe(visto({ ganan: [3, 0], premio: "Gorra" })), una = conLaMarca(sin, { t: "image/png", b: "AAAA" }), otra = conLaMarca(sin, { t: "image/webp", b: "BBBB" });
+    expect(una.map((v) => v.sorteo.logo)).toEqual(sin.map(() => ({ t: "image/png", b: "AAAA" })));
+    expect(new Set([...sin, ...una, ...otra].map((v) => v.clave)).size).toBe(3 * sin.length);
+    expect(una.map(({ quienes, todos, conJuego }) => ({ quienes, todos, conJuego }))).toEqual(sin.map(({ quienes, todos, conJuego }) => ({ quienes, todos, conJuego })));
+    // Sin logo, o con uno que el sitio no sabe abrir, quedan como estaban.
+    for (const nada of [null, undefined, { t: "image/gif", b: "CCCC" }]) expect(conLaMarca(sin, nada)).toEqual(sin);
   });
 
   it("en la ruleta quien ya ganó sigue en la rueda", () => {

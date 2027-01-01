@@ -766,8 +766,14 @@ function traerVolverAVer(): void {
   void conSalida(conTodosSusEstilos(import("./ui/ofrecer-repeticion")), sigue, () => sigue(null));
 }
 
-/** Con qué juegos se vio el sorteo `i` del enlace, si cerró y el enlace lo dice (`ui/ofrecer-repeticion.ts`). */
+/** El show del sorteo `i`, con la marca que trae el enlace. */
 function showDelSorteo(i: number): SorteoAVer | null {
+  const show = showSinMarca(i);
+  return show && logoDelEnlace ? { ...show, logo: logoDelEnlace } : show;
+}
+
+/** Con qué juegos se vio el sorteo `i` del enlace, si cerró y el enlace lo dice (`ui/ofrecer-repeticion.ts`). */
+function showSinMarca(i: number): SorteoAVer | null {
   const f = filas[i], s = entran[i];
   if (!volverAVer || !s || !f || f.mal || f.repetido || f.ganador !== "ok" || (f.cadena !== "ok" && f.cadena !== "libre")) return null;
   return volverAVer.elShowDe(f.r, separarShow(s).show, premioDe(f.r, s.prize, (["es", "en"] as const).map((l) => String(textos(l)["defaultMeta"]))));

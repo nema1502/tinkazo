@@ -1,0 +1,10 @@
+import { spawnSync } from "node:child_process";
+const r = (ent, c) => { const x = spawnSync(c, { encoding: "utf8", env: { ...process.env, ...ent }, maxBuffer: 1e9, shell: true }); return { s: x.status, t: (x.stdout ?? "") + (x.stderr ?? "") }; };
+const dice = (c, x) => { console.log(`[${x.s}] ${c}`); console.log(x.t.split("\n").filter((l) => / KB de |bytes|supera|pasa|herramienta|show/i.test(l) && !/assets\//.test(l)).slice(0, 26).join("\n")); if (x.s) console.log(x.t.slice(-1800)); };
+const armar = (ent, o, extra, mas = []) => { dice(`armado ${o}`, r(ent, `pnpm exec vite build --outDir ${o}`)); for (const c of [`node scripts/peso-participar.mjs --dist ${o}${extra}`, `node scripts/peso-paginas.mjs ${o}${extra}`, `node scripts/check-politica-de-guiones.mjs ${o}`, ...mas]) dice(c, r({}, c)); };
+armar({}, "dist", "", ["node scripts/check-armado.mjs dist", "node scripts/check-glosario.mjs"]);
+armar({ VITE_NOMBRES: "1", VITE_SITIO_NUEVO: "1", VITE_MUNDO: "1", VITE_ANOTARSE_NUEVO: "1" }, "dist-cara-nombres", " --cara-nueva", ["node scripts/check-armado.mjs dist-cara-nombres"]);
+armar({ VITE_VIDEO_DESCARGA: "0", VITE_NOMBRES: "1" }, "dist-nombres", "");
+armar({ VITE_LLAVE: "1", VITE_INGRESO_PROPIO: "1", VITE_GOOGLE_CLIENT_ID: "integracion.apps.example.org", VITE_PERMISO: "1" }, "dist-con-permiso", "", ["node scripts/check-sin-prueba-de-llave.mjs dist-con-permiso --con-llave", "node scripts/check-compatibilidad.mjs dist dist-cara-nombres dist-con-permiso --ci"]);
+armar({ VITE_SITIO_NUEVO: "1", VITE_MUNDO: "1", VITE_ANOTARSE_NUEVO: "1" }, "dist-cara-entera", " --cara-nueva", ["node scripts/check-armado.mjs dist-cara-entera"]);
+dice("armado dist-cara-nueva", r({ VITE_ANOTARSE_NUEVO: "1" }, "pnpm exec vite build --outDir dist-cara-nueva")); dice("peso participar cara nueva", r({}, "node scripts/peso-participar.mjs --dist dist-cara-nueva --cara-nueva"));

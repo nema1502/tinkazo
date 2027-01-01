@@ -3,6 +3,7 @@ import "./ganaron.css";
 import "../../premios-vivos/premios-vivos.css";
 import "./show.css";
 import { conTodosSusEstilos } from "../../carga-con-salida";
+import { cargaOpcional } from "../../carga-opcional";
 import "./que-sigue.css";
 import { conMundo, ponerCaraDelShow, type AlCoronar, type PuntoDelGolpe } from "../../games/cara";
 import { fiestaAbierta, mundoAnotado, type Encuadre, type FiestaAbierta, type QuienFesteja } from "../../games/tres/fiesta/puente";
@@ -25,7 +26,9 @@ import { boton, dibujar, nodo, nombrar, quieto } from "../mundo/piezas";
 import { prepararRetratos } from "../mundo/retratos";
 import { entreCuantos, seguirLaGrabacion } from "../en-grande-comun";
 import { enfocarElPrimeroQueSeVe, LAS_DEL_MUNDO } from "../foco-a-la-vista";
-import { logoDelSorteo, piezaEnGrande } from "../logo-sorteo";
+import { alCambiarLogo } from "../../logo-guardado";
+import { alCambiarLaMarca } from "../../marca-de-empresa/puesta";
+import { logoDeLaLista, logoDelSorteo, piezaEnGrande } from "../logo-sorteo";
 import { premioDeLugarEn } from "../lugares-de-meta";
 import { lugarDelProximoShow, ordenDeMuestra } from "../orden-de-premios";
 import { pintarQrDelComprobante } from "../qr";
@@ -1062,11 +1065,22 @@ export function dibujarLaGente(nombres: readonly string[]): () => boolean {
 
 let mirando = false;
 
+/**
+ * Con un logo puesto, lo de su marca baja y se prepara mientras se arma la lista: del toque de Sellar en adelante no queda nada por traer, y sin
+ * internet el momento la tiene igual. El de la campaña de una empresa lo pide quien lo deja listo (`../campana-logo.ts`).
+ */
+function adelantarLaMarca(): void {
+  const logo = logoDeLaLista();
+  if (logo) void cargaOpcional(import("./pancarta").then((m) => m.prepararLaMarca(logo)));
+}
+
 /** Termina enseguida, o cuando ya está lo de varios ganadores si los hay: un ejemplo que arranca solo lo espera. */
 export function montarElShow(): void | Promise<void> {
   if (!mirando) {
     mirando = true;
     void oirLosPremios();
+    alCambiarLogo(adelantarLaMarca);
+    alCambiarLaMarca(adelantarLaMarca);
     fundirPremios(document);
     onLangChange(() => capa?.medir());
     // Si el mundo se va (queda la mesa), la escena se queda sin sus colores: se cierra y el resultado está en la página.
@@ -1075,6 +1089,7 @@ export function montarElShow(): void | Promise<void> {
     }).observe(document.body, { attributes: true, attributeFilter: ["data-mundo"] });
   }
   void prepararElResto().catch(() => undefined);
+  adelantarLaMarca();
   ponerCaraDelShow({
     // En un juego en 3D, sin los retratos va su contorno: la figura de cuadritos no puede estar al lado de un muñeco.
     figura: (nombre, lado) => (munecos ? copiaDelRetrato(claveDe(nombre)) : usa3D(app.game) ? contornoDe(claveDe(nombre), lado, false) : null) ?? figuraDe(claveDe(nombre), lado),
@@ -1113,8 +1128,11 @@ export function montarElShow(): void | Promise<void> {
   });
 
   ponerPantallaDelShow({
+    // Es un adorno: sin ella queda el logo de la esquina, y que no baje no despierta ningún aviso en el momento del sorteo.
+    marca: (logo, oscuro) => void cargaOpcional(import("./pancarta").then((m) => m.pancartaDe(logo, oscuro))),
     gente(nombres) {
       void adelantarLoDeVarios();
+      adelantarLaMarca();
       const estan = dibujarLaGente(nombres);
       return () => estan() && !vieneLoDeVarios();
     },

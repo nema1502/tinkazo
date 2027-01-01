@@ -2,6 +2,9 @@ import type { Pose, Postura } from "../gente/poses";
 import { hash } from "../ids";
 import type { Grada } from "./tribuna";
 
+/** En qué orden se dibujan quienes festejan: después del mundo y de la luz de atrás (`ATRAS`, en `cosas.ts`). */
+export const ADELANTE = 21;
+
 /**
  * Los pasos de la fiesta, sin dibujar nada: dónde está cada quien, qué hace y desde dónde mira la cámara a los `tau` segundos del
  * golpe. Todo es función de la hora. Se mide en las unidades del muñeco (56 de alto), con el cero en el medio de la tarima y la
@@ -208,3 +211,9 @@ export const viaje = (tau: number): number => suave(va(tau, 0.06, 1.02));
 export const alcanza = (tau: number): number => suave(va(tau, 0.06, 0.5));
 /** Cuánta luz de más tiene el mundo: sube con el golpe y se queda. */
 export const luzDe = (tau: number): number => 1 + 0.14 * suave(va(tau, 0, 0.8)) + 0.4 * Math.max(0, 1 - Math.abs(tau - PASOS.oro) / 0.22);
+
+/**
+ * Cuándo empieza a bajar la pancarta de una marca y cuándo ya está plantada (`pancarta-lugar.ts`), en segundos desde que sale quien ganó el
+ * primer lugar. Primero la persona: la tela llega atrás de ella cuando salta a la tarima, y ya está quieta cuando levanta su premio.
+ */
+export const SE_PLANTA = { sale: 0.48, llega: 0.84, quieta: 1.25 } as const;
