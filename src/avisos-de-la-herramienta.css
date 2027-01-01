@@ -62,3 +62,49 @@
 :where(body[data-vista="app"]) .luma-ayuda li + li { margin-top: 6px; }
 :where(body[data-vista="app"]) .luma-ayuda .note { margin: 8px 0 0; }
 body[data-ensayo="1"] .luma-ayuda, body[data-demo="1"] .luma-ayuda { display: none !important; }
+
+/* La caja de la red en la pantalla del mundo, cuando hay ancho y falta alto: el botón va al lado de la frase. En otro renglón, la caja tapaba a la
+   gente y los premios. Acostado, el rojo lleva Ver detalle en el renglón de sus botones y queda como estaba (`ui/mundo/mundo.css`). */
+@media (min-width: 1100px) and (max-height: 800px) {
+  .mu-hoja #red-estado:has(> .red-frase + .red-sub:last-child) { display: flex !important; align-items: center; gap: 10px; }
+  .mu-hoja #red-estado > .red-frase:not(:last-child) { flex: 1; min-width: 45%; }
+  .mu-hoja #red-estado > .red-frase + .red-sub:last-child { flex: 0 1 auto; margin: 0; }
+}
+@media (max-height: 480px) and (min-width: 600px) and (max-width: 1099px) {
+  .mu-hoja #red-estado.amarillo:has(> .red-frase + .red-sub:last-child) { display: flex !important; align-items: center; gap: 10px; }
+  .mu-hoja #red-estado.amarillo > .red-frase:not(:last-child) { flex: 1; min-width: 0; }
+  .mu-hoja #red-estado.amarillo > .red-frase + .red-sub:last-child { flex: none; margin: 0; }
+  body[data-mundo-vivo] main #sec-participants #momento-mesa#momento-mesa #red-estado.amarillo:has(.mini) { padding-block: 4px; }
+}
+/* Usa también el ancho de al lado, el de cuánta gente hay: dice lo mismo en menos renglones. */
+@media (max-height: 480px) and (min-width: 700px) and (max-width: 1099px) { body[data-mundo-vivo] main #sec-participants #momento-mesa#momento-mesa #red-estado.amarillo:has(.red-sub) { margin-left: -122px; } }
+/* Acostado y antes de sellar, con un aviso de la red que no frena (`ui/mundo/mundo.css`). */
+@media (max-height: 480px) and (min-width: 600px) and (max-width: 1099px) {
+  /* Con varios, los premios usan todo el ancho, con el nombre entero al lado del dibujo, y Cómo salen sube con su dibujo a la fila del
+     nombre del juego. Mientras dura ceden Cambiar juego y Sorprendeme: con las flechas se cambia igual. Los que no entran se corren. */
+  body:not([data-mundo-despues]) .mu-hoja:has(.mu-cortas:not([hidden])):has(#red-estado:not(.rojo) > *) .mu-abajo { display: none; }
+  body:not([data-mundo-despues]) .mu-hoja:has(.mu-cortas:not([hidden])):has(#red-estado:not(.rojo) > *) :is(.mu-aire, .mu-repisa, .mu-publico, .mu-junto, .mu-lado, .mu-nota) { order: 2; }
+  body:not([data-mundo-despues]) .mu-hoja:has(.mu-cortas:not([hidden])):has(#red-estado:not(.rojo) > *) .mu-escena > .mu-cortas { position: relative; z-index: 1; order: 1; align-self: flex-end; align-items: stretch; width: calc(100% - 350px); max-width: 420px; height: 50px; margin: -50px 62px 0 0; padding: 0; }
+  body:not([data-mundo-despues]) .mu-hoja:has(.mu-cortas:not([hidden])):has(#red-estado:not(.rojo) > *) .mu-cortas .mu-sale { min-height: 0; padding-block: 2px; }
+  body:not([data-mundo-despues]) .mu-hoja:has(.mu-cortas:not([hidden])):has(#red-estado:not(.rojo) > *) .mu-escena > .mu-repisa:not(.mu-salieron) { align-items: center; height: 50px; padding: 8px 12px 0; }
+  body:not([data-mundo-despues]) .mu-hoja:has(.mu-cortas:not([hidden])):has(#red-estado:not(.rojo) > *) .mu-escena > .mu-repisa:not(.mu-salieron) > .mu-premio { padding-inline: 2px; }
+  body:not([data-mundo-despues]) .mu-hoja:has(.mu-cortas:not([hidden])):has(#red-estado:not(.rojo) > *) .mu-escena > .mu-repisa:not(.mu-salieron) :is(.mu-cosa, .mu-hueco) { width: 38px; height: 38px; }
+  body:not([data-mundo-despues]) .mu-hoja:has(.mu-cortas:not([hidden])):has(#red-estado:not(.rojo) > *) .mu-escena > .mu-repisa:not(.mu-salieron) .mu-premio .mu-n { --partes: none; display: block; min-width: min-content; max-width: calc(var(--renglon, 14) * .56em + 6px); line-height: 1.15; overflow-wrap: normal; text-wrap: balance; }
+  body:not([data-mundo-despues]) .mu-hoja:has(.mu-cortas:not([hidden])):has(#red-estado:not(.rojo) > *) .mu-escena > .mu-repisa:not(.mu-salieron) .mu-partido::before { content: attr(data-entero); }
+}
+@media (max-height: 480px) and (min-width: 600px) and (max-width: 799px) {
+  body:not([data-mundo-despues]) .mu-hoja:has(.mu-cortas:not([hidden])):has(#red-estado:not(.rojo) > *) .mu-cortas .mu-sale { gap: 5px; padding-inline: 5px; }
+  body:not([data-mundo-despues]) .mu-hoja:has(.mu-cortas:not([hidden])):has(#red-estado:not(.rojo) > *) .mu-cortas { --sale-letra: 15px; --sale-alto: 1; }
+  .mu-cortas .mu-sale-dice b { font-size: var(--sale-letra, 17px); line-height: var(--sale-alto, 1.08); }
+}
+@media (max-height: 480px) and (min-width: 600px) and (max-width: 699px) {
+  body:not([data-mundo-despues]) .mu-hoja:has(.mu-cortas:not([hidden])):has(#red-estado:not(.rojo) > *) .mu-escena > .mu-repisa:not(.mu-salieron) .mu-premio .mu-n { font-size: 12px; }
+  body:not([data-mundo-despues]) .mu-hoja:has(.mu-cortas:not([hidden])):has(#red-estado:not(.rojo) > *) .mu-escena > .mu-repisa:not(.mu-salieron) { height: 44px; padding-top: 6px; }
+  body:not([data-mundo-despues]) .mu-hoja:has(.mu-cortas:not([hidden])):has(#red-estado:not(.rojo) > *) .mu-escena > .mu-repisa:not(.mu-salieron) :is(.mu-cosa, .mu-hueco) { width: 36px; height: 36px; }
+  body:not([data-mundo-despues]) .mu-hoja:has(.mu-cortas:not([hidden])):has(#red-estado:not(.rojo) > *) .mu-cortas .mu-sale-dibujo { width: 44px; }
+  .mu-cortas .mu-sale-dice b { font-size: var(--sale-letra, 16px); }
+}
+/* En los más angostos, el dibujo le deja al título el ancho de Un juego: en cinco renglones se salía del botón. */
+@media (max-height: 480px) and (min-width: 600px) and (max-width: 629px) {
+  body:not([data-mundo-despues]) .mu-hoja:has(.mu-cortas:not([hidden])):has(#red-estado:not(.rojo) > *) .mu-cortas .mu-sale-dibujo { width: 28px; overflow: hidden; }
+}

@@ -211,11 +211,11 @@ describe("la caja de la red en la pantalla del mundo", () => {
     // En el más angosto y corto no entra todo: cede el nombre del evento, y los dos botones se quedan.
     for (const p of CORTOS) expect(seVen(p)).toEqual([true, p.alto > 630, false]);
     expect(seVen({ ancho: 360, alto: 540 })).toEqual([false, false, false]);
-    for (const p of [CELULAR, COMPU]) expect(seVen(p)).toEqual([true, true, true]);
-    for (const boton of ["selloNoAhora", "redAccSinSello", "redConfirmaSi"]) {
+    for (const p of [CELULAR, GRANDE]) expect(seVen(p)).toEqual([true, true, true]);
+    for (const boton of ["selloNoAhora", "redAccSinSello", "redAccCargar", "redConfirmaSi"]) {
       caja.innerHTML = `<div class="row red-sub"><button data-i="${boton}" class="mini">x</button></div>`;
       for (const p of CORTOS) expect(seVen(p).slice(0, 2), boton).toEqual([false, false]);
-      for (const p of [CELULAR, COMPU]) expect(seVen(p).slice(0, 2), boton).toEqual([true, true]);
+      for (const p of [CELULAR, GRANDE]) expect(seVen(p).slice(0, 2), boton).toEqual([true, true]);
     }
     caja.style.display = "none";
     caja.replaceChildren();
@@ -230,34 +230,50 @@ describe("la caja de la red en la pantalla del mundo", () => {
 
   it("acostado, con un aviso de la red la hoja también cede: el nombre del evento, Cambiar juego, Ver detalle y lo de la escena", () => {
     document.body.dataset.mundoVivo = "";
-    document.body.innerHTML = '<main><section id="sec-participants"><div class="mu-hoja"><div class="mu-escena" data-modo="sorteo"><div class="ea-lugar"></div><div class="mu-repisa"><button class="mu-premio"></button></div><div class="mu-salen mu-cortas"></div><div class="mu-nivel"><div class="mu-abajo"></div></div></div><div id="momento-mesa"><div id="tecla"><p id="seal-status" class="txstatus" style="display: none"></p><div id="red-estado" class="red-estado rojo" style="display: block"><p>x</p></div><details class="txdetalle"></details></div></div></div></section></main>';
+    document.body.innerHTML = '<main><section id="sec-participants"><div class="mu-hoja"><div class="mu-escena" data-modo="sorteo"><div class="ea-lugar"></div><div class="mu-nivel"><div class="mu-abajo"></div></div><div class="mu-repisa"><button class="mu-premio"><span class="mu-cosa"></span></button><button class="mu-premio mu-mas"><span class="mu-hueco"></span></button></div><div class="mu-salen mu-cortas"><button class="mu-sale"><span class="mu-sale-dibujo"></span></button></div></div><div id="momento-mesa"><div id="tecla"><p id="seal-status" class="txstatus" style="display: none"></p><div id="red-estado" class="red-estado rojo" style="display: block"><p>x</p></div><details class="txdetalle"></details></div></div></div></section></main>';
     const tomar = (q: string): Element => document.querySelector(q) as Element;
     const evento = tomar(".ea-lugar"), cortas = tomar(".mu-cortas"), repisa = tomar(".mu-repisa"), cambiar = tomar(".mu-abajo"), detalle = tomar(".txdetalle");
     const caja = tomar("#red-estado") as HTMLElement;
     const ACOSTADOS = [{ ancho: 667, alto: 375 }, { ancho: 740, alto: 360 }, { ancho: 844, alto: 390 }, { ancho: 932, alto: 430 }];
     const mirar = (p: { ancho: number; alto: number }): boolean[] => {
-      const de = cascada(["src/styles.css", "src/ui/mundo/mundo.css"], p);
+      const de = cascada(["src/styles.css", "src/avisos-de-la-herramienta.css", "src/ui/mundo/mundo.css", "src/ui/mundo/como-salen.css"], p);
       return [evento, cambiar, detalle, cortas, repisa].map((e) => de(e, "display") !== "none" && de(e, "visibility") !== "hidden");
     };
     // Lo que frena puede durar: Ver detalle, que lleva a pedir ayuda, queda dentro de la caja.
     for (const p of ACOSTADOS) expect(mirar(p), `${p.ancho}x${p.alto}`).toEqual([false, false, true, false, false]);
-    for (const p of [{ ancho: 1024, alto: 560 }, CELULAR, COMPU]) expect(mirar(p), `${p.ancho}x${p.alto}`).toEqual([true, true, true, true, true]);
-    // Uno amarillo que solo avisa puede durar todo el día: el nombre del evento, Cambiar juego, los premios y cómo salen siguen a la vista.
-    // A menos de 700 px de ancho mandan las reglas del celular corto. Con un botón, ceden los dos primeros.
+    for (const p of [{ ancho: 1024, alto: 560 }, CELULAR, GRANDE]) expect(mirar(p), `${p.ancho}x${p.alto}`).toEqual([true, true, true, true, true]);
+    // Uno amarillo que solo avisa puede durar todo el día: los premios y cómo salen siguen a la vista, con sus dibujos. Con varios premios cede
+    // Cambiar juego, que con las flechas se cambia igual. Con uno solo queda. El nombre del evento cede en el más bajo, o con un botón.
     caja.className = "red-estado amarillo";
-    for (const p of ACOSTADOS) expect(mirar(p), `${p.ancho}x${p.alto}`).toEqual([p.ancho >= 700, p.ancho >= 700, false, true, true]);
-    // Sin el detalle no se reserva su alto: los premios y Cómo salen comparten una fila para dejar lugar a la gente.
-    for (const p of ACOSTADOS) {
-      const de = cascada(["src/styles.css", "src/ui/mundo/mundo.css", "src/ui/mundo/como-salen.css"], p), donde = `${p.ancho}x${p.alto}`;
-      expect(de(caja, "margin", "margin-bottom"), donde).toBe("8px 0");
-      expect(de(tomar(".mu-premio"), "flex-direction"), donde).toBe("row");
-      expect([de(repisa, "align-self"), de(repisa, "width"), de(repisa, "height"), de(repisa, "margin")], donde).toEqual(["flex-start", "40%", "52px", "0 0 -52px"]);
-      expect([de(cortas, "align-self"), de(cortas, "width"), de(cortas, "margin", "margin-block")], donde).toEqual(["flex-end", "59%", "0"]);
-    }
-    caja.insertAdjacentHTML("beforeend", '<div class="red-sub"><button class="mini">x</button></div>');
+    for (const p of ACOSTADOS) expect(mirar(p), `${p.ancho}x${p.alto}`).toEqual([p.ancho >= 700 && p.alto > 380, false, false, true, true]);
+    cortas.setAttribute("hidden", "");
+    for (const p of ACOSTADOS) expect(mirar(p)[1], `${p.ancho}x${p.alto}`).toBe(p.ancho >= 700);
+    cortas.removeAttribute("hidden");
+    // Sin el detalle no se reserva su alto. Los premios van en una fila de todo el ancho, con dibujos que se reconocen y el nombre al lado, y
+    // Cómo salen, con su dibujo, en la fila del nombre del juego: así queda lugar para la gente.
+    const enUnaFila = (): void => {
+      for (const p of ACOSTADOS) {
+        const de = cascada(["src/styles.css", "src/avisos-de-la-herramienta.css", "src/ui/mundo/mundo.css", "src/ui/mundo/como-salen.css"], p), donde = `${p.ancho}x${p.alto}`;
+        expect([de(tomar(".mu-premio"), "flex-direction"), de(repisa, "height"), de(repisa, "width")?.startsWith("100%") || de(repisa, "width")?.startsWith("calc(100%")], donde).toEqual(["row", p.ancho < 700 ? "44px" : "50px", true]);
+        for (const q of [".mu-cosa", ".mu-hueco"]) expect(Number.parseFloat(de(tomar(q), "width") ?? "0"), `${donde} ${q}`).toBeGreaterThanOrEqual(36);
+        expect([de(cortas, "order"), de(cortas, "height"), de(cortas, "margin")], donde).toEqual(["1", "50px", "-50px 62px 0 0"]);
+        expect(de(tomar(".mu-sale-dibujo"), "display"), donde).toBe("flex");
+        cortas.setAttribute("hidden", "");
+        expect([de(tomar(".mu-premio"), "flex-direction"), de(repisa, "height")], donde).toEqual(["row", null]);
+        cortas.removeAttribute("hidden");
+      }
+    };
+    enUnaFila();
+    // En los más angostos el dibujo de Cómo salen se achica: con 44 px, Un juego no entraba al lado y el título se salía del botón.
+    for (const [ancho, mide] of [[600, "28px"], [629, "28px"], [630, "44px"]] as const)
+      expect(cascada(["src/styles.css", "src/avisos-de-la-herramienta.css", "src/ui/mundo/mundo.css", "src/ui/mundo/como-salen.css"], { ancho, alto: 360 })(tomar(".mu-sale-dibujo"), "width"), String(ancho)).toBe(mide);
+    for (const p of ACOSTADOS) expect(cascada(["src/styles.css", "src/ui/mundo/mundo.css"], p)(caja, "margin", "margin-bottom"), `${p.ancho}x${p.alto}`).toBe("8px 0");
+    // Con un botón, igual, y el botón al lado de la frase: en otro renglón la caja tapaba a la gente y los premios.
+    caja.innerHTML = '<p class="red-frase">x</p><div class="red-sub"><button class="mini">x</button></div>';
+    enUnaFila();
     for (const p of ACOSTADOS) {
       expect(mirar(p), `${p.ancho}x${p.alto}`).toEqual([false, false, false, true, true]);
-      expect(cascada(["src/styles.css", "src/ui/mundo/mundo.css"], p)(tomar(".mu-premio"), "flex-direction"), `${p.ancho}x${p.alto}`).toBe("column");
+      expect(cascada(["src/styles.css", "src/avisos-de-la-herramienta.css", "src/ui/mundo/mundo.css"], p)(caja, "align-items"), `${p.ancho}x${p.alto}`).toBe("center");
     }
     // Mientras sale el número el lugar de arriba queda: sin él, la flecha del juego se metía debajo de la cabecera. Los premios también:
     // van al costado, sin sacarle alto a la gente. Con quien ya ganó a la vista, donde siempre.
@@ -277,6 +293,53 @@ describe("la caja de la red en la pantalla del mundo", () => {
     caja.replaceChildren();
     detalle.remove();
     for (const p of ACOSTADOS) expect(mirar(p).filter((_, k) => k !== 2), `${p.ancho}x${p.alto}`).toEqual([true, true, true, true]);
+  });
+
+  it("con varios premios, o en una compu baja, con un aviso cede lo de arriba y no la gente", () => {
+    document.body.dataset.mundoVivo = "";
+    document.body.innerHTML = '<main><section id="sec-participants"><div class="mu-hoja"><div class="mu-escena" data-modo="sorteo"><div class="ea-lugar"></div><div class="mu-nivel"><div class="mu-abajo"></div></div><div class="mu-repisa"><button class="mu-premio"></button></div><div class="mu-salen mu-cortas"></div></div><div id="momento-mesa"><div id="tecla"><div id="red-estado" class="red-estado amarillo" style="display: block"></div><details class="txdetalle"></details></div></div></div></section></main>';
+    const tomar = (q: string): HTMLElement => document.querySelector(q) as HTMLElement;
+    const caja = tomar("#red-estado"), cortas = tomar(".mu-cortas"), FRASE = '<p class="red-frase">x</p>', BOTON = '<div class="red-sub"><button class="mini">x</button></div>';
+    const HOJAS = ["src/styles.css", "src/avisos-de-la-herramienta.css", "src/ui/mundo/mundo.css"], BAJA = { ancho: 1366, alto: 768 };
+    /** Si se ven el nombre del evento y Cambiar juego. */
+    const seVen = (p: { ancho: number; alto: number }, dentro: string): boolean[] => { caja.innerHTML = dentro; const de = cascada(HOJAS, p); return [".ea-lugar", ".mu-abajo"].map((q) => de(tomar(q), "display") !== "none"); };
+    expect([seVen(CELULAR, FRASE), seVen(CELULAR, FRASE + BOTON), seVen({ ancho: 360, alto: 640 }, FRASE)]).toEqual([[true, true], [false, false], [false, true]]);
+    const detalle = tomar(".txdetalle"), LAPTOP = { ancho: 1366, alto: 657 }, PROYECTOR = { ancho: 1280, alto: 720 };
+    /** Las compus bajas donde, medido en un navegador, la gente entra entera con el nombre del evento a la vista. */
+    const BAJAS = [BAJA, { ancho: 1280, alto: 752 }, PROYECTOR, { ancho: 1100, alto: 700 }, { ancho: 1280, alto: 690 }, { ancho: 1280, alto: 660 }, LAPTOP, { ancho: 1280, alto: 640 }];
+    // En una compu baja, un aviso que solo avisa deja el nombre del evento, que lleva a su ventana y a su QR. Con varios premios cede Cambiar juego.
+    for (const nivel of ["amarillo", "rojo"]) for (const p of BAJAS) {
+      caja.className = `red-estado ${nivel}`;
+      expect([seVen(p, ""), seVen(p, FRASE), seVen(p, FRASE + BOTON)], `${nivel} ${p.ancho}x${p.alto}`).toEqual([[true, true], [true, false], [false, false]]);
+    }
+    expect(cascada(HOJAS, BAJA)(caja, "align-items")).toBe("center");
+    expect(seVen({ ancho: 1280, alto: 630 }, FRASE)).toEqual([false, false]);
+    cortas.setAttribute("hidden", "");
+    expect([seVen(CELULAR, FRASE + BOTON), seVen({ ancho: 1920, alto: 1080 }, FRASE + BOTON)]).toEqual([[true, true], [true, true]]);
+    for (const p of BAJAS) expect([seVen(p, FRASE), seVen(p, FRASE + BOTON)], `${p.ancho}x${p.alto}`).toEqual([[true, true], [false, false]]);
+    // Más baja todavía no entran los dos: cede el nombre, y los botones del juego quedan.
+    expect(seVen({ ancho: 1280, alto: 600 }, FRASE)).toEqual([false, true]);
+    // El lugar sale de Ver detalle: cerrado y sin otro botón va en el renglón del aviso, que le deja su ancho. Abierto va abajo, y cede lo de arriba.
+    const dondeVa = (p: { ancho: number; alto: number }, dentro: string): (string | null)[] => { caja.innerHTML = dentro; const de = cascada(HOJAS, p); return [de(detalle, "display") === "none" ? "no está" : de(detalle, "margin"), de(caja, "padding-right")]; };
+    const AL_LADO = ["-53px 4px 5px auto", "140px"], ABAJO = ["2px 0 0 14px", null];
+    for (const p of BAJAS) expect([dondeVa(p, FRASE), dondeVa(p, FRASE + BOTON)], `${p.ancho}x${p.alto}`).toEqual([AL_LADO, ABAJO]);
+    expect(dondeVa({ ancho: 1920, alto: 1080 }, FRASE)).toEqual(ABAJO);
+    // Los premios se juntan un poco, que si no un aviso de dos renglones tapaba los cuerpos.
+    expect([{ ancho: 1366, alto: 900 }, BAJA, PROYECTOR, LAPTOP].map((p) => cascada(HOJAS, p)(tomar(".mu-repisa"), "padding", "padding-block"))).toEqual(["20px 14px 4px", "8px 0", "8px 0", "8px 0"]);
+    detalle.setAttribute("open", "");
+    expect([dondeVa(BAJA, FRASE), seVen(BAJA, FRASE)]).toEqual([ABAJO, [false, false]]);
+    detalle.removeAttribute("open");
+    caja.className = "red-estado amarillo";
+    // En la espera, parado, los premios van en una sola fila.
+    document.body.dataset.mundoDespues = "";
+    // Y en la compu baja el nombre del evento queda con uno que solo avisa, con uno o con varios premios. Con un botón la caja es más alta, y cede.
+    for (const varios of [false, true]) {
+      cortas.toggleAttribute("hidden", !varios);
+      expect([seVen(BAJA, FRASE), seVen(PROYECTOR, FRASE), seVen({ ancho: 1100, alto: 700 }, FRASE), seVen(BAJA, FRASE + BOTON), seVen({ ancho: 1280, alto: 695 }, FRASE), seVen(LAPTOP, FRASE)], String(varios)).toEqual([[true, false], [true, false], [true, false], [false, false], [false, false], [false, false]]);
+    }
+    caja.innerHTML = FRASE;
+    expect([CELULAR, { ancho: 360, alto: 640 }].map((p) => cascada([...HOJAS, "src/ui/mundo/despues-chica.css"], p)(tomar(".mu-repisa"), "flex-wrap"))).toEqual(["nowrap", "nowrap"]);
+    delete document.body.dataset.mundoDespues;
   });
 
   it("acostado, quienes ya ganaron siguen a la vista con cualquier aviso, antes de sellar a quien reemplaza y mientras sale el número", () => {

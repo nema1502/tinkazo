@@ -101,8 +101,11 @@ describe("con cinco premios, se ven todos y enteros", () => {
   it("acostado, con un aviso en la espera, los premios al costado se leen enteros en dos renglones, sin cortar palabras", () => {
     const enLaEspera = "body[data-mundo-despues]:not([data-mundo-salio]) .mu-hoja:has(#red-estado > *) .mu-repisa:not(:has(.mu-salio))";
     const fila = enLaEspera.replace(" .mu-repisa", " .mu-escena > .mu-repisa");
-    expect(pone(mundo, fila)).toContain("scrollbar-width: thin");
+    expect(pone(mundo, fila)).toContain("width: 40%");
+    // Se corre con el dedo, sin una raya de desplazamiento encima del juego: el premio cortado en el borde ya dice que sigue.
     expect(pone(mundo, ".mu-escena > .mu-repisa")).toContain("overflow: auto hidden");
+    expect(mundo).not.toMatch(/\.mu-repisa[^{}]*\{[^}]*scrollbar-width: (?!none)/);
+    expect(mundo).not.toMatch(/\.mu-repisa[^{}]*::-webkit-scrollbar \{(?! display: none)/);
     const nombre = pone(mundo, `${enLaEspera} .mu-n`);
     for (const regla of ["white-space: normal", "overflow-wrap: normal", "min-width: min-content", "max-width: calc(var(--renglon"]) expect(nombre).toContain(regla);
     // Uno largo, que en otros carteles va con el medio cortado, acá va entero.
