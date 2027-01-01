@@ -1331,7 +1331,7 @@ describe("un Salir anotado que se cumple en esta pestaña", () => {
   afterEach(() => mirada(true));
 
   /** Ana selló una lista con la cuenta del proveedor en esta pestaña y nadie la sortea. Adelanta el reloj con `pasan`. */
-  async function conUnaListaSellada(aLaVista = false): Promise<{ ui: Ui; pasan: (ms: number) => void; soltarla: () => void }> {
+  async function conUnaListaSellada(aLaVista = false): Promise<{ ui: Ui; pasan: (ms: number, callado?: boolean) => void; soltarla: () => void }> {
     const { AVISO_QUIETA } = await import("../ingreso/tecla");
     const { app } = await import("../state");
     const ui = await cargar();
@@ -1347,9 +1347,10 @@ describe("un Salir anotado que se cumple en esta pestaña", () => {
     vi.spyOn(Date, "now").mockImplementation(() => deVerdad() + corrido);
     return {
       ui,
-      pasan: (ms) => {
+      // `callado`: pasa el tiempo y nada de la página avisa.
+      pasan: (ms, callado = false) => {
         corrido += ms;
-        document.dispatchEvent(new Event(AVISO_QUIETA));
+        if (!callado) document.dispatchEvent(new Event(AVISO_QUIETA));
       },
       soltarla: () => {
         app.frozen = null;
@@ -1359,15 +1360,23 @@ describe("un Salir anotado que se cumple en esta pestaña", () => {
     };
   }
 
+  /** Pasan los 15 minutos del Salir anotado con alguien que usa esta pestaña: la toca a los 10. */
+  const pasanConUso = (pasan: (ms: number) => void): void => {
+    pasan(600_000);
+    document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    pasan(300_000);
+  };
+
   it("si entra otra persona después del cambio en el celular, no ve ni abre la cuenta de la lista sellada", async () => {
     const g = await import("../stellar/pollar-guardado");
     const { ui, pasan, soltarla } = await conUnaListaSellada();
     try {
       g.anotarSalirPendiente(true);
       window.dispatchEvent(new StorageEvent("storage", { key: PENDIENTE, newValue: localStorage.getItem(PENDIENTE) }));
-      pasan(900_000);
+      pasanConUso(pasan);
       await g.cumplirElSalirCuandoSePueda();
       expect(localStorage.getItem(FILA_DEL_KIT)).toBeNull();
+      expect(document.querySelector(".cuenta-chip")?.textContent).toContain("Ana");
       const nueva = JSON.stringify({ clientSessionId: "de-beto" });
       localStorage.setItem(FILA_DEL_KIT, nueva);
       window.dispatchEvent(new StorageEvent("storage", { key: FILA_DEL_KIT, newValue: nueva }));
@@ -1389,6 +1398,181 @@ describe("un Salir anotado que se cumple en esta pestaña", () => {
     }
   });
 
+  /** Ana tocó Usar otra cuenta en la página del celular, y a los 15 minutos lo guardado de su cuenta se cerró. Su lista sigue sellada acá. */
+  async function trasUsarOtraCuenta(): Promise<Awaited<ReturnType<typeof conUnaListaSellada>> & { g: typeof import("../stellar/pollar-guardado") }> {
+    const g = await import("../stellar/pollar-guardado");
+    const armado = await conUnaListaSellada();
+    localStorage.setItem(FILA_DEL_KIT, JSON.stringify({ clientSessionId: h.sesion, userId: "ana" }));
+    g.anotarSalirPendiente(true);
+    window.dispatchEvent(new StorageEvent("storage", { key: PENDIENTE, newValue: localStorage.getItem(PENDIENTE) }));
+    pasanConUso(armado.pasan);
+    await g.cumplirElSalirCuandoSePueda();
+    expect(localStorage.getItem(FILA_DEL_KIT)).toBeNull();
+    expect(chip()?.textContent).toContain("Ana");
+    return { ...armado, g };
+  }
+  const chip = (): HTMLElement | null => document.querySelector<HTMLElement>(".cuenta-chip");
+  /** Quien está ahora no ve de quién era la cuenta, ni su saldo, ni la puede abrir. El sorteo sellado la sigue teniendo. */
+  async function nadaDeAna(ui: Ui): Promise<void> {
+    const { laCuentaYaSalio } = await import("./cuenta-tapada");
+    expect(chip()?.dataset.estado).toBe("cerrada");
+    await import("./account");
+    chip()?.click();
+    await calma();
+    expect(document.querySelector(".acct-body")).toBeNull();
+    for (const id of ["wallet-box", "fund-box", "sec-history"]) {
+      expect(document.getElementById(id)?.outerHTML).not.toContain("Ana");
+      expect(document.getElementById(id)?.outerHTML).not.toContain(G);
+    }
+    expect(laCuentaYaSalio()).toBe(true);
+    expect(ui.currentSession()?.address).toBe(G);
+  }
+
+  it.each([
+    ["en la red de la página", CLAVE_PROPIA],
+    ["en la otra red", CLAVE_PROPIA.replace("mainnet", "testnet")],
+  ])("si la otra persona entra con la sesión propia de Tinkazo %s, tampoco ve ni abre la cuenta de antes", async (_donde, clave) => {
+    const { ui, soltarla } = await trasUsarOtraCuenta();
+    try {
+      const beto = JSON.stringify(sesionDe("Beto", "b"));
+      localStorage.setItem(clave, beto);
+      window.dispatchEvent(new StorageEvent("storage", { key: clave, newValue: beto }));
+      await nadaDeAna(ui);
+      expect(localStorage.getItem(clave)).toBe(beto);
+    } finally {
+      soltarla();
+    }
+  });
+
+  it.each(["pageshow", "visibilitychange"])("si entró con la sesión propia mientras esta pestaña dormía, lo ve al volver del segundo plano (%s)", async (aviso) => {
+    const { ui, soltarla } = await trasUsarOtraCuenta();
+    try {
+      localStorage.setItem(CLAVE_PROPIA, JSON.stringify(sesionDe("Beto", "b")));
+      mirada(true);
+      window.dispatchEvent(new Event(aviso));
+      await nadaDeAna(ui);
+    } finally {
+      soltarla();
+    }
+  });
+
+  it("si la otra persona entró y también cambió de cuenta mientras esta pestaña dormía, la de antes ya no se muestra", async () => {
+    const { ui, soltarla, g } = await trasUsarOtraCuenta();
+    try {
+      localStorage.setItem(FILA_DEL_KIT, JSON.stringify({ clientSessionId: "de-beto" }));
+      g.cerrarElProveedorDeEsteNavegador(["de-beto"], false, ["de-beto"]);
+      expect(g.haySesionDelKitGuardada()).toBe(false);
+      mirada(true);
+      window.dispatchEvent(new Event("pageshow"));
+      await nadaDeAna(ui);
+    } finally {
+      soltarla();
+    }
+  });
+
+  it.each([
+    ["ana", "la misma persona: la cuenta sigue a la vista, con su lista sellada", false],
+    ["beto", "otra persona: la cuenta se tapa", true],
+    [undefined, "no se sabe quién: la cuenta se tapa", true],
+  ])("si después del cambio entra %s en otra pestaña, es %s", async (userId, _que, seTapa) => {
+    const { ui, soltarla } = await trasUsarOtraCuenta();
+    try {
+      const nueva = JSON.stringify({ clientSessionId: "la-nueva", userId });
+      localStorage.setItem(FILA_DEL_KIT, nueva);
+      window.dispatchEvent(new StorageEvent("storage", { key: FILA_DEL_KIT, newValue: nueva }));
+      await calma();
+      if (seTapa) return await nadaDeAna(ui);
+      expect(chip()?.dataset.estado).not.toBe("cerrada");
+      expect(chip()?.textContent).toContain("Ana");
+    } finally {
+      soltarla();
+    }
+  });
+
+  /** Alguien toca Salir en otra pestaña, que no tiene abierta la cuenta de esta. `quien`: de quién es la sesión guardada, si hay una. */
+  function salenEnOtra(g: typeof import("../stellar/pollar-guardado"), quien: string | null): void {
+    if (quien) localStorage.setItem(FILA_DEL_KIT, JSON.stringify({ clientSessionId: `otra-de-${quien}`, userId: quien }));
+    h.abierta = false;
+    g.cerrarElProveedorDeEsteNavegador();
+    h.abierta = true;
+    window.dispatchEvent(new StorageEvent("storage", { key: SE_CERRO, newValue: localStorage.getItem(SE_CERRO) }));
+  }
+
+  it.each([
+    ["la misma persona, que había vuelto a entrar", "ana", [G]],
+    ["otra persona", "beto", []],
+    ["alguien sin la cuenta del proveedor, que no se sabe quién es", null, []],
+  ])("si después del cambio toca Salir %s, la cabecera no muestra la cuenta de la lista sellada, y su sorteo se va al terminar solo si salió ella", async (_quien, quien, seVan) => {
+    const { ui, soltarla, g } = await trasUsarOtraCuenta();
+    const salio: unknown[] = [];
+    const anotar = (e: Event): void => void salio.push((e as CustomEvent).detail);
+    document.addEventListener("tinkazo:salio", anotar);
+    try {
+      try {
+        salenEnOtra(g, quien);
+        await nadaDeAna(ui);
+      } finally {
+        soltarla();
+      }
+      await vi.waitFor(() => expect(ui.currentSession()).toBeNull());
+      expect(salio).toEqual(seVan);
+    } finally {
+      document.removeEventListener("tinkazo:salio", anotar);
+    }
+  });
+
+  it.each(["entre un premio y el siguiente", "con la espera del número en la página"])("si otra persona entra %s, la cabecera no cambia ni se cierra nada hasta que la lista queda quieta", async (cuando) => {
+    const { AVISO_QUIETA } = await import("../ingreso/tecla");
+    const { app } = await import("../state");
+    const { roundAt } = await import("../protocol/quicknet-hora");
+    const { soltarla } = await trasUsarOtraCuenta();
+    const quieta = app.frozen;
+    try {
+      if (cuando.startsWith("entre")) app.drawn = { winners: ["Ana", "Beto"], revelados: 1 } as unknown as typeof app.drawn;
+      else app.frozen = { ...quieta, round: roundAt(Math.floor(Date.now() / 1000) + 60) } as unknown as typeof app.frozen;
+      const deAntes = chip()?.outerHTML, nueva = JSON.stringify({ clientSessionId: "de-beto" });
+      const panel = document.createElement("div");
+      panel.className = "acct-body";
+      document.body.append(panel);
+      localStorage.setItem(FILA_DEL_KIT, nueva);
+      window.dispatchEvent(new StorageEvent("storage", { key: FILA_DEL_KIT, newValue: nueva }));
+      await calma();
+      expect(chip()?.outerHTML).toBe(deAntes);
+      const cerrar = vi.spyOn(await import("./account"), "closeAccount");
+      document.dispatchEvent(new Event(AVISO_QUIETA));
+      await calma();
+      expect(cerrar).not.toHaveBeenCalled();
+      panel.remove();
+      app.drawn = null;
+      app.frozen = quieta;
+      document.dispatchEvent(new Event(AVISO_QUIETA));
+      expect(chip()?.dataset.estado).toBe("cerrada");
+    } finally {
+      app.drawn = null;
+      document.querySelector(".acct-body")?.remove();
+      soltarla();
+    }
+  });
+
+  it("su propia sesión de la otra red no cuenta como otra persona: la cuenta sigue a la vista", async () => {
+    const otraRed = "pollar:otrared:session";
+    localStorage.setItem(otraRed, JSON.stringify({ clientSessionId: "de-ana-en-prueba" }));
+    const g = await import("../stellar/pollar-guardado");
+    const { pasan, soltarla } = await conUnaListaSellada();
+    try {
+      g.anotarSalirPendiente(true);
+      window.dispatchEvent(new StorageEvent("storage", { key: PENDIENTE, newValue: localStorage.getItem(PENDIENTE) }));
+      expect(chip()?.textContent).toContain("Ana");
+      pasanConUso(pasan);
+      await g.cumplirElSalirCuandoSePueda();
+      expect(localStorage.getItem(otraRed)).toBeNull();
+      window.dispatchEvent(new Event("pageshow"));
+      expect(chip()?.textContent).toContain("Ana");
+    } finally {
+      soltarla();
+    }
+  });
+
   it("Usar otra cuenta en el celular no tapa la cuenta de la lista sellada, ni mientras espera ni al cerrar lo guardado", async () => {
     const guardado = await import("../stellar/pollar-guardado");
     const { laCuentaYaSalio } = await import("./cuenta-tapada");
@@ -1403,7 +1587,7 @@ describe("un Salir anotado que se cumple en esta pestaña", () => {
       guardado.anotarSalirPendiente(true);
       window.dispatchEvent(new StorageEvent("storage", { key: PENDIENTE, newValue: localStorage.getItem(PENDIENTE) }));
       comprobar();
-      pasan(15 * 60_000);
+      pasanConUso(pasan);
       await guardado.cumplirElSalirCuandoSePueda();
       expect(localStorage.getItem(FILA_DEL_KIT)).toBeNull();
       window.dispatchEvent(new Event("pageshow"));
@@ -1412,6 +1596,111 @@ describe("un Salir anotado que se cumple en esta pestaña", () => {
       soltarla();
     }
     await vi.waitFor(() => expect(ui.currentSession()).toBeNull());
+  });
+
+  /** En la página del celular tocaron Usar otra cuenta, y esta pestaña lo oye. */
+  const usanOtraCuenta = async (oye = true): Promise<void> => {
+    (await import("../stellar/pollar-guardado")).anotarSalirPendiente(true);
+    if (oye) window.dispatchEvent(new StorageEvent("storage", { key: PENDIENTE, newValue: localStorage.getItem(PENDIENTE) }));
+  };
+
+  it.each([true, false])("tras Usar otra cuenta, si en 15 minutos nadie toca la lista sellada, la cabecera deja de mostrar de quién era, sin que nada avise (a la vista: %s)", async (aLaVista) => {
+    const { ui, pasan, soltarla } = await conUnaListaSellada(aLaVista);
+    try {
+      await usanOtraCuenta();
+      pasan(14 * 60_000);
+      expect(chip()?.textContent).toContain("Ana");
+      pasan(60_000, true);
+      await vi.waitFor(() => expect(chip()?.dataset.estado).toBe("cerrada"), { timeout: 5_000 });
+      expect(chip()?.outerHTML).not.toContain("Ana");
+      expect(chip()?.outerHTML).not.toContain(G);
+      expect(ui.currentSession()?.address).toBe(G);
+    } finally {
+      soltarla();
+    }
+  });
+
+  it.each([
+    [5 * 60_000, "dentro"],
+    [3 * 3_600_000, "cerrada"],
+  ])("si la pestaña dormía cuando usaron otra cuenta y vuelven a los %i ms de la última vez que la tocaron, queda %s", async (ms, estado) => {
+    const { pasan, soltarla } = await conUnaListaSellada(true);
+    try {
+      document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      await usanOtraCuenta(false);
+      pasan(ms, true);
+      window.dispatchEvent(new Event("pageshow"));
+      expect(chip()?.dataset.estado).toBe(estado);
+    } finally {
+      soltarla();
+    }
+  });
+
+  it("un Salir de verdad que llega después del cambio, sin nadie mirando, tapa la cuenta en el acto", async () => {
+    const { soltarla } = await conUnaListaSellada();
+    try {
+      await usanOtraCuenta();
+      expect(chip()?.textContent).toContain("Ana");
+      (await import("../stellar/pollar-guardado")).anotarSalirPendiente();
+      window.dispatchEvent(new StorageEvent("storage", { key: PENDIENTE, newValue: localStorage.getItem(PENDIENTE) }));
+      expect(chip()?.dataset.estado).toBe("cerrada");
+    } finally {
+      soltarla();
+    }
+  });
+
+  it("si otra persona entra en pleno sorteo, la cabecera no cambia hasta que termina", async () => {
+    const { AVISO_QUIETA } = await import("../ingreso/tecla");
+    const { marcarEnMarcha, soltarLaMarcha } = await import("./sorteo-en-marcha");
+    const { soltarla } = await trasUsarOtraCuenta();
+    const sello = {};
+    try {
+      marcarEnMarcha(sello);
+      const deAntes = chip()?.outerHTML, nueva = JSON.stringify({ clientSessionId: "de-beto" });
+      localStorage.setItem(FILA_DEL_KIT, nueva);
+      window.dispatchEvent(new StorageEvent("storage", { key: FILA_DEL_KIT, newValue: nueva }));
+      await calma();
+      expect(chip()?.outerHTML).toBe(deAntes);
+      // Tampoco la abre quien la toque.
+      await import("./account");
+      chip()?.click();
+      await calma();
+      expect(document.querySelector(".acct-body")).toBeNull();
+      expect(chip()?.dataset.estado).toBe("dentro");
+      soltarLaMarcha(sello);
+      document.dispatchEvent(new Event(AVISO_QUIETA));
+      expect(chip()?.dataset.estado).toBe("cerrada");
+    } finally {
+      soltarLaMarcha(sello);
+      soltarla();
+    }
+  });
+
+  it("con el sorteo terminado y por guardar, Usar otra cuenta se dice en la tecla de la lista nueva, antes del toque", async () => {
+    const { esperaGuardarse, yaNoEsperaGuardarse } = await import("./grabacion-en-curso");
+    const { pintarLaTeclaCerrada } = await import("./tecla-cerrada");
+    const { app } = await import("../state");
+    const { ui, soltarla } = await conUnaListaSellada(true);
+    const tecla = document.createElement("button");
+    tecla.textContent = "Sellar";
+    document.body.append(tecla);
+    try {
+      esperaGuardarse(7n);
+      await usanOtraCuenta();
+      // La lista siguiente se está armando: nada sellado, y la cuenta se conserva para guardar lo de antes.
+      app.frozen = null;
+      h.momento = false;
+      document.dispatchEvent(new Event((await import("../ingreso/tecla")).AVISO_QUIETA));
+      expect(ui.currentSession()?.address).toBe(G);
+      expect(chip()?.dataset.estado).toBe("cerrada");
+      pintarLaTeclaCerrada(tecla, G, "es");
+      expect(tecla.textContent).not.toBe("Sellar");
+      expect(tecla.dataset.momento).toBe("cerrada");
+    } finally {
+      tecla.remove();
+      yaNoEsperaGuardarse(7n);
+      soltarla();
+    }
   });
 
   it("un Salir real prevalece sobre Usar otra cuenta en el celular con la lista sellada", async () => {

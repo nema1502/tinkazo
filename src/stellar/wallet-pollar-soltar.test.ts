@@ -233,6 +233,22 @@ describe("cerrar desde la página del celular", () => {
     await vi.waitFor(() => expect(h.llamadas).toContain("logout"));
   });
 
+  it("un Salir posterior de la misma persona manda sobre ese cambio de cuenta, y el de otra persona no", async () => {
+    for (const [quien, sigue] of [["ana", []], ["beto", ["de-ana"]]] as const) {
+      localStorage.clear();
+      const b = await billeteraConLaCuenta(pollarWallet);
+      localStorage.setItem(FILA_DEL_KIT, JSON.stringify({ clientSessionId: "de-ana", userId: "ana" }));
+      // Cerrar le pide al kit que salga, y el kit borra la fila que dice de quién era.
+      h.impl.logout = async () => localStorage.removeItem(FILA_DEL_KIT);
+      await b.cerrarSinCortar();
+      const cambio = (): unknown => (JSON.parse(localStorage.getItem(guardado.SE_CERRO_EL_PROVEEDOR) ?? "{}") as { cambio?: unknown }).cambio ?? [];
+      expect(cambio()).toEqual(["de-ana"]);
+      localStorage.setItem(FILA_DEL_KIT, JSON.stringify({ clientSessionId: "la-nueva", userId: quien }));
+      guardado.cerrarElProveedorDeEsteNavegador();
+      expect(cambio(), quien).toEqual(sigue);
+    }
+  });
+
   it("la sesión de quien entró en otra pestaña mientras esta cerraba queda", async () => {
     const b = await billeteraConLaCuenta(pollarWallet);
     const contesta = logoutQueEspera();

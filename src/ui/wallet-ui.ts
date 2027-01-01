@@ -28,6 +28,7 @@ import {
   mirarSiLaPaginaEstaQuieta,
   oirElSalirPendiente,
   salirPendiente,
+  sesionesGuardadas,
   sesionesQueSeCerraron,
   soltarLaCuentaAbierta,
 } from "../stellar/pollar-guardado";
@@ -36,6 +37,8 @@ import { ingresoPropioALaVista } from "../ingreso/bandera";
 import { AVISO_EN_MARCHA, sorteoEnMarcha } from "./sorteo-en-marcha";
 import { AVISO_POR_GUARDAR, hayAlgoPorGuardar } from "./grabacion-en-curso";
 import { app } from "../state";
+import { roundTime } from "../protocol/quicknet-hora";
+import { horaDeLaRonda } from "../reloj-de-la-ronda";
 import { grifoApagado, hayAyudaDeFondos } from "../stellar/grifo";
 import { refreshFreezeLabel } from "./freeze";
 import { precalentarSello } from "./anchor";
@@ -87,7 +90,7 @@ import { enfocarLaTecla } from "./momentos/foco";
 import { AVISO_MOMENTO, AVISO_QUIETA, ETIQUETA_PROPIA, enElMomento, ingresoPropioEn, tocoSellar } from "../ingreso/tecla";
 import { crearRepintado } from "./repintar-despues";
 import { filaDeDireccion } from "./fila-de-direccion";
-import { claveDeLaSesionPropia, clavePersona, eraVencida, sesionPropia, type SesionPropia } from "../ingreso/sesion-propia";
+import { REDES_DEL_INGRESO, claveDeLaSesionPropia, clavePersona, eraVencida, sesionPropia, type SesionPropia } from "../ingreso/sesion-propia";
 import { anotarLaCuentaDelProveedor, anotarPorElProveedor, laCuentaDelProveedor, olvidarPorElProveedor, porElProveedor } from "../ingreso/por-el-proveedor";
 import { leerPremio, soltarPremio } from "../campana/invitada";
 import { desplazamiento } from "./desplazamiento";
@@ -673,22 +676,65 @@ const momentoALaVista = (): boolean => {
   return m !== "libre" && !(m === "sellada" && nadieLaToca());
 };
 
+/** La última vez que alguien tocó algo en esta pestaña, o cuándo se abrió. */
+let ultimoUso = Date.now();
 /**
- * Con la cuenta de quien ya salió, la última vez que alguien tocó algo en esta pestaña, o cuándo se supo que salió: 0 si en ese momento
- * nadie la miraba. Sin esa cuenta, `null`.
+ * Con la cuenta de quien ya salió, la última vez que alguien tocó algo en esta pestaña, o cuándo se supo que salió. Si en ese momento nadie
+ * la miraba: 0, y con un cambio de cuenta, la última vez que la habían tocado (`anotarElToque`). Sin esa cuenta, `null`.
  */
 let ultimoToque: number | null = null;
+/** Lo de `ultimoToque` se anotó por un cambio de cuenta. Si después llega un Salir de verdad, se anota de nuevo. */
+let toqueDeUnCambio = false;
 const nadieLaToca = (): boolean => ultimoToque !== null && Date.now() - ultimoToque >= TOPE_DE_LA_ESPERA_MS;
 
-/** La cabecera ya no muestra la cuenta de quien salió, ni nada de la página (`cuenta-tapada.ts`). Una vez tapada, sigue tapada aunque empiece el sorteo. */
+/** Las personas con la sesión propia guardada en este navegador, en las dos redes. Una vencida también cuenta: entró. */
+const propiasGuardadas = (): string[] =>
+  REDES_DEL_INGRESO.flatMap((red) => {
+    const s = sesionPropia(red, 0, undefined, false);
+    return s ? [clavePersona(s)] : [];
+  });
+
+/** Lo que ya estaba guardado en el navegador cuando la cuenta de la página entró: lo que aparece después es de quien entró después. */
+let alEntrar: { cuenta: string | null; guardadas: string[] } = { cuenta: null, guardadas: [] };
+
+/** `cambioDeLaPagina`, mirando también si quien entró después lo hizo con la sesión propia (#718). */
+const cambioDeCuenta = (): ReturnType<typeof cambioDeLaPagina> => {
+  if (sesionPropiaAdentro()) return null;
+  const cambio = cambioDeLaPagina(alEntrar.guardadas);
+  return cambio && propiasGuardadas().some((p) => !alEntrar.guardadas.includes(p)) ? "con-relevo" : cambio;
+};
+
+/**
+ * Se supo que la cuenta de esta página salió, con la pestaña a la vista de alguien o no (`sinMirar`). Con Usar otra cuenta, casi siempre
+ * desde la página del celular, es la misma persona y vuelve en seguida: los 15 minutos cuentan desde la última vez que tocó esta pestaña.
+ */
+function anotarElToque(sinMirar: boolean): void {
+  const deUnCambio = cambioDeCuenta() !== null;
+  if (ultimoToque === null || (toqueDeUnCambio && !deUnCambio)) ultimoToque = !sinMirar ? Date.now() : deUnCambio ? ultimoUso : 0;
+  toqueDeUnCambio = deUnCambio;
+}
+
+/**
+ * La cabecera ya no muestra la cuenta de quien salió, ni nada de la página (`cuenta-tapada.ts`). Una vez tapada, sigue tapada aunque empiece
+ * el sorteo. Un cambio de cuenta (#718) se trata igual que un Salir, con dos diferencias: a quien vuelve a su lista sellada antes de los 15
+ * minutos no se la tapa (`anotarElToque`), y si otra persona ya entró se tapa aunque alguien la use, con la lista quieta (`listaQuieta`).
+ */
 const cuentaTapada = (): boolean => {
   if (!(import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) return false;
-  if (!laCuentaYaSalio()) return taparLaCuenta(false);
+  if (!laCuentaYaSalio()) {
+    const cuenta = session?.address ?? null;
+    if (cuenta !== alEntrar.cuenta) alEntrar = { cuenta, guardadas: [...sesionesGuardadas(), ...propiasGuardadas()] };
+    return taparLaCuenta(false);
+  }
   if (laCuentaEstaTapada()) return true;
-  // El cambio afecta solo a la cabecera: la cuenta sigue reservada para terminar el sorteo, no para abrir el panel ni usarla.
-  const cambio = sesionPropiaAdentro() ? null : cambioDeLaPagina();
-  return taparLaCuenta(cambio ? cambio === "con-relevo" : !momentoALaVista());
+  return taparLaCuenta(!momentoALaVista() || (listaQuieta() && cambioDeCuenta() === "con-relevo"));
 };
+
+/**
+ * La lista está sellada y no pasa nada en la pantalla: ni corre la cuenta hasta su número, ni se vio ya algún premio y faltan otros. En esos
+ * ratos la sala mira el sorteo, aunque nada lo tenga en marcha: la cabecera y el panel esperan, como en el show.
+ */
+const listaQuieta = (): boolean => momentoDelSorteo() === "sellada" && app.drawn === null && !(app.frozen !== null && roundTime(app.frozen.round) > horaDeLaRonda());
 
 /** Los botones de Mis sorteos que mandan o copian un enlace público de un sorteo o de un evento: no usan la cuenta. */
 const SOLO_MANDAN = "[data-compartir], [data-evento], [data-evento-compartir], [data-compartir-enlace], [data-amigo-mandar], [data-amigo-copiar]";
@@ -716,7 +762,8 @@ function oirQueLaCuentaYaSalio(): void {
     true,
   );
   const tocaron = (): void => {
-    if (ultimoToque !== null) ultimoToque = Date.now();
+    ultimoUso = Date.now();
+    if (ultimoToque !== null) ultimoToque = ultimoUso;
   };
   for (const toque of ["pointerdown", "keydown"]) addEventListener(toque, tocaron, { capture: true, passive: true });
   let reloj: ReturnType<typeof setTimeout> | undefined;
@@ -729,22 +776,20 @@ function oirQueLaCuentaYaSalio(): void {
       if (laCuentaEstaTapada() && session && (momentoDelSorteo() === "libre" || momentoDelSorteo() === "sellada")) render();
       return;
     }
-    ultimoToque ??= volviendo || document.visibilityState !== "visible" ? 0 : Date.now();
-    if (cuentaTapada()) {
-      if (document.querySelector<HTMLElement>("#wallet-box .cuenta-chip")?.dataset.estado !== "cerrada") pintarCuenta();
-    } else if (sesionPropiaAdentro() || cambioDeLaPagina() !== "sin-relevo") {
-      reloj = setTimeout(mirar, ESPERA_ENTRE_MIRADAS_MS);
-      return;
-    }
-    // También al cambiar de cuenta se cierra el panel que ya estuviera abierto, aunque el chip no cambie.
-    if (!document.querySelector(".acct-body")) return;
-    if (!sesionPropiaAdentro() && estaOcupada(true)) reloj = setTimeout(mirar, ESPERA_ENTRE_MIRADAS_MS);
-    else cerrarTuCuenta();
+    anotarElToque(volviendo || document.visibilityState !== "visible");
+    const tapada = cuentaTapada();
+    if (tapada && document.querySelector<HTMLElement>("#wallet-box .cuenta-chip")?.dataset.estado !== "cerrada") pintarCuenta();
+    // También al cambiar de cuenta se cierra el panel que ya estuviera abierto, aunque el chip no cambie. En pleno sorteo, nada.
+    const seCierra = document.querySelector(".acct-body") !== null && (tapada || (cambioDeCuenta() !== null && listaQuieta()));
+    const enUso = seCierra && !sesionPropiaAdentro() && estaOcupada(true);
+    if (seCierra && !enUso) cerrarTuCuenta();
+    // Mientras se la ve, los 15 minutos se cumplen solos: no hace falta que nada avise.
+    if (!tapada || enUso) reloj = setTimeout(mirar, ESPERA_ENTRE_MIRADAS_MS);
   };
   addEventListener("storage", (ev) => {
     if ((ev.key === SALIR_PENDIENTE || ev.key === SE_CERRO_EL_PROVEEDOR || (ev.key?.startsWith("pollar:") && ev.key.endsWith(":session"))) && ev.newValue !== null) mirar();
-    // La sesión propia se borró, o ahora es la de otra persona.
-    else if (ev.key === null || ev.key === claveDeLaSesionPropia(network.name === "mainnet" ? "mainnet" : "testnet")) mirar();
+    // La sesión propia se borró, o ahora es la de otra persona, en cualquiera de las dos redes.
+    else if (ev.key === null || REDES_DEL_INGRESO.some((red) => ev.key === claveDeLaSesionPropia(red))) mirar();
   });
   addEventListener("pageshow", () => mirar(true));
   addEventListener("visibilitychange", () => mirar(true));
