@@ -1150,6 +1150,9 @@ describe("quién ganó se descubre en el show", () => {
     expect(document.getElementById("s-telon")).toBeNull();
     expect(document.getElementById("verdict-title")!.textContent).toBe(T.es.vWorking);
     contesta();
+    // Ya contestada, la página abre el show de ese registro: se lo termina acá, o en una máquina lenta se abre en la prueba que sigue.
+    await enMarcha();
+    await terminarlo();
   });
 
   it("a quien pidió menos movimiento también se le revela en su momento, en el mundo quieto", async () => {
