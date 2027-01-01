@@ -51,7 +51,13 @@ it.each([
   expect(document.body.dataset.vista).toBe("portada");
   expect(location.href).toBe(portada);
   sessionStorage.setItem("tinkazo.abrir", "app");
+  // Lo que se pidió espera a que haya cuenta: con la sesión vacía no se abre nada.
+  document.dispatchEvent(new CustomEvent("tinkazo:sesion", { detail: null }));
+  expect(location.href).toBe(portada);
+  // Cambia la dirección sin sumar una entrada: Atrás no pasa dos veces por la portada.
+  const entradas = history.length;
   sesion();
+  expect(history.length).toBe(entradas);
   expect(document.body.dataset.vista).toBe("app");
   expect(location.href).toBe(`${portada}#sortear`);
   expect(sessionStorage.getItem("tinkazo.abrir")).toBeNull();
