@@ -6,7 +6,7 @@ import { cederElTurno } from "./barra-despues";
  * una de estas espera a que el navegador atienda los toques que quedaron en la cola. Así un toque no espera a que termine
  * todo el armado, sin cambiar el orden necesario para recuperar la lista, la cuenta y los enlaces directos.
  *
- * Mismo trato que la barra (`barra-despues.ts`), que es la primera de las etapas: con un sorteo ya a la vista corre todo en
+ * Mismo trato que la barra (`barra-despues.ts`), que en la cola va detrás: con un sorteo ya a la vista corre todo en
  * el acto, y un toque de Sellar que llega antes de su turno las termina primero y sella después: nada aparece entre Sellar y
  * el resultado. La promesa se cumple cuando corrieron todas (o cuando corrieron de golpe): la pantalla del mundo la espera
  * para armarse sobre la herramienta entera.

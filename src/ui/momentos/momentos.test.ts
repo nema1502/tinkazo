@@ -828,7 +828,7 @@ describe("lo que acompaña a la mesa", () => {
     const main = leer("src/main.ts");
     expect(main).toContain('from "./ui/momentos/momentos"');
     const visual = leer("src/ui/arranque-visual.ts");
-    expect(main).toContain("if (!elMundo) armarLosMomentos();");
+    expect(main).toContain("if (!elMundo) armarLaMesa();");
     expect(visual.indexOf("iniciarFicha();")).toBeGreaterThan(0);
     expect(visual.indexOf("montarMomentos();")).toBeGreaterThan(visual.indexOf("iniciarFicha();"));
     expect(main).toMatch(/body\.dataset\.ficha === "momentos" && momentoDelHash\(h\) !== null\) setVista\("app", "nuevo"\)/);

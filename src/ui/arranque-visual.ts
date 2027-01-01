@@ -7,18 +7,14 @@ import { conectarVitrina, iniciarFicha } from "./ficha";
 import { ponerPaginaDeLaMesa } from "./momentos/en-la-mesa";
 import { montarMomentos } from "./momentos/momentos";
 
-/** Solo el estadio, todavía oculto: los controles de la herramienta ya escuchan desde el primer turno. */
-export function armarLoVisual(): void {
+/**
+ * El estadio, todavía oculto, y después la vitrina, la ficha y la herramienta por momentos (#626): mover las piezas de siempre a su
+ * lugar. Los controles de la herramienta ya escuchan desde el primer turno. Va todo junto: el estadio solo no pesa nada, y en un turno
+ * aparte el navegador volvía a acomodar la página una vez más.
+ */
+export function armarLaMesa(): void {
   iniciarControlesDelEstadio();
   iniciarLogoEnElEstadio();
-}
-
-/**
- * La vitrina, la ficha y la herramienta por momentos (#626): mover las piezas de siempre a su lugar. Va en la última
- * etapa porque con la pantalla del mundo la mesa todavía no se ve (el mundo espera a que esté armada), y en la mesa sin
- * mundo se sigue armando en el primer turno, como siempre.
- */
-export function armarLosMomentos(): void {
   conectarVitrina({ elegir: elegirJuegoSinMas, poner: setGame, alSellar: queHariaElSello, soltar: soltarElElegido });
   iniciarFicha();
   ponerPaginaDeLaMesa({ cuenta: currentSession, otraRed: billeteraEnOtraRed, guardar: guardarBorrador });
