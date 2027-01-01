@@ -72,6 +72,15 @@ Cada muñeco es alguien de la lista, el mismo que tiene en la lista y en el resu
 
 El dulce de quien no entra en la pantalla vuela hacia la sala. Si es de las últimas personas, entra corriendo.
 
+**En una pantalla parada, quien ya tiene su dulce le deja el lugar a quien espera.** En las gradas entran dieciocho. Quien ataja el suyo lo abraza un momento, baja de un salto por encima de las filas de adelante y se va corriendo con él por su costado. Recién entonces, por ese mismo lado, entra corriendo quien sigue en la lista (`siguienteEspera`) y salta a su lugar. Nadie desaparece ni aparece adentro de la pantalla, y la cantidad de gente no cambia.
+
+- Se van juntas hasta tres de un mismo costado, y esperan lo que haga falta para no tocarse entre ellas, ni a quien pasa el palo, ni a quien está en su lugar (`relevosDe`).
+- Cada relevo se decide a su hora y con lo que se sabía a esa hora. Si baja la calidad, se pierde la placa de video o la pantalla gira y vuelve, están las mismas personas en los mismos lugares.
+- Cerca del final ya no empieza ninguno, así quien entra llega a su lugar antes de que se abra la piñata (`hayTiempoDeRelevo`).
+- Quien entra sale de la lista, nunca del resultado.
+
+Lo comprueban `pinata-ronda.test.ts`, con todos los lugares, y `pinata-3d-baja.test.ts`, cuadro por cuadro. En una pantalla ancha entran casi todas y no hace falta.
+
 **Cuánta gente entra se decide al empezar.** Si la calidad baja a mitad del juego, siguen las mismas personas, en su lugar y con su ropa, dibujadas con menos detalle. También si se pierde la placa de video y la vista se arma otra vez. Solo al girar la pantalla entra otra cantidad, la de esa forma, y al volver están las del principio. Lo comprueba `pinata-3d-baja.test.ts`.
 
 **Bajar la calidad alivia de verdad, aunque sigan todas.** Con 60 personas, en la calidad baja y en la mínima el patio pide cerca de una vez y media lo que pedía cuando se quedaban 20 o 12, en triángulos y en procesador. En el festejo, que es corto, el procesador hace cerca del doble, y en la mínima, dos veces y media: ahí se ve a todas echar mistura. Sale de lo que no se nota:
@@ -83,7 +92,7 @@ El dulce de quien no entra en la pantalla vuela hacia la sala. Si es de las últ
 
 **Las versiones simples no demoran el arranque.** El primer cuadro arma solo lo que se ve. Lo que haría falta si la calidad baja se moldea después, de a una pieza por cuadro, y cuando baja no queda nada que moldear. Si baja antes, lo que falta se hace en ese momento.
 
-**Los nombres** los lleva quien espera: al pie de la fila de adelante y sobre la cabeza de la de la banca, en zigzag, y entran dieciocho con su apellido en una pantalla de 1366. Con más gente, la banca y los de atrás lo llevan recién cuando atajan. En una pantalla parada, hasta quince van en tres columnas sobre el piso vacío. Quien ataja lo conserva 1,25 s más, y su ficha pierde el color: un nombre blanco es siempre de alguien que sigue. Con la piñata abierta, quien ya es de oro lleva siempre el suyo, y también las demás del frente si entre todas no pasan de diez (cuatro en una pantalla parada, donde quien está adelante lo lleva a los pies).
+**Los nombres** los lleva quien espera: al pie de la fila de adelante y sobre la cabeza de la de la banca, en zigzag, y entran dieciocho con su apellido en una pantalla de 1366. Con más gente, la banca y los de atrás lo llevan recién cuando atajan. En una pantalla parada, hasta quince van en tres columnas sobre el piso vacío. Con más, el piso queda libre hasta que alguien ataja su dulce. Desde ahí lleva los nombres de quienes esperan y no entran en las gradas, en el orden en que les toca entrar, en los renglones que haya debajo de los pies de la gente y nunca más de cinco: no tapan a nadie ni a la piñata. Cada nombre se queda quieto en su lugar hasta que su persona entra o ataja, y ahí va otro (`lugaresDelPiso`). Quien ataja lo conserva 1,25 s más, y su ficha pierde el color: un nombre blanco es siempre de alguien que sigue. Con la piñata abierta, quien ya es de oro lleva siempre el suyo, y también las demás del frente si entre todas no pasan de diez (cuatro en una pantalla parada, donde quien está adelante lo lleva a los pies).
 
 **Quien pega** sale de los nombres de la lista. Cada vez que le cae su dulce, sigue otra persona, elegida con la misma cuenta (`quienPega`, en `pinata-plan.ts`), que mira solo quiénes faltan y cómo se llaman, que es lo que todos ven. Por eso antes de cada palo quien pega gana tan seguido como cualquiera de las demás que faltan, y quien da el que abre la piñata todavía sigue en juego. Lo comprueban `pinata-plan.test.ts`, con miles de rondas, y la señal `quien-pega` del auditor de delatores. Hasta el 24 de diciembre de 2026 pegaba siempre la misma persona y su dulce era el último: a la vista de todos, y casi seguro que no ganaba.
 

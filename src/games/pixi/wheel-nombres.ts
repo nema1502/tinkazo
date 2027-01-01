@@ -136,11 +136,13 @@ export interface Encendido {
   p: Cabeza;
   ancho: number;
   renglones: number;
+  /** Lo que mide sin angostar, si va angostado para no pisar al de al lado. Encendido, va entero cuando entra. */
+  entero?: number;
 }
 /** Dónde va cada nombre encendido, con la caja de su placa, y cuánto más grande que los demás. */
 export interface NombresEncendidos {
   crece: number;
-  cajas: (Caja & { x: number; y: number })[];
+  cajas: (Caja & { x: number; y: number; entero?: boolean })[];
 }
 /**
  * Los nombres de quienes tienen la luz: hasta `pide` veces más grandes, todos iguales, y nunca menos que los demás. Crecen lo que entra sin que
@@ -152,13 +154,23 @@ export function nombresEncendidos(quienes: readonly Encendido[], gente: readonly
   // De los ojos a la boca de los demás. `frente`: dónde empiezan los de quien está justo adelante, debajo del nombre.
   const deLosDemas = quienes.map(({ p }) => gente.filter((b) => b.x !== p.x || b.y !== p.y).map((b): Caja => ({ ...caraDe(b), y0: b.y + OJOS * b.alto + ROZA * letra })));
   const frente = quienes.map(({ p, ancho }, i) => Math.min(...(deLosDemas[i] as Caja[]).filter((c) => c.y0 > p.y + PERA * p.alto && c.x0 < p.x + ancho / 2 && c.x1 > p.x - ancho / 2).map((c) => c.y0)));
-  const con = (crece: number, aire: number): NombresEncendidos["cajas"] => quienes.map(({ p, ancho, renglones }, i) => {
+  const una = ({ p, renglones }: Encendido, ancho: number, i: number, crece: number, aire: number): NombresEncendidos["cajas"][number] => {
     const medio = Math.min((ancho * crece) / 2 + aire, sw / 2), x = Math.max(medio, Math.min(sw - medio, p.x)), va = grandeEnSuBaranda(p, letra * crece, renglones, frente[i]);
     return { x, x0: x - medio, x1: x + medio, ...va };
-  });
-  const entran = (cajas: NombresEncendidos["cajas"]): boolean => cajas.every((a, i) => !(deLosDemas[i] as Caja[]).some((c) => a.y1 > c.y0 + 1e-6 && chocan(a, c)) && !cajas.some((b, j) => j > i && chocan(a, b)));
+  };
+  const con = (crece: number, aire: number): NombresEncendidos["cajas"] => quienes.map((q, i) => una(q, q.ancho, i, crece, aire));
+  const tapa = (a: Caja, i: number): boolean => (deLosDemas[i] as Caja[]).some((c) => a.y1 > c.y0 + 1e-6 && chocan(a, c)), entran = (cajas: NombresEncendidos["cajas"]): boolean => cajas.every((a, i) => !tapa(a, i) && !cajas.some((b, j) => j > i && chocan(a, b)));
+  /** Los demás ya están apagados y pueden quedar abajo: a quien va angostado se le devuelve su ancho, si no pisa a otra encendida ni le tapa la cara a nadie. */
+  const sinAngostar = (crece: number, cajas: NombresEncendidos["cajas"], aire: number): NombresEncendidos => {
+    quienes.forEach((q, i) => {
+      if (!q.entero || q.entero <= q.ancho || q.entero * crece + 2 * aire > sw) return;
+      const a = una(q, q.entero, i, crece, aire);
+      if (!tapa(a, i) && !cajas.some((b, j) => j !== i && chocan(a, b))) cajas[i] = { ...a, entero: true };
+    });
+    return { crece, cajas };
+  };
   let cajas = con(pide, o.aire);
-  if (entran(cajas)) return { crece: pide, cajas };
+  if (entran(cajas)) return sinAngostar(pide, cajas, o.aire);
   // Lo más grande que entra, entre el tamaño de siempre y el que se pide.
   let [si, no] = [1, pide];
   for (let k = 0; k < 12; k++) {
@@ -167,7 +179,7 @@ export function nombresEncendidos(quienes: readonly Encendido[], gente: readonly
     else no = m;
   }
   cajas = con(si, o.aire);
-  return { crece: si, cajas: si > 1 || entran(cajas) ? cajas : con(1, 0) };
+  return si > 1 || entran(cajas) ? sinAngostar(si, cajas, o.aire) : sinAngostar(1, con(1, 0), 0);
 }
 
 const chocan = (a: Caja, b: Caja): boolean => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
@@ -182,6 +194,10 @@ export const seVeSuNombre = (desdeLaTraba: number): number => (desdeLaTraba <= 0
 
 /** Cuánto más grande va el nombre de quien tiene la luz, y el de quien se quedó con ella, si entra (`nombresEncendidos`). */
 export const CON_LUZ = 1.35, SE_QUEDO = 1.7;
+/** Hasta cuántos gajos por segundo real la flecha pasa lo bastante despacio para nombrar a quien señala: cada gajo dura al menos 0,4 s, lo mismo que `NOMBRA_BAJO_DE` en `wheel-beats.ts`. */
+export const SE_NOMBRA_BAJO_DE = 2.5;
+/** Si a `w` gajos por segundo real la flecha ya señala a alguien el tiempo suficiente para leer su nombre. */
+export const seNombraAlQueSenala = (w: number): boolean => w <= SE_NOMBRA_BAJO_DE;
 /** Cuánto se ven los nombres de los demás mientras la luz está en alguien. */
 export const SIN_LUZ = 0.62;
 /**
