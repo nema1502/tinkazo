@@ -2,31 +2,35 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { totalConEnvios } from "./campana/comision";
 import { cuentaDePrueba } from "./campana/cuentas-de-prueba";
-import { comisionTexto, conLaComision } from "./comision-texto";
+import { MAXIMO_HASTA_EL_SORTEO_MS } from "./campana/crear/horas";
+import { TEXTOS_CREAR_CAMPANA } from "./campana/textos-crear";
+import { comisionTexto, conLaComision, premiosDelEjemplo } from "./comision-texto";
 import { pintarLaComision } from "./plata-de-la-pagina";
 import { T, onLangChange, setLang } from "./i18n";
 
 /**
- * Lo que cobra Tinkazo a una campaña de empresa, dicho en las páginas públicas: los números salen de la configuración del
- * build, y sin ella las páginas traen su bloque en un molde cerrado y no dicen nada. Las páginas se cargan tal como están
- * escritas, sin red.
+ * Lo que paga una empresa, dicho en las páginas públicas: los números salen de la configuración del build, y sin ella las páginas traen su
+ * bloque en un molde cerrado y no dicen nada. Las páginas se cargan tal como están escritas, sin red. Que el ejemplo sea lo que exige la sala
+ * lo mira `sala/activar-ejemplo-de-precios.test.ts`.
  */
 
 const CONFIGURADA = {
-  VITE_COMISION_PB: "200",
-  VITE_COMISION_MINIMO: "1.50",
+  VITE_EVENTO_EMPRESA_PRECIO: "6.99",
+  VITE_EVENTO_EMPRESA_PERSONAS: "250",
+  VITE_EVENTO_EMPRESA_BS: "80",
   VITE_COMISION_CUENTA: cuentaDePrueba(2),
   VITE_RETIRO_COSTO: "0.50",
+  VITE_PREMIO_COSTO: "1.99",
   VITE_RETIRO_CUENTA: cuentaDePrueba(1),
 };
+const DURO = String.fromCharCode(0xa0);
 
 const leer = (f: string): string => readFileSync(resolve(process.cwd(), f), "utf8");
 const cuerpo = (f: string): string => /<body>([\s\S]*)<\/body>/.exec(leer(f))?.[1]?.replace(/<script[\s\S]*?<\/script>/g, "") ?? "";
 const dicho = (el: Element | null): string => (el?.textContent ?? "").replace(/\s+/g, " ").trim();
-
-/** Los números de la configuración de siempre, a mano, para las pruebas de los moldes. */
-const NUMEROS = { p: "2 %", m: "1,50", c: "0,50", r: "120", n: "3", u: "40", e: "123,90" };
+const MARCADOR = /\{[a-z]+\}/;
 
 let prendida = false;
 beforeAll(() => {
@@ -34,10 +38,8 @@ beforeAll(() => {
 });
 beforeEach(() => {
   prendida = false;
-  // Sin la comisión configurada, aunque la máquina que corre las pruebas tenga las variables en su `.env.local`.
-  vi.stubEnv("VITE_COMISION_PB", "");
-  vi.stubEnv("VITE_COMISION_MINIMO", "");
-  vi.stubEnv("VITE_COMISION_CUENTA", "");
+  // Sin el cobro configurado, aunque la máquina que corre las pruebas tenga las variables en su `.env.local`.
+  for (const k of Object.keys(CONFIGURADA)) vi.stubEnv(k, "");
   setLang("es");
 });
 afterEach(() => {
@@ -46,224 +48,190 @@ afterEach(() => {
 });
 
 describe("los números", () => {
-  it("sin configuración no se dice nada, en los dos idiomas", () => {
-    expect(comisionTexto("es", {})).toBeNull();
-    expect(comisionTexto("en", {})).toBeNull();
-  });
-
-  it("con la configuración, en español: 2 %, 1,50, 0,50 de envío y 123,90 para repartir 120 en 3 premios de 40", () => {
-    expect(comisionTexto("es", CONFIGURADA)).toEqual({ p: "2\u00a0%", m: "1,50", c: "0,50", r: "120", n: "3", u: "40", e: "123,90" });
-  });
-
-  it("en español el número y el signo van con un espacio que no se parte, para que el signo no quede solo en otro renglón", () => {
-    const p = comisionTexto("es", CONFIGURADA)?.p ?? "";
-    expect(p).toBe("2\u00a0%");
-    expect(p).not.toMatch(/ /);
-    expect(comisionTexto("es", { ...CONFIGURADA, VITE_COMISION_PB: "250" })?.p).toBe("2,5\u00a0%");
-    // Y al pintarla queda igual en el texto, también el del número grande.
-    document.body.innerHTML = `<template data-con-comision><div data-comision><p data-i="prCardPercentage">{p}</p><p data-i="prComision">x</p></div></template>`;
-    pintarLaComision(document, comisionTexto("es", CONFIGURADA));
-    expect(document.querySelector('[data-i="prCardPercentage"]')?.textContent).toBe("2\u00a0%");
-    expect(document.querySelector('[data-i="prComision"]')?.textContent).toContain("paga a Tinkazo 2\u00a0% del total");
-  });
-
-  it("con la configuración, en inglés: 2%, 1.50, 0.50 de envío y 123.90", () => {
-    expect(comisionTexto("en", CONFIGURADA)).toEqual({ p: "2%", m: "1.50", c: "0.50", r: "120", n: "3", u: "40", e: "123.90" });
-  });
-
-  it("con otro porcentaje y otro mínimo, otros números", () => {
-    const c = comisionTexto("es", { ...CONFIGURADA, VITE_COMISION_PB: "250", VITE_COMISION_MINIMO: "2" });
-    expect(c).toEqual({ p: "2,5\u00a0%", m: "2,00", c: "0,50", r: "120", n: "3", u: "40", e: "124,50" });
-  });
-
-  it("con una variable de menos no se dice nada", () => {
-    expect(comisionTexto("es", { ...CONFIGURADA, VITE_COMISION_CUENTA: "" })).toBeNull();
-  });
-
-  it("sin pasarle el entorno, lee el del sitio, que está vacío", () => {
+  it("sin configuración, o con una variable de menos, no se dice nada", () => {
+    for (const env of [{}, { ...CONFIGURADA, VITE_COMISION_CUENTA: "" }, { ...CONFIGURADA, VITE_EVENTO_EMPRESA_PRECIO: "" }]) for (const l of ["es", "en"] as const) expect(comisionTexto(l, env)).toBeNull();
     expect(comisionTexto("es")).toBeNull();
   });
 
-  it("cambia cada marcador del texto por su número", () => {
-    expect(conLaComision("{p} de todo, mínimo {m}, envío {c}, {r} en {n} de {u}, ejemplo {e}, otra vez {p}", NUMEROS)).toBe(
-      "2 % de todo, mínimo 1,50, envío 0,50, 120 en 3 de 40, ejemplo 123,90, otra vez 2 %",
-    );
+  it("salen de la configuración, con coma en español y punto en inglés", () => {
+    expect(comisionTexto("es", CONFIGURADA)).toEqual({ p: "6,99", b: ` o Bs${DURO}80`, bs: `O Bs${DURO}80 si nos escribís. `, x: " Por ahora se paga en dólares digitales. Para pagar en bolivianos, escribinos.", q: "250", t: "10", d: "8", c: "1,99", n: "3", u: "20", e: "72,96", h: "7", o: "12", v: "7" });
+    expect(comisionTexto("en", CONFIGURADA)).toMatchObject({ p: "6.99", b: ` or Bs${DURO}80`, bs: `Or Bs${DURO}80 if you write to us. `, x: " For now you pay in digital dollars. To pay in bolivianos, write to us.", c: "1.99", e: "72.96" });
+  });
+
+  it("con otros números dicen otros, y sin los bolivianos no queda nada en su lugar", () => {
+    const c = comisionTexto("es", { ...CONFIGURADA, VITE_EVENTO_EMPRESA_PRECIO: "8.50", VITE_EVENTO_EMPRESA_PERSONAS: "100", VITE_EVENTO_EMPRESA_BS: "", VITE_PREMIO_COSTO: "" });
+    expect(c).toMatchObject({ p: "8,50", q: "100", b: "", bs: "", x: "", c: "0,50", e: "70,00" });
+    expect(totalConEnvios(premiosDelEjemplo(), 85_000_000n, 5_000_000n)).toBe(700_000_000n);
+  });
+
+  it("las horas en que se anota la gente son las que deja el armador", () => {
+    expect(comisionTexto("es", CONFIGURADA)?.o).toBe(String(MAXIMO_HASTA_EL_SORTEO_MS / 3_600_000));
   });
 });
 
 describe("los moldes de una página", () => {
+  const NUMEROS = comisionTexto("es", CONFIGURADA);
   const molde = (): string =>
-    `<template data-con-comision><section data-comision><h2 data-i="x">Cuánto</h2><p data-i="y">Paga {p}, mínimo {m}, carga {e}.</p></section></template>` +
+    `<template data-con-comision><section data-comision><h2 data-i="x">Cuánto</h2><p data-i="y">Organizar cuesta {p}{b}, y da {e}.</p></section></template>` +
     `<p data-i="z">Afuera {p} queda como está.</p>`;
 
-  it("con la comisión abre el molde y cambia los marcadores en cada texto del bloque", () => {
-    document.body.innerHTML = molde();
-    pintarLaComision(document, NUMEROS);
-    expect(document.querySelector("template")).toBeNull();
-    expect(document.querySelector('[data-i="y"]')?.textContent).toBe("Paga 2 %, mínimo 1,50, carga 123,90.");
-  });
-
-  it("no toca los textos de afuera del bloque", () => {
-    document.body.innerHTML = molde();
-    pintarLaComision(document, NUMEROS);
-    expect(document.querySelector('[data-i="z"]')?.textContent).toBe("Afuera {p} queda como está.");
-  });
-
-  it("sin la comisión deja el molde cerrado y la página como estaba", () => {
-    document.body.innerHTML = molde();
-    const antes = document.body.innerHTML;
-    pintarLaComision(document, null);
-    expect(document.body.innerHTML).toBe(antes);
-    expect(document.querySelector("[data-comision]")).toBeNull();
-  });
-
-  it("sin pasarle los números usa los de la configuración, que está vacía, y no abre nada", () => {
-    document.body.innerHTML = molde();
-    pintarLaComision(document);
-    expect(document.querySelector("template[data-con-comision]")).not.toBeNull();
-  });
-
-  it("llamarla dos veces deja lo mismo", () => {
+  it("con el cobro abre el molde y cambia los marcadores en cada texto del bloque, y solo ahí, las veces que se llame", () => {
     document.body.innerHTML = molde();
     pintarLaComision(document, NUMEROS);
     const una = document.body.innerHTML;
     pintarLaComision(document, NUMEROS);
     expect(document.body.innerHTML).toBe(una);
+    expect(document.querySelector("template")).toBeNull();
+    expect(document.querySelector('[data-i="y"]')?.textContent).toBe(`Organizar cuesta 6,99 o Bs${DURO}80, y da 72,96.`);
+    expect(document.querySelector('[data-i="z"]')?.textContent).toBe("Afuera {p} queda como está.");
   });
 
-  it("un elemento con otra clave para cuando hay comisión pasa a usarla", () => {
-    document.body.innerHTML = `<p data-i="prNote" data-i-con-comision="prNoteComision">hoy</p>`;
+  it("sin el cobro deja el molde cerrado y la página como estaba", () => {
+    for (const nada of [null, undefined]) {
+      document.body.innerHTML = molde();
+      const antes = document.body.innerHTML;
+      pintarLaComision(document, nada);
+      expect(document.body.innerHTML).toBe(antes);
+    }
+  });
+
+  it("un texto con un enlace lleva sus números y el enlace", () => {
+    document.body.innerHTML = `<template data-con-comision><section data-comision><p data-i-html="tmComisionDevuelve">x</p></section></template>`;
     pintarLaComision(document, NUMEROS);
-    const p = document.querySelector("p");
-    expect(p?.dataset.i).toBe("prNoteComision");
-    expect(p?.textContent).toBe(T.es.prNoteComision);
+    expect(document.querySelector("p a")?.getAttribute("href")).toBe("mailto:hola@tinkazo.app");
+    expect(dicho(document.querySelector("p"))).toContain("dentro de los 7 días de pagar");
   });
 
-  it("sin la comisión ese elemento queda como estaba", () => {
+  it("un elemento con otra clave para cuando hay cobro pasa a usarla, con el precio", () => {
     document.body.innerHTML = `<p data-i="prNote" data-i-con-comision="prNoteComision">hoy</p>`;
     pintarLaComision(document, null);
-    expect(document.querySelector("p")?.dataset.i).toBe("prNote");
     expect(document.querySelector("p")?.textContent).toBe("hoy");
+    pintarLaComision(document, NUMEROS);
+    expect(document.querySelector("p")?.dataset.i).toBe("prNoteComision");
+    expect(document.querySelector("p")?.textContent).toContain("Si tu gente se anota sola, con un QR y tu marca, pagás US$ 6,99.");
   });
 });
 
 describe.each([
-  { pagina: "terminos.html", texto: "tmComisionB", moldes: [["tmComisionT", "tmComisionB"]] },
-  // En precios, la tarjeta de la campaña (el porcentaje, una línea y el enlace a armarla) y, debajo, el detalle con su título.
+  { pagina: "terminos.html", texto: "tmComisionB", moldes: [["tmComisionT", "tmComisionB", "tmComisionDevuelve"]] },
   {
     pagina: "precios.html",
     texto: "prComision",
     moldes: [
-      ["prCardCompany", "prCardPercentage", "prCardCompanyLine", "prComisionLink"],
-      ["prComisionT", "prComision"],
+      ["prCardCompany", "prCardCompanyPrice", "prCardCompanyLine", "prComisionLink"],
+      ["prComisionT", "prComision", "prComisionAntes", "prComisionEscribir"],
     ],
   },
 ])("$pagina", ({ pagina, texto, moldes }) => {
-  const montar = (): void => {
-    document.body.innerHTML = cuerpo(pagina);
-  };
+  const montar = (): void => void (document.body.innerHTML = cuerpo(pagina));
+  const claves = (m: HTMLTemplateElement): (string | undefined)[] => [...m.content.querySelectorAll<HTMLElement>("[data-i], [data-i-html]")].map((el) => el.dataset.i ?? el.dataset.iHtml);
 
-  it("trae sus moldes de la comisión, cada uno con sus claves en orden", () => {
+  it("trae sus moldes, con el texto en español del diccionario y ningún número escrito", () => {
     montar();
     const encontrados = [...document.querySelectorAll<HTMLTemplateElement>("template[data-con-comision]")];
-    expect(encontrados.map((m) => [...m.content.querySelectorAll<HTMLElement>("[data-i]")].map((el) => el.dataset.i))).toEqual(moldes);
-  });
-
-  it("el molde trae el texto en español del diccionario, con marcadores y sin el porcentaje ni el mínimo escritos", () => {
-    montar();
-    const moldes = [...document.querySelectorAll<HTMLTemplateElement>("template[data-con-comision]")];
-    const el = moldes.map((m) => m.content.querySelector(`[data-i="${texto}"]`)).find((e) => e !== null) ?? null;
-    expect(dicho(el)).toBe(T.es[texto]);
-    expect(T.es[texto]).toContain("{p}");
-    expect(T.es[texto]).toContain("{m}");
-    expect(String(T.es[texto])).not.toMatch(/%|\d[,.]\d/);
-  });
-
-  it("sin la comisión configurada la página no dice nada de ella", () => {
-    montar();
-    setLang("es");
-    expect(document.querySelector("[data-comision]")).toBeNull();
-    expect(document.body.textContent).not.toMatch(/\{[pmcrnue]\}/);
-  });
-
-  it("con la comisión, en español, dice 2 %, 1,50 y no deja marcadores", () => {
-    montar();
-    prendida = true;
-    setLang("en");
-    setLang("es");
-    const bloque = document.querySelector("[data-comision]");
-    expect(bloque).not.toBeNull();
-    expect(dicho(bloque)).toContain("2 %");
-    expect(dicho(bloque)).toContain("1,50");
-    expect(dicho(bloque)).not.toMatch(/\{[pmcrnue]\}/);
-  });
-
-  it("con la comisión, en inglés, dice 2%, 1.50 y no deja marcadores", () => {
-    montar();
-    prendida = true;
-    setLang("en");
-    const bloque = document.querySelector("[data-comision]");
-    expect(dicho(bloque)).toContain("2%");
-    expect(dicho(bloque)).toContain("1.50");
-    expect(dicho(bloque)).not.toMatch(/\{[pmcrnue]\}/);
-  });
-
-  it("vuelve a pintar tras cambiar de idioma", () => {
-    montar();
-    prendida = true;
-    setLang("es");
-    expect(dicho(document.querySelector(`[data-i="${texto}"]`))).toContain("2 %");
-    setLang("en");
-    expect(dicho(document.querySelector(`[data-i="${texto}"]`))).toContain("2%");
-    setLang("es");
-    expect(dicho(document.querySelector(`[data-i="${texto}"]`))).toContain("2 %");
-  });
-});
-
-describe("la página de precios y la respuesta de hoy", () => {
-  it("la nota de arriba pasa al texto con la comisión y dice que las campañas pagan un porcentaje", () => {
-    document.body.innerHTML = cuerpo("precios.html");
-    prendida = true;
-    setLang("en");
-    setLang("es");
-    const nota = document.querySelector<HTMLElement>(".lead");
-    expect(nota?.dataset.i).toBe("prNoteComision");
-    expect(dicho(nota)).toBe(T.es.prNoteComision);
-  });
-
-  it("sin la comisión la nota de arriba queda como está", () => {
-    document.body.innerHTML = cuerpo("precios.html");
-    setLang("es");
-    expect(document.querySelector<HTMLElement>(".lead")?.dataset.i).toBe("prNote");
-  });
-});
-
-describe("los textos nuevos", () => {
-  const CLAVES = ["prComisionT", "prComision", "prNoteComision", "prCardCompanyLine", "tmComisionT", "tmComisionB"];
-
-  it("están en los dos idiomas", () => {
-    for (const k of CLAVES) {
-      expect(typeof T.es[k], `es.${k}`).toBe("string");
-      expect(typeof T.en[k], `en.${k}`).toBe("string");
-    }
-  });
-
-  it("llevan los mismos marcadores en los dos idiomas", () => {
-    const marcadores = (t: unknown): string[] => [...String(t).matchAll(/\{[a-z]\}/g)].map((m) => m[0]).sort();
-    for (const k of CLAVES) expect(marcadores(T.en[k]), k).toEqual(marcadores(T.es[k]));
-  });
-
-  it("sin punto y coma, comillas, raya larga, punto medio ni exclamaciones, y sin palabras de azar", () => {
-    for (const idioma of ["es", "en"] as const) {
-      for (const k of CLAVES) {
-        const t = String(T[idioma][k]);
-        expect(t, `${idioma}.${k}`).not.toMatch(/[;«»"“”—–·¡!]/u);
-        expect(t, `${idioma}.${k}`).not.toMatch(/\b(?:rifa|loter[ií]a|boleto|ticket|apuesta|raffle|lottery|bet|fee)\b/iu);
+    expect(encontrados.map(claves)).toEqual(moldes);
+    for (const m of encontrados) {
+      for (const el of m.content.querySelectorAll<HTMLElement>("[data-i], [data-i-html]")) {
+        const clave = el.dataset.i ?? el.dataset.iHtml ?? "";
+        const suelto = document.createElement("p");
+        suelto.innerHTML = String(T.es[clave]);
+        expect(dicho(el), clave).toBe(dicho(suelto));
+        expect(dicho(el), clave).not.toMatch(/\d/);
       }
     }
   });
 
-  it("el inglés no usa la palabra fee, que es la de la comisión de la red", () => {
-    for (const k of CLAVES) expect(String(T.en[k])).not.toMatch(/\bfees?\b/i);
+  it("sin el cobro configurado la página no dice nada de él", () => {
+    montar();
+    setLang("es");
+    expect(document.querySelector("[data-comision]")).toBeNull();
+    expect(document.body.textContent).not.toMatch(/6,99|\{[pqbe]\}/);
+  });
+
+  it("con el cobro dice los números en cada idioma, ida y vuelta, y no deja marcadores", () => {
+    montar();
+    prendida = true;
+    for (const l of ["es", "en", "es"] as const) {
+      setLang(l);
+      const todo = [...document.querySelectorAll("[data-comision]")].map(dicho).join(" ");
+      for (const n of l === "es" ? ["6,99", "o Bs 80", "250", "1,99"] : ["6.99", "or Bs 80", "250", "1.99"]) expect(todo, `${l} ${n}`).toContain(n);
+      expect(todo).not.toMatch(MARCADOR);
+      expect(dicho(document.querySelector(`[data-i="${texto}"]`))).toMatch(l === "es" ? /^Organizar un sorteo con tu marca cuesta/ : /^Organizing a draw with your brand costs/);
+    }
+  });
+});
+
+describe("los textos", () => {
+  const CLAVES = ["prCardCompany", "prCardCompanyPrice", "prCardCompanyLine", "prComisionT", "prComision", "prComisionAntes", "prComisionEscribir", "prNoteComision", "tmComisionT", "tmComisionB", "tmComisionDevuelve"];
+
+  it("están en los dos idiomas, con los mismos marcadores", () => {
+    const marcadores = (t: unknown): string[] => [...String(t).matchAll(/\{[a-z]+\}/g)].map((m) => m[0]).sort();
+    for (const k of CLAVES) {
+      expect(typeof T.es[k], `es.${k}`).toBe("string");
+      expect(marcadores(T.en[k]), k).toEqual(marcadores(T.es[k]));
+    }
+  });
+
+  it("se escriben como el resto: sin signos que no van, sin palabras de azar y el inglés en ASCII", () => {
+    for (const l of ["es", "en"] as const) {
+      for (const k of CLAVES) {
+        const t = conLaComision(String(T[l][k]).replace(/<[^>]*>/g, ""), comisionTexto(l, CONFIGURADA)!);
+        expect(t, `${l}.${k}`).not.toMatch(/[;«»"“”—–·¡!]/u);
+        expect(t, `${l}.${k}`).not.toMatch(/\b(?:rifa|loter[ií]a|boleto|ticket|apuesta|raffle|lottery|bet|fees?)\b/iu);
+        if (l === "en") expect(t.replaceAll(DURO, " "), k).toMatch(/^[\x20-\x7e]+$/);
+      }
+    }
+  });
+
+  it("el precio es de quien organiza, y dice que participar y comprobar es gratis", () => {
+    for (const k of ["prComision", "tmComisionB"]) {
+      expect(T.es[k], k).toMatch(/Organizar un sorteo con tu marca cuesta/);
+      expect(T.en[k], k).toMatch(/Organizing a draw with your brand costs/);
+    }
+    // Donde no está el detalle al lado se dice qué se cobra: que la gente se anote sola. Girar la ruleta con tu logo y tu lista no paga.
+    expect(T.es.prNoteComision).toMatch(/Si tu gente se anota sola, con un QR y tu marca, pagás US\$ \{p\}\./);
+    expect(T.en.prNoteComision).toMatch(/If people sign up on their own, with a QR code and your brand, you pay US\$ \{p\}\./);
+    expect(T.es.prNoteComision).toMatch(/Participar y comprobar es gratis, siempre/);
+  });
+
+  it("cada lugar que dice el precio en bolivianos dice también cómo se paga así, y sin ese precio no dice nada", () => {
+    const dicho = (l: "es" | "en", k: string, bolivianos: string): string => conLaComision(String(T[l][k]), comisionTexto(l, { ...CONFIGURADA, VITE_EVENTO_EMPRESA_BS: bolivianos })!).replaceAll(DURO, " ");
+    expect(dicho("es", "prCardCompanyLine", "80")).toBe("O Bs 80 si nos escribís. Siempre lo mismo, hasta 250 personas.");
+    expect(dicho("en", "prCardCompanyLine", "80")).toBe("Or Bs 80 if you write to us. Always the same, up to 250 people.");
+    expect(dicho("es", "tmComisionB", "80")).toMatch(/o Bs 80.*se paga en dólares digitales\. Para pagar en bolivianos, escribinos\. Incluye/);
+    expect(dicho("en", "tmComisionB", "80")).toMatch(/or Bs 80.*you pay in digital dollars\. To pay in bolivianos, write to us\. It includes/);
+    for (const l of ["es", "en"] as const) for (const k of ["prCardCompanyLine", "tmComisionB"]) expect(dicho(l, k, ""), k).not.toMatch(/Bs|bolivianos| {2}/);
+  });
+
+  it("donde se dice que se devuelve, se dice el plazo, los Términos dicen a quién pedirlo, y cambiar el día no tiene plazo", () => {
+    for (const l of ["es", "en"] as const) {
+      for (const t of [T[l].prComision, T[l].tmComisionDevuelve, TEXTOS_CREAR_CAMPANA[l].ccAntesDePagar]) expect(String(t)).toMatch(/\{(?:v|dias)\} (?:días|days)/);
+      expect(String(T[l].tmComisionDevuelve)).toContain("hola@tinkazo.app");
+    }
+    expect(T.es.tmComisionDevuelve).toMatch(/te devolvemos entero el anterior, sin plazo, si no sellaste su lista/);
+    expect(T.en.tmComisionDevuelve).toMatch(/refund the earlier one in full, with no deadline, if you did not seal its list/);
+  });
+
+  it("el detalle dice qué se paga, que una lista propia con el logo no lo paga, y no repite la tarjeta", () => {
+    expect(T.es.prComision).toMatch(/tu gente se anota sola/);
+    expect(T.en.prComision).toMatch(/people sign up on their own/);
+    expect(T.es.prComisionAntes).toMatch(/^Sortear tu propia lista con tu logo no paga este precio\./);
+    expect(T.en.prComisionAntes).toMatch(/^Drawing from your own list with your logo does not carry this price\./);
+    for (const l of ["es", "en"] as const) expect(`${T[l].prComision} ${T[l].prComisionAntes}`).not.toMatch(/siempre lo mismo|always the same|es gratis|are free/);
+  });
+
+  it("lo que conviene saber antes de pagar va corto en Precios, y las condiciones en los Términos", () => {
+    expect(T.es.prComision).toMatch(/en una pantalla.*te devolvemos todo/);
+    expect(T.en.prComision).toMatch(/on a screen.*everything back/);
+    expect(T.es.tmComisionB).toMatch(/\{o\} horas antes del sorteo.*impreso o en Instagram todavía no sirve.*factura/);
+    expect(T.en.tmComisionB).toMatch(/\{o\} hours before the draw.*printed or on Instagram yet.*invoices/);
+    for (const l of ["es", "en"] as const) {
+      const C = comisionTexto(l, CONFIGURADA);
+      if (C === null) throw new Error("falta el cobro");
+      // En un celular entra de un vistazo: el detalle entero, con sus números, es corto, y el botón es una palabra o dos.
+      expect(conLaComision(`${T[l].prComision} ${T[l].prComisionAntes}`, C).length, l).toBeLessThan(500);
+      expect(String(T[l].prComisionEscribir).length, l).toBeLessThan(15);
+      expect(String(TEXTOS_CREAR_CAMPANA[l].ccAntesDePagar).length, l).toBeLessThan(80);
+    }
   });
 });

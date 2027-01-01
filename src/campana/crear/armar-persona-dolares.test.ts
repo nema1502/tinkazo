@@ -123,12 +123,12 @@ describe("el archivo de una campaña de personas con dólares", () => {
 describe("el paso del premio con el tope de dólares", () => {
   it("pide bajar de 8 cuando se le pasa el tope, y sin el tope no", () => {
     const nueve = lleno({ ganan: 9, monto: 5 });
-    expect(faltasDelPaso(nueve, 2, AHORA, automaticas(nueve), false, GANAN_MAXIMO_CON_ENVIO)).toEqual([
+    expect(faltasDelPaso(nueve, 2, AHORA, automaticas(nueve), GANAN_MAXIMO_CON_ENVIO)).toEqual([
       { paso: 2, clave: "ccFaltaGananDolares", donde: "ccp-ganan-menos" },
     ]);
     expect(faltasDelPaso(nueve, 2, AHORA, automaticas(nueve))).toEqual([]);
     const ocho = lleno({ ganan: GANAN_MAXIMO_CON_ENVIO, monto: 5 });
-    expect(faltasDelPaso(ocho, 2, AHORA, automaticas(ocho), false, GANAN_MAXIMO_CON_ENVIO)).toEqual([]);
+    expect(faltasDelPaso(ocho, 2, AHORA, automaticas(ocho), GANAN_MAXIMO_CON_ENVIO)).toEqual([]);
   });
 });
 

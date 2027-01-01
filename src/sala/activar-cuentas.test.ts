@@ -22,7 +22,7 @@ vi.mock("cloudflare:workers", async () => await import("./cloudflare-falso"));
  */
 const EVENTO = "casa-andina-k7p2";
 /** Sin la identidad de personas: una campaña de cuentas. */
-const DE_CUENTAS = { identidad: undefined };
+const DE_CUENTAS = { identidad: undefined, aforo: undefined };
 
 let m: MundoDeActivar;
 
@@ -173,7 +173,7 @@ describe("una campaña de cuentas en el Worker entero", () => {
   });
 
   it("no gasta el lugar del día: después, la misma cuenta activa cinco campañas de personas", async () => {
-    for (let i = 0; i < 3; i++) expect((await m.activar(pedido({ identidad: undefined, evento: `cuentas-${i}-k7p2` }))).status).toBe(409);
+    for (let i = 0; i < 3; i++) expect((await m.activar(pedido({ ...DE_CUENTAS, evento: `cuentas-${i}-k7p2` }))).status).toBe(409);
     for (let i = 0; i < 5; i++) {
       const evento = `personas-${i}-k7p2`;
       m.horizon.pagos = [m.pagoCompleto(evento)];
@@ -191,10 +191,11 @@ describe("una campaña de cuentas en el Worker entero", () => {
     expect(verificarFirma(c.texto, c.firma, LLAVE_AUTO_PUBLICA)).toBe(true);
   });
 
-  it("una de premio en mano sigue como estaba: sin el cobro del evento no se activa sola, con 400 forma", async () => {
-    const r = await m.activar(pedido({ premio_en_mano: { es: "Auriculares", en: "Headphones" }, premios: ["0", "0"] }));
-    expect(r.status).toBe(400);
-    expect(await r.json()).toEqual({ error: "forma", campo: "premio_en_mano" });
+  it("una de premio en mano se activa como una de personas con dólares, por el mismo precio", async () => {
+    const enMano = pedido({ premio_en_mano: { es: "Auriculares", en: "Headphones" }, premios: ["0", "0"] });
+    expect((await m.activar(enMano)).status).toBe(402);
+    m.horizon.pagos = [m.pagoCompleto(EVENTO)];
+    expect((await m.activar(enMano)).status).toBe(200);
   });
 });
 

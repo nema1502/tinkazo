@@ -128,9 +128,8 @@
  *
  *   GET    /v1/personas/estado             contesta 200 {"prendido","cliente"}: si las campañas de personas están prendidas y con qué identificador de
  *                                           Google (público). Sirve para comprobar antes de un evento que es el mismo que el del sitio.
- *                                           Con algún cobro del evento prendido (EVENTO_AL_PAGAR o EVENTO_CON_DOLARES) suma
- *                                           "evento": {"en_mano","con_dolares","chico","grande"}, los precios en stroops: el panel lo
- *                                           compara con su cuenta antes de cobrar. Apagados, el cuerpo es el de siempre.
+ *                                           Con la activación configurada suma "evento": {"precio","personas"}, lo que cuesta un sorteo de
+ *                                           empresa en stroops y hasta cuántas personas: el panel lo compara con su cuenta antes de cobrar.
  *
  * Las campañas de personas (anotarse sin billetera) nacen apagadas: hacen falta la variable DIFERIDA en "1" y un GOOGLE_CLIENT_ID.
  * Sin ellas, crear una campaña con "identidad": "persona" da 503 {"error":"personas-apagadas"} y el alta de una ya creada da lo
@@ -3205,7 +3204,7 @@ const rutas = {
       if (c.identidad === "persona" && !personasPrendido(env)) return json({ error: "personas-apagadas" }, 503, h);
       // Una campaña que firmó la activación automática pasó por el portero al pagarse. Si Tinkazo devolvió después la inscripción de su
       // evento, no se crea su sala (409 evento-devuelto). Solo se pregunta por una de cuentas o de personas con tamaño (la que paga la
-      // inscripción): con el cobro del evento apagado, una de personas sin tamaño no pregunta nada, y una de cuentas hace la consulta, que
+      // inscripción): una de personas sin tamaño no pregunta nada, y una de cuentas hace la consulta, que
       // falla abierta. La que firma Tinkazo a mano no se mira: es la salida cuando se vuelve al mismo día y hora a propósito. Si el portero
       // no contesta, contesta mal o no tiene la ruta, se crea como siempre.
       const firmaAuto = llavePublicaAuto(env);
@@ -3286,16 +3285,14 @@ const rutas = {
       const h = cors(origen, "GET, OPTIONS");
       if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: h });
       if (req.method !== "GET") return json({ error: "no-existe" }, 404, h);
-      // Con algún cobro del evento prendido suma `evento`, para que el panel compare con su cuenta antes de cobrar. Apagado, el
-      // cuerpo es el de siempre.
+      // Con el cobro prendido suma `evento`, para que el panel compare con su cuenta antes de cobrar. Una página de antes del precio fijo no
+      // entiende estos dos campos y entonces no ofrece pagar: nadie paga un precio que ya no es.
       const cobro = configDelEvento(env);
       const estado: Record<string, unknown> = { prendido: personasPrendido(env), cliente: clienteDeGoogle(env) };
       if (cobro !== null) {
         estado.evento = {
-          en_mano: cobro.enMano,
-          con_dolares: cobro.conDolares,
-          chico: cobro.precios[150].toString(),
-          grande: cobro.precios[300].toString(),
+          precio: cobro.precio.toString(),
+          personas: cobro.personas,
         };
       }
       return json(estado, 200, h);

@@ -26,16 +26,16 @@ const YA_NO_ES_CIERTO = [
 ];
 
 const DESCRIPCION = {
-  es: "Participar y comprobar es gratis, siempre. Quien organiza tiene sus primeros 3 sorteos oficiales gratis, y paga una comisión por premios en dólares digitales.",
-  en: "Taking part and checking a draw are always free. Organizers run their first 3 Live draws for free and pay a fee on campaigns with prizes in digital dollars.",
+  es: "Participar y comprobar es gratis, siempre. Quien organiza tiene sus primeros 3 sorteos oficiales gratis, y una empresa paga un precio fijo por sorteo.",
+  en: "Taking part and checking a draw are always free. Organizers run their first 3 Live draws for free, and a company pays one fixed price per draw.",
 };
 
-/** El costo del retiro y la comisión como están en producción (docs/operacion.md): retirar 0,50 y el 2 % con mínimo de 1,50. */
+/** El costo del retiro y lo que paga una empresa, como están en producción (docs/operacion.md). */
 const PRODUCCION = {
   VITE_RETIRO_COSTO: "0.50",
   VITE_RETIRO_CUENTA: "GDALL7OBL7A44KEXQJPQPKUFMS4A56UXWLTHNB3VIARSEJ65ILAZCFIT",
-  VITE_COMISION_PB: "200",
-  VITE_COMISION_MINIMO: "1.50",
+  VITE_EVENTO_EMPRESA_PRECIO: "6.99",
+  VITE_EVENTO_EMPRESA_PERSONAS: "250",
   VITE_COMISION_CUENTA: cuentaDePrueba(2),
 };
 
@@ -63,17 +63,17 @@ describe("lo que se cobra hoy, en precios y en la respuesta de cuánto cuesta", 
     for (const k of ["VITE_ALTA", "VITE_ALTA_PAGO", "VITE_VENTA_ABIERTA", "VITE_PATROCINIO_URL_MAINNET"]) vi.stubEnv(k, "");
     for (const [k, v] of Object.entries(PRODUCCION)) vi.stubEnv(k, v);
     const { T: deProduccion } = await import("./i18n");
-    // Es la respuesta que arma la configuración, con lo que paga una campaña con premios en dólares digitales.
-    expect({ es: deProduccion.es.faq3a, en: deProduccion.en.faq3a }).toEqual(textoDeLaPortadaConRetiro(5_000_000n, { pb: 200n, minimo: 15_000_000n }));
+    // Es la respuesta que arma la configuración, con lo que paga una empresa por su sorteo.
+    expect({ es: deProduccion.es.faq3a, en: deProduccion.en.faq3a }).toEqual(textoDeLaPortadaConRetiro(5_000_000n, 69_900_000n));
     for (const l of IDIOMAS) {
       const texto = String(deProduccion[l].faq3a);
       for (const frase of YA_NO_ES_CIERTO) expect(texto, `${l} ${frase.source}`).not.toMatch(frase);
     }
-    expect(String(deProduccion.es.faq3a)).toContain("2 % de los premios");
-    expect(String(deProduccion.en.faq3a)).toContain("2% of the prizes");
+    expect(String(deProduccion.es.faq3a)).toContain("Si tu gente se anota sola, con un QR y tu marca, pagás US$ 6,99");
+    expect(String(deProduccion.en.faq3a)).toContain("If people sign up on their own, with a QR code and your brand, you pay US$ 6.99");
   });
 
-  it("la descripción de precios dice que participar y comprobar es gratis, el regalo de quien organiza y que una campaña con premios en dólares paga", () => {
+  it("la descripción de precios dice que participar y comprobar es gratis, el regalo de quien organiza y que una empresa paga un precio fijo", () => {
     const meta = (atributo: string): string => new RegExp(`<meta ${atributo} content="([^"]*)"`).exec(precios)?.[1] ?? "";
     expect(meta('name="description"')).toBe(DESCRIPCION.es);
     expect(precios).toContain(`"description":"${DESCRIPCION.es}"`);
@@ -100,8 +100,8 @@ describe("lo que se cobra hoy, en precios y en la respuesta de cuánto cuesta", 
     expect(TEXTOS_MODO_OFICIAL.es.faq3a).toContain("Los precios están en la página Precios.");
     expect(TEXTOS_MODO_OFICIAL.en.faq3a).toContain("The prices are on the Pricing page.");
     // Con el verbo de quien organiza: el precio lo paga quien arma la campaña, nunca quien participa.
-    expect(String(TEXTOS_MODO_OFICIAL.es.faq3a)).toMatch(/Si organizás una campaña con premios en dólares digitales, pagás una comisión\./);
-    expect(String(TEXTOS_MODO_OFICIAL.en.faq3a)).toMatch(/If you run a campaign with prizes in digital dollars, you pay a fee\./);
+    expect(String(TEXTOS_MODO_OFICIAL.es.faq3a)).toMatch(/Si tu gente se anota sola, con un QR y tu marca, pagás un precio fijo\./);
+    expect(String(TEXTOS_MODO_OFICIAL.en.faq3a)).toMatch(/If people sign up on their own, with a QR code and your brand, you pay one fixed price\./);
     expect(T.es.faq3a).toBe(TEXTOS_SIN_COMISION.es.faq3a);
     expect(T.en.faq3a).toBe(TEXTOS_SIN_COMISION.en.faq3a);
     // Los montos salen de la configuración (costo-del-retiro-portada.ts): escritos a mano, un build sin comisión

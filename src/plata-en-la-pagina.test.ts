@@ -16,11 +16,10 @@ const ENV = {
   VITE_RETIRO_COSTO: "0.30",
   VITE_RETIRO_CUENTA: cuentaDePrueba(1),
   VITE_PREMIO_COSTO: "1.20",
-  VITE_COMISION_PB: "200",
-  VITE_COMISION_MINIMO: "1.50",
+  VITE_EVENTO_EMPRESA_PRECIO: "6.99",
+  VITE_EVENTO_EMPRESA_PERSONAS: "250",
   VITE_COMISION_CUENTA: cuentaDePrueba(2),
 };
-const EVENTO = { VITE_EVENTO_AL_PAGAR: "1", VITE_EVENTO_CON_DOLARES: "1", VITE_EVENTO_PRECIO_CHICO: "3", VITE_EVENTO_PRECIO_GRANDE: "5" };
 const PAGINAS = [
   ["precios.html", "prEnvio", "prRetiro"],
   ["terminos.html", "tmEnvioB", "tmRetiroB"],
@@ -28,7 +27,7 @@ const PAGINAS = [
 
 const leer = (f: string): string => readFileSync(resolve(f), "utf8");
 const dice = (clave: string): string => (document.querySelector(`[data-i="${clave}"]`)?.textContent ?? "").replace(/\s+/g, " ").trim();
-const conMarcador = (): string[] => [...document.querySelectorAll("main [data-i]")].map((e) => e.textContent ?? "").filter((t) => /\{(?:[a-z]|chico|grande)\}/.test(t));
+const conMarcador = (): string[] => [...document.querySelectorAll("main [data-i]")].map((e) => e.textContent ?? "").filter((t) => /\{[a-z]+\}/.test(t));
 
 /** La página armada, con los textos que trae en su HTML: con sus números, como los deja el armado, o con los marcadores del diccionario. */
 function abrir(archivo: string, textos: "con sus números" | "con marcadores", lang: "es" | "en", env: Record<string, string> = ENV): void {
@@ -70,7 +69,7 @@ beforeEach(() => {
   vi.resetModules();
   localStorage.clear();
   // Sin lo que pueda traer el entorno de quien corre las pruebas.
-  for (const k of [...Object.keys(ENV), ...Object.keys(EVENTO), "VITE_RETIRO_COSTO_ANTES"]) vi.stubEnv(k, "");
+  for (const k of [...Object.keys(ENV), "VITE_RETIRO_COSTO_ANTES"]) vi.stubEnv(k, "");
   // jsdom no tiene matchMedia: la página consulta movimiento reducido y hover (estilos-atencion.ts).
   vi.stubGlobal("matchMedia", (q: string) => ({ matches: false, media: q, addEventListener: () => undefined, removeEventListener: () => undefined }));
 });
@@ -143,18 +142,17 @@ describe.each(PAGINAS)("%s, con un marcador en sus textos", (archivo, envio, ret
   });
 });
 
-describe("con la inscripción de un evento", () => {
-  it("espera igual que lo demás, y al llegar va encima de la comisión, en los dos idiomas", async () => {
-    abrir("precios.html", "con marcadores", "en", { ...ENV, ...EVENTO });
+describe("lo que paga una empresa", () => {
+  it("espera igual que lo demás, y al llegar sale con sus números en los dos idiomas", async () => {
+    abrir("precios.html", "con marcadores", "en");
     const m = modulo("llega");
     const { setLang } = await cargar();
     expect(conMarcador()).toEqual([]);
     m.soltar();
-    await vi.waitFor(() => expect(dice("prEventoDolares")).toContain("you pay 3 digital dollars"));
-    expect(conMarcador()).toEqual([]);
+    await vi.waitFor(() => expect(dice("prComision")).toContain("costs US$ 6.99"));
     setLang("es");
-    expect(dice("prEventoDolares")).toContain("pagás 3 dólares digitales");
-    expect(dice("prCardCompanyLineEvento")).toContain("ponés 129,00");
+    expect(dice("prComision")).toContain("cuesta US$ 6,99");
+    expect(dice("prComision")).toContain("ponés 70,59 en total");
     expect(conMarcador()).toEqual([]);
   });
 });
@@ -173,7 +171,7 @@ describe("qué páginas lo piden", () => {
     expect(cargaLaPlata(document)).toBe(true);
   });
 
-  it.each(["retiro", "comision", "evento", "i-con-comision", "i-con-evento"])("alcanza con un solo bloque o un texto que cambia: %s", (cual) => {
+  it.each(["retiro", "comision", "i-con-comision"])("alcanza con un solo bloque o un texto que cambia: %s", (cual) => {
     document.body.innerHTML = '<section><p data-i="prTitle"></p></section>';
     expect(cargaLaPlata(document)).toBe(false);
     document.querySelector(cual.startsWith("i-") ? "p" : "section")?.setAttribute(`data-${cual}`, "");
@@ -193,7 +191,7 @@ describe("qué páginas lo piden", () => {
 
   it("nada de eso entra de una vez con pagina.ts: solo con import()", () => {
     const fuente = leer("src/pagina.ts");
-    for (const f of ["comision-texto", "costo-del-retiro", "costo-del-envio", "evento-texto", "plata-de-la-pagina"]) expect(fuente, f).not.toMatch(new RegExp(`^import\\b[^;]*"\\./${f}"`, "m"));
+    for (const f of ["comision-texto", "costo-del-retiro", "costo-del-envio", "plata-de-la-pagina"]) expect(fuente, f).not.toMatch(new RegExp(`^import\\b[^;]*"\\./${f}"`, "m"));
     // Lo único que `plata-en-la-pagina.ts` trae de ese módulo es su tipo.
     expect(leer("src/plata-en-la-pagina.ts")).toMatch(/^import type \{ pintarLaPlata \} from "\.\/plata-de-la-pagina";/m);
   });

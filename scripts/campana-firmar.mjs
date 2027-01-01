@@ -163,7 +163,7 @@ async function firmarArchivo(archivoLlave, archivoCampana) {
   firmadaFueraDelRepositorio(salida);
   const secretoHex = readFileSync(archivoLlave, "utf8").trim();
   const crudo = readFileSync(archivoCampana, "utf8");
-  const conComision = ["VITE_COMISION_PB", "VITE_COMISION_MINIMO", "VITE_COMISION_CUENTA"].every((v) => (process.env[v] ?? "").trim() !== "");
+  const conComision = ["VITE_EVENTO_EMPRESA_PRECIO", "VITE_EVENTO_EMPRESA_PERSONAS", "VITE_COMISION_CUENTA"].every((v) => (process.env[v] ?? "").trim() !== "");
   const firmada = firmarCampana(secretoHex, crudo, Date.now(), await cargarValidador(), { conComision });
   writeFileSync(salida, `${JSON.stringify(firmada, null, 2)}\n`, "utf8");
   const datos = JSON.parse(firmada.texto);

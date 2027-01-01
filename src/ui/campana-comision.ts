@@ -1,5 +1,5 @@
 import { hashesDePagos } from "../campana/comision-pagos";
-import { eventoDeLaCampana, servicioDeLaCampana, type CobroDelEvento } from "../campana/cobro-evento";
+import { eventoDeLaCampana, type CobroDelEvento } from "../campana/cobro-evento";
 import { enlaceDePago, notaDeLaComision, totalDePremios, umbralPagado } from "../campana/comision";
 import { costoQueSeDescuenta } from "../campana/comision-cuenta";
 import { type EstadoDeComision, type PorteroDeComision, RECHAZOS_QUE_SE_AGUANTAN, estadoDeComision, loQueSale } from "../campana/comision-panel";
@@ -7,6 +7,7 @@ import type { BusquedaDeComision, LecturaDeComision } from "../campana/comision-
 import { horaTexto, montoConCentavos } from "../campana/formato";
 import type { Campana } from "../campana/modelo";
 import { enviosDe } from "../campana/personas-dolares";
+import { HASTA_MS, esPagoDeAntes, umbralDeAntes } from "../campana/precio-de-antes";
 import type { Lang } from "../idioma";
 import type { ConfigDeComision } from "../stellar/comision-config";
 import { USDC_MAINNET } from "../stellar/pagos";
@@ -89,9 +90,8 @@ export interface DepsDeComision {
    */
   cuentaLista?: (alRevisar?: (revisando: boolean) => void) => Promise<"lista" | "paso" | "no">;
   /**
-   * El cobro del evento del sitio (`eventoDelBuild`), o `null` si está apagado. Con él, un borrador por activar de una campaña de
-   * personas que paga el evento suma su precio al servicio, en el mismo pago, y el premio en mano se cobra. Sin esto, el control
-   * es el de siempre.
+   * Lo que paga cada sorteo y hasta cuántas personas (`eventoDelBuild`), o `null` si no se cobra. Con él, un borrador por activar con
+   * premio en mano también paga. Sin esto, el premio en mano no se cobra.
    */
   evento?: () => CobroDelEvento | null;
 }
@@ -127,7 +127,7 @@ export interface ContextoDeComision {
   conBorrador?: () => boolean;
   /**
    * La campaña está por activar: el borrador sin archivo, y también mientras la sala firmada se crea y se abre. Solo así se cobra
-   * el evento: un archivo firmado se cobra exactamente como siempre. Sin esto, nada está por activar.
+   * una con premio en mano: un archivo firmado con premio en mano no paga nada. Sin esto, nada está por activar.
    */
   porActivar?: () => boolean;
 }
@@ -139,7 +139,7 @@ export interface ContextoDeComision {
 const montoTiene = (unidades: bigint, idioma: Lang): string => montoConCentavos(unidades, idioma, "abajo");
 const montoSale = (unidades: bigint, idioma: Lang): string => montoConCentavos(unidades, idioma, "arriba");
 
-/** `armar` lleva al armador a cambiar el tamaño o los premios, sin soltar el borrador: lo pagado sigue atado a su evento. */
+/** `armar` lleva al armador a cambiar los premios, sin soltar el borrador: lo pagado sigue atado a su evento. */
 export type AccionDeComision = "cargar" | "pagar" | "mirar" | "entrar" | "armar";
 
 /** Lo que se dibuja de un estado. `null` en una parte es lo de siempre. */
@@ -187,6 +187,11 @@ export interface ControlDeComision {
   llegado: () => bigint;
   /** La sala dice que el servicio de esta campaña ya está pagado, aunque la red ya no lo muestre. */
   darPorPagada: () => void;
+  /**
+   * ¿Esta campaña se pagó con el precio de antes? Lo dice el pago, no el texto: sirve también con el sorteo hecho y en otro aparato. `null` si
+   * no se pudo ver. Nunca lanza.
+   */
+  pagadaConElDeAntes: () => Promise<boolean | null>;
   /** Los hash de los pagos de esta campaña que mandó esta compu, para que la sala lea esas transacciones. */
   pagos: () => string[];
 }
@@ -263,14 +268,14 @@ export function crearControlDeComision(deps: DepsDeComision, ctx: ContextoDeComi
     }
   }
 
-  /** ¿Esta compu ya vio entrar el pago de este evento, con una comisión igual o mayor a la de ahora? */
-  function loPagado(evento: string, umbral: bigint): boolean {
+  /** Lo que esta compu anotó como pagado de este evento, o `null`. Se anota solo con el pago ya en la red. */
+  function loAnotado(evento: string): bigint | null {
     try {
       const t = ctx.almacen?.getItem(claveDeLoPagado(evento));
       const x: unknown = t ? JSON.parse(t) : null;
-      return esObjeto(x) && typeof x.umbral === "string" && /^\d{1,20}$/.test(x.umbral) && BigInt(x.umbral) >= umbral;
+      return esObjeto(x) && typeof x.umbral === "string" && /^\d{1,20}$/.test(x.umbral) ? BigInt(x.umbral) : null;
     } catch {
-      return false;
+      return null;
     }
   }
 
@@ -306,8 +311,8 @@ export function crearControlDeComision(deps: DepsDeComision, ctx: ContextoDeComi
   /* --- lo que se cobra --- */
 
   /**
-   * Lo que paga esta campaña por el evento: solo un borrador por activar, con el cobro del sitio prendido para su modo y un tamaño
-   * con precio. Una campaña que la sala ya activó, o un archivo firmado, pagó lo que valía ese día y no se le pide más.
+   * Lo que paga esta campaña, con su tamaño: solo un borrador por activar, con el cobro del sitio prendido y un tamaño de los que se
+   * venden. Una campaña que la sala ya activó, o un archivo firmado, pagó lo que valía ese día y no se le pide más.
    */
   function eventoDeAhora(c: Campana): ReturnType<typeof eventoDeLaCampana> {
     if (ctx.porActivar?.() !== true) return { tipo: "sin-evento" };
@@ -316,14 +321,8 @@ export function crearControlDeComision(deps: DepsDeComision, ctx: ContextoDeComi
   }
 
   function numeros(cfg: ConfigDeComision, c: Campana): { premios: bigint; comision: bigint; umbral: bigint; descuento: bigint; nota: string; desde: number; envios: bigint } {
-    const evento = eventoDeAhora(c);
-    // El servicio entero en un pago: la comisión de siempre, más el evento si lo paga. Con premio en mano, el evento y nada más.
-    const comision = servicioDeLaCampana(
-      { premios: c.premios, enMano: c.premioEnMano !== undefined },
-      cfg.pb,
-      cfg.minimo,
-      evento.tipo === "evento" ? evento.precio : 0n,
-    );
+    // Un solo precio, con premio en mano o en dólares, en un solo pago.
+    const comision = cfg.precio;
     const descuento = costoQueSeDescuenta(comision, cfg.costo, cfg.costoAntes);
     return {
       premios: premiosDe(c),
@@ -339,17 +338,15 @@ export function crearControlDeComision(deps: DepsDeComision, ctx: ContextoDeComi
   }
 
   /**
-   * Lo que se cobra por la campaña de ahora. Una campaña con el premio en mano (de personas) no cobra nada: no hay premio en
-   * dólares que mover ni a quién pagarle, así que es como si el cobro estuviera apagado, esté como esté el sitio. La única
-   * excepción es un borrador por activar que paga el evento, con el cobro del premio en mano prendido en el sitio: ese paga el
-   * evento. Un archivo firmado con premio en mano nunca pasa por el cobro.
+   * Lo que se cobra por la campaña de ahora. Con el premio en mano paga solo el borrador por activar: un archivo ya firmado nunca pasa
+   * por el cobro.
    */
   const config = (): ConfigDeComision | null => {
     const c = ctx.campana();
     if (c?.premioEnMano !== undefined && eventoDeAhora(c).tipo !== "evento") return null;
     return deps.comision();
   };
-  /** Un borrador con premio en mano que paga el evento: sus líneas dicen que es el servicio del evento. */
+  /** Un borrador con premio en mano: no hay más que pagar que su sorteo, y sus líneas lo dicen. */
   const esEventoEnMano = (c: Campana): boolean => c.premioEnMano !== undefined && eventoDeAhora(c).tipo === "evento";
   const aforoDe = (c: Campana): string => {
     const e = eventoDeAhora(c);
@@ -376,7 +373,7 @@ export function crearControlDeComision(deps: DepsDeComision, ctx: ContextoDeComi
       premios: n.premios,
       // Solo cuando hay envíos: una campaña de cuentas entra exactamente como siempre.
       ...(n.envios > 0n ? { envios: n.envios } : {}),
-      // Con el evento pagado en el mismo pago, cuántos premios se mandan: un segundo pago al agrandar no los deja sin margen.
+      // Cuántos premios se mandan después: un segundo pago, de quien había pagado una parte, no los deja sin margen.
       ...(n.envios > 0n && eventoDeAhora(c).tipo === "evento" ? { cuantosEnvios: c.premios.length } : {}),
       comision: n.comision,
       umbral: n.umbral,
@@ -385,6 +382,51 @@ export function crearControlDeComision(deps: DepsDeComision, ctx: ContextoDeComi
       portero,
       rechazos,
     });
+  }
+
+  const deAntesDe = (cfg: ConfigDeComision, c: Campana): bigint =>
+    umbralDeAntes({ premios: c.premios, enMano: c.premioEnMano !== undefined, aforo: c.aforo }, cfg.costo, cfg.costoAntes);
+  /**
+   * ¿Esta compu ya vio pagada esta campaña, con el precio de ahora o con el de antes? Lo que se anotó con el de antes también vale, así abrir
+   * la inscripción no vuelve a depender de la red. Con premios más grandes, el precio de antes también sube y lo anotado no alcanza.
+   */
+  const yaSeVioPagada = (cfg: ConfigDeComision, c: Campana, umbral: bigint): boolean => {
+    const deAntes = deAntesDe(cfg, c);
+    return (loAnotado(c.evento) ?? -1n) >= (deAntes < umbral ? deAntes : umbral);
+  };
+
+  /** Lo que ya contestó la red sobre el precio con que se pagó: no cambia, así que se pregunta una vez por evento. */
+  let conElDeAntes: { evento: string; es: boolean } | null = null;
+  /** La misma pregunta, todavía en camino: quien la hace mientras tanto espera esa. */
+  let preguntando: { de: string; dice: Promise<boolean | null> } | null = null;
+
+  async function pagadaConElDeAntes(): Promise<boolean | null> {
+    const cfg = deps.comision();
+    const c = ctx.campana();
+    if (!cfg || !c) return null;
+    const { umbral, nota, desde } = numeros(cfg, c);
+    const deAntes = deAntesDe(cfg, c);
+    const anotado = loAnotado(c.evento);
+    if (anotado !== null && esPagoDeAntes(anotado, deAntes, umbral)) return true;
+    if (conElDeAntes?.evento === c.evento) return conElDeAntes.es;
+    const pagos = pagosDe(c.evento);
+    const origen = ctx.pide() ?? ctx.cuenta();
+    const busca = { cuenta: cfg.cuenta, nota, desde, hasta: Math.floor(HASTA_MS / 1000), origen, ...(pagos.length > 0 ? { pagos } : {}) };
+    const preguntar = async (): Promise<boolean | null> => {
+      // Hasta el más alto de los dos: una suma que se corta antes no dice con cuál se pagó.
+      const lo = await deps.mirarRed(busca, deAntes > umbral ? deAntes : umbral).catch((): LecturaDeComision => ({ tipo: "sin-consulta" }));
+      if (lo.tipo === "sin-consulta") return anotado !== null && anotado >= umbral && deAntes < umbral ? false : null;
+      const es = esPagoDeAntes(lo.suma, deAntes, umbral);
+      conElDeAntes = { evento: c.evento, es };
+      return es;
+    };
+    const de = `${c.evento}|${origen ?? ""}`;
+    if (preguntando?.de === de) return preguntando.dice;
+    const esta = { de, dice: preguntar() };
+    preguntando = esta;
+    const es = await esta.dice;
+    if (preguntando === esta) preguntando = null;
+    return es;
   }
 
   /* --- mirar --- */
@@ -432,7 +474,7 @@ export function crearControlDeComision(deps: DepsDeComision, ctx: ContextoDeComi
     if (!cfg || !c || !ctx.enPrevia() || pagando) return;
     const n = numeros(cfg, c);
     const mia = ++mirada;
-    if (loPagado(c.evento, n.umbral)) {
+    if (yaSeVioPagada(cfg, c, n.umbral)) {
       pagadaAca = true;
       ctx.alCambiar();
       return;
@@ -456,6 +498,18 @@ export function crearControlDeComision(deps: DepsDeComision, ctx: ContextoDeComi
     }
   }
 
+  /**
+   * Si la red muestra este sorteo pagado. Si lo que llegó no alcanza para el precio de ahora pero sí para el de antes, se mira otra vez solo
+   * con los pagos de entonces: a quien ya pagó no se le pide nada más, con la misma regla que la sala.
+   */
+  async function loQueDiceLaRed(b: BusquedaDeComision, cfg: ConfigDeComision, c: Campana, umbral: bigint): Promise<LecturaDeComision> {
+    const ahora = await deps.mirarRed(b, umbral);
+    const deAntes = deAntesDe(cfg, c);
+    if (ahora.tipo !== "no-pagada" || ahora.suma < deAntes) return ahora;
+    const entonces = await deps.mirarRed({ ...b, hasta: Math.floor(HASTA_MS / 1000) }, deAntes);
+    return entonces.tipo === "no-pagada" ? ahora : entonces;
+  }
+
   async function mirarDesdeCero(mia: number, cfg: ConfigDeComision, c: Campana, n: ReturnType<typeof numeros>): Promise<void> {
     const cuenta = ctx.cuenta();
     const quien = await deps.billetera();
@@ -467,7 +521,7 @@ export function crearControlDeComision(deps: DepsDeComision, ctx: ContextoDeComi
     const marca = leerMarca(c.evento);
     const pagos = pagosDe(c.evento);
     const [lectura, elSaldo, elPortero] = await Promise.all([
-      deps.mirarRed({ cuenta: cfg.cuenta, nota: n.nota, desde: n.desde, origen, ...(pagos.length > 0 ? { pagos } : {}) }, n.umbral),
+      loQueDiceLaRed({ cuenta: cfg.cuenta, nota: n.nota, desde: n.desde, origen, ...(pagos.length > 0 ? { pagos } : {}) }, cfg, c, n.umbral),
       origen !== null ? deps.saldo(origen) : Promise.resolve(null),
       origen !== null ? deps.portero(origen, cfg.costo) : Promise.resolve(null),
     ]);
@@ -480,7 +534,8 @@ export function crearControlDeComision(deps: DepsDeComision, ctx: ContextoDeComi
       if (entro === true) lo = { tipo: "pagada", suma: n.umbral };
     }
     if (lo.tipo === "pagada") {
-      guardarPagado(c.evento, marca?.hash ?? null, n.umbral);
+      // Lo que se pagó con el precio de antes se guarda como lo que es: no da por pagada una campaña que cuesta más.
+      guardarPagado(c.evento, marca?.hash ?? null, lo.suma < n.umbral ? lo.suma : n.umbral);
       borrarMarca(c.evento);
       pagadaAca = true;
     } else if (marca !== null && marca.hasta <= ctx.ahora()) {
@@ -542,7 +597,7 @@ export function crearControlDeComision(deps: DepsDeComision, ctx: ContextoDeComi
     const salida: Salida = await deps
       .candado(`tinkazo-comision-${c.evento}`, async (): Promise<Salida> => {
         // La otra pestaña pudo terminar mientras esta esperaba el candado: se mira lo guardado antes de armar nada.
-        if (marcaViva(c.evento) !== null || loPagado(c.evento, n.umbral)) return { tipo: "duda" };
+        if (marcaViva(c.evento) !== null || yaSeVioPagada(cfg, c, n.umbral)) return { tipo: "duda" };
         // Primero la sala: si el archivo no sirve (sin firma, evento tomado, cupo lleno), no se paga nada.
         const falla = await ctx.crearSala();
         if (falla !== null) return { tipo: "sala", texto: falla };
@@ -758,7 +813,7 @@ export function crearControlDeComision(deps: DepsDeComision, ctx: ContextoDeComi
           plegado: null,
         };
       case "otra-billetera":
-        // Un borrador al que se le agrandó el evento con 8 premios o más: no se puede pagar la diferencia ni con la cuenta (dos pagos y
+        // Un borrador pagado a medias, con 8 premios o más: no se puede pagar la diferencia ni con la cuenta (dos pagos y
         // ocho envíos no entran en el día) ni desde otra billetera (un borrador no la ofrece). Se dice claro y se ofrece cambiarlo.
         if (e.sinMargen && borrador) {
           return {
@@ -770,7 +825,7 @@ export function crearControlDeComision(deps: DepsDeComision, ctx: ContextoDeComi
           };
         }
         // Un borrador con un resto de menos de 1 dólar por pagar: la cuenta no arma un pago tan chico y un borrador no ofrece otra
-        // billetera, así que se dice claro y se ofrece cambiar el tamaño o los premios con el mismo botón que el caso anterior.
+        // billetera, así que se dice claro y se ofrece cambiar los premios con el mismo botón que el caso anterior.
         if (e.restoChico && borrador) {
           return {
             titulo: tx("cpoCmRestoChicoT"),
@@ -900,6 +955,7 @@ export function crearControlDeComision(deps: DepsDeComision, ctx: ContextoDeComi
     },
     datosDelPlegado,
     llegado,
+    pagadaConElDeAntes,
     darPorPagada: () => {
       const cfg = config();
       const c = ctx.campana();

@@ -30,8 +30,8 @@ const CON_DOLARES: PedidoDeModo = { nueva: "personas-dolares", archivoConDolares
 const DE_CUENTAS: PedidoDeModo = { nueva: "cuentas", archivoConDolares: true };
 /** Con los dos interruptores y `identidad=persona` en la dirección. */
 const EN_MANO: PedidoDeModo = { nueva: "personas-en-mano", archivoConDolares: true };
-/** El cobro de producción: 2 % de los premios con un mínimo de 1,50, y 0,50 por cada envío. */
-const COBRO: Partial<DepsDelCreador> = { comision: comisionDelArmado({ pb: 200n, minimo: 15_000_000n }), envio: 0.5 };
+/** Un cobro de ejemplo: 2,40 por organizar y 0,50 por cada envío. */
+const COBRO: Partial<DepsDelCreador> = { comision: comisionDelArmado({ precio: 24_000_000n }), envio: 0.5 };
 
 let montados: Creador[] = [];
 let bajadas: string[] = [];
@@ -412,13 +412,16 @@ describe("cuántas personas ganan cuando cada premio se manda", () => {
   });
 });
 
+/** Lo que se dice antes de pagar: sin factura por ahora, y en cuántos días se pide la devolución. */
+const antesDePagar = (l: "es" | "en"): string => String(TEXTOS_CREAR_CAMPANA[l].ccAntesDePagar).replace("{dias}", "7");
+
 describe("el resumen de una campaña de personas con dólares", () => {
   it("trae el servicio, el envío de los premios y el total con el envío sumado", () => {
     crear({ modo: CON_DOLARES, ...COBRO });
     llenar();
     expect(costos()).toEqual([
       "En total 120 dólares digitales (3 por 40)",
-      "Servicio de Tinkazo: 2,40 dólares digitales",
+      "Organizar tu sorteo: 2,40 dólares digitales",
       "Envío de los premios: 1,50 dólares digitales",
       "Total a poner: 123,90 dólares digitales",
     ]);
@@ -430,7 +433,7 @@ describe("el resumen de una campaña de personas con dólares", () => {
     const dicho = renglones();
     expect(dicho).toHaveLength(5);
     expect(dicho[3]).toBe("Hackathon. Sin pedidos.");
-    expect(dicho[4]).toBe("La gente se anota con Google. Después del sorteo le mandás el premio a cada persona que gana.");
+    expect(dicho[4]).toBe("La gente se anota con Google. Después del sorteo le mandás el premio a cada persona que gana." + antesDePagar("es"));
     expect(document.querySelectorAll(".ccp-resumen-modo")).toHaveLength(1);
     expect(texto(".ccp-resumen-modo")).toBe(dicho[4]);
   });
@@ -439,14 +442,14 @@ describe("el resumen de una campaña de personas con dólares", () => {
     crear({ modo: CON_DOLARES, ...COBRO }, "en");
     llenar();
     expect(costos().slice(1)).toEqual([
-      "Tinkazo service: 2.40 digital dollars",
+      "Organizing your draw: 2.40 digital dollars",
       "Sending the prizes: 1.50 digital dollars",
       "Total to put in: 123.90 digital dollars",
     ]);
-    expect(renglones()[4]).toBe("People sign up with Google. After the draw you send the prize to each winner.");
+    expect(renglones()[4]).toBe("People sign up with Google. After the draw you send the prize to each winner." + antesDePagar("en"));
   });
 
-  it("con un premio de 5 son 1,50 de servicio, 0,50 de envío y 7 en total", () => {
+  it("con un premio de 5 son 2,40 por organizar, 0,50 de envío y 7,90 en total", () => {
     crear({ modo: CON_DOLARES, ...COBRO });
     escribir("ccp-nombre", "Alcancía Andina");
     clic("ccp-seguir");
@@ -458,9 +461,9 @@ describe("el resumen de una campaña de personas con dólares", () => {
     clic("ccp-seguir");
     clic("ccp-seguir");
     expect(costos().slice(1)).toEqual([
-      "Servicio de Tinkazo: 1,50 dólares digitales",
+      "Organizar tu sorteo: 2,40 dólares digitales",
       "Envío de los premios: 0,50 dólares digitales",
-      "Total a poner: 7 dólares digitales",
+      "Total a poner: 7,90 dólares digitales",
     ]);
   });
 
@@ -469,9 +472,9 @@ describe("el resumen de una campaña de personas con dólares", () => {
     llenar(8);
     expect(costos()).toEqual([
       "En total 320 dólares digitales (8 por 40)",
-      "Servicio de Tinkazo: 6,40 dólares digitales",
+      "Organizar tu sorteo: 2,40 dólares digitales",
       "Envío de los premios: 4 dólares digitales",
-      "Total a poner: 330,40 dólares digitales",
+      "Total a poner: 326,40 dólares digitales",
     ]);
   });
 
@@ -481,7 +484,7 @@ describe("el resumen de una campaña de personas con dólares", () => {
       llenar();
       expect(costos(), String(envio)).toEqual([
         "En total 120 dólares digitales (3 por 40)",
-        "Servicio de Tinkazo: 2,40 dólares digitales",
+        "Organizar tu sorteo: 2,40 dólares digitales",
         "Total a poner: 122,40 dólares digitales",
       ]);
       expect(document.body.textContent, String(envio)).not.toContain("Envío de los premios");
@@ -726,7 +729,7 @@ describe("un archivo abierto manda sobre el modo", () => {
       expect(botones(), modo.nueva).toEqual(["ccp-activar", "ccp-descargar"]);
       expect(costos(), modo.nueva).toContain("Envío de los premios: 1,50 dólares digitales");
       expect(costos(), modo.nueva).toContain("Total a poner: 123,90 dólares digitales");
-      expect(texto(".ccp-resumen-modo"), modo.nueva).toBe("La gente se anota con Google. Después del sorteo le mandás el premio a cada persona que gana.");
+      expect(texto(".ccp-resumen-modo"), modo.nueva).toBe("La gente se anota con Google. Después del sorteo le mandás el premio a cada persona que gana." + antesDePagar("es"));
       clic("ccp-descargar");
       await asentar();
       const archivo = JSON.parse(bajadas[0] ?? "{}") as Record<string, unknown>;
@@ -814,7 +817,7 @@ describe("un archivo abierto manda sobre el modo", () => {
     clic("ccp-ir-6");
     expect(costos()).toEqual([
       "En total 120 dólares digitales (3 por 40)",
-      "Servicio de Tinkazo: 2,40 dólares digitales",
+      "Organizar tu sorteo: 2,40 dólares digitales",
       "Total a poner: 122,40 dólares digitales",
     ]);
     expect(renglones()).toHaveLength(4);
@@ -857,7 +860,7 @@ describe("lo que pide la dirección con los dos interruptores prendidos", () => 
     llenar();
     expect(costos()).toEqual([
       "En total 120 dólares digitales (3 por 40)",
-      "Servicio de Tinkazo: 2,40 dólares digitales",
+      "Organizar tu sorteo: 2,40 dólares digitales",
       "Total a poner: 122,40 dólares digitales",
     ]);
     expect(renglones()).toHaveLength(4);
@@ -973,7 +976,7 @@ describe("sin el pedido de modo el armador es el de siempre", () => {
     llenar();
     expect(costos()).toEqual([
       "En total 120 dólares digitales (3 por 40)",
-      "Servicio de Tinkazo: 2,40 dólares digitales",
+      "Organizar tu sorteo: 2,40 dólares digitales",
       "Total a poner: 122,40 dólares digitales",
     ]);
     expect(renglones()).toHaveLength(4);
