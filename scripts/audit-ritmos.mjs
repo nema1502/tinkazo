@@ -13,8 +13,9 @@
  * mira cuánto suena cada pulso y no cada muestra (`huellaDelAudio`, en `scripts/lib/ritmos-medidas.mjs`, dice por qué).
  *
  * No hace falta el sitio armado ni red. Uso:
- *   CDP_PORT=9780 node scripts/audit-ritmos.mjs [ritmo ...] [--salida <carpeta>] [--mezcla] [--json]
- * `--mezcla` suma cuánto suena cada instrumento por separado.
+ *   CDP_PORT=9780 node scripts/audit-ritmos.mjs [ritmo ...] [--salida <carpeta>] [--mezcla] [--estilo tambores|8bits|mezcla] [--json]
+ * `--mezcla` suma cuánto suena cada instrumento por separado. `--estilo` los mide en otro de los estilos
+ * de `src/ritmos/estilos.ts`. Lo que baja cuando cae el bombo y lo que tarda en calcularse la percusión son siempre los de los tambores.
  */
 import { createServer } from "node:http";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -29,8 +30,9 @@ const RAIZ = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
 const donde = args.indexOf("--salida");
 const salida = resolve(donde >= 0 && args[donde + 1] ? args[donde + 1] : join(tmpdir(), "tinkazo-ritmos"));
-const pedidos = args.filter((a, i) => !a.startsWith("--") && (donde < 0 || i !== donde + 1));
+const pedidos = args.filter((a, i) => !a.startsWith("--") && !["--salida", "--estilo"].includes(args[i - 1]));
 const FRECUENCIAS = [44100, 48000];
+const ESTILO = args.includes("--estilo") ? args[args.indexOf("--estilo") + 1] : "tambores";
 
 /** El motor de los ritmos, armado en la memoria: el nombre de cada pedazo y su código. */
 async function empaquetar() {
@@ -48,7 +50,7 @@ async function empaquetar() {
 /** La página vacía donde se arma: carga el motor y lo deja a mano. */
 const PAGINA = '<!doctype html><meta charset="utf-8"><title>ritmos</title><script type="module">import * as Ritmos from "/ENTRADA"; window.Ritmos = Ritmos;</script>';
 
-const arma = (page, id, sr, solo = "", enElJuego = false) => enLaPagina(page, (i, s, x, j) => window.Ritmos.renderizar(i, s, x || undefined, j), id, sr, solo, enElJuego);
+const arma = (page, id, sr, solo = "", enElJuego = false) => enLaPagina(page, (i, s, x, j, o) => window.Ritmos.renderizar(i, s, x || undefined, j, o), id, sr, solo, enElJuego, ESTILO);
 async function canal(page, cual, n) {
   const POR_TROZO = 250_000, partes = [];
   for (let d = 0; d < n; d += POR_TROZO) partes.push(Buffer.from(await enLaPagina(page, (c, a, b) => window.Ritmos.trozo(c, a, b), cual, d, POR_TROZO), "base64"));
@@ -107,6 +109,8 @@ async function main() {
       if (i > 240) throw new Error("en 60 segundos no cargó el motor de los ritmos");
       await sleep(250);
     }
+    const estilos = await enLaPagina(page, () => [...window.Ritmos.LOS_ESTILOS]);
+    if (!estilos.includes(ESTILO)) throw new Error(`no hay ningún estilo que se llame ${ESTILO}: son ${estilos.join(", ")}`);
     const navegador = await enLaPagina(page, () => /Chrome\/[\d.]+/.exec(navigator.userAgent)?.[0] ?? "desconocido");
     const deDonde = JSON.parse(readFileSync(join(RAIZ, "docs/ritmos-fuentes.json"), "utf8"));
     const fichas = (await enLaPagina(page, () => window.Ritmos.ficha())).map((x) => ({ ...x, fuentes: deDonde[x.id]?.fuentes.length ?? 0, suposiciones: deDonde[x.id]?.suposiciones.length ?? 0 }));

@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RITMOS } from "../ritmos/elegidos";
+import { muestraDe } from "../ritmos/estilos";
 import { RITMOS_ESCUCHA, TEXTOS_ESCUCHA } from "./escucha-textos";
 
 /** Los ocho ritmos en la página de escucha, como los usa una persona: escuchar, votar, decir por qué no va y mandar los votos. */
 const es = TEXTOS_ESCUCHA.es;
 /** Lo que se pidió tocar, en orden, con cómo avisa el parlante de cada uno y si ya se cortó. */
-let tocados: { ritmo: string; ctx: Parlante; avisar: (a: "suena" | "termino" | "mudo") => void; cortado: boolean }[] = [];
+let tocados: { ritmo: string; como: { trim: number; desde: number }; ctx: Parlante; avisar: (a: "suena" | "termino" | "mudo") => void; cortado: boolean }[] = [];
 let falla = false;
 const sesion = { type: "auto" };
 
@@ -14,6 +15,7 @@ class Parlante {
   static todos: Parlante[] = [];
   state = "suspended";
   destination = {};
+  currentTime = 0;
   /** Cómo estaba el pedido de sonar en silencio cuando nació: después ya no sirve. */
   readonly conSilencio = sesion.type;
   resume = vi.fn((): Promise<void> => Promise.resolve());
@@ -23,9 +25,11 @@ class Parlante {
   }
 }
 vi.mock("../ritmos/en-vivo", () => ({
-  tocarEnVivo: (ctx: Parlante, ritmo: string, avisar: (a: "suena" | "termino" | "mudo") => void) => {
+  // Un compás por segundo, para que la cuenta se lea.
+  compasQueVa: (_: string, t: number, desde: number) => (desde + Math.floor(t)) % 20,
+  tocarEnVivo: (ctx: Parlante, ritmo: string, avisar: (a: "suena" | "termino" | "mudo") => void, como: { trim: number; desde: number }) => {
     if (falla) throw new Error("sin memoria");
-    const t = { ritmo, ctx, avisar, cortado: false };
+    const t = { ritmo, como, ctx, avisar, cortado: false };
     tocados.push(t);
     return () => void (t.cortado = true);
   },
@@ -34,6 +38,9 @@ vi.mock("../ritmos/en-vivo", () => ({
 const boton = (r: string, clase: string): HTMLButtonElement => document.querySelector<HTMLButtonElement>(`.ritmo[data-ritmo="${r}"] .${clase}`)!;
 const cuenta = (r: string): string => document.querySelector(`.ritmo[data-ritmo="${r}"] .cuenta`)!.textContent!;
 const barra = (): HTMLElement => document.querySelector<HTMLElement>(".barra")!;
+
+const estilo = (cual: string): HTMLButtonElement => document.querySelector<HTMLButtonElement>(`.estilos [data-estilo="${cual}"]`)!;
+const guardados = (): { ritmo: string; va: boolean; estilo?: string }[] => JSON.parse(localStorage.getItem("tinkazo.escucha.ritmos")!) as { ritmo: string; va: boolean; estilo?: string }[];
 
 async function abrir(lang = "es", mesa = ""): Promise<void> {
   vi.resetModules();
@@ -159,7 +166,7 @@ describe("los ocho ritmos en la página de escucha", () => {
     await abrir();
     expect(cuenta("caporal")).toBe("Tu voto: va. Falta mandarlo.");
     // Nada parece un conteo de mucha gente.
-    expect(document.querySelector(".ritmos")!.textContent).not.toMatch(/\d/);
+    for (const caja of document.querySelectorAll(".ritmo")) expect(caja.textContent).not.toMatch(/\d/);
     boton("caporal", "no-va").click();
     expect(cuenta("caporal")).toBe("Tu voto: no va. Falta mandarlo.");
   });
@@ -252,6 +259,93 @@ describe("los ocho ritmos en la página de escucha", () => {
     document.body.innerHTML = '<main><div id="escucha"></div></main>';
     await import("./escucha");
     expect(baja).toHaveBeenCalledWith("ritmo-cueca");
+  });
+
+  it("arriba de los ritmos se elige el estilo con tres botones, y empieza en el que suena hoy", async () => {
+    for (const lang of ["es", "en"] as const) {
+      await abrir(lang);
+      const botones = [...document.querySelectorAll<HTMLButtonElement>(".ritmos > .estilos button")], dice = TEXTOS_ESCUCHA[lang];
+      expect(botones.map((b) => b.textContent)).toEqual([dice.estiloTambores, dice.estilo8bits, dice.estiloMezcla]);
+      expect(botones.map((b) => b.getAttribute("aria-pressed"))).toEqual(["true", "false", "false"]);
+      expect(document.querySelector(".estilos")!.getAttribute("aria-label")).toBe(dice.estiloElegir);
+      expect(document.querySelector(".ritmos")!.firstElementChild!.className).toBe("estilos");
+    }
+    expect([es.estiloTambores, es.estilo8bits, es.estiloMezcla]).toEqual(["Con tambores", "En 8 bits", "Mezcla"]);
+  });
+
+  it("cada botón hace sonar ese estilo, y cambiar mientras suena sigue en el mismo compás", async () => {
+    await abrir();
+    boton("saya", "escuchar").click();
+    expect(tocados[0]!.como).toMatchObject({ trim: muestraDe("tambores", "saya").trim, desde: 0 });
+    tocados[0]!.avisar("suena");
+    tocados[0]!.ctx.currentTime = 6.4;
+    estilo("8bits").click();
+    expect(estilo("8bits").getAttribute("aria-pressed")).toBe("true");
+    expect(estilo("tambores").getAttribute("aria-pressed")).toBe("false");
+    expect(tocados.map((t) => [t.ritmo, t.como.desde, t.cortado])).toEqual([["saya", 0, true], ["saya", 6, false]]);
+    expect(tocados[1]!.como.trim).toBe(muestraDe("8bits", "saya").trim);
+    // Otra vez, antes de que arranque: sigue en el mismo lugar y no vuelve al principio.
+    estilo("mezcla").click();
+    expect(tocados[2]!.como).toMatchObject({ trim: muestraDe("mezcla", "saya").trim, desde: 6 });
+    // Tocar el que ya está no corta nada.
+    estilo("mezcla").click();
+    expect(tocados).toHaveLength(3);
+    // Otro ritmo empieza desde el principio, en el estilo elegido.
+    boton("cueca", "escuchar").click();
+    expect(tocados[3]!.como).toMatchObject({ trim: muestraDe("mezcla", "cueca").trim, desde: 0 });
+  });
+
+  it("sin nada sonando, cambiar de estilo no hace sonar nada, tampoco después de parar o de terminar", async () => {
+    await abrir();
+    estilo("8bits").click();
+    expect(tocados).toEqual([]);
+    boton("saya", "escuchar").click();
+    tocados[0]!.avisar("suena");
+    barra().querySelector<HTMLButtonElement>(".parar")!.click();
+    estilo("mezcla").click();
+    expect(tocados).toHaveLength(1);
+    boton("saya", "escuchar").click();
+    tocados[1]!.avisar("suena");
+    tocados[1]!.avisar("termino");
+    estilo("tambores").click();
+    expect(tocados).toHaveLength(2);
+  });
+
+  it("el voto es del estilo elegido, y los que ya había siguen siendo de los tambores", async () => {
+    const cuando = new Date().toISOString();
+    localStorage.setItem("tinkazo.escucha.ritmos", JSON.stringify([{ ritmo: "saya", va: true, cuando, mandado: true }, { ritmo: "caporal", va: true, cuando }]));
+    await abrir();
+    expect([cuenta("saya"), cuenta("caporal")]).toEqual([es.ritmoVotoVa, es.ritmoOtraVez]);
+    estilo("8bits").click();
+    // En este estilo nadie votó todavía, tampoco el que se hizo de nuevo.
+    expect([cuenta("saya"), cuenta("caporal")]).toEqual([es.ritmoSinVoto, es.ritmoSinVoto]);
+    boton("saya", "no-va").click();
+    [...document.querySelectorAll<HTMLButtonElement>('.ritmo[data-ritmo="saya"] .motivo')].find((b) => b.textContent === es.motivoMelodia)!.click();
+    expect(cuenta("saya")).toBe(`${es.ritmoVotoNo} ${es.ritmoFalta}`);
+    expect(guardados().filter((v) => v.ritmo === "saya")).toEqual([{ ritmo: "saya", va: true, cuando, mandado: true }, expect.objectContaining({ ritmo: "saya", va: false, estilo: "8bits", motivo: "melodia" })]);
+    estilo("tambores").click();
+    expect([cuenta("saya"), cuenta("caporal")]).toEqual([es.ritmoVotoVa, es.ritmoOtraVez]);
+    // Quitar uno no quita el otro.
+    estilo("8bits").click();
+    boton("saya", "deshacer").click();
+    expect(cuenta("saya")).toBe(es.ritmoSinVoto);
+    estilo("tambores").click();
+    expect(cuenta("saya")).toBe(es.ritmoVotoVa);
+  });
+
+  it("Escucharlo en un juego lleva el estilo, y al volver la página abre en ese", async () => {
+    await abrir();
+    const juego = (): string | null => document.querySelector('.ritmo[data-ritmo="saya"] .en-juego')!.getAttribute("href"), idioma = (): string | null => document.querySelector(".idioma")!.getAttribute("href");
+    estilo("8bits").click();
+    expect(juego()).toBe("/?demo=race&lead=3&ritmo=saya&estilo=8bits");
+    expect(idioma()).toBe("?escucha=1&lang=en&estilo=8bits");
+    estilo("tambores").click();
+    expect(juego()).toBe("/?demo=race&lead=3&ritmo=saya");
+    expect(idioma()).toBe("?escucha=1&lang=en");
+    await abrir("es", "&estilo=mezcla");
+    expect(estilo("mezcla").getAttribute("aria-pressed")).toBe("true");
+    expect(juego()).toBe("/?demo=race&lead=3&ritmo=saya&estilo=mezcla");
+    expect(idioma()).toBe("?escucha=1&lang=en&estilo=mezcla");
   });
 
   it("en inglés dice todo en inglés, sin letras con tilde fuera de los nombres", async () => {
