@@ -121,6 +121,12 @@ export function rechazarGrande(): void {
   }
 }
 
+/** Mientras el show va aparte (`show-aparte.ts`) la pantalla es de la página. No es que la persona dijo que no: no se guarda, y una recarga no lo hereda. */
+export function frenarGrande(si: boolean): void {
+  if (si) rechazadas.add(CLAVE_GRANDE);
+  else rechazadas.delete(CLAVE_GRANDE);
+}
+
 /** La persona la pidió a mano ("Mostrar la espera en grande"): vuelve a valer. */
 export function permitirGrande(): void {
   rechazadas.clear();

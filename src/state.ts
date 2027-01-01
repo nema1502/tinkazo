@@ -103,6 +103,11 @@ export interface Frozen {
    * no entra en lo sellado ni en el comprobante.
    */
   evento?: string;
+  /**
+   * Se pidió Ver el show en Mis sorteos (#955): lo que la fila ya sabe de este sorteo (`ui/ver-el-show.ts`). Cuántos premios vio la sala,
+   * para seguir por el que falta, quiénes no estaban, y si ya quedó guardado, con los puestos que dijo la cadena si los dijo ella.
+   */
+  deAntes?: { vistos: number; ausentes?: number[]; grabado?: { drawTx?: string; winnerIdx?: number[] } };
 }
 
 export interface Drawn {

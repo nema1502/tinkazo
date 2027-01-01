@@ -118,7 +118,7 @@ describe("sealsOfAccount: el vigente y los anteriores", () => {
       {
         contractId: VIGENTE,
         nextId: 4,
-        sellos: [sello(1, 3_000, { winners: [4] }), sello(2, 2_500, { organizer: BETO, winners: [9] }), sello(3, 2_000)],
+        sellos: [sello(1, 3_000, { winners: [4], drawnAt: 3_600 }), sello(2, 2_500, { organizer: BETO, winners: [9] }), sello(3, 2_000)],
       },
       { contractId: ANTERIOR, nextId: 2, sellos: [sello(1, 1_000, { winners: [7, 8] })] },
     ]);
@@ -128,6 +128,8 @@ describe("sealsOfAccount: el vigente y los anteriores", () => {
       [VIGENTE, "3", false, undefined],
       [ANTERIOR, "1", true, [7, 8]],
     ]);
+    // Con ellos, a qué hora se guardó el sorteo: puede ser mucho después de su número.
+    expect(got?.raffles.map((r) => r.drawnAt)).toEqual([3_600, undefined, undefined]);
     // Los ganadores se piden solo de lo que ya se sorteó y es de la cuenta.
     expect(pedidos.draws.get(VIGENTE)).toEqual([1]);
     expect(pedidos.draws.get(ANTERIOR)).toEqual([1]);

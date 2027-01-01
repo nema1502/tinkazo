@@ -30,6 +30,17 @@ describe("antes del resultado", () => {
     expect(queToca(lectura({ volviendo: true, lanzar: listo })).hace).toBeNull();
     expect(queToca(lectura()).hace).toBeNull();
   });
+  it("con el show corriendo aparte, la tecla vuelve a él, también en el del segundo premio (#955)", () => {
+    const vuelve = { dice: { clave: "showVolver" }, hace: "btn-volver-show" };
+    expect(queToca(lectura({ aparte: true }))).toEqual(vuelve);
+    expect(queToca(lectura({ aparte: true, revelado: true, sigue: "Termo" }))).toEqual(vuelve);
+    expect(tx("showVolver")).toBe("Volver al show");
+  });
+  it("y al lado no va nada mientras corre: Guardar el sorteo abriría su ventana encima (#955)", () => {
+    const l = { revelado: true, sigue: "Termo", faltaGuardar: true };
+    expect(queVaAlLado(lectura(l))).toEqual(["guardar"]);
+    expect(queVaAlLado(lectura({ ...l, aparte: true }))).toEqual([]);
+  });
   it("nada va al lado: no se ofrece otra cosa", () => {
     expect(queVaAlLado(lectura({ lanzar: listo }))).toEqual([]);
   });

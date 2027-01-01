@@ -209,6 +209,16 @@ describe("la vuelta de la revisión de Mis sorteos", () => {
     expect(hist.chainTruncated(TK)).toBe(false);
   });
 
+  it("Ver el show de uno de su cuenta de antes completa esa fila, y lo que la sala ya vio no se olvida (#955)", async () => {
+    const hist = await import("./history"), fila = { listHash: "aa", count: 3, numWinners: 3, round: 100, prize: "", names: ["Ana", "Beto", "Nora"], winners: ["Ana", "Nora", "Beto"], sealedAt: 1_000, id: "7" };
+    hist.remember({ ...fila, organizer: G, vistos: 2 });
+    (await import("../ingreso/las-de-antes")).ponerLoDeAntes(TK, { cuentas: [G], marcas: [] });
+    hist.remember({ ...fila, organizer: TK, vistos: 0 });
+    expect(hist.historyOf(TK).map((e) => [e.id, e.vistos])).toEqual([["7", 2]]);
+    hist.remember({ ...fila, organizer: TK, vistos: 3 });
+    expect(hist.historyOf(TK).map((e) => [e.id, e.vistos])).toEqual([["7", 3]]);
+  });
+
   it("Borrar de este navegador no toca lo guardado a nombre de su cuenta de antes, y deja de mostrarlo", async () => {
     const hist = await conFilas();
     (await import("../ingreso/las-de-antes")).ponerLoDeAntes(TK, { cuentas: [G], marcas: [] });

@@ -58,6 +58,11 @@ describe("mergeWithChain", () => {
     expect(got[0]!.fromChain).toBeUndefined();
   });
 
+  it("con quien ganó llega a qué hora se guardó, tenga o no la lista este equipo", () => {
+    const r = onChain({ id: "7", drawn: true, winners: [2], drawnAt: 9_000 });
+    expect([...mergeWithChain([local({ id: "7" })], [r]), ...mergeWithChain([], [r])].map((e) => e.drawnAt)).toEqual([9_000, 9_000]);
+  });
+
   it("el mismo id con otra lista es otro sorteo: el contrato se redesplegó", () => {
     const got = mergeWithChain([local({ id: "3", listHash: "aa" })], [onChain({ id: "3", listHash: "bb" })]);
     expect(got).toHaveLength(2);
