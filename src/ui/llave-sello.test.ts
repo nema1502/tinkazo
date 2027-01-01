@@ -2416,7 +2416,8 @@ describe("la lectura del estado de la llave con la cuenta del proveedor (#608)",
     const { marcarToqueQueEspera, marcarQueEsperaALaRed } = await import("./toque-que-espera");
     h.lp = llaveFalsa();
     (await import("./llave-sello")).laLlave();
-    const { enElMomento, alQuedarQuieta } = h.alCrear.mock.calls[0][0];
+    expect(h.alCrear).toHaveBeenCalledOnce();
+    const { enElMomento, alQuedarQuieta } = h.alCrear.mock.calls[0]![0];
     const olvidar = vi.fn();
     expect(enElMomento()).toBe(false);
     marcarTocoSellar(true);
