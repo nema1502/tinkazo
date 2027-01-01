@@ -1,3 +1,5 @@
+import { diaEnPalabras } from "./fecha-de-los-terminos";
+
 /**
  * Desde qué día se ofrece el video del sorteo (#748), en AAAA-MM-DD. Los términos lo nombran, porque el navegador recuerda con qué juego
  * se vio cada uno. Si la salida se corre se cambia acá, y las pruebas dicen qué textos llevan el día. Fuera de `src/video/`, que no baja
@@ -12,7 +14,4 @@ export const DIA_DEL_VIDEO = "2026-12-24";
  */
 export const DIA_DE_LOS_NOMBRES = "2026-12-25";
 /** Ese día como lo dicen los términos. */
-export const LOS_NOMBRES_DESDE = { es: enPalabras("es"), en: enPalabras("en-US") };
-function enPalabras(idioma: string): string {
-  return new Intl.DateTimeFormat(idioma, { dateStyle: "long", timeZone: "UTC" }).format(new Date(DIA_DE_LOS_NOMBRES));
-}
+export const LOS_NOMBRES_DESDE = /* @__PURE__ */ diaEnPalabras(DIA_DE_LOS_NOMBRES);
