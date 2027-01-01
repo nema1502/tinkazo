@@ -50,6 +50,19 @@ export function crearReconocedor(nombres) {
   };
 }
 
+/**
+ * Lo que reconoce `conocido` y, además, el nombre con la inicial en una lista donde hay varios iguales con un número: «Jorge M. 2» es el segundo, y
+ * «Jorge M.», el que no lleva número. En la lista se escriben distinto, y así se los distingue. Corre también adentro de la página: no usa nada de afuera.
+ */
+export function conIniciales(nombres, conocido) {
+  return (texto) => {
+    const i = conocido(texto), [, uno, letra, numero] = /^(\S+) (\S)\.(?: (\d+))?$/u.exec(String(texto).trim()) ?? [];
+    if (i >= 0 || !uno) return i;
+    const suyos = nombres.flatMap((n, k) => (n.startsWith(`${uno} ${letra}`) && (/ (\d+)$/u.exec(n)?.[1] ?? undefined) === numero ? [k] : []));
+    return suyos.length === 1 ? suyos[0] : -1;
+  };
+}
+
 const norm = (s) => String(s).normalize("NFC").toLowerCase();
 const LETRA = /[\p{L}\p{N}]/u;
 

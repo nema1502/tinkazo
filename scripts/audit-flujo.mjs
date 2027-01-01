@@ -154,7 +154,7 @@ if (args.includes("--llave") || args.includes("--toques")) {
     base,
     out: opt("--out", args.includes("--toques") ? "docs/capturas/flujo-toques" : "docs/capturas/flujo-llave"),
     vistas: quieren,
-    temas: opt("--temas", "dark,light").split(",").filter(Boolean),
+    temas: opt("--temas", args.includes("--toques") ? "dark" : "dark,light").split(",").filter(Boolean),
     casos: opt("--casos", "").split(",").filter(Boolean),
     variantes: !args.includes("--sin-variantes"),
     cdpPort: Number(process.env.CDP_PORT || 9222),

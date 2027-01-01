@@ -40,7 +40,7 @@ const { FILA_DE_PRUEBA } = await import(new URL("src/llave/fila-de-prueba.ts", r
 const { aBase64url } = await import(new URL("src/llave/contrato-portero.ts", raiz).href);
 const { marcaPara } = await import(new URL("src/llave/dueno.ts", raiz).href);
 const { PRIMERA_VEZ, CON_LA_CUENTA_LISTA, contar, enAngosto } = await import(new URL("src/ingreso/toques.ts", raiz).href);
-const { esAngosto, resumenDelRecorrido, textoDeToques } = await import(new URL("scripts/lib/toques-contados.mjs", raiz).href);
+const { esAngosto, queRecorrer, resumenDelRecorrido, textoDeToques } = await import(new URL("scripts/lib/toques-contados.mjs", raiz).href);
 const { Address, Keypair, xdr } = await import("@stellar/stellar-sdk/base");
 
 /** La base del portero en el armado del auditor: nunca contesta nadie más que este guion. */
@@ -419,6 +419,11 @@ export async function auditarLaLlave(o) {
   // Este Chrome se abre sin la seguridad entre sitios: solo mira el sitio armado en esta máquina.
   if (!esDeLocalhost(o.base)) {
     console.error(`El auditor de la llave solo mira un sitio en localhost, y --base dice ${o.base}`);
+    return 2;
+  }
+  const recorrido = o.toques ? queRecorrer(o.vistas, o.temas) : null;
+  if (recorrido?.error) {
+    console.error(recorrido.error);
     return 2;
   }
   const vistas = o.vistas.length ? VISTAS.filter((v) => o.vistas.includes(v[0])) : VISTAS;
@@ -836,12 +841,6 @@ export async function auditarLaLlave(o) {
      * la lista vacía, en compu y en celular/tableta.
      */
     async function medirLosToques() {
-      const temasToques = ["dark"];
-      const vistasToques = [
-        ["compu", 1362, 632, 1, false],
-        ["tableta", 1024, 560, 1, false],
-        ["celular", 390, 844, 2, true],
-      ].filter((v) => !o.vistas.length || o.vistas.includes(v[0]) || (v[0] === "compu" && o.vistas.includes("laptop-100")) || (v[0] === "tableta" && o.vistas.includes("tablet-h")));
       const medidos = [];
       const cuantos = async (page) => JSON.parse(await page.eval("JSON.stringify({ clics: window.__gesto?.clics ?? 0, desbloqueos: (window.__gesto?.llamadas ?? []).filter((l) => l.que === 'get' || l.que === 'create').length, llamadas: (window.__gesto?.llamadas ?? []).map((l) => l.que) })"));
       const esperar = async (page, expr, ms, que) => {
@@ -857,7 +856,7 @@ export async function auditarLaLlave(o) {
         const r = await page.waitFor(`(window.__gesto?.clics ?? 0) === ${antes + 1}`, 5000);
         if (!r.ok) {
           const ahora = (await cuantos(page)).clics;
-          throw new Error(`el toque "${que}" no se contó como uno: ${antes} → ${ahora}`);
+          throw new Error(`el toque "${que}" no se contó como uno: antes ${antes}, ahora ${ahora}`);
         }
       };
       const tapar = async (page, selector, que) => {
@@ -892,9 +891,9 @@ export async function auditarLaLlave(o) {
       const esperarSellada = async (page) => {
         await esperar(page, "document.body.hasAttribute('data-mundo-despues') || getComputedStyle(document.getElementById('sec-frozen')).display !== 'none'", 40000, "la lista no quedó sellada");
       };
-      for (const vista of vistasToques) {
+      for (const vista of recorrido.vistas) {
         const [, ancho] = vista;
-        for (const tema of temasToques) {
+        for (const tema of recorrido.temas) {
           // Primera vez: sin sesión y sin llave, desde la portada.
           let page = null;
           let sesionGuardada = null;
@@ -968,7 +967,8 @@ export async function auditarLaLlave(o) {
       }
       await writeFile(join(o.out, "toques.json"), JSON.stringify({ medidos }, null, 2));
       for (const m of medidos) console.log(`  ${m.vista} ${m.recorrido}: ${textoDeToques(m)} (${m.ancho} px, ${m.angosto ? "angosto" : "con Pegar a la vista"})`);
-      return fallas;
+      if (!medidos.length) console.error("No se contó ningún toque.");
+      return fallas || !medidos.length ? 1 : 0;
     }
 
     if (o.toques) return await medirLosToques();

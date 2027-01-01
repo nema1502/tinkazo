@@ -13,6 +13,7 @@ export const CONOCIDAS = [
   ...letra(390, 18.9, ["race", "sapo", "pinata", "wheel", "guajojo", "toborochi", "bolillas"]),
   ...letra(390, 20, ["trompo"]),
   ...letra(1080, 43, ["toborochi", "bolillas"]),
+  adelante("pinata", 390, 0.692, 11.62, "con sesenta personas, en los primeros palos no entran todas las que siguen, ni con su cuerpo ni con su nombre"),
   ...[1080, 390].map((p) => adelante("toborochi", p, 0.861, 9.02, "cuando quedan dos flores no se lee el nombre de ninguna ni el contador")),
   ...[1080, 390].map((p) => adelante("bolillas", p, 0.527, 5.88, "el nombre de quien salió se ve igual que el de quien sigue")),
 ];

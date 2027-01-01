@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bolasEn, crearReconocedor, nombresEn } from "./delatores-nombres.mjs";
+import { conIniciales, bolasEn, crearReconocedor, nombresEn } from "./delatores-nombres.mjs";
 
 const NOMBRES = ["María Quispe", "Jorge Mamani", "Lucía Flores", "Carlos Choque", "Ana Vargas", "Valeria Torrez", "Óscar Limachi"];
 
@@ -17,6 +17,14 @@ describe("de quién es una etiqueta de la escena", () => {
     expect(quien("Valeria Torr…")).toBe(5);
     expect(quien("Lucía")).toBe(2);
     expect(quien("Carlos Ch.")).toBe(3);
+  });
+
+  it("con la inicial, el que no lleva número es uno solo aunque haya otros iguales con número, y dos que se leen igual no cuentan", () => {
+    const lista = ["Daniela Cruz", "Daniela Cruz 2", "Daniela Cruz 3", "Nora Soto", "Nora Silva", "Beto Paz 2"], quien = conIniciales(lista, crearReconocedor(lista));
+    expect(["Daniela C.", "Daniela C. 2", "Daniela C. 3", "Daniela Cruz"].map(quien)).toEqual([0, 1, 2, 0]);
+    expect(quien("Nora S.")).toBe(-1);
+    expect(quien("Daniela C. 4")).toBe(-1);
+    expect(quien("GANA")).toBe(-1);
   });
 
   it("un nombre partido entre sílabas en dos renglones, con guion al final, se lee entero", () => {

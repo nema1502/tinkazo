@@ -15,7 +15,7 @@
  * Las opciones viajan en la dirección, que la página no mira: `romper` (`tarde`, `ilegible` o `colado`: rompe el anuncio de verdad, para comprobar que el auditor
  * se da cuenta) y `foto` (en qué segundo del juego, o `g1.5`: a cuánto del golpe, se para y se dibuja, para sacar una captura).
  */
-import { crearReconocedor } from "./delatores-nombres.mjs";
+import { conIniciales, crearReconocedor } from "./delatores-nombres.mjs";
 
 /** Cuánto se mira después del golpe, en segundos: la escena fija se cierra sola un poco más tarde. */
 export const DESPUES_S = 3;
@@ -23,7 +23,7 @@ export const DESPUES_S = 3;
 export const TARDE_S = 1.3;
 
 /** Corre entera en la página: no usa nada de afuera de su cuerpo. */
-function grabar(crearReconocedor, DESPUES_S, TARDE_S) {
+function grabar(crearReconocedor, conIniciales, DESPUES_S, TARDE_S) {
   const q = new URLSearchParams(location.search), romper = q.get("romper") ?? "", foto = q.get("foto") ?? "";
   const CUADRO = 1000 / 64, CADA = 8;
   const RAF = window.requestAnimationFrame.bind(window), espera = window.setTimeout.bind(window), noEsperes = window.clearTimeout.bind(window);
@@ -153,14 +153,6 @@ function grabar(crearReconocedor, DESPUES_S, TARDE_S) {
     rec.anuncio.push([t, ...winners.map((i, k) => enElLienzo[k] ?? lista.find(([de]) => de === juntas(names[i]))?.[1] ?? null)]);
     const otra = colado(names, winners, lista);
     if (otra) rec.colados.push([t, ...otra]);
-  };
-
-  /** Los nombres de siempre y, además, los que van con la inicial y un número («Jorge M. 2»). */
-  const conIniciales = (nombres, conocido) => (texto) => {
-    const i = conocido(texto), [, uno, letra, numero] = /^(\S+) (\S)\. (\d+)$/u.exec(String(texto).trim()) ?? [];
-    if (i >= 0 || !uno) return i;
-    const suyos = nombres.flatMap((n, k) => (n.startsWith(`${uno} ${letra}`) && n.endsWith(` ${numero}`) ? [k] : []));
-    return suyos.length === 1 ? suyos[0] : -1;
   };
 
   /* ---------------------------------------------------- lo que hay a la vista */
@@ -320,4 +312,4 @@ function grabar(crearReconocedor, DESPUES_S, TARDE_S) {
   RAF(bombear);
 }
 
-export const GUION = `(${grabar.toString()})(${crearReconocedor.toString()}, ${DESPUES_S}, ${TARDE_S})`;
+export const GUION = `(${grabar.toString()})(${crearReconocedor.toString()}, ${conIniciales.toString()}, ${DESPUES_S}, ${TARDE_S})`;

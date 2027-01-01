@@ -1,8 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { esAngosto, resumenDelRecorrido, textoDeToques } from "../scripts/lib/toques-contados.mjs";
+import { esAngosto, queRecorrer, resumenDelRecorrido, textoDeToques } from "../scripts/lib/toques-contados.mjs";
 import { CON_LA_CUENTA_LISTA, PRIMERA_VEZ, contar, enAngosto } from "./ingreso/toques";
 
 describe("los toques contados por el auditor de flujo", () => {
+  it("recorre las pantallas que se le piden, y con un nombre que no mide dice cuáles van en vez de terminar bien sin contar nada", () => {
+    const cuales = (vistas: string[], temas: string[] = []): string[] => queRecorrer(vistas, temas).vistas.map((v) => v[0]);
+    expect(cuales([])).toEqual(["compu", "tableta", "celular"]);
+    expect(cuales(["celular"])).toEqual(["celular"]);
+    expect(cuales(["laptop-100", "tablet-h"])).toEqual(["compu", "tableta"]);
+    expect(queRecorrer([], []).temas).toEqual(["dark"]);
+    expect(queRecorrer([], ["light", "dark"])).toMatchObject({ error: "", temas: ["light", "dark"] });
+    for (const malo of [queRecorrer(["zoom-200"], []), queRecorrer(["celular", "celullar"], []), queRecorrer([], ["oscuro"])]) {
+      expect(malo.error).toMatch(/compu,tableta,celular/);
+      expect(malo.vistas).toEqual([]);
+    }
+  });
+
   it("la primera vez son 6 toques y 2 desbloqueos desde 1100 px, y 7 con el toque de la ventana angosta", () => {
     expect(contar(PRIMERA_VEZ)).toEqual({ toques: 6, desbloqueos: 2 });
     expect(contar(enAngosto(PRIMERA_VEZ))).toEqual({ toques: 7, desbloqueos: 2 });
