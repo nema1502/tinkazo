@@ -88,9 +88,9 @@ describe("nada queda conectado después de sonar", () => {
   }, 60_000);
 
   it("la música de la carrera, la de noche y los ritmos, con su propio arreglo", async () => {
-    const t = await pagina(), reposo = enReposo(t), { registrarMusica } = await import("./carrera-eleccion"), { candidataDe } = await import("./carrera"), { MUSICA_DEL_SALAR } = await import("./noche-del-salar"), { PERFILES } = await import("../ritmos/perfiles");
-    // El arreglo de la noche, dos de los de la carrera que se armaron para elegir y cuatro ritmos, que entre todos tocan cada instrumento.
-    const arreglos = [MUSICA_DEL_SALAR, ...["a", "b"].map((e) => (candidataDe("musica", e) as CandidataMusica).perfil), PERFILES.caporal, PERFILES.morenada, PERFILES.saya, PERFILES.marinera];
+    const t = await pagina(), reposo = enReposo(t), { registrarMusica } = await import("./carrera-eleccion"), { candidataDe } = await import("./carrera"), { MUSICA_DEL_SALAR } = await import("./noche-del-salar"), { PERFILES } = await import("../ritmos/perfiles"), { perfilEn8Bits } = await import("../ritmos/ocho-bits"), { perfilMezcla } = await import("../ritmos/mezcla"), { TABLAS } = await import("../ritmos/tablas");
+    // El arreglo de la noche, dos de los de la carrera que se armaron para elegir, cuatro ritmos, que entre todos tocan cada instrumento, dos en 8 bits y dos mezclados.
+    const arreglos = [MUSICA_DEL_SALAR, ...["a", "b"].map((e) => (candidataDe("musica", e) as CandidataMusica).perfil), PERFILES.caporal, PERFILES.morenada, PERFILES.saya, PERFILES.marinera, perfilEn8Bits(TABLAS.caporal), perfilEn8Bits(TABLAS.marinera), perfilMezcla(TABLAS.caporal), perfilMezcla(TABLAS.saya)];
     for (const [i, perfil] of arreglos.entries()) {
       registrarMusica("salar", perfil);
       t.s.sonidoDelJuego("salar" as never);
@@ -135,7 +135,7 @@ describe("un instrumento nuevo no se puede olvidar de soltarse", () => {
   const ARMA = /create(?:Oscillator|BufferSource|ConstantSource)\(/;
 
   it("en la música y en los efectos, toda función que arma una fuente anota su salida", () => {
-    for (const ruta of ["music.ts", "sound.ts", "sonidos/carrera-uso.ts", "ritmos/instrumentos.ts"]) {
+    for (const ruta of ["music.ts", "sound.ts", "sonidos/carrera-uso.ts", "ritmos/instrumentos.ts", "ritmos/ocho-bits.ts"]) {
       const arman = funciones(ruta).filter(([, f]) => ARMA.test(f));
       expect(arman.length, ruta).toBeGreaterThan(0);
       for (const [nombre, f] of arman) expect(/\balBus\(|\bsoltarAlTerminar\(/.test(f), `${ruta}: ${nombre} arma una fuente y no la suelta`).toBe(true);
