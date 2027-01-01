@@ -352,10 +352,13 @@ function descartarAntesDeReleer(cuenta: string | null): void {
   w.olvidarQueEstaLista?.();
 }
 
-/** El rechazo de la cuenta desmiente también el paso terminado en esta carga. No reintenta el sello. */
-function falloLaCuentaAlSellar(): void {
+/**
+ * El rechazo de la cuenta desmiente también el paso terminado en esta carga. No abre nada, no lee y no reintenta el sello. Con `cual`, solo
+ * si sigue siendo la cuenta activa.
+ */
+export function falloLaCuentaAlSellar(cual: string | null = billetera()?.address ?? null): void {
   const cuenta = billetera()?.address ?? null;
-  if (!cuenta) return;
+  if (!cuenta || cuenta !== cual) return;
   if (listaEnEstaCarga === cuenta) listaEnEstaCarga = null;
   descartarAntesDeReleer(cuenta);
 }

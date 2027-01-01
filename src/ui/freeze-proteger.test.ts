@@ -19,6 +19,7 @@ const h = vi.hoisted(() => ({
   sealOnChain: vi.fn(),
   pide: vi.fn(),
   proteger: vi.fn(),
+  olvidarLoLeido: vi.fn(),
   contar: vi.fn(),
   nombres: ["Ana", "Beto"],
   pagaElPortero: vi.fn(),
@@ -60,7 +61,7 @@ vi.mock("./sello-seguro", async (orig) => ({
     return { raffleId: 1n, txHash: "H", round: inicial.round, ts: inicial.ts };
   },
 }));
-vi.mock("./proteger-flujo", () => ({ pideProtegerLaCuenta: (...a: unknown[]) => h.pide(...a), protegerLaCuenta: (...a: unknown[]) => h.proteger(...a) }));
+vi.mock("./proteger-flujo", () => ({ pideProtegerLaCuenta: (...a: unknown[]) => h.pide(...a), protegerLaCuenta: (...a: unknown[]) => h.proteger(...a), olvidarLoLeidoDeLaCuenta: async (...a: unknown[]) => void h.olvidarLoLeido(...a) }));
 vi.mock("../contar", () => ({ contar: (...a: unknown[]) => h.contar(...a), errorContable: (c: string) => c }));
 vi.mock("../ensayo-modo", () => ({ ENSAYO_ESPERA_S: 15, STAND_ESPERA_S: 15, enEnsayo: () => false, enStand: () => false, sinGrabar: () => false }));
 vi.mock("./wallet-ui", () => ({
@@ -117,6 +118,7 @@ beforeEach(() => {
   h.sealOnChain.mockReset();
   h.pide.mockReset();
   h.proteger.mockReset();
+  h.olvidarLoLeido.mockReset();
   h.contar.mockReset();
   h.nombres = ["Ana", "Beto"];
   h.paraAprobar = 0;
@@ -202,6 +204,17 @@ describe("sellar cuando la cuenta pide protección", () => {
     expect(h.orden.filter((x) => x === "escribirError")).toHaveLength(1);
     expect(cuentas("seal_sent")).toBe(1);
     expect(cuentas("seal_failed")).toBe(1);
+    // Ese segundo rechazo no llega al paso de la cuenta: lo leído de ella se olvida acá, una vez, y el toque siguiente la vuelve a leer (#663).
+    expect(h.olvidarLoLeido.mock.calls).toEqual([["GAAA"]]);
+  });
+
+  it("si el reintento falla por otra cosa, lo leído de la cuenta sigue valiendo", async () => {
+    h.sealOnChain.mockRejectedValueOnce(recuperacion()).mockRejectedValue(new Error("boom"));
+    h.proteger.mockResolvedValue(true);
+    const { freeze } = await import("./freeze");
+    await freeze();
+    expect(h.sealOnChain).toHaveBeenCalledTimes(2);
+    expect(h.olvidarLoLeido).not.toHaveBeenCalled();
   });
 
   it("si la lista cambió mientras la ventana estaba abierta, no se sella otra distinta", async () => {
