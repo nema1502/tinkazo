@@ -35,7 +35,7 @@ const ENTIDAD_DEL_PUNTO_Y_COMA = /^&(?:semi|#0*59|#x0*3b);$/iu;
  * "Ojo: listo; luego" no se confunde con un estilo porque "Ojo" no está acá.
  */
 const PROPIEDADES_CSS = [
-  "position", "top", "left", "right", "bottom", "inset(?:-[a-z]+)*", "z-index", "display", "visibility", "opacity", "content",
+  "position", "top", "left", "right", "bottom", "inset(?:-[a-z]+)*", "z-index", "display", "visibility", "content-visibility", "opacity", "content",
   "(?:min-|max-)?(?:width|height|inline-size|block-size)", "aspect-ratio", "box-sizing", "float", "clear", "zoom",
   "(?:margin|padding)(?:-[a-z]+)*", "border(?:-[a-z]+)*", "outline(?:-[a-z]+)*", "box-shadow", "text-shadow", "drop-shadow",
   "background(?:-[a-z]+)*", "color", "accent-color", "caret-color", "color-scheme", "fill(?:-[a-z]+)*", "stroke(?:-[a-z]+)*",
