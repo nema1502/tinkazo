@@ -1,0 +1,67 @@
+.entry-pilot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  max-width: 25rem;
+  margin: auto;
+  padding: .5rem;
+  text-align: center;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+}
+.entry-pilot h2, .entry-pilot p { margin: 0; line-height: 1.25; }
+.entry-pilot p:not(:empty) { margin-top: .5rem; }
+.entry-pilot svg { justify-self: center; }
+.entry-pilot[data-screen="entry"] svg,
+.entry-pilot[data-screen="account"] .pilot-trail,
+.entry-pilot .pilot-actions:empty { display: none; }
+
+.entry-pilot .pilot-actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: .875rem; }
+.entry-pilot .pilot-actions button {
+  min-width: 0;
+  min-height: 44px;
+  padding: .75rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.entry-pilot .pilot-actions button.primary { min-height: 56px; font-size: 1.25rem; }
+.entry-pilot[data-screen="account"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  text-align: start;
+  gap: .75rem;
+}
+.entry-pilot[data-screen="account"] [role="status"] { flex: 1 1 8rem; }
+.entry-pilot[data-screen="account"] h2 { font-size: 1rem; }
+
+/* El camino acompaña la oferta, no indica cuánto falta para guardar. */
+.entry-pilot .pilot-trail {
+  --step: 0%;
+  margin: 0 1rem;
+  padding-right: min(5rem, 50%);
+  border-bottom: 4px solid var(--ink);
+  background: linear-gradient(var(--yellow), var(--yellow)) right bottom / .75rem .75rem no-repeat;
+}
+.entry-pilot .pilot-trail span { display: block; position: relative; left: var(--step); width: min(5rem, 100%); }
+.entry-pilot .pilot-trail img {
+  display: block;
+  width: 5rem;
+  max-width: 100%;
+  height: 5rem;
+  object-fit: contain;
+  object-position: bottom;
+}
+.entry-pilot[data-screen="offer"] .pilot-trail,
+.entry-pilot[data-screen="confirm"] .pilot-trail { --step: 40%; }
+.entry-pilot[data-screen="saving"] .pilot-trail { --step: 70%; }
+.entry-pilot[data-screen="done"] .pilot-trail { --step: 100%; }
+.entry-pilot[data-screen="done"] h2 { font-size: 2rem; text-decoration: underline var(--teal) .15em; }
+@media (prefers-reduced-motion: no-preference) {
+  .entry-pilot .pilot-trail span { transition: left .3s ease-out; }
+  .entry-pilot[data-screen="done"] .pilot-trail img { animation: pilot-cheer .45s ease-out .3s; }
+}
+@keyframes pilot-cheer {
+  45% { transform: translateY(-.75rem) rotate(8deg); }
+  80% { transform: translateY(0) rotate(-4deg); }
+}
