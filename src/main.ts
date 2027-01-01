@@ -414,8 +414,10 @@ if (elMundo) {
         void precargarElShow();
       });
     })
-    .catch((e: unknown) => {
+    .catch(async (e: unknown) => {
       console.warn("[mundo] queda la mesa", e);
+      // La mesa se ve recién cuando está armada, también si el mundo falló antes que ella.
+      await armado;
       quedaLaMesa();
     })
     // Con el registro de equipos por verse, la herramienta aparece cuando ya está puesto: antes se alcanzaba a ver la mesa.

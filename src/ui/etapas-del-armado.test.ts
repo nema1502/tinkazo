@@ -83,6 +83,44 @@ describe("las etapas del armado (#1000, segunda parte)", () => {
     await armado;
     expect(sueltos).toBe(1);
   });
+
+  it("si una etapa se rompe, el error se avisa, las que siguen corren igual y el mundo no queda esperando", async () => {
+    vi.useFakeTimers();
+    try {
+      const hechas: string[] = [];
+      let listo = false;
+      const rota = (): void => {
+        throw new Error("no estaba la pieza");
+      };
+      void lasEtapas([rota, () => hechas.push("dos")], () => false, () => () => undefined).then(() => (listo = true));
+      await expect(vi.advanceTimersByTimeAsync(100)).rejects.toThrow("no estaba la pieza");
+      await vi.advanceTimersByTimeAsync(100);
+      expect(hechas).toEqual(["dos"]);
+      expect(listo).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("si se rompe justo al tocar Sellar, el toque sigue su camino", async () => {
+    vi.useFakeTimers();
+    try {
+      let tocar = (): void => undefined;
+      const hechas: string[] = [];
+      const rota = (): void => {
+        throw new Error("no estaba la pieza");
+      };
+      void lasEtapas([rota, () => hechas.push("dos")], () => false, (fn) => {
+        tocar = fn;
+        return () => undefined;
+      });
+      expect(tocar).not.toThrow();
+      expect(hechas).toEqual(["dos"]);
+      await expect(vi.advanceTimersByTimeAsync(100)).rejects.toThrow("no estaba la pieza");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe("main.ts arma la herramienta por etapas y no repite las visuales sueltas", () => {
@@ -123,6 +161,10 @@ describe("main.ts arma la herramienta por etapas y no repite las visuales suelta
       expect(inicio).toContain("\n" + llamada);
       expect(visual).not.toContain(llamada);
     }
+  });
+
+  it("si el mundo no baja, la mesa se muestra recién cuando está armada", () => {
+    expect(main).toMatch(/\.catch\(async \(e: unknown\) => \{\s*console\.warn\("\[mundo\] queda la mesa", e\);\s*(?:\/\/[^\n]*\n\s*)*await armado;\s*quedaLaMesa\(\);\s*\}\)/);
   });
 
   it("lo que la herramienta necesita para responder un toque sigue en main.ts, en su orden", () => {

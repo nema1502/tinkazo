@@ -10,6 +10,9 @@ import { cederElTurno } from "./barra-despues";
  * el acto, y un toque de Sellar que llega antes de su turno las termina primero y sella después: nada aparece entre Sellar y
  * el resultado. La promesa se cumple cuando corrieron todas (o cuando corrieron de golpe): la pantalla del mundo la espera
  * para armarse sobre la herramienta entera.
+ *
+ * Una etapa que se rompe no deja a nadie esperando: su error sale como cualquier otro de la página (`version-nueva.ts` lo cuenta) y las
+ * que siguen corren igual. Sin esto la promesa no se cumplía nunca, y la pantalla del mundo quedaba cargando hasta su tope.
  */
 export function lasEtapas(
   etapas: readonly (() => void)[],
@@ -22,13 +25,22 @@ export function lasEtapas(
     let terminado = false;
     let dejarDeOir: (() => void) | null = null;
     let cancelarEspera: (() => void) | undefined;
+    const una = (): void => {
+      try {
+        etapas[siguiente++]!();
+      } catch (e) {
+        setTimeout(() => {
+          throw e;
+        });
+      }
+    };
     const todas = (): void => {
       if (terminado) return;
       terminado = true;
       cancelarEspera?.();
       dejarDeOir?.();
       dejarDeOir = null;
-      while (siguiente < etapas.length) etapas[siguiente++]!();
+      while (siguiente < etapas.length) una();
       cumplida();
     };
     if (enSorteo()) return todas();
@@ -44,7 +56,7 @@ export function lasEtapas(
           cancelarEspera = alSalirDelMomento(sigueEnSorteo, todas, 1000, Infinity);
           return;
         }
-        etapas[siguiente++]!();
+        una();
         seguir();
       });
     };
