@@ -3,8 +3,10 @@ import { flechasDeLaRuleta } from "../games/pixi/ruleta-giros";
 import { motorPedido } from "../games/permite3d";
 import { TOPE_DEL_3D, TOPE_DEL_PLAN } from "../games/tope-del-3d";
 import { hasWebGL } from "../games/webgl";
+import { showDeNoche } from "../games/tema-del-show";
 import { T, getLang, t } from "../i18n";
 import type { Game } from "../state";
+import { cargaOpcional } from "../carga-opcional";
 import { esSoloMirar } from "../solo-mirar";
 import { LECTURA_DE_LA_TARJETA_S, lecturaMinimaS } from "../arranque-del-show";
 import { llegarAlJuego, puntosDeEspera } from "./espera-viva/index";
@@ -318,6 +320,14 @@ export function showGameCard(
     (esSoloMirar() ? "" : `<button class="gc-saltar" type="button">${esc(t("skip"))}</button>`) +
     `<div class="gc-barra" aria-hidden="true"><i></i></div>`;
   document.body.appendChild(el);
+  /** Las tres imágenes del principio, si el juego las tiene. Bajan con él: si no llegan a tiempo, queda la regla en grande. */
+  const conImagenes = (g: Game): void => {
+    const c = el.querySelector(".gc-caja");
+    // La marca es de este contenido: con otro juego puesto encima, las de antes ya no sirven.
+    const suya = c?.firstElementChild;
+    if (c) void cargaOpcional(import("../games/vineta/principio-vista").then((m) => m.ponerPrincipio(c, { juego: g, premios: Math.max(prizes, placa?.total ?? 1), orden, stand }, showDeNoche(), () => c.firstElementChild === suya)));
+  };
+  conImagenes(game);
   // Con la pantalla del mundo (`show/`), la misma tarjeta con la cara nueva. Sus tiempos no cambian.
   pantallaDelShow()?.tarjeta(el, premio, placa?.premios);
   // Si la espera era el viaje en micro, el micro se va y deja ver la tarjeta, que ya está puesta y contando.
@@ -509,8 +519,11 @@ export function showGameCard(
   const update = (g: Game, motorNuevo = motor): void => {
     motor = motorNuevo;
     const c = el.querySelector(".gc-caja");
+    // Las medidas de la tarjeta con imágenes son de las suyas: el otro juego puede no tenerlas.
+    c?.classList.remove("gc-con-principio");
     if (c) c.innerHTML = caja(g, people, prizes, premio, orden, stand, motor, encadena, placa);
     fondo(g);
+    conImagenes(g);
     pantallaDelShow()?.tarjeta(el, premio, placa?.premios);
   };
   return { ready, hide, update };

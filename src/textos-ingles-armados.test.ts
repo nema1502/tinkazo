@@ -97,6 +97,11 @@ describe("la carrera de llamas: quien se queda a descansar", () => {
     expect([0, 1, 2].map((v) => carEcha("Ana", v))).toEqual(["Ana stops for a picnic!", "Ana spreads a blanket!", "Ana sits down to eat!"]);
   });
 
+  it("la despedida de quien se va, la misma en todos los juegos", () => {
+    expect(T.en.vinChau).toBe("Bye!");
+    expect((T.en.vinSiguen as (n: number) => string)(8)).toBe("8 left");
+  });
+
   it("los tropiezos y los piques del comentario", () => {
     for (let i = 0; i < 12; i++) {
       expect(en.cTropiezoR("Ana")).toMatch(/^(Ana went off course!|Ana hit an asteroid!|Whoa, Ana drifted off!)$/);

@@ -4,6 +4,7 @@ import type { Motor3D } from "./motor";
 import type { Nivel3D } from "./calidad";
 import type { FiestaDelMundo } from "./fiesta/escena";
 import type { MotivoSalida } from "./salida-2d";
+import type { EntradaVineta } from "../vineta/tipos";
 
 /**
  * Los tipos del contrato entre un juego en 2D (el que decide todo) y su vista en 3D (que solo dibuja).
@@ -41,6 +42,8 @@ export interface EntradaBase {
   /** La unidad de la pantalla (`S.u()`): un píxel de un diseño de 720 de alto. */
   u: number;
   cam: Camara2D;
+  /** La viñeta: a quién se ve de cerca, y dónde (`src/games/vineta/`). Sin decirlo, el cuadro es el de siempre. */
+  vineta?: EntradaVineta | null;
 }
 
 /** Dónde cae en la pantalla una figura: el punto de arriba de la cabeza (donde apoya su nombre) y cuánto mide. */
@@ -57,6 +60,8 @@ export interface Vista3D<E extends EntradaBase = EntradaBase> {
   frame(e: E): void;
   /** Dónde cae en la pantalla la cabeza de `id` en el último cuadro, o null si no se ve. */
   pantallaDe(id: number): Pantalla3D | null;
+  /** Qué marcos de la viñeta quedaron pintados en el último cuadro: en los demás va el retrato quieto. Lo suma el motor. */
+  vinetas?(): ReadonlySet<string>;
   /** El mundo 2D cambió (otro tamaño de pantalla): rearma lo fijo. Opcional. */
   reconstruir?(): void;
   /** La fiesta de quien ganó en este mundo (`fiesta/`). La suma el motor. */

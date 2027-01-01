@@ -121,6 +121,8 @@ export interface LineaGuion<K = Kit> {
    * cuerpo lo tiene que mostrar, y `respuestas` lo tiene que decir (`problemasDeRespuestas`).
    */
   hecho?: { tipo: TipoPaso; quien?: number };
+  /** A quién nombra lo que se dice. Mientras hay una viñeta de otra persona, el juego puede callarla (`DefJuego.calla`). */
+  nombra?: number;
   /** Algo que pasa en ese segundo: un sonido, un sacudón. */
   hacer?: (k: K) => void;
 }
@@ -276,6 +278,11 @@ export interface DefJuego<P, E> {
   pinta?(datos: P): (persona: number) => string;
   /** Una función de `t`: pone la escena como va en ese segundo. */
   cuadro(k: Kit, plan: Plan<P>, escena: E, t: number): void;
+  /**
+   * Optativa: si la caja del relator se calla una línea que nombra a `quien` en el segundo `t`. Para no nombrar a una persona mientras se ve en grande a otra.
+   * Lo que la línea hace además de decir pasa igual.
+   */
+  calla?(k: Kit, plan: Plan<P>, escena: E, quien: number, t: number): boolean;
   /** Optativa: la separación propia del juego, desde la corona y con el cartel ya puesto en este cuadro (`docs/juegos.md`). */
   trasCorona?(k: Kit, plan: Plan<P>, escena: E, t: number): void;
   /**

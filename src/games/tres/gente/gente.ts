@@ -224,6 +224,8 @@ export interface Gente {
   montar(i: number, lomo: Matrix4): void;
   /** Deja a uno solo a la vista, para dibujarlo aparte. Devuelve cómo volver a mostrar a todos. */
   soloA(i: number | readonly number[]): () => void;
+  /** Dónde empiezan los triángulos de cada uno en la malla, y al final dónde terminan todos. Con esto la viñeta dibuja a una sola persona sin volver a subir nada. */
+  readonly tramos: readonly number[];
   /** Lleva a alguien a una postura. La usa `posar`. */
   acomodar(i: number, pose: Pose, t: number, como: ComoPosa): void;
   /** Pinta a alguien de dorado, o lo devuelve a sus colores. Solo para quien ganó, y recién con el golpe. */
@@ -268,6 +270,8 @@ export function crearGente(claves: readonly Clave[], { distancia = "cerca", camb
   const cambiaron = new Uint8Array(n).fill(1);
   const geo = new BufferGeometry(), vinilo = crearVinilo(n), datos = vinilo.datos;
   let idx = new Uint32Array(0), indice = new BufferAttribute(idx, 1), puestos: Puesto[] = [];
+  /** Dónde empiezan los triángulos de cada uno, y al final dónde terminan todos. */
+  const tramos: number[] = [];
   /** Pone en la geometría los puntos de todas las versiones que hay. Los de un mismo detalle van seguidos: si se mueven sin la placa, suben de una vez. */
   const juntar = (): void => {
     let V = 0, I = 0;
@@ -319,12 +323,13 @@ export function crearGente(claves: readonly Clave[], { distancia = "cerca", camb
     versiones.forEach((suyas, i) => {
       const espejo = quien[i]!.lado === "derecha", version = suyas[niveles[i]!]!;
       let v = version.tramo[0];
+      tramos[i] = q;
       for (const m of version.piezas) {
         for (let k = 0; k < m.idx.length; k++) idx[q++] = v + m.idx[espejo && k % 3 ? k + (k % 3 === 1 ? 1 : -1) : k]!;
         v += m.pos.length / 3;
       }
     });
-    geo.setDrawRange(0, q);
+    geo.setDrawRange(0, (tramos[n] = q));
     geo.index!.needsUpdate = true;
   };
   /** Viste a todos: al empezar, y otra vez si llegan las formas que bajan aparte. */
@@ -366,7 +371,7 @@ export function crearGente(claves: readonly Clave[], { distancia = "cerca", camb
   const laMano = (i: number, h: number): number => (h === HUESO.mano && escondido((i * HUESOS + h) * 12) ? HUESO.dedo : h);
   let cambio = false, vive = true;
   const g: Gente = {
-    malla, cuantos: n,
+    malla, cuantos: n, tramos,
     poner(i, x, y, z, giro = 0, tam = 1) {
       lugares[i]!.makeRotationY(giro).scale(P.set(tam, tam, tam)).setPosition(x, y, z);
       tamanos[i] = tam;

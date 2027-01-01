@@ -32,6 +32,7 @@ import { crearEfectos3D } from "./carrera-3d-obstaculos";
 import { crearLider3D, modoLider } from "./carrera-3d-lider";
 import { crearSale } from "./carrera-3d-sale";
 import { ROSADO } from "./carrera-salida";
+import { engancharVineta, type Retratada } from "../vineta/camara-3d";
 import { crearFoto3D, type Foto3D } from "./foto-de-llegada-3d";
 import { SIN_REFLEJO, sinReflejo, type Horizonte, type LlamaEnElCuadro } from "./carrera-edicion";
 import { luzDe } from "./carrera-luz";
@@ -757,6 +758,24 @@ function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
   // Sin suavizado en un equipo justo: la foto sale con grano, y son cuatro veces menos memoria.
   const nuevaFoto = (): Foto3D => crearFoto3D(renderer, !!renderer.getContextAttributes()?.antialias && ajustes.particulas > 0.25);
   let enCalma = false;
+  /** De qué lado se ve a quien está en la viñeta, en radianes: un poco de costado, para que la cabeza de la llama no le tape la cara. */
+  const DE_CERCA = 0.62;
+  /** Quien se queda en el camino, de cerca, con su llama (`vineta/camara-3d.ts`). En la portada y en una caja no hay viñetas. */
+  const vineta = caja || o.chica ? null : engancharVineta({
+    juego: lugar ? "salar" : "race", nivel: () => gobernador.nivel,
+    camara: () => ({
+      renderer, escena, luces: [cieloLuz, sol], suave: !!renderer.getContextAttributes()?.antialias && ajustes.particulas > 0.25,
+      fondo: () => ({ cielo: luz.franjas[1] ?? HORIZONTE.getHex(), horizonte: luz.franjas.at(-1) ?? luz.horizonte, piso: luz.terreno.corral }),
+      todas: () => [tropilla.grupo, ...(jinetes?.mallas.slice(0, 1) ?? [])],
+      retratar: (persona): Retratada | null => {
+        const rig = llamas.get(persona)?.rig, suyo = jinetes?.piezaDe(persona);
+        if (!rig) return null;
+        // La llama mira hacia +x: desde adelante y un poco de costado se les ve la cara a los dos.
+        const p = rig.raiz.position, k = rig.raiz.scale.x, c = suyo?.cara ?? { x: p.x, y: p.y + 80 * k, z: p.z };
+        return { piezas: [...tropilla.piezasDe(rig), ...(suyo?.piezas ?? [])], mira: [p.x + 10 * k, c.y - 12 * k, p.z], cara: [p.x + 14 * k, c.y - 2 * k, p.z], alto: 84 * k, lado: DE_CERCA, sube: 0.1 };
+      },
+    }),
+  });
   const armada = armadoPorPartes(renderer, escena, camara, undefined, o.caja, lugar?.aparte);
   /** El mundo se arma otra vez cuando cambia la pantalla. */
   let mirado: Group | null = null;
@@ -834,6 +853,15 @@ function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
         // Corriendo a fondo, con el cuello estirado hacia la meta: así se ve la cara de quien la monta.
         l.rig.cuello.rotation.z -= 0.3;
         l.rig.cabeza.rotation.z += 0.26;
+      }
+      const gesto = e.gestos?.find((x) => x.persona === c.persona);
+      if (gesto && gesto.tienta > 0) {
+        // Vio algo al costado: para las orejas y gira la cabeza, sin moverse de su lugar.
+        const v = gesto.tienta;
+        l.rig.cuello.rotation.y -= 0.34 * v;
+        l.rig.cabeza.rotation.y -= 0.42 * v;
+        l.rig.cuello.rotation.z += 0.12 * v;
+        for (const oreja of l.rig.orejas) oreja.rotation.z -= 0.3 * v;
       }
       l.rig.walqa.rotation.z = 0.12 - 0.72 * (l.rig.cuello.rotation.z + l.rig.cuerpo.rotation.z) + (quieto ? 0 : 0.05 * Math.sin(e.t * 9 + c.semilla * 9));
       l.rig.conWalqa = encendidas.includes(c.persona);
@@ -957,7 +985,7 @@ function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
     for (const [persona, l] of llamas) l.rig.sinAguayo = jinetes?.tendio(persona, e.t) ?? false;
     tropilla.volcar([...llamas.values()].map((l) => l.rig));
     jinetes?.cuadro({
-      t: t3, hora: e.t, corren: e.gente, rig: (persona) => llamas.get(persona)?.rig, ganan: encendidas, golpe: e.corona > 0 || tauDeFiesta >= 0, desdeElGolpe: tauDeFiesta >= 0 ? Infinity : e.corona, ...(tauDeFiesta >= 0 ? { fiesta: tauDeFiesta } : {}), miran: e.sale && seQueda ? { persona: e.sale.persona, x: seQueda.cabeza.x, y: seQueda.cabeza.y, z: seQueda.cabeza.z, k: e.sale.k } : null, angosta: e.angosta ?? null, camara, alto: H * renderer.getPixelRatio(),
+      t: t3, hora: e.t, corren: e.gente, rig: (persona) => llamas.get(persona)?.rig, ganan: encendidas, rien: e.gestos?.filter((x) => x.rie).map((x) => x.persona), deCerca: e.vineta?.marcos.length ? { quienes: e.vineta.marcos.map((x) => x.quien), desde: DE_CERCA } : undefined, golpe: e.corona > 0 || tauDeFiesta >= 0, desdeElGolpe: tauDeFiesta >= 0 ? Infinity : e.corona, ...(tauDeFiesta >= 0 ? { fiesta: tauDeFiesta } : {}), miran: e.sale && seQueda ? { persona: e.sale.persona, x: seQueda.cabeza.x, y: seQueda.cabeza.y, z: seQueda.cabeza.z, k: e.sale.k } : null, angosta: e.angosta ?? null, camara, alto: H * renderer.getPixelRatio(),
     });
     sol.target.position.set(pose.mira[0], 0, pose.mira[2]);
     sol.position.set(pose.mira[0] + solDesde[0], solDesde[1], pose.mira[2] + solDesde[2]);
@@ -1000,6 +1028,7 @@ function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
       if (armada()) {
         lugar?.reflejar();
         renderer.render(escena, camara);
+        vineta?.cuadro(enFiesta ? null : e.vineta, { w: W, h: H });
       }
     }
     velo?.pintado();
@@ -1123,6 +1152,7 @@ function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
     frame,
     pantallaDe,
     letreros,
+    ...(vineta ? { vinetas: () => vineta.vivas } : {}),
     solidos,
     reconstruir(g: Geometria3D) {
       sinAzarDeTres(() => armarMundo(g));
@@ -1153,6 +1183,7 @@ function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
       lider.destruir();
       sale?.destruir();
       foto3D?.destruir();
+      vineta?.destruir();
       lugar?.soltar();
       fijoBasura.vaciar();
       basura.vaciar();

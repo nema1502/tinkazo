@@ -554,11 +554,11 @@ export function planToborochi(ctx: Contexto): Plan<Datos> {
     else guion.push({ t: c.t0 + 0.2, texto: ctx.txt("paso"), calor: 0.3 });
   }
   for (const h of hilos) {
-    guion.push({ t: h.t0 + 0.1, texto: () => ctx.txt("hilo", corto(h.quien)), calor: 0.55, prioridad: PRIORIDAD.importante, ...(hiloContado(h) ? { hecho: { tipo: "casi" as const, quien: h.quien } } : {}), hacer: (k) => k.sonido.latido() });
+    guion.push({ t: h.t0 + 0.1, texto: () => ctx.txt("hilo", corto(h.quien)), nombra: h.quien, calor: 0.55, prioridad: PRIORIDAD.importante, ...(hiloContado(h) ? { hecho: { tipo: "casi" as const, quien: h.quien } } : {}), hacer: (k) => k.sonido.latido() });
   }
   if (engancha) {
     const e = engancha;
-    guion.push({ t: e.t + 0.45, texto: () => ctx.txt("engancha", corto(e.quien)), calor: 0.55, prioridad: PRIORIDAD.importante, ...(engancheContado ? { hecho: { tipo: "casi" as const, quien: e.quien } } : {}), hacer: (k) => k.sonido.latido() });
+    guion.push({ t: e.t + 0.45, texto: () => ctx.txt("engancha", corto(e.quien)), nombra: e.quien, calor: 0.55, prioridad: PRIORIDAD.importante, ...(engancheContado ? { hecho: { tipo: "casi" as const, quien: e.quien } } : {}), hacer: (k) => k.sonido.latido() });
   }
   guion.push({ t: tQuedan0 + 0.05, texto: ctx.txt(varios ? "ganan" : "quedanDos"), calor: 0.6, prioridad: PRIORIDAD.importante, hacer: (k) => k.sonido.tono(10, "evento") });
   guion.push({ t: tColibri0 + 0.1, texto: ctx.txt("colibri"), calor: 0.7, prioridad: PRIORIDAD.importante });
