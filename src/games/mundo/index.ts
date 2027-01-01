@@ -149,6 +149,10 @@ export async function mundoShow(game: Game, nombres: string[], ganadores: readon
   }
   anotarCierre(cerrar);
   alCerrar.push(() => anotarCierre(null));
+  /** Segundos de juego hasta el golpe. La ronda de acá puede durar otra cosa que la del 3D, y el celular que se quedó atrás lo necesita (#955). */
+  const faltaParaElGolpe = (): number => Math.max(0, ronda.duracion - t) + (F.golpe - espera) / ritmo;
+  /** Y para que se vea quién gana, que es antes si quedan solos a la vista. */
+  const faltaParaVerse = (): number => (ronda.quedanSolos !== undefined ? ronda.quedanSolos - t : faltaParaElGolpe());
   let antes = 0;
   const repartidor = new Repartidor();
   const cuadro = (now: number): void => {
@@ -157,7 +161,7 @@ export async function mundoShow(game: Game, nombres: string[], ganadores: readon
       reloj.cuadro(now, (d) => {
         paso(d);
         return !muerto;
-      }, () => t >= ronda.decisivo, undefined, (antes = 0) => (ronda.seVe ?? ronda.duracion) - t <= (PASO_S + 0.01 + antes) / ritmo);
+      }, () => t >= ronda.decisivo, faltaParaElGolpe, (antes = 0) => (ronda.seVe ?? ronda.duracion) - t <= (PASO_S + 0.01 + antes) / ritmo, faltaParaVerse);
       if (primero) lienzo.dataset.arranco = String(Math.round(Date.now() - (performance.now() - reloj.inicioDelJuego())));
       if (reloj.estado.retenidoS > 0) lienzo.dataset.retenido = reloj.estado.retenidoS.toFixed(2);
     } else {

@@ -2067,6 +2067,8 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
       const enElDecisivo = (): boolean => (decisivo ? decisivo.reloj() >= decisivo.desde : mitad > 0 && tJuego >= mitad);
       /** Cuánto le falta para eso, en segundos de juego. */
       const faltaParaElDecisivo = (): number => (decisivo ? decisivo.desde - decisivo.reloj() : mitad - tJuego);
+      /** Y cuánto para que se vea quién gana: la hora que dijo el juego. Sin ella, su momento decisivo, y si tampoco lo dijo, el final. */
+      const faltaParaVerse = (): number => (coronaCae ? coronaCae() - (decisivo?.reloj() ?? tJuego) : decisivo ? faltaParaElDecisivo() : largoNominal() - tJuego);
       /** El paso que sigue ya mostraría a quien gana, o falta para eso menos de `antes` segundos de reloj. */
       const alBorde = (antes = 0): boolean => (coronaCae?.() ?? Infinity) - (decisivo?.reloj() ?? 0) <= (PASO_S + 0.01 + antes) / pace;
       if (reloj) {
@@ -2093,7 +2095,7 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
             loopFn?.(d, t + antes);
             tJuego += d;
             return !dead;
-          }, enElDecisivo, faltaParaElDecisivo, coronaCae ? alBorde : undefined);
+          }, enElDecisivo, faltaParaElDecisivo, coronaCae ? alBorde : undefined, faltaParaVerse);
           // La hora (del reloj de la página) del segundo 0 del juego: con el horario, la del ancla, no la del cuadro.
           if (primero) mark("arranco", String(Math.round(Date.now() - (performance.now() - reloj.inicioDelJuego()))));
           if (reloj.estado.retenidoS > 0) mark("retenido", reloj.estado.retenidoS.toFixed(2));

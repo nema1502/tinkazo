@@ -132,7 +132,7 @@ export async function rondaDelJuego(game: Game, nombres: string[], ganadores: re
     });
     // La última salida no se ve hasta el golpe, igual que en la ronda propia. El Toborochi con varios premios lo cuenta su relator
     // («¡Ganan quienes siguen arriba!»): es parte de su historia.
-    const ultima = game === "toborochi" && ganadores.length > 1 ? null : laUltimaSalida(delPlan, ganadores, plan.duracion);
+    const salida = laUltimaSalida(delPlan, ganadores, plan.duracion), aLaVista = game === "toborochi" && ganadores.length > 1, ultima = aLaVista ? null : salida;
     const siguen = ultima ? (t: number): readonly number[] => (t >= ultima.t - PASO_S / 2 && t < plan.duracion ? ultima.estaban : delPlan(t)) : delPlan;
     return {
       duracion: plan.duracion,
@@ -140,6 +140,7 @@ export async function rondaDelJuego(game: Game, nombres: string[], ganadores: re
       arco: plan.arco,
       decisivo: plan.decisivo ?? plan.duracion / 2,
       ...(plan.seVe !== undefined ? { seVe: plan.seVe } : {}),
+      ...(aLaVista && salida ? { quedanSolos: salida.t } : {}),
       siguen,
       adelante(t) {
         // Como en el 3D, en los últimos tres segundos no se señala a nadie: quien va adelante ahí no es quien más gana.

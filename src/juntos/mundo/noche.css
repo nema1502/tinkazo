@@ -110,6 +110,10 @@
   #vivo .vv-juntos .sg-cosa { width: 34px; height: 34px; }
   #vivo#vivo .vv-juntos .vv-llana li { padding: 5px 12px 7px; }
 }
+/* Un lugar que la sala ya mostró y acá no se vio: la sombra de alguien, sin nombre. */
+#vivo .vv-cerrado .sg-quien { --fg: 1; color: #f6efe2; opacity: .8; }
+#vivo .vv-cerrado .sg-dice b { color: var(--vv-crema-2); }
+#vivo .vv-llana .vv-cerrado :is(.sg-quien, .sg-cosa) { display: none; }
 #vivo .jv-sigue { width: 100%; max-width: 620px; margin: 0 auto; font-size: 17px; font-weight: 700; color: var(--vv-crema-2); text-align: center; text-wrap: balance; }
 /* Encima de la escena, en su placa. */
 #vivo .vv-acciones > .jv-sigue { padding: 7px 12px 8px; border-radius: 12px; background: rgb(23 17 38 / .86); }
@@ -123,6 +127,8 @@
 body.pagina-viva .st-top { display: none; }
 body.pagina-viva .st-top:has(#st-skip:not([hidden])) { display: flex; justify-content: flex-start; }
 body.pagina-viva .st-top :is(.st-brand, .st-round, #st-sound) { display: none; }
+/* Con la pantalla baja cuántos quedan va en ese mismo renglón, al lado de Saltar y no debajo. */
+body.pagina-viva:has(#st-skip:not([hidden])) .mundo-baja .mundo-cuenta { left: 112px; }
 body.pagina-viva .stadium .st-actions { opacity: 1; pointer-events: auto; }
 body.pagina-viva .commentary { bottom: calc(var(--reserva-abajo, 0px) + max(20px, env(safe-area-inset-bottom, 0px))); }
 body.pagina-viva .stadium[data-motor="mundo"] .mundo-show { bottom: var(--reserva-abajo, 0px); height: auto; }
