@@ -93,6 +93,10 @@
   .barra:not([data-estado]), .barra[data-estado="nada"] { opacity: 0; pointer-events: none; }
   .parar { flex: none; background: var(--fuerte); border: 0; color: var(--sobre-fuerte); font: inherit; font-weight: 700; border-radius: 10px; padding: 0.6rem 1.2rem; min-height: 48px; cursor: pointer; }
   .parar:disabled { display: none; }
+  .aviso-votos { font-size: 0.875rem; margin: 0.4rem 0 0; color: var(--aviso); }
+  .aviso-votos:empty { display: none; }
+  .estado { min-height: 1.4rem; margin: 0; font-size: 0.875rem; font-weight: 600; }
+  .estado small { display: block; font-size: 0.875rem; font-weight: 400; }
   /* Con la letra muy grande el botón va abajo del texto: al lado lo dejaba en una columna angosta que tapaba media pantalla. */
   @media (max-width: 19.99em) {
     main { padding-bottom: 9rem; }
@@ -101,10 +105,6 @@
     .parar { flex: 1 1 auto; padding-block: 0.3rem; }
   }
   @media (max-width: 19.99em) and (max-height: 24em) { .barra .estado small { display: none; } }
-  .aviso-votos { font-size: 0.875rem; margin: 0.4rem 0 0; color: var(--aviso); }
-  .aviso-votos:empty { display: none; }
-  .estado { min-height: 1.4rem; margin: 0; font-size: 0.875rem; font-weight: 600; }
-  .estado small { display: block; font-size: 0.875rem; font-weight: 400; }
   .grupo { font-size: 1rem; margin: 2rem 0 0; opacity: 0.8; }
   .tarjeta { border: 1px solid var(--borde); border-radius: 12px; padding: 0.8rem 1rem; margin: 1rem 0; }
   .tarjeta h2 { margin: 0.2rem 0; font-size: 1.1rem; }
