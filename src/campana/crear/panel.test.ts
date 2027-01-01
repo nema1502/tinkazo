@@ -291,7 +291,7 @@ describe("los pasos", () => {
     clic("ccp-hoy");
     expect(q<HTMLInputElement>("#ccp-abre").value).toBe("11:05");
     expect(q<HTMLInputElement>("#ccp-cierra").value).toBe("19:05");
-    expect(linea()).toBe("La hora de abrir ya pasó. La pusimos a las 11:05.");
+    expect(linea()).toBe("La hora de abrir ya pasó. Ahora abre a las 11:05 y el sorteo es a las 19:35.");
     expect(existe(".ccp-lineas .ccp-error")).toBe(false);
     expect(q(".ccp-lineas").getAttribute("aria-live")).toBe("polite");
   });
@@ -324,6 +324,59 @@ describe("los pasos", () => {
     expect(q("#ccp-cierra").getAttribute("aria-invalid")).toBe("true");
     expect(q("#ccp-cierra").parentElement?.querySelector(".ccp-mas-un-dia")).toBeNull();
     expect(q("#ccp-sorteo").parentElement?.querySelector(".ccp-mas-un-dia")).toBeNull();
+  });
+
+  describe("elegir Hoy tarde", () => {
+    const tarde = (hora: string, cambio: Partial<FormularioDeCampana> = {}): string => {
+      const ahora = instanteDe("2026-11-18", hora, LA_PAZ) as number;
+      vi.setSystemTime(ahora);
+      crear({ ahora: () => ahora });
+      sembrar(guardado({ paso: 3, fecha: "2026-11-21", ...cambio }));
+      montados[0]?.desmontar();
+      montados = [];
+      crear({ ahora: () => ahora });
+      clic("ccp-hoy");
+      return texto(".ccp-zona");
+    };
+    const horas = (): string[] => ["abre", "cierra", "sorteo"].map((c) => q<HTMLInputElement>(`#ccp-${c}`).value);
+
+    it("a las 17:45 el sorteo queda hoy, sin +1 día, y Mañana vuelve a las horas de siempre", () => {
+      expect(tarde("17:45")).toBe("Horas de La Paz");
+      expect(horas()).toEqual(["17:50", "23:00", "23:30"]);
+      expect(existe(".ccp-mas-un-dia")).toBe(false);
+      // También cambió la del sorteo, y se dice.
+      expect(linea()).toBe("La hora de abrir ya pasó. Ahora abre a las 17:50 y el sorteo es a las 23:30.");
+      clic("ccp-manana");
+      expect(horas()).toEqual(["10:00", "18:00", "18:30"]);
+      expect(linea()).toBe("");
+    });
+
+    it("con el cierre y el sorteo escritos a mano sin pasar, cambia y nombra solo la hora de abrir", () => {
+      tarde("16:42", { abre: "14:00", cierra: "20:00", sorteo: "20:30" });
+      expect(horas()).toEqual(["16:45", "20:00", "20:30"]);
+      expect(linea()).toBe("La hora de abrir ya pasó. La pusimos a las 16:45.");
+    });
+
+    it("a las 23:20 dice que no alcanza y manda a Mañana, que queda a un toque", () => {
+      expect(tarde("23:20")).toBe("Hoy ya no hay tiempo. Tocá Mañana.");
+      expect(q(".ccp-zona").getAttribute("role")).toBe("alert");
+      expect(q("#ccp-hoy").getAttribute("aria-pressed")).toBe("true");
+      clic("ccp-seguir");
+      expect(titulo()).toBe("Cuándo");
+      expect(texto(".ccp-error-hora")).toBe("Hoy ya no hay tiempo. Tocá Mañana.");
+      expect(texto(".ccp-zona")).toBe("Horas de La Paz");
+      clic("ccp-manana");
+      expect(existe(".ccp-error-hora")).toBe(false);
+      expect(texto(".ccp-zona")).toBe("Horas de La Paz");
+      clic("ccp-seguir");
+      expect(titulo()).toBe("Tus redes");
+    });
+
+    it("con una noche escrita a mano, el resumen dice de qué día es el sorteo, y el renglón de las horas queda como siempre", () => {
+      expect(tarde("17:45", { abre: "22:00", cierra: "01:00", sorteo: "01:30" })).toBe("Horas de La Paz");
+      for (let i = 0; i < 3; i++) clic("ccp-seguir");
+      expect(q("#ccp-titulo").closest("main, body")?.textContent).toContain("18 de noviembre, de 22:00 a 01:00. Sorteo el 19 de noviembre a las 01:30.");
+    });
   });
 
   it("el error de hora se va en cuanto se cambia una hora", () => {

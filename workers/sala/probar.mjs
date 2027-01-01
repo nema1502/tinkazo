@@ -452,8 +452,10 @@ async function probarTusCampanas() {
       check("vuelta: con la lista cerrada el servicio dice que no (409 cerrada)", cerrada.estado === 409 && cerrada.cuerpo?.error === "cerrada", JSON.stringify(cerrada.cuerpo));
       await putFase(id5, T5, "abierta");
       check("vuelta: con la lista abierta la deja volver (204)", (await conToken("/volver", { cuenta: cuentas.V })).estado === 204);
+      const aviso = await yo("V");
+      check("vuelta: su celular se entera de que volvió, y la página publicada antes lee primero que salió", aviso?.anotada === false && aviso?.volvio === true && aviso?.quitada === "evento", JSON.stringify(aviso));
       const libre = await yo("V");
-      check("vuelta: su celular ya no dice que salió, y todavía no está anotada", libre?.anotada === false && !("quitada" in (libre ?? {})) && (await estadoDe(id5, T5)).cuerpo?.total === 1, JSON.stringify(libre));
+      check("vuelta: en la consulta siguiente ya no dice que salió, y todavía no está anotada", libre?.anotada === false && libre?.volvio === true && !("quitada" in libre) && (await estadoDe(id5, T5)).cuerpo?.total === 1, JSON.stringify(libre));
       const vuelve = await anotar("V");
       const repetida = await anotar("V");
       const despues = (await anotadas()).filter((x) => x.cuenta === cuentas.V);

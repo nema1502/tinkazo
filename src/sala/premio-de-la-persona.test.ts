@@ -497,6 +497,28 @@ describe("a las 24 horas, y a los 7 días", () => {
     }
   });
 
+  it("el celular que quien ganó dejó por otro sigue diciendo que ganó, sin su código ni su premio, hasta que entre ahí con su Google", async () => {
+    const m = await montar();
+    const suyo = (linea: string): string => m.usuarioDe(linea).padEnd(22, "m");
+    for (const linea of m.lineas) expect((await m.entrar(m.usuarioDe(linea), suyo(linea))).cuerpo).toEqual({ anotada: true, ya: true });
+    const [primera] = (await m.sortear()) as [string];
+    const dejado = m.llaveDeLinea(primera);
+    const nada = async (): Promise<void> => {
+      const dice = await m.yo(dejado);
+      expect(dice).toMatchObject({ anotada: true, gano: true });
+      for (const c of ["puesto", "codigo", "visto"]) expect(dice).not.toHaveProperty(c);
+      expect((await m.cuenta({ llave: dejado, cuenta: cuentaNueva() })).cuerpo).toEqual({ error: "no-gano" });
+      // Tampoco le dice con qué correo entrar.
+      expect((await m.cuenta({ sesion: m.sesion("otra-persona"), celular: dejado })).cuerpo).toEqual({ error: "otro-correo" });
+      expect(await m.yo(suyo(primera))).toMatchObject({ gano: true, puesto: 0, codigo: expect.stringMatching(/^\d{4}$/) });
+    };
+    await nada();
+    await m.alarma();
+    await nada();
+    expect((await m.entrar(m.usuarioDe(primera), dejado)).estado).toBe(200);
+    expect(await m.yo(dejado)).toMatchObject({ gano: true, puesto: 0, codigo: expect.stringMatching(/^\d{4}$/) });
+  });
+
   it("quien ya había entrado con su Google en ese celular compartido lo conserva, y si el último en entrar fue otra persona no", async () => {
     const compartida = llaveDe(1);
     for (const ultima of ["gano", "no-gano"]) {

@@ -127,6 +127,62 @@ describe("dejar que vuelva a entrar quien se quitó", () => {
   });
 });
 
+describe("su celular se entera de que volvió", () => {
+  it("le dice volvio hasta que se anota de nuevo, y a la página de antes primero que salió y después que no está", async () => {
+    await quitar(numeroDe(ana));
+    await dejarVolver(ana.cuenta);
+    expect(await yo(ana)).toMatchObject({ anotada: false, volvio: true, quitada: "evento" });
+    for (let i = 0; i < 3; i++) {
+      const r = await yo(ana);
+      expect(r).toMatchObject({ anotada: false, volvio: true });
+      expect(r).not.toHaveProperty("quitada");
+    }
+    // Mucho después puede ser otra pestaña del mismo celular: empieza de nuevo.
+    vi.setSystemTime(AHORA + 60_000);
+    expect(await yo(ana)).toMatchObject({ volvio: true, quitada: "evento" });
+    expect((await altaDe(mundo, sala.id, ana)).status).toBe(201);
+    const r = await yo(ana);
+    expect(r).toMatchObject({ anotada: true });
+    expect(r).not.toHaveProperty("volvio");
+    expect(sql("SELECT COUNT(*) AS c FROM campana_vueltas")).toEqual([{ c: 0 }]);
+  });
+
+  it("no se lo dice a nadie más: ni a otra cuenta con esa llave, ni a otra llave con su cuenta", async () => {
+    await quitar(numeroDe(ana));
+    await dejarVolver(ana.cuenta);
+    for (const otra of [{ ...ana, cuenta: beto.cuenta }, { ...ana, llave: "otra".padEnd(22, "x") }, beto]) expect(await yo(otra)).not.toHaveProperty("volvio");
+  });
+
+  it("si se anota desde otro celular, al primero ya no se lo dice", async () => {
+    await quitar(numeroDe(ana));
+    await dejarVolver(ana.cuenta);
+    expect((await altaDe(mundo, sala.id, { ...ana, llave: "otra".padEnd(22, "x") })).status).toBe(201);
+    expect(await yo(ana)).not.toHaveProperty("volvio");
+  });
+
+  it.each(["cerrada a mano", "pasada la hora"])("con la lista %s ya no puede anotarse: le dice que salió, y sigue diciéndoselo", async (como) => {
+    await quitar(numeroDe(ana), "repetida");
+    await dejarVolver(ana.cuenta);
+    if (como === "cerrada a mano") expect((await fase({ fase: "cerrada" })).status).toBe(204);
+    else vi.setSystemTime(Number(sql("SELECT v FROM sala WHERE k = 'cierra'")[0]?.v));
+    for (let i = 0; i < 3; i++) {
+      const r = await yo(ana);
+      expect(r).toMatchObject({ anotada: false, quitada: "repetida" });
+      expect(r).not.toHaveProperty("volvio");
+    }
+    expect(await yo(beto)).toMatchObject({ anotada: true });
+  });
+
+  it("en una campaña de cuentas, un celular que anotó a dos le sigue diciendo volvio a la que dejaron volver", async () => {
+    const otra = { ...personaDePrueba(mundo, 7), llave: ana.llave };
+    expect((await altaDe(mundo, sala.id, otra)).status).toBe(201);
+    await quitar(numeroDe(ana));
+    await dejarVolver(ana.cuenta);
+    expect(await yo(ana)).toMatchObject({ anotada: false, volvio: true });
+    expect(await yo(otra)).toMatchObject({ anotada: true });
+  });
+});
+
 describe("quién puede y hasta cuándo", () => {
   it("sin el permiso de quien organiza no se ve a nadie ni se deja volver a nadie", async () => {
     await quitar(numeroDe(ana));

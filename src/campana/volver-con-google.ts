@@ -19,7 +19,7 @@ import type { Lang } from "../idioma";
 import type { MotivoDeAlta, ResultadoDelAlta } from "./celular";
 import { nombreDeLaCredencial, type BotonDeGoogleDeVerdad } from "./google";
 
-export const TEXTOS_DE_VOLVER: Record<Lang, Record<"titulo" | "noEsta" | "enApp" | "sacar" | "sacarPregunta" | "sacarOtra" | "sacarOtraPregunta" | "sacarSi" | "premioTitulo" | "premioNoEsta" | "premioEnApp", string>> = {
+export const TEXTOS_DE_VOLVER: Record<Lang, Record<"titulo" | "noEsta" | "enApp" | "sacar" | "sacarPregunta" | "sacarOtra" | "sacarOtraPregunta" | "sacarSi" | "premioTitulo" | "premioNoEsta" | "premioEnApp" | "codigo" | "codigoEnApp", string>> = {
   es: {
     titulo: "¿Te anotaste? Entrá con la misma cuenta y mirá lo tuyo.",
     noEsta: "Con esa cuenta no encontramos nada en este sorteo. Si te anotaste con otra, probá con esa.",
@@ -32,6 +32,8 @@ export const TEXTOS_DE_VOLVER: Record<Lang, Record<"titulo" | "noEsta" | "enApp"
     premioTitulo: "¿Ganaste y te falta tu premio? Entrá con la misma cuenta.",
     premioNoEsta: "Con esa cuenta no hay ningún premio por recibir. Si te anotaste con otra, probá con esa.",
     premioEnApp: "¿Ganaste y te falta tu premio? Abrí esta página en tu navegador y entrá con la misma cuenta.",
+    codigo: "¿Querés ver tu código acá? Entrá con la misma cuenta.",
+    codigoEnApp: "¿Querés ver tu código acá? Abrí esta página en tu navegador y entrá con la misma cuenta.",
   },
   en: {
     titulo: "Did you join? Sign in with the same account to see yours.",
@@ -45,6 +47,8 @@ export const TEXTOS_DE_VOLVER: Record<Lang, Record<"titulo" | "noEsta" | "enApp"
     premioTitulo: "Did you win and still need your prize? Sign in with the same account.",
     premioNoEsta: "There is no prize to get with that account. If you joined with another one, try that one.",
     premioEnApp: "Did you win and still need your prize? Open this page in your browser and sign in with the same account.",
+    codigo: "Want to see your code here? Sign in with the same account.",
+    codigoEnApp: "Want to see your code here? Open this page in your browser and sign in with the same account.",
   },
 };
 
@@ -78,6 +82,8 @@ export interface PiezasDeVolver extends PiezasDeSacar {
   textoDelMotivo: (motivo: MotivoDeAlta) => string;
   /** La lista ya se borró: vuelve solo quien ganó y no recibió. */
   soloPremios: () => boolean;
+  /** Este celular dice que ganó y no muestra su código, que está en el otro donde entró. */
+  faltaElCodigo?: () => boolean;
   montar: BotonDeGoogleDeVerdad["montar"];
   /** Le pasa a la sala el token que entregó Google. */
   entrar: (token: string) => Promise<ResultadoDelAlta>;
@@ -178,6 +184,7 @@ export function crearVolver(p: PiezasDeVolver): (raiz: HTMLElement, lugar: Lugar
   /** El texto en el idioma de ahora, para todos o solo para quien ganó. */
   const dice = (que: "titulo" | "noEsta" | "enApp"): string => {
     const t = TEXTOS_DE_VOLVER[p.idioma()];
+    if (que !== "noEsta" && p.faltaElCodigo?.()) return que === "titulo" ? t.codigo : t.codigoEnApp;
     return !p.soloPremios() ? t[que] : que === "titulo" ? t.premioTitulo : que === "noEsta" ? t.premioNoEsta : t.premioEnApp;
   };
 
@@ -262,7 +269,7 @@ export function crearVolver(p: PiezasDeVolver): (raiz: HTMLElement, lugar: Lugar
   }
 
   return (raiz, lugar) => {
-    const clave = lugar === null ? "" : `${lugar} ${p.idioma()} ${p.soloPremios()}`;
+    const clave = lugar === null ? "" : `${lugar} ${p.idioma()} ${p.soloPremios()} ${p.faltaElCodigo?.() === true}`;
     if (clave === puesto && (lugar === null || seccion?.isConnected)) return;
     puesto = clave;
     sacar(raiz);

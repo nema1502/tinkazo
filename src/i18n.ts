@@ -2793,6 +2793,7 @@ export const T: Record<Lang, Dict> = {
       "su cuenta, y su nombre cifrado con la clave que va solo en el enlace, en el servicio de la sala, que corre en Cloudflare y no lo puede leer. " +
       "El nombre queda cifrado hasta que se cierran los premios, y se borra con la sala del evento, que vive 24 horas como máximo, o 7 días si te falta recibir dólares digitales, o se cierra antes. " +
       "También queda cuántas personas se quitaron por cada motivo, sin decir quiénes. " +
+      "También quedan una huella de cada celular donde te anotaste y, si te quitaron, el motivo, junto a la huella de la persona. " +
       "Para el sorteo, en la red queda sellada solo la huella de la lista de cuentas (cada cuenta que se anotó y no fue quitada, sin nombres). La lista misma va en el comprobante del sorteo, que se comparte con un enlace. Si te anotás con tu cuenta de Google, leé también el recuadro de abajo.",
     // La sala anota cada envío desde el panel también con esa bandera apagada (workers/sala/src/premios.ts).
     tmCampEnvioB:
@@ -6385,6 +6386,7 @@ export const T: Record<Lang, Dict> = {
       "their account, and their name encrypted with the key that travels only in the link, in the room's service, which runs on Cloudflare and cannot read it. " +
       "The name stays encrypted until the prizes close, and is deleted with the event room, which lives 24 hours at most, or 7 days if you still have digital dollars to receive, or is closed earlier. " +
       "There is also a count of how many people were removed, by reason, without saying who. " +
+      "It also keeps a fingerprint of each phone you signed up on and, if you were removed, the reason, next to the fingerprint of the person. " +
       "For the draw, only a fingerprint of the list of accounts is sealed on the network (every account that signed up and was not removed, with no names). The list itself goes in the draw's receipt, which is shared with a link. If you sign up with your Google account, read the box below too.",
     // The room records every transfer from the panel, with that flag off too (workers/sala/src/premios.ts).
     tmCampEnvioB:

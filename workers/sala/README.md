@@ -61,7 +61,7 @@ Mientras espera el sorteo, quien se anotó a una campaña desde su celular puede
 
 | Pedido | Qué hace | Límite |
 | --- | --- | --- |
-| `POST /v1/sala/<id>/personaje` | JSON `{"llave","p"?,"cuenta"?}`: el celular que se anotó guarda su personaje. `204`. Con `p` vacío vuelve al de su nombre. Sin `p` solo mira lo suyo: `200 {"p","d"}`, con su nombre cifrado, para quien recargó la página o entró desde otro celular. En una sala que no es de una campaña, `404`. `cuenta` va solo en una campaña de cuentas, y ahí es obligatoria | Desde el sitio. Hasta 250 bytes. 12 por minuto por celular. Nunca se recuerda (`no-store`) |
+| `POST /v1/sala/<id>/personaje` | JSON `{"llave","p"?,"cuenta"?}`: el celular que se anotó guarda su personaje. `204`. Con `p` vacío vuelve al de su nombre. Sin `p` solo mira lo suyo: `200 {"p","d"}`, con su nombre cifrado, para quien recargó la página o entró desde otro celular. Con `?con=mira` contesta también al celular que alguien dejó por otro, con `"mira": true`: ahí se la dibuja y no se elige. Sin eso, que es como lo pide una página de antes, ese celular recibe `404 no-esta`. En una sala que no es de una campaña, `404`. `cuenta` va solo en una campaña de cuentas, y ahí es obligatoria | Desde el sitio. Hasta 250 bytes. 12 por minuto por celular. Nunca se recuerda (`no-store`) |
 | `GET /v1/sala/<id>/campana/personajes` | `{"personajes":[[linea,p]]}`: los que eligieron, por la línea con la que van en la lista | Con el token. Nunca se recuerda (`no-store`) |
 
 - **Cada quien cambia solo el suyo.** La prueba es la llave del celular que se anotó, la misma de sus correcciones, y la sala guarda solo su huella. Con la llave de otro, o con una que no anotó a nadie, `404 {"error":"no-esta"}`.
@@ -138,7 +138,7 @@ con los bits sobrantes del final distintos de cero no es canónica y no verifica
 | `POST /v1/sala/<id>/campana/cuenta` | JSON `{"llave","cuenta"?}`: quien ganó una campaña de personas deja la cuenta donde recibe su premio, con la llave de su celular, y la cambia mientras el premio esté libre. Sin `cuenta` solo mira. `200` con su premio (`cuenta`, `dejada`, `letras`, `estado` y `destino`, los que haya) y `d`, su nombre cifrado. Donde el código abre el premio y nadie lo escribió, suma `codigo` y `empresa`. Con su premio apartado o mandado, salvo que vaya a esa misma cuenta, `409 {"error":"en-camino"}`. Con más de 3 cambios en un minuto o de 10 en una hora, `429 {"error":"muchos-cambios"}` con `Retry-After`, y vale la última guardada. Si quien organiza la descarta, se cuenta de nuevo desde cero. Con `{"sesion","cuenta"?,"celular"?}` va sin la llave: la sala le pregunta al proveedor de cuentas qué correo comprobado tiene esa sesión y, si es el de quien se anotó y ganó, guarda la cuenta. Con otro correo no guarda nada y contesta `409 {"error":"otro-correo"}`, con `"con"`, el correo tapado, solo si `celular` es la llave del que ganó. Con una sesión sin ningún correo comprobado, `409 {"error":"sin-correo"}`. Con el pago ya apartado o mandado, y la llave o el correo de quien ganó, contesta cómo va, también a quien entró con otra cuenta. Si salió, la red lo mostró y la sala ya borró a qué cuenta fue, suma `"salio": true`. El sitio suma `?con=sesion` a la dirección: dice que entiende estas respuestas, y a una página de antes, que no lo suma, la llave sola le contesta `400 no-gano` al querer dejar una cuenta. Donde no se sabe de quién es el premio, `409 {"error":"sin-dueno"}`, antes de mirar la sesión. Donde sí se sabe, la llave sola mira y ya no deja una cuenta (`otro-correo`). Antes del sorteo, `409 {"error":"fase"}`. Sin haber ganado, `400 {"error":"no-gano"}`. Atiende solo con la variable `CUENTA_DEL_PREMIO` en `"1"`: si no, `503 {"error":"apagada"}`. Se borra con la sala | Desde el sitio. Hasta 200 bytes. Nunca se recuerda (`no-store`) |
 | `POST /v1/mis-premios` | JSON `{"google"}`, `{"pase"}` o `{"sesion"}`: los premios que esperan a esa persona, `200 {"premios":[{"sala","empresa","hasta","falta"?}],"pase"?}`, sin la clave del evento. `falta` en `codigo`: ya dejó su cuenta y nadie escribió su código. Uno que ya no espera nada de esa persona no viene. La sala comprueba el token de Google, o le pregunta al proveedor de cuentas qué correo comprobado tiene la sesión. Con el token de Google suma `pase`: el navegador lo guarda y con él vuelve a preguntar lo mismo cuando la persona abre la página con su sesión puesta. Vale 30 días, no dice de quién es y no sirve para nada más (`src/pase-de-la-persona.ts`). Vencido o sin su forma, `401 {"error":"sesion"}`. Un correo escrito es `400 forma`. Con `PREMIO_DE_LA_PERSONA` apagada sigue contestando mientras algún premio espere a su persona, y dice solo los de las salas que ya pasaron sus 24 horas. Sin ninguno, `503 {"error":"apagada"}` | Desde el sitio. Nunca se recuerda (`no-store`) |
 | `POST /v1/sala/<id>/campana/alta` | Sesión, datos cifrados, llave y pase. `201`, o `200` si ya estaba. Si ya estaba y la lista todavía acepta altas, el nombre cifrado de su fila pasa al nuevo (con la clave de la compu nueva) y sube su versión | Desde el sitio. Hasta 6.000 bytes |
-| `POST /v1/sala/<id>/campana/yo` | `{"cuenta","llave"}`: fase, total, cierre y si ese celular está anotado. Con la lista sellada o sorteada suma `"sorteo"` y `"ronda"`, como el estado | Solo lectura. Hasta 300 bytes. Con `"c": true` y la marca prendida (ver abajo) deja de ser lectura y pide un origen del sitio |
+| `POST /v1/sala/<id>/campana/yo` | `{"cuenta","llave"}`: fase, total, cierre y si ese celular está anotado. Con la lista sellada o sorteada suma `"sorteo"` y `"ronda"`, como el estado, y `"volvio": true` si a esa persona la dejaron volver y todavía no se anotó de nuevo. Con la lista ya cerrada, en lugar de `volvio` va `quitada`, y en una campaña de personas también `"tarde": true`. El celular que esa persona dejó por otro lleva `"mira": true` | No cambia la lista. Hasta 300 bytes. Con `"c": true` y la marca prendida (ver abajo) deja de ser lectura y pide un origen del sitio |
 
 El permiso del evento se da en dos tiempos en el objeto de cupos: se reserva antes de crear la sala y se confirma, con el id de
 la sala, recién cuando quedó creada. Si la creación falla (`503 {"error":"ocupado"}`, un corte), la reserva se suelta y el mismo
@@ -217,7 +217,26 @@ las vías ni en las activaciones del día. El nombre de quien se quitó sigue ci
 y la sala lo borra al dejarla volver y al sellar la lista. Vive en una tabla que se suma (`campana_quitadas_nombres`) y que se crea
 sola la primera vez que hace falta, también en una sala creada antes. Con la lista llena no la deja volver: seguiría sin poder
 anotarse. Que una persona ya había entrado se recuerda en una clave de la tabla `sala` con su huella (`vuelta:<huella>`), así que un
-alta solo suma una lectura.
+alta solo suma unas lecturas por clave.
+
+Sus celulares se enteran de que volvió. Cada uno recuerda que ella está en la lista, y sin un aviso lo seguiría diciendo: la persona se
+queda tranquila y el sorteo se hace sin ella. Al dejarla volver, la sala anota la huella de la llave de cada celular donde se había
+anotado (`campana_vueltas`, que nace con la primera vuelta), y `campana/yo` les contesta `"volvio": true` hasta que se anota de nuevo desde
+cualquiera. Ahí los demás vuelven a decir que está, salvo el que mientras tanto usó otra persona. Una página que ya estaba abierta al
+publicar esto no conoce `volvio`: la primera respuesta lleva además `quitada`, y la siguiente no, que es lo que esa página entiende como
+salir y poder anotarse de nuevo. Con la lista cerrada, o pasada su hora, ya no se puede anotar: la respuesta lleva siempre `quitada`, así
+ninguna página le dice que está en la lista, y `"tarde": true` en lugar de `volvio`. Que cerró lo decide el reloj de la sala, no el del
+celular. El celular que después usó otra persona no se anota: dice lo de ella, esté o haya salido. Quién lo usó al último queda en
+`campana_ultimas`, la huella de la llave y la de la persona: el número de la fila no alcanza, porque quien cambia de celular conserva el suyo.
+
+**Los celulares de una persona.** En una campaña de personas, cuando alguien entra con la misma cuenta de Google en otro celular la fila
+pasa a la llave del nuevo, y la del anterior queda anotada en `campana_dejados`, que nace con el primero que hace falta, también en una
+sala creada antes. Los dos se enteran por `campana/yo` de si está en la lista, si salió de ella y si ganó. El que dejó atrás pudo ser
+prestado o haberse perdido: su respuesta lleva `"mira": true`, no recibe `puesto`, `codigo` ni `visto`, y si ella salió de la lista
+`quitada` dice `otro`, sin el motivo. Con `mira` la página no le habla a su dueño como si fuera ella, y cuando salió le ofrece No soy yo. En
+`campana/cuenta` es uno que no ganó, y lee su nombre cifrado y su personaje para dibujarla igual, sin poder cambiarlo. Para tener todo eso hay que volver a entrar ahí con Google: con la lista abierta la fila vuelve a ese celular, y
+cerrada queda en `campana_llaves`, donde la sala tiene la regla de los 7 días. Si en ese celular se anota otra persona, pasa a ser el de
+ella. El que ya habían usado dos personas no se ata a ninguna.
 
 Avisar exige la fase `sorteada` y una cuenta que figure entre las ganadoras. En otro caso contesta
 `400 {"error":"no-gano"}`. Repetir el aviso contesta `204` y conserva una sola marca por cuenta.
@@ -338,7 +357,8 @@ llamar a nadie si vale la pena verificar:
   proveedor de cuentas, y si no es de nadie de la lista la sala contesta `409 cerrada`. Un token que no sirve sigue dando
   `401 sesion`: ahí no hay ninguna cuenta que averiguar, y quien vuelve con un token vencido lee que entre de nuevo.
 
-`POST /v1/sala/<id>/campana/yo` no exige origen porque no escribe nada. Con la cuenta y la llave correctas devuelve
+`POST /v1/sala/<id>/campana/yo` no exige origen: no cambia nada de la lista, y lo único que anota es qué le contestó a una página de antes
+cuando la persona volvió (`volver.ts`). Con la cuenta y la llave correctas devuelve
 `anotada: true`; con otra llave devuelve lo público y `anotada: false`. Nunca devuelve el número de anotación.
 Si quitaron a esa persona, su propia llave le permite ver `quitada` con el motivo. Con la fase `sorteada`, quien ganó
 recibe `gano: true` y su `puesto` desde cero, y otra cuenta anotada recibe `gano: false`. Después del aviso recibe
@@ -473,7 +493,7 @@ mandar cada uno (los pasos 2 y 6 de Activar una campaña al pagar).
   del celular para guardar el perfil de la persona (más abajo): solo cuenta el booleano `true`, cualquier otro valor se ignora sin
   dar error y la respuesta es la misma con él o sin él.
 - **Una entrada por persona.** La misma cuenta de Google no se anota dos veces en la misma campaña, tampoco desde otro celular:
-  la sala la reconoce por su línea, el celular nuevo pasa a ser el suyo y recibe `ya`.
+  la sala la reconoce por su línea, el celular nuevo recibe `ya` y el de antes sigue diciendo si está y si ganó.
 - **Lo que se sella.** En la fila de la lista va la línea de la persona (`linea-persona.ts`, ver `docs/premios.md`) en la misma
   columna donde una campaña de cuentas guarda su cuenta. La lista sale igual que siempre: sin repetidas, ordenada como texto,
   una línea por fila. Quitar a alguien, cerrar, sellar, sortear y el resultado andan igual, y el resultado nombra a quienes
