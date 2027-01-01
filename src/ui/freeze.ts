@@ -2136,7 +2136,7 @@ function paginaDelSello(): PaginaDelSello {
       // La lista se reabre solo cuando no quedó nada mandado sin saberse.
       if (!cerrada && premioDeLaLlave) void soltarLosNombres(parseNames(), premioDeLaLlave);
     },
-    marcarSellado: (v) => marcarSellado(v),
+    marcarSellado: (v) => marcarSellado(v, true),
     marcarMandando: (v) => marcarMandandoElSello(v),
     soltarLoPedido,
     pedirLaGrande: (conActivacion) => {
@@ -3064,9 +3064,10 @@ async function sellar(opciones: OpcionesDeSellado, alConfirmar?: () => void): Pr
       // Hay un sello de esta lista sin confirmar: este sorteo queda sin sello y no se manda otro (`averiguarElSelloPendiente`).
       anotar({ red: network.name, paso: "sin-sello", accion: "seguir-sin-sello", final: "sin reintento: hay un sello de esta lista sin confirmar" });
       verSinSello("vencio");
-    } else if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && esSesionPropia(currentSession())) {
-      // La sesión propia sella solo con la llave, que pide a la persona: no hay con qué insistir solo, y no se promete. Que va sin sello ya lo
-      // dice la espera: una caja más diría que el sello no entró a tiempo, y no se mandó ninguno.
+    } else if (opciones.sellaConSuLlave || ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && esSesionPropia(currentSession()))) {
+      // La sesión propia sella solo con la llave, que pide a la persona: no hay con qué insistir solo, y no se promete. Quien entró con la
+      // cuenta del proveedor y sella con su llave, igual: insistir con la otra cuenta mandaría un sello que esa persona no pidió (#593). Que
+      // va sin sello ya lo dice la espera: una caja más diría que el sello no entró a tiempo, y no se mandó ninguno.
       anotar({ red: network.name, paso: "sin-sello", accion: "seguir-sin-sello", final: "sin reintento: esta cuenta sella con su llave" });
     } else seguirIntentandoElSello({ names, hash, round, ts, prize, numWinners, organizer: quien });
   }

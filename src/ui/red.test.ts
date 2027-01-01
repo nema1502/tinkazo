@@ -513,6 +513,24 @@ describe("mainnet: sin grifo, y con Pollar sin pagar con mi cuenta", () => {
     await esperar(() => expect(sellar).toHaveBeenCalledWith({ sinSello: true, saltarChequeo: true, sinLlave: true }));
   });
 
+  it("con la llave en el botón, si el toque fue por el camino de hoy, Seguir sin sello sigue intentando con esa cuenta", async () => {
+    vi.stubEnv("VITE_LLAVE", "prueba");
+    h.xlmBalance.mockResolvedValue(0);
+    red(principal({ minResourceFee: "50000000" }));
+    const { r, sellar } = await cargar();
+    boton().dataset.llaveCamino = "llave";
+    await r.chequearAntesDeSellar();
+    r.alApretarSellar();
+    const reloj = vi.spyOn(performance, "now");
+    try {
+      reloj.mockReturnValue(performance.now() + r.GUARDA_DE_LA_PREGUNTA_MS + 500);
+      caja().botones()[0]?.click();
+    } finally {
+      reloj.mockRestore();
+    }
+    await esperar(() => expect(sellar).toHaveBeenCalledWith({ sinSello: true, saltarChequeo: true, sinLlave: true }));
+  });
+
   it("caso 1: con Pollar el saldo no abre ninguna salida de pago propio, ni con el doble ni con menos", async () => {
     // 5 XLM de recurso: el doble son 10 XLM. Antes 10,1 alcanzaba para "Sellar pagando con mi cuenta".
     red(principal({ minResourceFee: "50000000" }));
@@ -2008,7 +2026,8 @@ describe("con la llave de quien organiza", () => {
     } finally {
       reloj.mockRestore();
     }
-    await vi.waitFor(() => expect(sellar).toHaveBeenCalledWith({ sinSello: true, saltarChequeo: true, sinLlave: true }));
+    // Y dice que sella con su llave: el sello no se sigue intentando con la otra cuenta (#593).
+    await vi.waitFor(() => expect(sellar).toHaveBeenCalledWith({ sinSello: true, saltarChequeo: true, sinLlave: true, sellaConSuLlave: true }));
     vi.useRealTimers();
   });
 
@@ -2103,6 +2122,57 @@ describe("con la llave de quien organiza", () => {
     await vi.waitFor(() => expect(sellar).toHaveBeenCalledTimes(1));
     // Sin la llave: es la cuenta que iba a sellar, y sin otro toque no se pide ningún desbloqueo ni se abre preparar el aparato.
     expect(sellar).toHaveBeenCalledWith({ saltarChequeo: true, tocadoEn: expect.any(Number), sinLlave: true });
+  });
+
+  it.each([
+    ["nada más: sigue intentando con esa cuenta", false],
+    ["se va una caja que sobraba", false],
+    ["la cuenta cambia y vuelve", true],
+    ["otra lista", true],
+    ["un toque nuevo por la llave", true],
+    ["el sello entró", true],
+  ])("vencido el toque del camino de siempre, Seguir sin sello sabe por dónde fue. Pasa esto: %s", async (que, conSuLlave) => {
+    vi.stubEnv("VITE_LLAVE", "prueba");
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout", "Date"] });
+    const caidos = (): void => red({ [SDF as string]: { anda: "cortado" }, [ANKR]: { anda: "503" } });
+    caidos();
+    els["seal-status"] = new El("div");
+    const { r, app, sellar } = await cargar();
+    boton().dataset.llaveCamino = "llave";
+    hayLista();
+    const toco = Date.now();
+    expect(await r.chequearAntesDeSellar()).toBe(false);
+    expect(frase()).toBe("El registro no contesta. Sigo solo.");
+    vi.setSystemTime(toco + 121_000);
+    const salida = (): El | undefined => caja().botones().find((b) => b.textContent === "Seguir sin sello");
+    const sesion = (detail: string): void => (oyentesDoc["tinkazo:sesion"] ?? []).forEach((f) => f({ detail }));
+    if (que.startsWith("se va")) r.limpiarRed();
+    else if (que.startsWith("la cuenta")) [`${DIR}X`, DIR].forEach(sesion);
+    else if (que === "otra lista") (els["names"] as El).textContent = "Ana Beto Nora";
+    else if (que.startsWith("un toque")) [true, false].forEach((v) => r.marcarSellado(v, true));
+    else if (que.startsWith("el sello")) {
+      app.frozen = { names: ["a", "b"], listHash: "x", ts: 1, at: "", prize: "", round: 5 };
+      r.limpiarRed();
+      app.frozen = null;
+    }
+    hayLista(3);
+    for (let i = 0; i < 8 && !salida(); i++) {
+      const antes = falsa.pedidos.length;
+      await vi.advanceTimersByTimeAsync(15_000);
+      await vi.waitFor(() => expect(falsa.pedidos.length).toBeGreaterThan(antes));
+      await vi.advanceTimersByTimeAsync(10);
+    }
+    await vi.waitFor(() => expect(salida()).toBeDefined());
+    salida()?.click();
+    const reloj = vi.spyOn(performance, "now");
+    try {
+      reloj.mockReturnValue(performance.now() + r.GUARDA_DE_LA_PREGUNTA_MS + 500);
+      caja().botones()[0]?.click();
+    } finally {
+      reloj.mockRestore();
+    }
+    await vi.waitFor(() => expect(sellar).toHaveBeenCalledTimes(1));
+    expect(sellar).toHaveBeenCalledWith({ sinSello: true, saltarChequeo: true, sinLlave: true, ...(conSuLlave ? { sellaConSuLlave: true } : {}) });
   });
 
   it("con la llave y la red solo lenta no sale ninguna caja, y la tecla queda como estaba: se puede sellar igual", async () => {
