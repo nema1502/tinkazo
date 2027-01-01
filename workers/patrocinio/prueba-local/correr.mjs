@@ -17,6 +17,8 @@
  *   node workers/patrocinio/prueba-local/correr.mjs --evento [C…]
  *                                                             los eventos del contrato v3 (`probar-evento.mjs`), con la llave
  *                                                             apagada: el contrato que se le diga o el oficial de la red de prueba
+ *   --con LLAVE_PERMISO=1,CORREO_PROPIO=1
+ *                  prende además lo que nace apagado (la lista cerrada está en configuracion.mjs). Con la llave, no con --hoy
  *   --sin-previo   no mira la red de prueba antes de arrancar (la creación de la llave igual la usa: lo que falte se ve
  *                  recién en la prueba)
  *
@@ -64,7 +66,7 @@ import { Keypair, StrKey } from "@stellar/stellar-sdk";
 import { crearAutenticador } from "../../../scripts/lib/autenticador-de-programa.mjs";
 import { RAIZ, armarToml, levantarWrangler } from "../../../scripts/lib/wrangler-local.mjs";
 import { buscarEnElAlmacen, esperarAlmacenLibre, leerTablas, personaDeSub, sembrar, sembrarParaLaRenta } from "./almacen.mjs";
-import { NOMBRE_DE_LA_CORRIDA, RP_ID_LOCAL, configuracionDeLaCorrida, contratoDelEvento, leerTomlDelPortero } from "./configuracion.mjs";
+import { NOMBRE_DE_LA_CORRIDA, RP_ID_LOCAL, configuracionDeLaCorrida, contratoDelEvento, leerTomlDelPortero, loQueSePrende } from "./configuracion.mjs";
 import { resultadosDeCrear, revisarCreacionEnElAlmacen } from "./creacion-en-vivo.mjs";
 import { crearApagado, crearCorte, esperarParada } from "./parada.mjs";
 import { correrPrevio } from "./previo.mjs";
@@ -80,13 +82,17 @@ const PORTERO = resolve(AQUI, "..");
 const args = process.argv.slice(2);
 /** El contrato v3 de la corrida, o null si no es la de los eventos. */
 let evento = null;
+/** Lo que nace apagado y esta corrida prende. */
+let con = {};
 try {
+  con = loQueSePrende(args);
   evento = contratoDelEvento(args, JSON.parse(readFileSync(join(RAIZ, "src", "stellar", "deployments.json"), "utf8")).testnet.v3);
 } catch (e) {
   console.error(String(e?.message ?? e));
   process.exit(2);
 }
 if (evento !== null) console.log(`El contrato v3 que se prueba: ${evento}`);
+if (Object.keys(con).length) console.log(`Prendido además: ${Object.keys(con).join(", ")}`);
 const hoy = args.includes("--hoy") || evento !== null;
 const sinPrevio = args.includes("--sin-previo");
 const servir = args.includes("--servir");
@@ -130,7 +136,7 @@ const azar = { sesion: b64url(randomBytes(32)), persona: b64url(randomBytes(32))
 const jwk = hoy ? null : b64url(JSON.stringify(generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey.export({ format: "jwk" })));
 let cfg;
 try {
-  cfg = configuracionDeLaCorrida({ toml, prueba, modo, cuentaDeFondos: Keypair.fromSecret(prueba.pollarDePrueba).publicKey(), azar, jwk, evento });
+  cfg = configuracionDeLaCorrida({ toml, prueba, modo, cuentaDeFondos: Keypair.fromSecret(prueba.pollarDePrueba).publicKey(), azar, jwk, evento, con });
 } catch (e) {
   console.error(redactor.texto(String(e?.message ?? e)));
   process.exit(2);

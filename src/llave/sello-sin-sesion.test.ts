@@ -111,7 +111,7 @@ describe("una sesión vencida no frena un sello", () => {
     const e = await escenario();
     const portero = porteroConGuion({ estado: ["sesion:cortada"] });
     const deps = e.deps(portero.f);
-    expect(await estadoConSesion(deps.cliente, "testnet", T0, undefined, pestana)).toEqual({ tipo: "entrar" });
+    expect(await estadoConSesion(deps.cliente, "testnet", T0, undefined, pestana)).toEqual({ tipo: "entrar", cortada: true });
     expect((await alTocarSellar(e.preparado, LISTA, deps)).tipo).toBe("enviado");
   });
 

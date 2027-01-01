@@ -35,6 +35,8 @@ export interface OpcionesDeRegistro {
   tipo?: string;
   /** Las banderas: por defecto presencia, verificación y credencial (0x45). */
   banderas?: number;
+  /** El número del administrador de contraseñas (16 bytes): por defecto en cero, que es no decirlo. */
+  modelo?: Uint8Array;
   /** La credencial: por defecto 20 bytes al azar. */
   credencial?: Uint8Array;
   /** Lo que se pone al final de los datos del autenticador (extensiones u otra cosa). */
@@ -61,7 +63,7 @@ export async function registroDePrueba(o: OpcionesDeRegistro = {}): Promise<Regi
   const credencial = o.credencial ?? crypto.getRandomValues(new Uint8Array(20));
   const clientDataJSON = texto.encode(o.json ?? JSON.stringify({ type: o.tipo ?? "webauthn.create", challenge: aBase64url(crypto.getRandomValues(new Uint8Array(32))), origin: o.origen ?? "http://localhost:4173", crossOrigin: false }));
   const largo = new Uint8Array([(credencial.length >> 8) & 0xff, credencial.length & 0xff]);
-  const authenticatorData = juntar(hash(texto.encode(o.rpId ?? "localhost")), new Uint8Array([o.banderas ?? 0x45, 0, 0, 0, 0]), new Uint8Array(16), largo, credencial, coseDe(llave, o.alg), o.cola ?? new Uint8Array());
+  const authenticatorData = juntar(hash(texto.encode(o.rpId ?? "localhost")), new Uint8Array([o.banderas ?? 0x45, 0, 0, 0, 0]), o.modelo ?? new Uint8Array(16), largo, credencial, coseDe(llave, o.alg), o.cola ?? new Uint8Array());
   return {
     credencial,
     llave,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { esAngosto, queRecorrer, resumenDelRecorrido, textoDeToques } from "../scripts/lib/toques-contados.mjs";
-import { CON_LA_CUENTA_LISTA, PRIMERA_VEZ, contar, enAngosto } from "./ingreso/toques";
+import { esAngosto, queRecorrer, recorridosDelArmado, resumenDelRecorrido, textoDeToques } from "../scripts/lib/toques-contados.mjs";
+import { CON_EL_PERMISO, CON_LA_CUENTA_LISTA, PRIMERA_VEZ, PRIMERA_VEZ_CON_PERMISO, TOQUE_DE_SELLAR, contar, despuesDeSellar, enAngosto } from "./ingreso/toques";
 
 describe("los toques contados por el auditor de flujo", () => {
   it("recorre las pantallas que se le piden, y con un nombre que no mide dice cuáles van en vez de terminar bien sin contar nada", () => {
@@ -24,6 +24,25 @@ describe("los toques contados por el auditor de flujo", () => {
   it("con la cuenta lista y la lista vacía son 2 toques desde 1100 px y 3 por debajo", () => {
     expect(contar(CON_LA_CUENTA_LISTA)).toEqual({ toques: 2, desbloqueos: 1 });
     expect(contar(enAngosto(CON_LA_CUENTA_LISTA))).toEqual({ toques: 3, desbloqueos: 1 });
+  });
+
+  it("con el permiso por horas la primera vez son 7 y 2, todo antes de sortear, y desde ahí 2 y ninguno", () => {
+    expect(contar(PRIMERA_VEZ_CON_PERMISO)).toEqual({ toques: 7, desbloqueos: 2 });
+    expect(contar(CON_EL_PERMISO)).toEqual({ toques: 2, desbloqueos: 0 });
+    expect(contar(enAngosto(PRIMERA_VEZ_CON_PERMISO))).toEqual({ toques: 8, desbloqueos: 2 });
+    expect(contar(enAngosto(CON_EL_PERMISO))).toEqual({ toques: 3, desbloqueos: 0 });
+    // Entre Sortear y el show no queda nada, ni la huella.
+    for (const r of [PRIMERA_VEZ_CON_PERMISO, CON_EL_PERMISO]) {
+      expect(r.at(-1)).toEqual({ tipo: "toque", que: TOQUE_DE_SELLAR });
+      expect(despuesDeSellar(r)).toEqual([]);
+    }
+    // Es la primera vez de siempre con la huella de sortear mudada a su propio toque, antes de la lista.
+    expect(PRIMERA_VEZ_CON_PERMISO.filter((p) => !(p.tipo === "toque" && p.que === "Confirmar que soy yo")).filter((p) => p.tipo === "toque")).toEqual(PRIMERA_VEZ.filter((p) => p.tipo === "toque"));
+  });
+
+  it("el auditor elige qué mide según la bandera que dice el armado, y sin poder leerla mide lo de siempre", () => {
+    expect(recorridosDelArmado({ VITE_PERMISO: "1" })).toEqual({ permiso: true, primera: "PRIMERA_VEZ_CON_PERMISO", segunda: "CON_EL_PERMISO" });
+    for (const sin of [null, {}, { VITE_PERMISO: "0" }, { VITE_PERMISO: "" }]) expect(recorridosDelArmado(sin)).toEqual({ permiso: false, primera: "PRIMERA_VEZ", segunda: "CON_LA_CUENTA_LISTA" });
   });
 
   it("el resumen dice cuántos toques y desbloqueos se midieron, si coincide con el diseño, y el ancho decide", () => {

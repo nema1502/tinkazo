@@ -173,6 +173,19 @@ describe("la vista de cada pantalla", () => {
     expect(vistaDe({ p: "P2b" }, "es", "compu")).toMatchObject({ titulo: "Esta compu ya tiene tu llave", principal: { accion: "usar-llave", texto: "Usar esta llave" } });
   });
 
+  it("P0 promete que es todo para el evento solo si el permiso por horas se puede dar, y nunca en un aparato que se prepara otra vez (issue 850)", () => {
+    const linea = (x: object, l: "es" | "en", a: "celular" | "compu"): string | undefined => vistaDe({ p: "P0", ...x }, l, a).lineas.join("|");
+    const con = { evento: true } as const;
+    expect(linea(con, "es", "celular")).toBe("Ponés tu huella, tu cara o tu clave dos veces en todo el evento. No sale de tu celular ni mueve tu dinero.");
+    expect(linea(con, "es", "compu")).toBe("Ponés tu huella, tu cara o tu PIN dos veces en todo el evento. No sale de tu compu ni mueve tu dinero.");
+    expect(linea(con, "en", "celular")).toBe("Use your fingerprint, face or PIN twice for the whole event. It never leaves your phone or moves your money.");
+    expect(linea(con, "en", "compu")).toBe("Use your fingerprint, face or PIN twice for the whole event. It never leaves your computer or moves your money.");
+    expect(linea({}, "es", "celular")).toBe("Con tu huella, tu cara o la clave del celular sabemos que sos vos. No sale de tu celular y no mueve tu dinero.");
+    for (const otra of [{ otra: "compu" as const }, { rehacer: true as const }]) expect(linea({ ...con, ...otra }, "es", "celular")).toBe(linea(otra, "es", "celular"));
+    // Lo demás de la pantalla no cambia.
+    expect({ ...vistaDe({ p: "P0", ...con }, "es", "compu"), lineas: [] }).toEqual({ ...vistaDe({ p: "P0" }, "es", "compu"), lineas: [] });
+  });
+
   it("con una llave en otro aparato, P0 lo dice con las palabras de cada uno, y el botón sigue siendo el mismo (#792)", () => {
     for (const otra of ["compu", "celular", "varios"] as const) {
       expect(vistaDe({ p: "P0", otra }, "es", "compu")).toMatchObject({ titulo: "Prepará también esta compu", lineas: ["Aceptá el aviso con tu PIN, tu huella o tu cara. Si tu llave ya está acá, usamos esa misma."], principal: { accion: "preparar", texto: "Preparar esta compu" }, secundario: { texto: "Ahora no" } });

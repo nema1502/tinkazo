@@ -89,6 +89,8 @@ body[data-mundo-sella][data-huella="espera"] .mu-escena .mu-publico *, body[data
 @media (max-height: 480px) { .huella-permiso { display: none; } }
 /* Celular chico y angosto: primero que se lea cuánto dura, después el dibujo. */
 @media (max-height: 620px) and (max-width: 360px) { .huella-permiso { display: none; } }
+/* En las ventanas nuevas ya está tu personaje con su llave, como en Preparar. Con los dos dibujos no entraba ninguno: se veían las orejas. */
+body[data-ventanas] .ll-aparato[data-pantalla^="permiso"] .cl-pasos { display: none; }
 [data-pantalla="permiso"] .cl-nota { text-wrap: balance; }
 @keyframes huella-llega { from { opacity: 0; transform: translateY(14px) scale(.97); } to { opacity: 1; transform: none; } }
 @keyframes huella-respira { 50% { transform: translateY(-4px) scale(1.015, .99); } }

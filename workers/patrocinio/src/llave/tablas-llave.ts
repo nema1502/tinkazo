@@ -41,7 +41,7 @@ export const TABLAS_DE_LLAVE: ReadonlyArray<readonly [nombre: string, consulta: 
       "CREATE TABLE IF NOT EXISTS cuentas_llave (credencial TEXT NOT NULL, cuenta TEXT NOT NULL UNIQUE, persona TEXT NOT NULL, pub TEXT NOT NULL,",
       "rp_id TEXT NOT NULL, estado TEXT NOT NULL, etiqueta TEXT, gastada INTEGER NOT NULL DEFAULT 0, hash_interno TEXT, hash_externo TEXT,",
       "ledger_nacimiento INTEGER, sobre TEXT, huella_args TEXT, claves TEXT, ultimo_sello INTEGER, creada INTEGER NOT NULL, actualizada INTEGER NOT NULL,",
-      "grupo_ip TEXT, perdida_a_mano INTEGER, PRIMARY KEY (credencial, pub))",
+      "grupo_ip TEXT, perdida_a_mano INTEGER, copiada INTEGER, guardada_en TEXT, PRIMARY KEY (credencial, pub))",
     ].join(" "),
   ],
   ["cuentas_llave_persona", "CREATE INDEX IF NOT EXISTS cuentas_llave_persona ON cuentas_llave (persona, estado, creada)"],
@@ -180,11 +180,14 @@ export function exportarTablasDeLlave(sql: Sql, siempre: boolean, registrar?: (e
  * configuración en las vivas (`rellenarContrato`, en cada arranque mientras quede alguna vacía) y null en las cerradas; y
  * `frenos_ip.regalos`, los regalos de la llave que recibió ese grupo de dirección ese día, con 0 en las de antes (el código que no
  * la conoce no la nombra y sigue escribiendo igual); y `cuentas_llave.perdida_a_mano`, cuándo la marcó perdida quien opera
- * (`perdida-a-mano.ts`), null si la marcó la persona o no está perdida.
+ * (`perdida-a-mano.ts`), null si la marcó la persona o no está perdida; y `cuentas_llave.copiada` y `cuentas_llave.guardada_en`, si esa
+ * llave se copia a otros equipos y qué administrador la guarda (`copia-de-la-llave.ts`), null en las de antes o si no se sabe.
  */
 export const COLUMNAS_DE_TABLAS_LLAVE: ReadonlyArray<readonly [tabla: string, columna: string, alter: string]> = [
   ["cuentas_llave", "grupo_ip", "ALTER TABLE cuentas_llave ADD COLUMN grupo_ip TEXT"],
   ["cuentas_llave", "perdida_a_mano", "ALTER TABLE cuentas_llave ADD COLUMN perdida_a_mano INTEGER"],
+  ["cuentas_llave", "copiada", "ALTER TABLE cuentas_llave ADD COLUMN copiada INTEGER"],
+  ["cuentas_llave", "guardada_en", "ALTER TABLE cuentas_llave ADD COLUMN guardada_en TEXT"],
   ["sellos_llave", "entro", "ALTER TABLE sellos_llave ADD COLUMN entro INTEGER NOT NULL DEFAULT 0"],
   ["sellos_llave", "revisado", "ALTER TABLE sellos_llave ADD COLUMN revisado INTEGER"],
   ["sellos_llave", "visto", "ALTER TABLE sellos_llave ADD COLUMN visto INTEGER"],
@@ -195,10 +198,10 @@ export const COLUMNAS_DE_TABLAS_LLAVE: ReadonlyArray<readonly [tabla: string, co
 /**
  * Las columnas sin las que el cierre de lo ya reservado sigue andando: la alarma solo las lee, y sin ellas las lee vacías
  * (`columnasOpcionalesQueFaltan`). Sin `sellos_llave.visto`, la búsqueda hacia atrás de un ajeno lee después del vencimiento de la
- * firma; sin `sellos_llave.contrato`, no busca, y la fila queda sin decidir con su aviso. `frenos_ip.regalos` y
- * `cuentas_llave.perdida_a_mano` no las mira. Las rutas sí las escriben: sin alguna, se apagan.
+ * firma; sin `sellos_llave.contrato`, no busca, y la fila queda sin decidir con su aviso. `frenos_ip.regalos`,
+ * `cuentas_llave.perdida_a_mano`, `cuentas_llave.copiada` y `cuentas_llave.guardada_en` no las mira. Las rutas sí las escriben: sin alguna, se apagan.
  */
-export const COLUMNAS_OPCIONALES_DE_LLAVE: readonly string[] = ["sellos_llave.visto", "sellos_llave.contrato", "frenos_ip.regalos", "cuentas_llave.perdida_a_mano"];
+export const COLUMNAS_OPCIONALES_DE_LLAVE: readonly string[] = ["sellos_llave.visto", "sellos_llave.contrato", "frenos_ip.regalos", "cuentas_llave.perdida_a_mano", "cuentas_llave.copiada", "cuentas_llave.guardada_en"];
 
 /** Las columnas opcionales de `sellos_llave` que no se pudieron sumar, por base: las anota `crearTablasDeLlave`. */
 const opcionalesQueFaltan = new WeakMap<Sql, ReadonlySet<string>>();

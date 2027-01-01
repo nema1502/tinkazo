@@ -23,7 +23,7 @@ import type { PermisoParaSellar } from "./permiso-sello";
 import type { ClientePortero } from "./portero-llave";
 import type { NombreDeRed } from "./red-base";
 import type { SelloPreparado } from "./revision";
-import { claveDeAtiendeElPermiso, claveDePermisosCortados, claveDePermisosDados, claveDelPermisoCerrado } from "./sin-resolver";
+import { anotarSiAtiendeElPermiso, claveDeAtiendeElPermiso, claveDePermisosCortados, claveDePermisosDados, claveDelPermisoCerrado } from "./sin-resolver";
 
 /**
  * Con menos que esto por delante (unas seis horas) se ofrece renovarlo al abrir la herramienta: lo que dura un evento largo, con el armado
@@ -49,6 +49,13 @@ const CORTADAS_QUE_SE_RECUERDAN = 24;
 export const PAUSA_TRAS_UN_RECHAZO_MS = 60_000;
 /** Cuánto se espera a la llave de este navegador antes de decir que la huella va a hacer falta. */
 export const TOPE_PARA_SABERLO_MS = 3_000;
+/**
+ * Cuánto se espera a que la red muestre el permiso recién dado. El servicio ya lo vio entrar, y el nodo que lee la página a veces tarda unos
+ * segundos más: sin esperarlo, quien recién puso dos huellas y toca Sortear enseguida pondría una tercera.
+ */
+export const TOPE_PARA_VERLO_MS = 12_000;
+/** Con qué nombre se guarda, y se borra enseguida, la llave que prueba si este navegador puede: no es el de ninguna cuenta. */
+const DE_PRUEBA = "prueba";
 /** Un ledger cierra cada cinco segundos: con eso se dice hasta qué hora vale. */
 const MS_POR_LEDGER = 5_000;
 
@@ -59,13 +66,20 @@ const MS_POR_LEDGER = 5_000;
 export type ResultadoDeDar = "dado" | "no-salio" | "sin-saber";
 
 export interface PermisoDeLaPagina {
+  /**
+   * Con Preparar a la vista, antes de tener una cuenta: le pregunta al servicio si lo atiende y prueba si este navegador puede guardar la
+   * llave. Avisa si algo cambió.
+   */
+  enterarse(): void;
+  /** Si a quien prepara este aparato se le puede decir que alcanza para todo el evento: el servicio lo atiende, con lugar, y el navegador puede. */
+  alcanzaParaElEvento(): boolean;
   /** Lee, una vez por cuenta, la llave de este navegador, y le pregunta al servicio si lo atiende, cada tanto. Avisa si algo cambió. Se llama con cada lectura de la red. */
   mirar(p: SelloPreparado): void;
   /** Lo mismo sin esperar a la lectura de la red: al abrir la página las dos corren a la vez. */
   adelantar(cuenta: string): void;
   /**
-   * Esta cuenta ya dio un permiso en este navegador y su llave todavía se está leyendo: la tecla espera ese momento, con un tope, en lugar
-   * de pedir una huella que no hace falta.
+   * Esta cuenta ya dio un permiso en este navegador y su llave todavía se está leyendo, o recién lo dio y la red no lo muestra: la tecla
+   * espera ese momento, con un tope, en lugar de pedir una huella que no hace falta.
    */
   faltaSaber(cuenta: string): boolean;
   /** El permiso que quedó sin saber ya está en la cuenta: desde acá se usa. */
@@ -99,6 +113,13 @@ export interface PermisoDeLaPagina {
   alistar(p: SelloPreparado): Promise<"lista" | "guardada" | null>;
   /** Pide la huella en este mismo turno del toque y manda el permiso. null si falta algo para pedirla ahora. */
   dar(p: SelloPreparado, alDesbloquear?: () => void): Promise<ResultadoDeDar> | null;
+  /** Corta el pedido de la huella que sigue abierto, si hay uno: la persona cerró la pantalla, o lo pide de nuevo. */
+  dejarDePedir(): void;
+  /**
+   * La sesión se cortó en todos los aparatos: la llave queda dormida para todas las pestañas, como al cerrar sesión, hasta que la persona
+   * confirme otra vez.
+   */
+  dormir(): void;
   /** Borra la llave de esta cuenta en este navegador, para todas las pestañas. Dice si quedó cortado. */
   cortar(cuenta: string): Promise<boolean>;
 }
@@ -125,11 +146,15 @@ export interface OpcionesDelPermiso {
 const iguales = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
 
 export function crearPermisoDeLaPagina(o: OpcionesDelPermiso): PermisoDeLaPagina {
-  /** La llave de este navegador para una cuenta, leída en esta sesión. `llave` es null si no hay. */
-  let mia: { cuenta: string; cierre: number; llave: LlaveDelNavegador | null } | null = null;
+  /** La llave de este navegador para una cuenta, leída en esta sesión. `llave` es null si no hay. `daba`: las que ya habían dado un permiso al leer. */
+  let mia: { cuenta: string; cierre: number; llave: LlaveDelNavegador | null; daba: string[] } | null = null;
+  /** El pedido de la huella que está abierto. */
+  let abierto: AbortController | null = null;
   let leyendo: string | null = null;
   /** Desde cuándo se lee la llave de una cuenta que ya dio un permiso acá. */
   let esperandola: { cuenta: string; desde: number } | null = null;
+  /** El que se acaba de dar, hasta que se ve en la cuenta. */
+  let recienDado: { cuenta: string; desde: number } | null = null;
   /** Un sí de otro día alcanza para empezar: si ya no es así, el sello vuelve sin abrir ninguna ventana y la tecla la avisa. */
   let atiende: boolean | null = loUltimoQueDijo();
   /** Hoy no queda lugar en su bolsa para abrir ni renovar otro: no se ofrece, y el que ya está sigue sellando. */
@@ -138,6 +163,8 @@ export function crearPermisoDeLaPagina(o: OpcionesDelPermiso): PermisoDeLaPagina
   let contesto = false;
   let preguntando = false;
   let pregunto: number | null = null;
+  /** Si este navegador puede guardar la llave. null: todavía no se probó. */
+  let puede: boolean | null = null;
   const noSirven = new Map<number, { desde: number; veces: number; sesion: string | null }>();
   /** La sesión que el servicio no tomó: con otra, el permiso vuelve a valer. */
   let sesionQueNo: string | null = null;
@@ -149,20 +176,16 @@ export function crearPermisoDeLaPagina(o: OpcionesDelPermiso): PermisoDeLaPagina
 
   const claveDeLasCortadas = claveDePermisosCortados(o.red);
 
-  function loUltimoQueDijo(): boolean | null {
+  function loAnotado(): string | null {
     try {
-      const v = o.almacen()?.getItem(claveDeAtiendeElPermiso(o.red));
-      return v === "1" ? true : v === "0" ? false : null;
+      return o.almacen()?.getItem(claveDeAtiendeElPermiso(o.red)) ?? null;
     } catch {
       return null;
     }
   }
-  function recordarLoQueDijo(si: boolean): void {
-    try {
-      o.almacen()?.setItem(claveDeAtiendeElPermiso(o.red), si ? "1" : "0");
-    } catch {
-      /* sin almacén: la próxima carga lo pregunta */
-    }
+  function loUltimoQueDijo(): boolean | null {
+    const v = loAnotado();
+    return v === "0" ? false : v === "1" || v === "sin-lugar" ? true : null;
   }
 
   /** Cuándo se dio el permiso de cada llave, por su mitad pública, y para qué cuenta. */
@@ -233,8 +256,11 @@ export function crearPermisoDeLaPagina(o: OpcionesDelPermiso): PermisoDeLaPagina
   const sirve = (llave: LlaveDelNavegador | null): LlaveDelNavegador | null => (llave !== null && !cortadas().includes(aBase64url(llave.publica)) ? llave : null);
 
   const llaveDe = (cuenta: string): LlaveDelNavegador | null => (mia !== null && mia.cuenta === cuenta && mia.cierre === o.cierre() ? sirve(mia.llave) : null);
-  /** Ya se leyó, y lo leído sigue valiendo: si otra pestaña cortó esa llave, se vuelve a leer. */
-  const leida = (cuenta: string): boolean => mia !== null && mia.cuenta === cuenta && mia.cierre === o.cierre() && (mia.llave === null || sirve(mia.llave) !== null);
+  /** No había llave al leer, y después otra pestaña dio el permiso con la suya. */
+  const lasQueDieron = (cuenta: string): string[] => Object.entries(dados()).flatMap(([publica, d]) => (d.cuenta === cuenta ? [publica] : []));
+  const laDioOtra = (x: { cuenta: string; daba: string[] }): boolean => lasQueDieron(x.cuenta).some((publica) => !x.daba.includes(publica));
+  /** Ya se leyó, y lo leído sigue valiendo: si otra pestaña cortó esa llave, o dio el permiso con una que acá no estaba, se vuelve a leer. */
+  const leida = (cuenta: string): boolean => mia !== null && mia.cuenta === cuenta && mia.cierre === o.cierre() && (mia.llave === null ? !laDioOtra(mia) : sirve(mia.llave) !== null);
 
   /** El permiso de la cuenta que nombra a la llave de este navegador, vencido o no. Uno de antes no se usa ni se renueva: se abre otro. */
   function propio(p: SelloPreparado): PermisoEnLaCuenta | null {
@@ -285,10 +311,11 @@ export function crearPermisoDeLaPagina(o: OpcionesDelPermiso): PermisoDeLaPagina
         setTimeout(o.avisar, TOPE_PARA_SABERLO_MS + 10);
       }
       const cierre = o.cierre();
+      const daba = lasQueDieron(cuenta);
       void o.guarda.leer(o.red, cuenta).then((llave) => {
         if (leyendo === cuenta) leyendo = null;
         if (cierre !== o.cierre()) return;
-        mia = { cuenta, cierre, llave: sirve(llave) };
+        mia = { cuenta, cierre, llave: sirve(llave), daba };
         o.avisar();
       });
     }
@@ -296,42 +323,63 @@ export function crearPermisoDeLaPagina(o: OpcionesDelPermiso): PermisoDeLaPagina
 
   function mirar(p: SelloPreparado): void {
     adelantar(p.cuenta.cuenta);
+    if (vigente(p)) recienDado = null;
+    if (!tocaPreguntar()) return;
+    const mirarSesion = (): void => void (o.sesion() === null && o.avisar());
+    if (vigente(p)) void o.mirarLaSesion().then(mirarSesion, () => undefined);
+    preguntar();
+  }
+
+  const tocaPreguntar = (): boolean => !preguntando && (pregunto === null || Math.abs(o.ahora() - pregunto) >= (contesto ? VOLVER_A_MIRAR_MS : PAUSA_PARA_PREGUNTAR_MS));
+
+  function preguntar(): void {
     // Solo un sí o un no quedan anotados. Sin una respuesta clara (el wifi flojo de un salón) vale lo último que dijo, y si no dijo nada se
     // sella con la huella y se vuelve a preguntar con una pausa: el permiso que la persona ya dio no se pierde por una lectura lenta.
-    if (!preguntando && (pregunto === null || Math.abs(o.ahora() - pregunto) >= (contesto ? VOLVER_A_MIRAR_MS : PAUSA_PARA_PREGUNTAR_MS))) {
-      preguntando = true;
-      pregunto = o.ahora();
-      const mirarSesion = (): void => void (o.sesion() === null && o.avisar());
-      if (vigente(p)) void o.mirarLaSesion().then(mirarSesion, () => undefined);
-      void o.cliente.atiendeElPermiso().then(
-        (r) => {
-          preguntando = false;
-          if (r === "no-se-sabe") return;
-          const si = r !== false;
-          const cambia = si !== (atiende === true) || sinBolsa !== (r === "sin-lugar");
-          // Volvió de estar apagado: lo que rechazó mientras tanto no dice nada del permiso.
-          if (si && atiende === false) noSirven.clear();
-          atiende = si;
-          contesto = true;
-          sinBolsa = r === "sin-lugar";
-          recordarLoQueDijo(si);
-          if (cambia) o.avisar();
-        },
-        () => void (preguntando = false),
-      );
-    }
+    preguntando = true;
+    pregunto = o.ahora();
+    void o.cliente.atiendeElPermiso().then(
+      (r) => {
+        preguntando = false;
+        if (r === "no-se-sabe") return;
+        const si = r !== false;
+        const cambia = si !== (atiende === true) || sinBolsa !== (r === "sin-lugar");
+        // Volvió de estar apagado: lo que rechazó mientras tanto no dice nada del permiso.
+        if (si && atiende === false) noSirven.clear();
+        atiende = si;
+        contesto = true;
+        sinBolsa = r === "sin-lugar";
+        anotarSiAtiendeElPermiso(o.red, r, o.almacen());
+        if (cambia) o.avisar();
+      },
+      () => void (preguntando = false),
+    );
+  }
+
+  function enterarse(): void {
+    // Lo pudo anotar la ventana de entrar, después de que existiera esta parte de la página.
+    atiende ??= loUltimoQueDijo();
+    if (tocaPreguntar()) preguntar();
+    if (puede !== null) return;
+    puede = true;
+    void o.guarda.crear(o.red, DE_PRUEBA).then((llave) => {
+      if (llave !== null) return void o.guarda.borrar(o.red, DE_PRUEBA);
+      puede = false;
+      o.avisar();
+    });
   }
 
   async function alistar(p: SelloPreparado): Promise<"lista" | "guardada" | null> {
     const cuenta = p.cuenta.cuenta;
     if (!leida(cuenta)) return null;
-    if (llaveDe(cuenta)) return "lista";
+    const ya = llaveDe(cuenta);
+    // Con una llave que ya dio su permiso y la cuenta leída todavía no lo muestra, lo acaba de dar otra pestaña: se mira antes de pedir nada.
+    if (ya) return propio(p) === null && dados()[aBase64url(ya.publica)] !== undefined ? "guardada" : "lista";
     const cierre = o.cierre();
     // Otra pestaña pudo hacerla después de que esta leyó: pisarla dejaría su permiso sin dueño, y la cuenta tiene pocos.
     const guardada = sirve(await o.guarda.leer(o.red, cuenta));
     if (cierre !== o.cierre()) return null;
     if (guardada !== null) {
-      mia = { cuenta, cierre, llave: guardada };
+      mia = { cuenta, cierre, llave: guardada, daba: [] };
       return "guardada";
     }
     const llave = await o.guarda.crear(o.red, cuenta);
@@ -344,7 +392,7 @@ export function crearPermisoDeLaPagina(o: OpcionesDelPermiso): PermisoDeLaPagina
       await o.guarda.borrar(o.red, cuenta);
       return null;
     }
-    mia = { cuenta, cierre, llave };
+    mia = { cuenta, cierre, llave, daba: [] };
     return "lista";
   }
 
@@ -359,16 +407,26 @@ export function crearPermisoDeLaPagina(o: OpcionesDelPermiso): PermisoDeLaPagina
     let armado: PermisoArmado;
     let vence: number;
     let desbloqueo: Promise<DesbloqueoLeido>;
+    // Dos pedidos a la vez se pisan: el de antes termina acá.
+    abierto?.abort();
+    const este = (abierto = new AbortController());
     try {
       armado = armarPermiso(p.fila, p.cuenta.cuenta, pide, nonceAlAzar(o.azar));
       vence = vencimientoDeLaFirma(p.lectura, t0);
       const { resumen } = resumenDeEntrada(armado.entrada, vence, p.fila.passphrase);
-      desbloqueo = pedirDesbloqueo({ rpId: p.rp.rpId, permitidas: [p.credencial], desafio: resumen, tiempoMs: TIEMPO_DEL_DESBLOQUEO_MS, ...(o.credenciales ? { credenciales: o.credenciales } : {}) });
+      desbloqueo = pedirDesbloqueo({ rpId: p.rp.rpId, permitidas: [p.credencial], desafio: resumen, tiempoMs: TIEMPO_DEL_DESBLOQUEO_MS, corte: este.signal, ...(o.credenciales ? { credenciales: o.credenciales } : {}) });
     } catch {
       return Promise.resolve("no-salio");
     }
     return mandar(desbloqueo, p, armado, vence, { sesion, cierre }, alDesbloquear).then((r) => {
-      if (r === "dado") anotarDada(p.cuenta.cuenta, mia);
+      if (r === "dado") {
+        anotarDada(p.cuenta.cuenta, mia);
+        // Al renovar, el de antes sigue valiendo: no hay nada que esperar.
+        if (!vigente(p)) {
+          recienDado = { cuenta: p.cuenta.cuenta, desde: o.ahora() };
+          setTimeout(o.avisar, TOPE_PARA_VERLO_MS + 10);
+        }
+      }
       enDuda = r === "sin-saber" ? { cuenta: p.cuenta.cuenta, llave: mia, hasta: pide.hasta } : null;
       return r;
     });
@@ -395,10 +453,29 @@ export function crearPermisoDeLaPagina(o: OpcionesDelPermiso): PermisoDeLaPagina
     }
   }
 
+  function dormir(): void {
+    dadaSinAlmacen = null;
+    try {
+      o.almacen()?.setItem(claveDelPermisoCerrado(o.red), String(o.ahora()));
+    } catch {
+      // Sin poder anotarlo, se borra: nunca queda sellando.
+      if (mia) void o.guarda.borrar(o.red, mia.cuenta);
+      mia = null;
+    }
+  }
+
   return {
+    enterarse,
+    // Lo anotado y no la memoria: también lo anota la ventana de entrar, antes de que exista esta parte de la página.
+    alcanzaParaElEvento: () => loAnotado() === "1" && puede !== false,
     mirar,
     adelantar,
-    faltaSaber: (cuenta) => atiende !== false && esperandola?.cuenta === cuenta && !leida(cuenta) && o.sesion() !== null && Math.abs(o.ahora() - esperandola.desde) < TOPE_PARA_SABERLO_MS,
+    faltaSaber(cuenta) {
+      if (atiende === false || o.sesion() === null) return false;
+      const falta = (x: { cuenta: string; desde: number } | null, tope: number): boolean => x?.cuenta === cuenta && Math.abs(o.ahora() - x.desde) < tope;
+      // Cortado en Tu cuenta mientras tanto, o con la sesión cerrada, ya no hay llave que esperar.
+      return (!leida(cuenta) && falta(esperandola, TOPE_PARA_SABERLO_MS)) || (llaveDe(cuenta) !== null && falta(recienDado, TOPE_PARA_VERLO_MS));
+    },
     alistar,
     dar,
     entro(p) {
@@ -417,7 +494,8 @@ export function crearPermisoDeLaPagina(o: OpcionesDelPermiso): PermisoDeLaPagina
       // Lo que dijo el servicio puede haber cambiado: se le vuelve a preguntar con la próxima lectura.
       pregunto = null;
       if (motivo === "sesion") {
-        // No es del permiso: la sesión se venció o se cerró desde otro aparato. Al volver a entrar, sigue sirviendo.
+        // No es del permiso: la sesión se venció o se cortó desde otro aparato. Vencida, sigue sirviendo al volver a entrar. Cortada, queda
+        // dormida (`dormir`) y se confirma otra vez.
         sesionQueNo = o.sesion();
         void o.mirarLaSesion().then(o.avisar, () => undefined);
         return;
@@ -427,6 +505,8 @@ export function crearPermisoDeLaPagina(o: OpcionesDelPermiso): PermisoDeLaPagina
     },
     sirvio: (regla) => void noSirven.delete(regla),
     noPuede: (p) => p !== null && atiende === true && sinLugar === p.cuenta.cuenta,
+    dejarDePedir: () => abierto?.abort(),
+    dormir,
     hasta(p) {
       const x = vigente(p);
       return x && p ? p.lectura.leidoEn + (x.vence - p.lectura.ledger) * MS_POR_LEDGER : null;

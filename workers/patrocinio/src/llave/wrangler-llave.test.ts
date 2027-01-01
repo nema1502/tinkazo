@@ -73,6 +73,15 @@ describe("wrangler.toml: la llave en el portero de la red principal", () => {
     expect(llano).toMatch(/se despliega solo con su herramienta/);
   });
 
+  it("lo que sigue en la entrada nace apagado, una sola vez y solo en la red principal", () => {
+    const vars = Object.fromEntries(deMainnet);
+    for (const [n, v] of [["SELLA_TINKAZO", "0"], ["CUENTA_ORGANIZA", ""], ["UNA_CUENTA", "0"], ["PUERTAS", "0"], ["CORREO_PROPIO", "0"]] as const) {
+      expect(vars[n], n).toBe(v);
+      expect(nombres.filter((x) => x === n), n).toHaveLength(1);
+      expect(variablesDe(portero, "vars").map(([x]) => x), n).not.toContain(n);
+    }
+  });
+
   it("el desplegador es el escrito en la fila de la red principal", () => {
     expect(REDES_DE_LLAVE.mainnet.desplegador).toBe(DESPLEGADOR_PRINCIPAL);
     expect(Object.fromEntries(deMainnet)["CUENTA_DESPLEGADOR"]).toBe(REDES_DE_LLAVE.mainnet.desplegador);

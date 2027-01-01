@@ -10,8 +10,10 @@ export interface Plazo {
   soltar(): void;
 }
 
-export function plazoDe(ms: number): Plazo {
+/** `tambien`: otra señal que corta lo mismo antes de tiempo. */
+export function plazoDe(ms: number, tambien?: AbortSignal): Plazo {
   const corte = new AbortController();
+  tambien?.addEventListener("abort", () => corte.abort(), { once: true });
   const reloj = setTimeout(() => corte.abort(new Error("plazo-vencido")), ms);
   return { signal: corte.signal, soltar: () => clearTimeout(reloj) };
 }

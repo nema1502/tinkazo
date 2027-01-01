@@ -5,7 +5,7 @@
 const ES = {
   llPmTitulo: "Confirmá una vez y sorteás todo el evento",
   llPmLineaCelular: "Con tu huella, tu cara o tu clave sabemos que sos vos. No sale de tu celular y no mueve tu dinero.",
-  llPmLineaCompu: "Con tu huella, tu cara o tu clave sabemos que sos vos. No sale de tu compu y no mueve tu dinero.",
+  llPmLineaCompu: "Con tu huella, tu cara o tu PIN sabemos que sos vos. No sale de tu compu y no mueve tu dinero.",
   llPmDuraCelular: "Vale por 12 horas en este celular. Se corta si cerrás sesión.",
   llPmDuraCompu: "Vale por 12 horas en esta compu. Se corta si cerrás sesión.",
   llPmBoton: "Confirmar que soy yo",

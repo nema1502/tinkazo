@@ -152,7 +152,7 @@ function llaveFalsa(
     primeraVez?: () => boolean;
     sinRevision?: () => boolean;
     idioma?: () => "es" | "en";
-    permiso?: { sinHuella: () => boolean; seOfrece: () => boolean; pedir: (a: Record<string, unknown>, sigue: () => boolean) => Promise<boolean> };
+    permiso?: { enOtraPestana?: () => void; sinHuella: () => boolean; seOfrece: () => boolean; pedir: (a: Record<string, unknown>, sigue: () => boolean) => Promise<boolean> };
   } = {},
 ) {
   return {
@@ -546,7 +546,7 @@ describe("la huella no sorprende (#850)", () => {
       expect(p.cerrada).toBe(false);
       expect(boton().disabled).toBe(false);
       expect(document.activeElement).toBe(boton());
-      expect(document.getElementById("seal-status")?.textContent).toBe("La lista no se selló. Tocá de nuevo y confirmá que sos vos.");
+      expect(document.getElementById("seal-status")?.textContent).toBe("Tocá otra vez y confirmá que sos vos.");
       expect(linea()?.hidden).toBe(false);
     });
 
@@ -588,6 +588,16 @@ describe("la huella no sorprende (#850)", () => {
       alcanza = false;
       window.dispatchEvent(new StorageEvent("storage", { key: "tinkazo.llave.testnet.permiso-cortados", newValue: "[]" }));
       expect(linea()?.hidden).toBe(false);
+    });
+
+    it("si otra pestaña lo da, esta vuelve a leer la cuenta y la tecla deja de avisar la huella", async () => {
+      let alcanza = false;
+      const m = await lista({ permiso: { sinHuella: () => alcanza, seOfrece: () => false, pedir: async () => true, enOtraPestana: () => void (alcanza = true) } });
+      m.avisarQuePideLaHuella(boton());
+      expect(linea()?.hidden).toBe(false);
+      window.dispatchEvent(new StorageEvent("storage", { key: "tinkazo.llave.testnet.permiso-dados", newValue: "{}" }));
+      m.avisarQuePideLaHuella(boton());
+      expect(linea()?.hidden).toBe(true);
     });
 
     it("no se ofrece encima de una pantalla grande abierta, como la del QR para anotarse", async () => {
@@ -635,6 +645,28 @@ describe("la huella no sorprende (#850)", () => {
         vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 5_100 });
         seSabe = true;
         m.caminoDelBoton(boton(), () => undefined);
+        expect(pedidos).toHaveLength(0);
+      });
+
+      it("quien vuelve a entrar ve primero el saludo de su personaje: se ofrece cuando se va, sin esperar a que la tecla se pinte otra vez", async () => {
+        const saludo = document.createElement("div");
+        saludo.className = "ent-velo vn-saludo";
+        saludo.setAttribute("role", "dialog");
+        document.body.append(saludo);
+        await lista({ permiso: ofrecido() });
+        expect(pedidos).toHaveLength(0);
+        saludo.remove();
+        await vi.waitFor(() => expect(pedidos).toHaveLength(1), { timeout: 4_000 });
+      });
+
+      it("y si mientras se iba la persona ya tocó algo, no", async () => {
+        const saludo = document.createElement("div");
+        saludo.setAttribute("role", "dialog");
+        document.body.append(saludo);
+        await lista({ permiso: ofrecido() });
+        document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+        saludo.remove();
+        await new Promise((r) => setTimeout(r, 500));
         expect(pedidos).toHaveLength(0);
       });
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CLAVE_DEL_PILOTO_DEL_INGRESO, VIDA_DEL_PILOTO_DEL_INGRESO_MS, ingresoPropioALaVista, marcaDelPilotoDelIngreso, valorDelIngreso, type PestanaDelIngreso } from "./bandera";
-import { esModuloDelIngreso, ingresoEnElArmado, problemasDelIngreso } from "./en-el-build";
+import { BANDERAS_DE_LA_ENTRADA, esModuloDelIngreso, ingresoEnElArmado, problemasDelIngreso } from "./en-el-build";
 import { ofertaAlAbrir, ofertaEnElResultado, pasoDespuesDeGoogle, teclaAntesDelToque, toqueDe, type AparatoDelMomento, type EstadoDelMomento, type SesionDelMomento } from "./momento";
 import {
   MARGEN_PARA_USARLA_MS,
@@ -103,6 +103,22 @@ describe("el armado con el ingreso propio", () => {
     expect(problemasDelIngreso({ VITE_INGRESO_PROPIO: "1", VITE_LLAVE: "prueba", VITE_GOOGLE_CLIENT_ID: "secreto-que-no-sale" }).join(" ")).not.toContain("secreto");
     expect(ingresoEnElArmado({ VITE_INGRESO_PROPIO: "piloto" })).toBe(true);
     expect(ingresoEnElArmado({ VITE_INGRESO_PROPIO: "0" })).toBe(false);
+  });
+
+  it("las banderas de lo que sigue en la entrada valen 1 o nada, y piden la llave y el ingreso propio prendidos", () => {
+    const completo = { ...CON_LLAVE, VITE_INGRESO_PROPIO: "1" };
+    expect(BANDERAS_DE_LA_ENTRADA).toEqual(["VITE_SELLA_TINKAZO", "VITE_CORREO_PROPIO", "VITE_UNA_CUENTA", "VITE_PUERTAS", "VITE_SIN_PROVEEDOR"]);
+    for (const b of BANDERAS_DE_LA_ENTRADA) {
+      for (const v of [undefined, "", "0", "false"]) expect(problemasDelIngreso({ [b]: v }), `${b} ${v}`).toEqual([]);
+      expect(problemasDelIngreso({ ...completo, [b]: "1" }), b).toEqual([]);
+      expect(problemasDelIngreso({ ...completo, VITE_INGRESO_PROPIO: "piloto", [b]: "1" }), b).toEqual([]);
+      for (const mal of [{ ...completo, [b]: "secreto-que-no-sale" }, { [b]: "1" }, { ...CON_LLAVE, [b]: "1" }, { VITE_INGRESO_PROPIO: "0", VITE_LLAVE: "0", [b]: "1" }]) {
+        const p = problemasDelIngreso(mal);
+        expect(p, `${b} ${JSON.stringify(mal)}`).toHaveLength(1);
+        expect(p[0]).toContain(b);
+        expect(p[0]).not.toContain("secreto");
+      }
+    }
   });
 
   it("reconoce los módulos de la carpeta", () => {

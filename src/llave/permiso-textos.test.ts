@@ -30,7 +30,7 @@ describe("los textos del permiso", () => {
 
   it("sirven en un aparato sin lector de huellas: donde la nombran, nombran también la cara y la clave", () => {
     for (const k of CLAVES) {
-      if (/huella/iu.test(TEXTOS_PERMISO.es[k])) expect(TEXTOS_PERMISO.es[k], k).toMatch(/huella, tu cara o tu clave/u);
+      if (/huella/iu.test(TEXTOS_PERMISO.es[k])) expect(TEXTOS_PERMISO.es[k], k).toMatch(/huella, tu cara o tu (?:clave|PIN)/u);
       if (/fingerprint/iu.test(TEXTOS_PERMISO.en[k])) expect(TEXTOS_PERMISO.en[k], k).toMatch(/fingerprint, face or/u);
     }
   });
@@ -67,6 +67,9 @@ describe("su pantalla", () => {
   });
 
   it("si no salió, lo principal es seguir: no pierde nada", () => {
+    // La huella pedida y ninguna ventana a la vista: se puede pedir de nuevo o salir.
+    const otra = vistaDelPermiso({ p: "permiso", fase: "corre", otra: true }, "es", "celular", "Ahora no", "Probar de nuevo");
+    expect([otra.principal, otra.secundario]).toEqual([{ accion: "dar-permiso", texto: "Probar de nuevo" }, { accion: "cerrar", texto: "Ahora no" }]);
     const v = vistaDelPermiso({ p: "permiso", fase: "no-salio" }, "es", "celular", "Ahora no", "Probar de nuevo");
     expect(v.principal).toEqual({ accion: "cerrar", texto: "Seguir" });
     expect(v.lineas).toEqual(["No pasa nada. Confirmás que sos vos cuando sortees, como siempre."]);

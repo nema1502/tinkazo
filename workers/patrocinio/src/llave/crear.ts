@@ -67,6 +67,7 @@ import { type CreacionDeCuenta, INCLUSION_INTERNA, TOPE_RECURSOS_CREAR, direccio
 import { Personas, topesDeCrear } from "./personas";
 import type { ConsultaLlave, EnvioLlave, RedLlave, SimulacionLlave } from "./red-llave";
 import type { Desplegador } from "./desplegador";
+import { copiaDe, guardadaEn } from "./copia-de-la-llave";
 import { redDelPortero } from "./redes";
 import { type Identidad, frenaAlGoogle, identidadDe, identidadDeSesion, sujetoDeLaUnida, unirAlEntrar } from "./rutas-identidad";
 import { emitirSesion, vigente } from "./sesion";
@@ -542,7 +543,8 @@ export const crear: ManejadorLlave = async (p, c) => {
     return respuestaDeFila(c, personas, antes.fila, conSesion, id);
   }
   // 4. El cerrojo del desplegador.
-  const trabajo = d.desplegador.tomar(c.reloj(), (retener) => crearConElCerrojo({ c, d, personas, id, creacion, cuenta, par, etiqueta: pedido.etiqueta, grupo, retener }));
+  const copia = c.cfg.llave.permiso ? { copiada: copiaDe(authenticatorData), guardadaEn: guardadaEn(authenticatorData) } : null;
+  const trabajo = d.desplegador.tomar(c.reloj(), (retener) => crearConElCerrojo({ c, d, personas, id, creacion, cuenta, par, etiqueta: pedido.etiqueta, copia, grupo, retener }));
   if (trabajo) return trabajo;
   // Ocupado. Un pedido igual pudo dejar su fila mientras tanto: entonces se contesta su estado.
   const despues = mirarYFrenar(c, personas, id.persona, par, grupo, c.reloj(), null);
@@ -568,6 +570,8 @@ interface Creacion {
   cuenta: string;
   par: { credentialId: string; publicKey: string };
   etiqueta: string;
+  /** Si la llave se copia y quién la guarda (`copia-de-la-llave.ts`), o null con el permiso por horas apagado: no se guarda. */
+  copia: { copiada: number; guardadaEn: string | null } | null;
   grupo: string;
   retener: (p: Promise<unknown>) => void;
 }
@@ -667,8 +671,8 @@ async function crearConElCerrojo(x: Creacion): Promise<Respuesta> {
       if (m.reintento) c.sql.exec("DELETE FROM cuentas_llave WHERE credencial = ? AND pub = ? AND estado = 'rechazada' AND gastada = 0", x.par.credentialId, x.par.publicKey);
       c.sql.exec(
         [
-          "INSERT INTO cuentas_llave (credencial, cuenta, persona, pub, rp_id, estado, etiqueta, gastada, hash_interno, hash_externo, ledger_nacimiento, sobre, huella_args, claves, ultimo_sello, creada, actualizada, grupo_ip)",
-          "VALUES (?, ?, ?, ?, ?, 'creando', ?, 0, ?, ?, NULL, ?, ?, ?, NULL, ?, ?, ?)",
+          "INSERT INTO cuentas_llave (credencial, cuenta, persona, pub, rp_id, estado, etiqueta, gastada, hash_interno, hash_externo, ledger_nacimiento, sobre, huella_args, claves, ultimo_sello, creada, actualizada, grupo_ip, copiada, guardada_en)",
+          "VALUES (?, ?, ?, ?, ?, 'creando', ?, 0, ?, ?, NULL, ?, ?, ?, NULL, ?, ?, ?, ?, ?)",
         ].join(" "),
         x.par.credentialId,
         cuenta,
@@ -684,6 +688,8 @@ async function crearConElCerrojo(x: Creacion): Promise<Respuesta> {
         ahora,
         ahora,
         x.grupo,
+        x.copia?.copiada ?? null,
+        x.copia?.guardadaEn ?? null,
       );
       c.sql.exec("DELETE FROM frenos_ip WHERE dia < ?", diaUtc(ahora - 2 * DIA_MS));
       c.sql.exec("INSERT INTO frenos_ip (grupo, dia, creaciones, entradas) VALUES (?, ?, 1, 0) ON CONFLICT(grupo, dia) DO UPDATE SET creaciones = creaciones + 1", x.grupo, dia);

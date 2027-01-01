@@ -58,6 +58,9 @@ describe("el registro de la passkey", () => {
     expect(revisarRegistro(leer(await registroDePrueba({ banderas: 0x45 | 0x08 | 0x10 })), RP)).toBeNull();
     // Extensiones (ED): un mapa CBOR vacío al final.
     expect(revisarRegistro(leer(await registroDePrueba({ banderas: 0xc5, cola: new Uint8Array([0xa0]) })), RP)).toBeNull();
+    // Y lo que agrega un aparato que puede dar una clave propia de la llave: {"hmac-secret": true}.
+    const secreto = new Uint8Array([0xa1, 0x6b, ...new TextEncoder().encode("hmac-secret"), 0xf5]);
+    expect(revisarRegistro(leer(await registroDePrueba({ banderas: 0xdd, cola: secreto })), RP)).toBeNull();
   });
 
   it("la tabla de negativos del registro, cada uno con su razón", async () => {

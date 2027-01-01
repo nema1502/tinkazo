@@ -26,6 +26,10 @@
  * del mes están para pedir (`CON_LOS_DEL_MES_POR_PEDIR`), la tecla dice Recibir mis sorteos del mes antes de Sellar: un toque más, que
  * va antes del de sellar y nunca en el momento del sorteo. Lo dice docs/ux.md.
  *
+ * Con el permiso por horas (`VITE_PERMISO`, apagada), la primera vez suma un toque, Confirmar que soy yo, con el segundo desbloqueo ahí
+ * (`PRIMERA_VEZ_CON_PERMISO`): después de crear la cuenta, el navegador ya no deja pedir la huella sin otro toque. A cambio, entre Sortear
+ * y el show no queda nada, y desde ahí cada sorteo del evento son Pegar y Sortear (`CON_EL_PERMISO`).
+ *
  * En un aparato que no guarda la llave (`SIN_LA_LLAVE`): en vez de Preparar, la ventana de Otra forma de sellar con Seguir con Pollar
  * y el Google del proveedor, que pide elegir la cuenta otra vez. Son 7 toques y ningún desbloqueo: sella la cuenta del proveedor. Su
  * meta es 6, con el mismo botón de Google en la portada. Con Ahora no en Preparar (`CON_AHORA_NO`), dos más: Ahora no solo cierra, y la
@@ -61,6 +65,12 @@ export const PRIMERA_VEZ: readonly Paso[] = [
 export const META_PRIMERA_VEZ: readonly Paso[] = PRIMERA_VEZ.filter((p) => !(p.tipo === "toque" && p.que === "Entrar y sortear gratis"));
 
 export const CON_LA_CUENTA_LISTA: readonly Paso[] = [{ tipo: "toque", que: "Pegar la lista" }, { tipo: "toque", que: TOQUE_DE_SELLAR }, { tipo: "desbloqueo" }];
+
+/** La primera vez, con el permiso por horas: las dos huellas van antes de la lista. */
+export const PRIMERA_VEZ_CON_PERMISO: readonly Paso[] = [...PRIMERA_VEZ.slice(0, 5), { tipo: "toque", que: "Confirmar que soy yo" }, { tipo: "desbloqueo" }, { tipo: "toque", que: "Pegar la lista" }, { tipo: "toque", que: TOQUE_DE_SELLAR }];
+
+/** Con la cuenta lista y el permiso vivo: cada sorteo que sigue en el evento. */
+export const CON_EL_PERMISO: readonly Paso[] = CON_LA_CUENTA_LISTA.filter((p) => p.tipo !== "desbloqueo");
 
 /** Con la cuenta lista, el mes en que los sorteos que quedan no alcanzan y los del mes están para pedir. */
 export const CON_LOS_DEL_MES_POR_PEDIR: readonly Paso[] = [
