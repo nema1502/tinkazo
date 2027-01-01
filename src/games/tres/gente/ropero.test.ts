@@ -10,6 +10,7 @@ import { HUESO, TINTA } from "./cosas";
 import { LADOS } from "./malla";
 import { crearGente as crear, moldesGuardados, posar, POSES, type Distancia, type Gente } from "./gente";
 import { ARCHIVOS, FONDO, LOGO, type Cosidos } from "./ropero-logos";
+import { conSuRopa } from "../../vineta/con-su-ropa";
 import { SITIOS } from "./ropero-piezas";
 
 /** Alguien con lo que se le ponga. Dos nombres, uno de cada lado. */
@@ -168,6 +169,20 @@ describe("el logo de Stellar", () => {
     expect(logosDe(g).filter(({ color }) => color.r < 0.9)).toHaveLength(3);
     const donde = logosDe(g).filter(({ matrix }) => Math.abs(matrix.determinant()) > 1e-9).map(({ matrix }) => Math.round(new Vector3().setFromMatrixPosition(matrix).x / 30));
     expect(new Set(donde).size).toBe(36);
+  });
+
+  it("de cada persona se sabe cuáles son los suyos, para verla de cerca con su ropa entera", () => {
+    const gente = [viste({ ropa: "remera stellar" }), viste(DE_STELLAR), viste({ medias: "altas stellar" })], g = crearGente(gente, { distancia: () => "cerca" });
+    gente.forEach((_, i) => g.poner(i, i * 30, 0, 0));
+    g.fin();
+    const logos = (i: number) => conSuRopa(g, i).flatMap((p) => ("de" in p ? [p] : []));
+    expect(gente.map((_, i) => logos(i).reduce((a, x) => a + x.cuantas, 0))).toEqual([1, 3, 0]);
+    for (let i = 0; i < 2; i++) for (const { de, desde, cuantas } of logos(i)) for (let j = desde; j < desde + cuantas; j++) {
+      const m = new Matrix4();
+      de.getMatrixAt(j, m);
+      expect(Math.round(m.elements[12]! / 30)).toBe(i);
+    }
+    g.destruir();
   });
 
   it("el parche de la gorra va apoyado en el paño: ninguna esquina queda en el aire", () => {

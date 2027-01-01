@@ -144,9 +144,9 @@ describe("el plan no lee el tema: la misma ronda cuenta la misma carrera de día
   it("el 3D recibe el tema y lo usa solo para colores y luces: ninguna posición sale de `luz`", () => {
     const tres = leer("./carrera-3d.ts");
     expect(tres).toContain("luzDe(o.tema)");
-    // La luz entra por estos usos y ningún otro: la bruma, la hemisférica, el sol, los charcos y las gradas. El cielo, la montaña y el
+    // La luz entra por estos usos y ningún otro: la bruma, la hemisférica, el sol, los charcos, las gradas y el fondo de la viñeta. El cielo, la montaña y el
     // campo tienen su paleta en sus archivos.
     const usos = [...tres.matchAll(/(?<![-\w])luz\.([a-zA-Z]+)/g)].map((m) => m[1]);
-    expect(new Set(usos)).toEqual(new Set(["horizonte", "hemi", "luzSol", "agua", "tribuna"]));
+    expect(new Set(usos)).toEqual(new Set(["horizonte", "hemi", "luzSol", "agua", "tribuna", "franjas", "terreno"]));
   });
 });

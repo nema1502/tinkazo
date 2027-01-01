@@ -35,6 +35,8 @@ export interface EjecutorGuion<K> {
   /** Con `palabra`, la línea es la palabra de la sala: se ve grande en la escena y no en la caja del relator. */
   decir(texto: string, calor: number, grito: boolean, palabra?: boolean): void;
   hacer(fn: (k: K) => void): void;
+  /** Lo que el juego calla (`calla`): solo para quien escucha con lector de pantalla, sin verse en la caja. */
+  anunciar?(texto: string): void;
 }
 
 export interface Guion<K> {
@@ -50,7 +52,8 @@ export interface Guion<K> {
   tiradas(): number;
 }
 
-export function crearGuion<K>(lineas: readonly LineaGuion<K>[]): Guion<K> {
+/** `calla`: si una línea que nombra a esa persona no se ve en la caja, cuando ya le toca. Quien escucha la recibe igual. */
+export function crearGuion<K>(lineas: readonly LineaGuion<K>[], calla?: (quien: number, t: number) => boolean): Guion<K> {
   const cola = lineas
     .map((l, i) => ({ l, i }))
     .sort((a, b) => a.l.t - b.l.t || a.i - b.i);
@@ -67,8 +70,9 @@ export function crearGuion<K>(lineas: readonly LineaGuion<K>[]): Guion<K> {
         const p = cola[j];
         if (!p || p.l.t > t) break;
         const l = p.l;
-        if (l.texto === undefined) {
+        if (l.texto === undefined || (l.nombra !== undefined && calla?.(l.nombra, t))) {
           cola.splice(j, 1);
+          if (l.texto !== undefined) ej.anunciar?.(typeof l.texto === "function" ? l.texto() : l.texto);
           if (l.hacer) ej.hacer(l.hacer);
           continue;
         }
