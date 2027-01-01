@@ -3,8 +3,10 @@
  * Todo se lee y cada botón contesta al primer toque, medido en un navegador de verdad: lo que las pruebas de las hojas no pueden saber es
  * cuánto mide cada cosa.
  *
- *   toque     En el en vivo, al ponerle dirección al enlace, Usar este nombre no se mueve debajo del dedo y anda al primer toque.
- *   encima    Con la dirección puesta nada se encima, y el QR se puede escanear, en celulares de varios tamaños, con un premio y con seis.
+ *   toque     En el en vivo, al ponerle dirección al enlace, Usar este nombre no se mueve debajo del dedo y anda al primer toque, también con
+ *             el zoom y con la letra al doble.
+ *   encima    Con la dirección puesta nada se encima, el QR se puede escanear y siguen a la vista el premio, la gente y cuántos son, en
+ *             celulares de varios tamaños, con un premio y con seis.
  *   listo     El botón de Comprobar yo es el mismo en el en vivo y en la campaña: quieto, con el mouse encima y apretado.
  *   lista     En la lista sellada del comprobante, un nombre largo lleva sus renglones juntos y los cortos miden lo de siempre.
  *   titulos   Con la letra al doble ningún título se sale de la pantalla.
@@ -112,9 +114,13 @@ async function abrirElEnVivo(p) {
   await esperar(p, "el QR y el botón del nombre", () => document.querySelector(".vp .vp-qr img")?.hidden === false && !!document.querySelector(".vp [data-nom-poner]"));
 }
 /** Escribe el nombre y aprieta Usar este nombre con el campo todavía en foco, como una persona. Dice si el botón se corrió y si anduvo. */
-async function ponerElNombre(p, nombre) {
+async function ponerElNombre(p, nombre, letraAlDoble = false) {
   await enLaPagina(p, () => document.querySelector(".vp :is([data-nom-poner], [data-nom-cambiar])").click());
   await esperar(p, "el campo del nombre", () => document.activeElement?.matches(".vp .nom input"));
+  if (letraAlDoble) await enLaPagina(p, () => {
+    const todos = [...document.querySelectorAll(".vp .nom, .vp .nom *")].map((e) => [e, parseFloat(getComputedStyle(e).fontSize)]);
+    for (const [e, px] of todos) e.style.setProperty("font-size", `${px * 2}px`, "important");
+  });
   // Si está libre se pregunta al abrir: que eso termine antes de escribir.
   await quieto(p, () => document.querySelector(".vp .nom-estado").textContent);
   await enLaPagina(p, () => document.activeElement.select());
@@ -153,20 +159,30 @@ const LO_QUE_SE_ENCIMA = () => {
     }
   });
   const ve = (que) => cajas.some((c) => c.que === que);
-  return { encima, qr: Math.round(document.querySelector(".vp-codigo").getBoundingClientRect().width), premios: ve("premios"), gente: ve("gente"), dibujadas: document.querySelectorAll(".vp-grupo .vg-f").length };
+  return { encima, qr: Math.round(document.querySelector(".vp-codigo").getBoundingClientRect().width), premios: ve("premios"), gente: ve("gente"), cuantos: ve("cuantos"), apretada: document.querySelector(".vp").dataset.apretada ?? "", dibujadas: document.querySelectorAll(".vp-grupo .vg-f").length };
 };
 
 async function elEnVivo() {
   const p = await ventana(1366, 768);
   await abrirElEnVivo(p);
-  for (const [i, [ancho, alto]] of [[1366, 768], [390, 844], [360, 740]].entries()) {
+  if (va("encima")) for (const [ancho, alto] of [[360, 740], [390, 844]]) {
+    await enLaPagina(p, () => { const e = document.getElementById("prize"); e.value = "Bici"; for (const que of ["input", "change"]) e.dispatchEvent(new Event(que, { bubbles: true })); });
     await medida(p, ancho, alto);
     await sleep(300);
-    // El último es largo: es el que queda puesto para medir lo que se encima.
-    const { antes, apretado, puesto } = await ponerElNombre(p, ["Feria del barrio", "Noche de juegos", "Feria de emprendedores del sur"][i]);
+    const m = await quieto(p, LO_QUE_SE_ENCIMA);
+    check(`${ancho}x${alto}, sin la dirección: nada se encima y no se va nada`, m.encima.length === 0 && m.premios && m.gente && m.cuantos, `${m.encima.join(", ")} ${m.qr} px, paso ${m.apretada || "0"}`);
+    await foto(p, `en-vivo-sin-direccion-${ancho}x${alto}`);
+  }
+  // Con el zoom al doble, y con la letra al doble en uno angosto, lo que dice si está libre ocupa más de un renglón. El último nombre es
+  // largo: es el que queda puesto para medir lo que se encima.
+  const TOQUES = [[1366, 768, "Feria del barrio"], [195, 422, "Kermes del colegio"], [320, 640, "Noche de juegos", true], [390, 844, "Noche de cine"], [360, 740, "Feria de emprendedores del sur"]];
+  for (const [ancho, alto, nombre, letraAlDoble = false] of TOQUES) {
+    await medida(p, ancho, alto);
+    await sleep(300);
+    const { antes, apretado, puesto } = await ponerElNombre(p, nombre, letraAlDoble), como = `${ancho}x${alto}${letraAlDoble ? " con la letra al doble" : ""}`;
     if (!va("toque")) continue;
-    check(`${ancho}x${alto}: Usar este nombre no se mueve al apretarlo`, antes.arriba === apretado?.arriba && Math.abs(antes.izquierda - apretado.izquierda) <= 4, `de ${antes.izquierda}, ${antes.arriba} a ${apretado?.izquierda}, ${apretado?.arriba}`);
-    check(`${ancho}x${alto}: la dirección queda puesta al primer toque`, puesto);
+    check(`${como}: Usar este nombre no se mueve al apretarlo`, antes.arriba === apretado?.arriba && Math.abs(antes.izquierda - apretado.izquierda) <= 4, `de ${antes.izquierda}, ${antes.arriba} a ${apretado?.izquierda}, ${apretado?.arriba}`);
+    check(`${como}: la dirección queda puesta al primer toque`, puesto);
     if (!puesto) await enLaPagina(p, (s) => document.querySelector(s).click(), USAR);
     await esperar(p, "la dirección puesta", () => document.querySelector(".vp .nom")?.dataset.paso === "puesto");
   }
@@ -185,6 +201,8 @@ async function elEnVivo() {
       check(`${como}: con la dirección puesta nada se encima`, m.encima.length === 0, m.encima.join(", "));
       // Tres puntos por cuadrito es lo menos que lee cualquier celular. En el más chico no hay de dónde sacar más lugar.
       if (ancho > 320) check(`${como}: cada cuadrito del QR mide tres puntos o más`, m.qr >= 135, `${m.qr} px, premios ${m.premios ? "sí" : "no"}, gente ${m.gente ? "sí" : "no"}`);
+      // En uno de 700 px o menos los premios dejan su lugar (pantalla.css).
+      if (alto > 700) check(`${como}: siguen a la vista el premio, la gente y cuántos son`, m.premios && m.gente && m.cuantos, `premios ${m.premios}, gente ${m.gente}, cuántos ${m.cuantos}, paso ${m.apretada || "0"}`);
       for (const tema of out ? ["light", "dark"] : []) {
         await enLaPagina(p, (t) => void (document.documentElement.dataset.theme = t), tema);
         await quieto(p, LO_QUE_SE_ENCIMA);

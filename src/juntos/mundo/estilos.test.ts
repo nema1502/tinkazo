@@ -124,6 +124,17 @@ describe("elegir el nombre del enlace", () => {
   });
 });
 
+describe("lo que dice si está libre", () => {
+  it("guarda el alto de Mirando si está libre, que con el zoom o la letra al doble lleva dos renglones: el mismo texto, sin verse y sin correr al otro", () => {
+    document.body.innerHTML = '<div class="nom" data-paso="elige"><p class="nom-estado" data-espera="Mirando si está libre"></p></div><div class="nom" data-paso="puesto"><p class="nom-estado">x</p></div>';
+    const de = cascada(["src/nombre/nombre.css"], { ancho: 195, alto: 422 }, "::after"), [elige, puesto] = [...document.querySelectorAll(".nom-estado")] as [Element, Element];
+    expect([de(elige, "content"), de(elige, "visibility"), de(elige, "width"), de(elige, "margin-left")]).toEqual(["attr(data-espera)", "hidden", "100%", "calc(-100% - 8px)"]);
+    // El que se corre es lo que mide el hueco entre los dos.
+    expect(cascada(["src/nombre/nombre.css"], { ancho: 195, alto: 422 })(elige, "gap")).toBe("8px");
+    expect(de(puesto, "content")).toBeNull();
+  });
+});
+
 describe("cambiar el nombre corto en la pantalla grande", () => {
   it("es el lápiz solo: la letra de los demás botones no le escribe su texto encima", () => {
     document.body.innerHTML = '<div class="vp"><div class="sala-nom vp-nom"><div class="nom" data-paso="puesto"><button data-nom-cambiar></button><button data-nom-usar></button></div></div></div>';

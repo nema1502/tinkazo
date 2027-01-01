@@ -65,7 +65,7 @@
 .vp .vp-nom .nom-dir { display: inline-block; font-size: clamp(17px, calc(150cqi / var(--letras, 24)), 56px); font-weight: 900; line-height: 1.12; }
 .vp .vp-nom .nom-dir b { font-weight: 900; }
 .vp .vp-nom p.nom-cuantos { font-size: max(20px, 3.2vh); }
-.vp .vp-nom p.nom-estado { font-size: 17px; }
+.vp .vp-nom p.nom-estado { justify-content: center; font-size: 17px; }
 .vp .vp-nom p.nom-sabe { font-size: 16px; }
 /* Sus botones, con la cara de los demás de esta pantalla: elegir el nombre es la tecla. */
 .vp .vp-nom .nom button, .vp .vp-nom .nom a.ghost { min-height: 50px; margin: 0; padding: 4px 18px 6px; border: 0; border-radius: 14px; background: var(--vp-suave); color: var(--vp-tinta); box-shadow: 0 4px 0 var(--vp-canto); font: 800 17px/1.15 var(--vp-letra); letter-spacing: 0; text-transform: none; }
@@ -240,7 +240,8 @@
 }
 /* Un celular chico: el enlace escrito no entra, y Mandar al grupo hace lo mismo. */
 @media (max-aspect-ratio: 1/1) and (max-height: 700px) { .vp .vp-enlace { display: none; } }
-/* Con el nombre puesto, lo de abajo ocupa un renglón más: la nota va más chica y, en uno muy bajo, la gente y los premios le dejan el lugar. */
+/* Con el nombre puesto, lo de abajo ocupa un renglón más: la nota va más chica y, en uno muy bajo, la gente y los premios le dejan el lugar.
+   La gente vuelve, más baja, con el segundo paso de los de abajo. */
 @media (max-aspect-ratio: 1/1) {
   .vp:has(.vp-nom .nom) .vp-nota:not([data-aviso]) { bottom: calc(90px + env(safe-area-inset-bottom, 0px)); font-size: 14px; line-height: 1.2; }
   /* En un celular angosto, o con otra letra, la nota lleva un renglón más y caía encima de la gente: su alto lo dice la medida. */
@@ -252,11 +253,34 @@
   .vp:has(.vp-nom .nom) .vp-gente { height: 0; overflow: hidden; }
   .vp .vp-nom .nom-dir { font-size: 17px; }
 }
-/* Lo mismo en uno más alto donde tampoco entra, que lo dice la medida (`acomodarElQr`): primero se van los premios, y la gente solo si todavía
-   no alcanza. */
+/* En uno más alto donde tampoco entra, que lo dice la medida (`acomodarElQr`), todo sigue a la vista y se achica de a un paso. El primero: el
+   premio más chico, con su nombre al lado, y Entrá en, en el mismo renglón que la dirección. */
 @media (max-aspect-ratio: 1/1) and (min-width: 301px) {
-  .vp[data-apretada] .vp-premios { display: none; }
-  .vp[data-apretada="2"] .vp-gente { height: 0; overflow: hidden; }
+  .vp[data-apretada] .vp-premios[data-n] { flex-wrap: nowrap; margin-top: 4px !important; --vp-lado: 5.6vh; }
+  .vp[data-apretada] .vp-premios li:not(.vp-mas) { width: 24vw; }
+  .vp[data-apretada] .vp-premios:has(.vp-mas) li:not(.vp-mas) { width: 20vw; }
+  .vp[data-apretada] .vp-premios:is([data-n="1"], [data-n="2"]) li { display: flex; align-items: center; gap: 10px; width: auto; min-width: 0; text-align: left; }
+  .vp[data-apretada] .vp-premios:is([data-n="1"], [data-n="2"]) :is(.vp-cosa, em) { position: static; flex: none; margin: 0 !important; }
+  .vp[data-apretada="1"] .vp-premios:is([data-n="1"], [data-n="2"]) { --vp-lado: clamp(5.6vh, 5.6vh + (100vh - 815px) / 2, 7.6vh); }
+  .vp[data-apretada] .vp-premios .vp-premio-n { margin: 0 !important; }
+  .vp[data-apretada] .vp-premios .vp-mas { font-size: 17px; white-space: nowrap; }
+  .vp[data-apretada] .vp-nom p.nom-placa { display: block; }
+  .vp[data-apretada] .vp-nom .nom-entra { margin-right: .35em; }
+  .vp[data-apretada] .vp-nom .nom-dir { display: inline; }
+  /* El segundo: la gente más baja, con su número, y lo de arriba más junto. */
+  .vp[data-apretada]:not([data-apretada="1"]) .vp-dice { top: calc(max(14px, env(safe-area-inset-top, 0px)) + 48px); }
+  .vp[data-apretada]:not([data-apretada="1"]) .vp-gente { height: 9vh; }
+  .vp[data-apretada]:not([data-apretada="1"]) .vp-cuantos { bottom: 0; }
+  .vp[data-apretada]:not([data-apretada="1"]) .vp-cuantos b { font-size: 5.4vh; }
+  .vp[data-apretada]:not([data-apretada="1"]) .vp-nom { gap: 4px; }
+  .vp[data-apretada]:not([data-apretada="1"]) .vp-nom p.nom-cuantos { font-size: 18px; }
+  /* El tercero: Entrá en ya dice lo mismo que Escaneá y miralo. */
+  .vp:is([data-apretada="3"], [data-apretada="4"]) .vp-lema { display: none; }
+  /* El último, si a los muñecos les caería algo encima: queda cuántos son, en un renglón. */
+  .vp[data-apretada="4"] .vp-gente { height: 24px; }
+  .vp[data-apretada="4"] .vp-grupo { display: none; }
+  .vp[data-apretada="4"] .vp-cuantos { width: auto; font-size: 18px; line-height: 24px; }
+  .vp[data-apretada="4"] .vp-cuantos b { display: inline; margin: 0; font-size: inherit; letter-spacing: 0; }
 }
 /* Acostado y bajo: el celular de quien organiza de costado. */
 @media (min-aspect-ratio: 1/1) and (max-height: 520px) {

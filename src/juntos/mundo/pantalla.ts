@@ -104,6 +104,8 @@ export function ladoDelQrDeLaPantalla(ancho: number, alto: number): number {
 /** En una pantalla parada: más ancha que alta va de costado, con el QR al lado (pantalla.css). */
 const parada = (): boolean => innerWidth <= innerHeight;
 const QR_CHICO = 150, QR_MINIMO = 110;
+/** Desde acá cada cuadrito del QR mide tres puntos, que es lo que lee cualquier celular. */
+const QR_SE_LEE = 135;
 /**
  * En una pantalla parada, el QR va entre lo que se lee arriba, que termina en `desde`, y la gente, que empieza en `hasta`. `textos`:
  * lo que ocupan los suyos. Si no entra se achica, y si queda muy chico el enlace escrito le deja su lugar (`justo`).
@@ -281,24 +283,25 @@ export async function abrirPantalla(desde: HTMLElement | null = null, op: { list
   const grupo = crearGrupo(caja, { noche: deNoche });
 
   /* ------------------------------------------------------------------ el enlace */
-  let seVeLaGente = true;
+  let altoDeLaGente = 0;
   /**
-   * El lado del QR, con su lugar hecho. En una pantalla parada con el nombre puesto, si queda chico se van los premios, y la gente solo si
-   * todavía no alcanza. Las marcas se sacan y se ponen en la misma pasada: al girar, o sin el nombre, vuelve todo.
+   * El lado del QR, con su lugar hecho. En una pantalla parada con lo del nombre debajo, si el QR no se llega a leer lo demás se achica de a un
+   * paso (`data-apretada`, pantalla.css): el premio, después la gente, después Escaneá y miralo. El premio y cuántos son quedan siempre, y los
+   * muñecos solo se van si algo les caería encima. Las marcas se sacan y se ponen en la misma pasada: al girar, o sin el nombre, vuelve todo.
    */
   const acomodarElQr = (): number => {
     capa.removeAttribute("data-apretada");
     capa.style.setProperty("--vp-nota-alto", `${nota.offsetHeight}px`);
     let mide = medirElQr();
-    for (const paso of ["1", "2"]) {
-      if (mide >= QR_CHICO || laLista || !parada() || !conNombres?.offsetHeight) break;
-      capa.dataset.apretada = paso;
+    for (const paso of [1, 2, 3, 4]) {
+      if (laLista || !parada() || !conNombres?.offsetHeight || (paso < 4 ? mide >= QR_SE_LEE : mide > QR_MINIMO)) break;
+      capa.dataset.apretada = String(paso);
       mide = medirElQr();
     }
-    // Sin su lugar, quien llega no se dibuja: se dibuja al volver a tenerlo.
-    const seVe = caja.clientHeight > 0;
-    if (seVe && !seVeLaGente) grupo.medir();
-    seVeLaGente = seVe;
+    // La gente se acomoda al lugar que le quedó. Sin lugar, quien llega no se dibuja: se dibuja al volver a tenerlo.
+    const alto = caja.clientHeight;
+    if (alto !== altoDeLaGente) grupo.medir();
+    altoDeLaGente = alto;
     return mide;
   };
   /** El lado del QR y, en una pantalla parada, dónde va: lo de arriba crece con el nombre del evento, el logo y los premios. */

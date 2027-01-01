@@ -38,6 +38,8 @@
 @keyframes cyo-gira { to { transform: rotate(360deg); } }
 @media (min-width: 640px) and (min-height: 620px) { .cyo-caja { margin: auto; padding: 28px; border-radius: 28px; } }
 @media (max-height: 600px) { .cyo-figura { display: none; } }
+/* Con los colores del aparato el fondo y el canto no se ven: lo que se toca lleva su borde. */
+@media (forced-colors: active) { .cyo:not(#_) :is(.primary, .cyo-otro) { border: 2px solid ButtonText; } }
 /* Con la pantalla muy ampliada, o acostada, lo que se lee va primero y la acción principal queda pegada abajo, a la vista. */
 @media (max-height: 520px) { .cyo-acc { display: contents; } .cyo-acc .primary { position: sticky; bottom: 10px; z-index: 1; min-height: 50px; padding-block: 6px; font-size: 17px; } .cyo-caja { gap: 12px; padding-top: 16px; } .cyo-lista li { padding: 8px 10px; } }
 @media (max-width: 250px) { .cyo-caja { padding-inline: 10px; } .cyo-lista li { grid-template-columns: 28px minmax(0, 1fr); gap: 8px; } .cyo-lista svg { width: 28px; height: 28px; padding: 5px; } }

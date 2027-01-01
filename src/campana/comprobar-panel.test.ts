@@ -417,6 +417,11 @@ describe("Listo", () => {
     expect(enVivo).toEqual(cara(PAGINAS["la campaña"], clase));
     expect(enVivo.slice(0, 3)).toEqual(["#ff5cb3", "0", "18px"]);
   });
+  it("con los colores del aparato, donde el fondo y la sombra no se ven, lleva su borde: pesa lo mismo que el que lo saca y va después", () => {
+    const hoja = readFileSync("src/campana/comprobar-panel.css", "utf8");
+    const borde = "@media (forced-colors: active) { .cyo:not(#_) :is(.primary, .cyo-otro) { border: 2px solid ButtonText; } }";
+    expect(hoja.indexOf(borde)).toBeGreaterThan(hoja.indexOf(".cyo:not(#_) .primary { border: 0;"));
+  });
 });
 
 describe("las palabras de la ventana", () => {
