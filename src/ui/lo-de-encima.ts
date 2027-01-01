@@ -1,14 +1,19 @@
+import "./lo-de-encima.css";
+import "./tres-dos-uno";
 import { cerrarElShow } from "../games/en-hora";
 import { skipGame } from "../games/overlay";
+import { esAmigoSecreto } from "../modos/amigo";
 import { esSoloMirar } from "../solo-mirar";
 import { app } from "../state";
 import { crearAtrasCierra } from "./atras-cierra";
 import { LAS_DEL_MUNDO, enfocarElPrimeroQueSeVe } from "./foco-a-la-vista";
 import { alCambiarElToqueDeSellar, seTocoSellar } from "./logo-a-tiempo";
-import { APARTAR, REPONER, SALA_EN_CAMINO } from "./tapa-la-sala";
+import { hayPorVer } from "./show/en-pleno-sorteo";
+import { apartarElShow, dejarComoEstaba } from "./show-aparte";
+import { EN_EL_GOLPE, SALA_EN_CAMINO, APARTE as SHOW_APARTE, vaAparte } from "./tapa-la-sala";
 import { cuandoSeVa } from "../se-va";
 import { seEstaSellando } from "./sellando";
-import { alCambiarLaMarcha, seVolvioDelSorteo, sorteoEnMarcha, volverDelSorteo } from "./sorteo-en-marcha";
+import { alCambiarLaMarcha, sorteoEnMarcha } from "./sorteo-en-marcha";
 import { frenarElToqueDeMas } from "./toque-de-mas";
 import { alCambiarLaEsperaDelToque, hayToqueQueEspera } from "./toque-que-espera";
 
@@ -18,7 +23,10 @@ import { alCambiarLaEsperaDelToque, hayToqueQueEspera } from "./toque-que-espera
  * - **Atrás cierra lo de más arriba** (`atras-cierra.ts`), con lo mismo que hace Escape en esa ventana. Con algo abajo, el Atrás que sigue
  *   lo cierra. Recién sin nada abierto se va de la página.
  * - **La espera, el juego y quien ganó son una sola cosa**: se pasa de una a otra sin tocar el historial, y Atrás vuelve a la página, que
- *   tiene el sorteo y el botón para seguir. Es lo mismo que la equis de esa pantalla. El juego no tiene equis: se salta, y se cierra.
+ *   tiene el sorteo y el botón para seguir. Es lo mismo que la equis de esa pantalla.
+ * - **Del show que nadie vio todavía se vuelve sin cortarlo** (#955): sigue aparte y la página ofrece Volver al show (`show-aparte.ts`). El
+ *   que se mira de nuevo se cierra. Cuando vuelve, se cierra lo que se haya abierto encima: quién ganó se ve entero. Desde el silencio de
+ *   antes del golpe ya no se aparta, el 3, 2, 1 tampoco, y en un Amigo secreto no hay show.
  * - **Mientras el sorteo está en marcha, Atrás no se va**, aunque el número tarde y no quede nada a la vista. Si la persona ya volvió a la
  *   página, el juego no se le abre encima cuando el número llega. Pedir de nuevo la espera en grande lo deja como si no hubiera vuelto.
  * - **Mientras se sella, Atrás no hace nada.** El sello sigue y nada cambia a la vista. Antes de que salga a grabarse puede haber una
@@ -53,8 +61,14 @@ const elJuegoCorre = (): boolean => !esSoloMirar() && document.getElementById("s
 const seSella = (): boolean => seTocoSellar() || hayToqueQueEspera();
 /** El sorteo se lanzó y todavía no hay número: puede no quedar nada a la vista, y sigue. */
 const enMarcha = (): boolean => app.frozen !== null && app.drawn === null && sorteoEnMarcha(app.frozen);
-/** La tarjeta del juego espera el número: hasta que llegue no hay juego que cerrar. */
-const llegaElNumero = (): boolean => document.querySelector(".game-card .gc-graba") !== null;
+/** El 3, 2, 1 dura menos de tres segundos y termina en quien ganó: no se aparta (`tres-dos-uno.ts`). */
+const seCuenta = (): boolean => document.querySelector(".cortina.tres") !== null;
+/** Nadie vio todavía quién ganó. Con la escena de quien ganó a la vista ya se dijo, y lo que se mira de nuevo se cierra aunque falten otros premios. */
+const nadieLoVio = (): boolean => (enMarcha() || hayPorVer()) && !document.body.hasAttribute("data-de-nuevo") && !document.querySelector(".sg");
+/** El juego ya está por decirlo, o diciéndolo: se ve entero, sin esconderlo, callarlo ni sacarlo de la pantalla completa. */
+const seDice = (): boolean => elJuegoCorre() && document.body.hasAttribute(EN_EL_GOLPE) && nadieLoVio();
+/** Sale directo al resultado, sin show: no hay nada que apartar ni a qué volver. */
+const esAmigo = (): boolean => esAmigoSecreto(app.frozen, app.frozen?.names.length ?? 0, app.frozen?.numWinners ?? 0);
 /** Un toque o una tecla con los que la persona siguió con lo suyo. El Atrás del teclado y el del mouse no cuentan. */
 const siguioConLoSuyo = (e: Event): boolean =>
   e instanceof KeyboardEvent ? !e.altKey && !e.metaKey && !["Alt", "Meta", "BrowserBack", "GoBack"].includes(e.key) : (e as MouseEvent).button <= 2;
@@ -101,8 +115,6 @@ export function cuidarLoDeEncima(): () => void {
   let deAca = false;
   /** Se pidió volver del juego: desde cuándo. Hasta que se cierre, el momento sigue y su paso también, aunque ya no tape la página. */
   let volviendo = 0, volvio = false, relojDeVolver: ReturnType<typeof setInterval> | undefined;
-  /** Las esperas que había al pedirlo, que se cierran con ese Atrás: otra es que la persona la volvió a pedir. */
-  let esperasDeAntes: ReadonlySet<Element> = new Set();
   /** Desde que volvió, la persona siguió con lo suyo: no se le mueve el teclado. */
   let siguioDesdeQueVolvio = false;
   /** Se sumó el paso del historial, y desde cuándo no hace falta. */
@@ -116,6 +128,7 @@ export function cuidarLoDeEncima(): () => void {
     volviendo !== 0 || enMarcha() || elJuegoCorre() || document.body.hasAttribute(SALA_EN_CAMINO) || [...document.querySelectorAll<HTMLElement>(DEL_MOMENTO)].some(seVe);
 
   const cualDelMomento = (): string => {
+    if (vaAparte()) return "";
     if (elJuegoCorre()) return "juego";
     for (const [cual, sel] of [["gano", GANO], ["juego", JUEGO], ["espera", ESPERA]] as const) if ([...document.querySelectorAll<HTMLElement>(sel)].some(seVe)) return cual;
     return "";
@@ -129,8 +142,24 @@ export function cuidarLoDeEncima(): () => void {
     }
   };
 
+  /** El show vuelve: lo que la persona abrió mientras iba aparte se cierra. La marca queda puesta ese instante, así ese Escape es de la ventana y no del show. */
+  function cerrarLoQueTapa(): void {
+    const abiertas = ventanas().filter((e) => !e.closest(DEL_MOMENTO)).reverse();
+    if (!abiertas.length) return;
+    document.body.setAttribute(SHOW_APARTE, "");
+    try {
+      abiertas.forEach(conEscape);
+    } finally {
+      document.body.removeAttribute(SHOW_APARTE);
+    }
+  }
+
   /** Qué hay abierto ahora. */
   function mirar(): void {
+    // Pidió otra vez la espera en grande: el show sale como si no se hubiera ido.
+    if (vaAparte() && [...document.querySelectorAll<HTMLElement>(ESPERA)].some(seVe)) document.body.removeAttribute(SHOW_APARTE);
+    // Si la cuenta salió, ese show se cerró con su sorteo (`mundo/noche.ts`): no vuelve nada, y la ventana de entrar queda.
+    if (dejarComoEstaba() && app.frozen) cerrarLoQueTapa();
     const hay: Capa[] = [...ventanas(), ...(loGrande() ? [MOMENTO] : [])] as Capa[];
     const quedan = pila.filter((c) => hay.includes(c)), nuevas = hay.filter((c) => !pila.includes(c));
     const antes = pantalla, habiaEditor = editor;
@@ -193,7 +222,7 @@ export function cuidarLoDeEncima(): () => void {
     if (seSella() && (seEstaSellando() || !es || es === MOMENTO)) return true;
     if (!es) return false;
     // Ya se está volviendo del juego, o lo que viene todavía baja: no hay nada que cerrar, y el sorteo sigue.
-    if (es === MOMENTO && (volviendo || !cualDelMomento())) {
+    if (es === MOMENTO && (volviendo || !cualDelMomento() || seCuenta() || seDice())) {
       mirar();
       return queda();
     }
@@ -223,51 +252,43 @@ export function cuidarLoDeEncima(): () => void {
       const espera = document.querySelector<HTMLElement>(ESPERA);
       if (espera) conEscape(espera);
       // Con el sorteo ya lanzado, detrás de la espera viene el juego: se vuelve también de él.
-      if (!enMarcha() || (espera?.isConnected && seVe(espera))) return;
+      if (!enMarcha() || esAmigo() || (espera?.isConnected && seVe(espera))) return;
     }
-    if (enMarcha()) volverDelSorteo(true);
-    volviendo = Date.now();
-    esperasDeAntes = new Set(document.querySelectorAll(ESPERA));
     siguioDesdeQueVolvio = false;
     // La espera que quedó debajo mientras llegaba el juego.
     document.querySelector<HTMLElement>(`${ESPERA} [data-volver]`)?.click();
+    // El show sigue, y se puede volver a él.
+    if (nadieLoVio()) {
+      apartarElShow();
+      return llevarElFoco();
+    }
+    volviendo = Date.now();
     relojDeVolver ??= setInterval(volverDelJuego, MIRAR_MS);
     volverDelJuego();
   }
 
   /**
-   * Del juego a la página: se salta lo que falta, y si al terminar se abre quien ganó en grande, también se cierra. Lo que tape la página
-   * mientras tanto no se ve. Quién ganó queda en la página, con el botón para seguir. Tocando a esa persona está Verlo de nuevo.
+   * De un juego que ya se vio a la página: se salta lo que falta, y si al terminar se abre quien ganó en grande, también se cierra. Lo que
+   * tape la página mientras tanto no se ve.
    */
   function volverDelJuego(): void {
-    if ([...document.querySelectorAll<HTMLElement>(ESPERA)].some((e) => seVe(e) && !esperasDeAntes.has(e))) {
-      // La persona pidió otra vez la espera en grande: se queda, y el juego sale como si no hubiera vuelto.
-      volverDelSorteo(false);
-      for (const tarjeta of document.querySelectorAll(".game-card")) tarjeta.dispatchEvent(new Event(REPONER));
-      return dejarDeVolver();
-    }
-    /** El número tarda y la tarjeta ya no está: se sigue de vuelta hasta que llegue. */
-    const tarda = seVolvioDelSorteo(app.frozen);
-    const sigue = (): boolean => tarda || elJuegoCorre() || document.querySelector(JUEGO) !== null;
-    for (const tarjeta of document.querySelectorAll<HTMLElement>(".game-card, .cortina:not(.espectador-telon)")) {
-      if (tarjeta.style.display === "none") continue;
-      tarjeta.style.display = "none";
-      tarjeta.dispatchEvent(new Event(APARTAR));
-    }
+    const sigue = (): boolean => elJuegoCorre() || document.querySelector(JUEGO) !== null;
+    for (const tarjeta of document.querySelectorAll<HTMLElement>(".game-card, .cortina:not(.espectador-telon)")) tarjeta.style.display = "none";
     cerrarElShow();
     if (elJuegoCorre()) skipGame();
-    // El número puede tardar: el plazo es para el juego, y cuenta desde que llegó.
-    if (llegaElNumero() || tarda) volviendo = Date.now();
     const equis = document.querySelector<HTMLElement>(":is(.sg.sg-lista, .sala.pantalla:not(.sg)) [data-cerrar]");
     equis?.click();
     if (!equis && (sigue() || document.body.hasAttribute(SALA_EN_CAMINO)) && Date.now() - volviendo < TOPE_MS) return;
     volvio = true;
-    // La tecla se arma un instante después de cerrar: el teclado y el lector siguen en ella, si nadie los llevó a otra parte.
+    llevarElFoco();
+    dejarDeVolver();
+  }
+  /** La tecla se arma un instante después de cerrar: el teclado y el lector siguen en ella, si nadie los llevó a otra parte. */
+  function llevarElFoco(): void {
     const foco = document.activeElement;
     setTimeout(() => {
-      if (!siguioDesdeQueVolvio && document.activeElement === foco && !pila.length) enfocarElPrimeroQueSeVe(LAS_DEL_MUNDO);
+      if (!siguioDesdeQueVolvio && document.activeElement === foco && (vaAparte() || !pila.length)) enfocarElPrimeroQueSeVe(LAS_DEL_MUNDO);
     }, FOCO_MS);
-    dejarDeVolver();
   }
   function dejarDeVolver(): void {
     clearInterval(relojDeVolver);
@@ -296,7 +317,7 @@ export function cuidarLoDeEncima(): () => void {
     mirar();
   });
   // Con `data-vista`: al entrar desde la portada la página cambia también su dirección, y el paso la tiene que saber.
-  mo.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["open", "hidden", "aria-modal", "data-stand", "data-vista", SALA_EN_CAMINO] });
+  mo.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["open", "hidden", "aria-modal", "data-stand", "data-vista", SALA_EN_CAMINO, SHOW_APARTE] });
   const estadio = document.getElementById("stadium");
   if (estadio) mo.observe(estadio, { attributes: true, attributeFilter: ["style"] });
   const delStand = document.getElementById("stand-sala");

@@ -7,9 +7,9 @@ import { faltanLugaresDe } from "./ui/lugares-por-ver";
  * sorteos de este aparato, también de los que se hicieron antes de que se anotaran los shows (`shows-vistos.ts`).
  *
  * El enlace del comprobante se anota recién con el resultado a la vista: una fila sin él no alcanza. Si la sala va mostrando los premios de
- * a uno, cuenta cuando vio el último, y `porVer` lo dice también después de recargar a la mitad. Solo se lee: acá no se cambia ni se manda nada.
+ * a uno, cuenta cuando vio el último, y `vistos` lo dice también después de recargar a la mitad. Los de antes no lo traen: se vieron enteros. Solo se lee: acá no se cambia ni se manda nada.
  */
-const seVioEntero = (e: Entry): boolean => !!e.proof && !e.noCoincide && !e.porVer && !faltanLugaresDe(e);
+const seVioEntero = (e: Entry): boolean => !!e.proof && !e.noCoincide && (e.vistos ?? e.numWinners) >= e.numWinners && !faltanLugaresDe(e);
 
 function leer(red: string): string[] {
   try {

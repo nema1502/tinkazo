@@ -3217,6 +3217,9 @@ async function walletErrorText(e: unknown, soloGoogle = false, donde = ".wallet-
   return decir(esDeRed(e) ? "loginConexion" : "walletUnknown");
 }
 
+/** Una línea que avisa y se va sola con el próximo toque: no pide nada. */
+export const decirEnUnaLinea = (texto: string): void => void notice(texto, false, undefined, false, undefined, true);
+
 /**
  * El aviso de error persiste con una acción y un cierre explícito.
  *

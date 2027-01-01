@@ -1,0 +1,10 @@
+/* La persona volvió a la página con Atrás y el show sigue, sin verse (`show-aparte.ts`). El estadio guarda su medida: vuelve en el punto donde va. */
+body[data-show-aparte] { overflow-y: auto !important; }
+body[data-show-aparte] > :is(#stadium, .game-card, .cortina, .sg, .sg-cuadritos) { visibility: hidden !important; opacity: 0 !important; pointer-events: none !important; }
+body[data-show-aparte] :is(#btn-draw, #btn-again-sin) { display: none; }
+/* El show que no se ve va callado, y su sonido vuelve con él: el botón de la página lo prendería sin verse. */
+body[data-show-aparte] #btn-sound { visibility: hidden; }
+/* Desde el segundo premio la página está en el resultado: con un show en marcha no se cambia la lista ni se ve otro. */
+body[data-show-aparte] :is(#btn-again-nueva, #btn-replay, #btn-otro-juego, #mundo-de-nuevo, #mundo-lado-denuevo) { display: none !important; }
+/* El juego ya se está jugando: no se elige otro. */
+body[data-show-aparte] :is(.mu-flecha, .mu-azar, .mu-cambiar) { visibility: hidden; }

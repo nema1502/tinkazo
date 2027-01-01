@@ -1,4 +1,6 @@
 import type { NetworkName } from "../stellar/config";
+import type { Entry } from "../ui/history";
+import { faltaSuShow } from "../ui/falta-su-show";
 import type { DatosDeEquipo } from "./modelo";
 
 /**
@@ -231,8 +233,10 @@ export function prepararPrimerSorteo(e: DatosDeEquipo, premio: string, almacen: 
 
 /** Un sorteo de esta cuenta que el navegador recuerda. */
 export interface SorteoLocal {
-  /** El enlace del comprobante, si lo tiene. */
+  /** El enlace del comprobante, si lo tiene y ya se puede abrir: dice quién ganó cada premio. */
   proof?: string;
+  /** Su show no se terminó de ver: se ve en Mis sorteos, que tampoco dice quién ganó hasta ahí (`ui/falta-su-show.ts`). */
+  porVer?: true;
   id?: string;
   sealedAt: number;
 }
@@ -253,7 +257,8 @@ export function sorteoPropioLocal(cuenta: string, red: NetworkName, almacen: Pic
       if (typeof e.id !== "string" && typeof e.sealTx !== "string") continue;
       const sealedAt = Number(e.sealedAt ?? 0);
       if (!mejor || sealedAt >= mejor.sealedAt) {
-        mejor = { sealedAt, ...(typeof e.id === "string" ? { id: e.id } : {}), ...(typeof e.proof === "string" && e.proof ? { proof: e.proof } : {}) };
+        const porVer = faltaSuShow(e as Entry);
+        mejor = { sealedAt, ...(typeof e.id === "string" ? { id: e.id } : {}), ...(porVer ? { porVer } : typeof e.proof === "string" && e.proof ? { proof: e.proof } : {}) };
       }
     }
     return mejor;

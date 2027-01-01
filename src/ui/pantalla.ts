@@ -27,6 +27,7 @@ import { premioDeLugarEn, vaConNumero } from "./lugares-de-meta";
 import { decirEscena } from "./resultado-ganadores";
 import { lugaresVistos } from "./orden-de-premios";
 import { marcarSiguienteEnGrande } from "./siguiente-en-grande";
+import { vaAparte } from "./tapa-la-sala";
 import { entreCuantos, seguirLaGrabacion } from "./en-grande-comun";
 
 export { entreCuantos };
@@ -279,7 +280,7 @@ export async function mostrarResultado(enlace: string | Promise<string>, op: { c
     else enfocarElPrimeroQueSeVe(["#btn-grande", ...LAS_DEL_MUNDO]);
   };
   const tecla = (e: KeyboardEvent): void => {
-    if (e.key === "Escape") cerrar();
+    if (e.key === "Escape" && !vaAparte()) cerrar();
   };
   let estuvo = !!document.fullscreenElement;
   const pantalla = (): void => {

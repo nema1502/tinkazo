@@ -117,6 +117,27 @@ describe("mundoShow", () => {
     }
   });
 
+  it("si la persona había vuelto a la página con Atrás, el show se muestra en el silencio de antes de quién ganó, no cuando ya pasó (#955)", async () => {
+    const { mundoShow } = await import("./index");
+    let listo = 0, volvio = 0, corono = 0;
+    document.body.setAttribute("data-show-aparte", "");
+    await mundoShow("sapo", NOMBRES, [2], beacon, () => listo++);
+    for (let t = 0; t < 90 && !listo; t += 0.05) {
+      correr(0.05, 60);
+      if (!volvio && !document.body.hasAttribute("data-show-aparte")) volvio = ahora;
+      if (!corono && document.querySelector(".mundo-ganador")) corono = ahora;
+      // Un Atrás después del silencio no lo vuelve a esconder: el golpe se ve.
+      if (volvio && !corono) {
+        document.body.setAttribute("data-show-aparte", "");
+        correr(0.05, 60);
+        expect(document.body.hasAttribute("data-show-aparte")).toBe(false);
+      }
+    }
+    expect(volvio).toBeGreaterThan(20_000);
+    expect(corono - volvio).toBeGreaterThan(250);
+    expect(corono - volvio).toBeLessThan(3_000);
+  });
+
   it("en Bolillas quien sale no se va: queda en su lugar con su color a los pies, y al ganar el piso toma el de quien ganó", async () => {
     const { mundoShow } = await import("./index");
     let listo = 0, pintaron = 0;

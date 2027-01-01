@@ -56,6 +56,7 @@ function poner(p: typeof import("./participants"), lista: string): void {
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
+  document.body.removeAttribute("data-show-aparte");
   vi.unstubAllGlobals();
   sessionStorage.clear();
   document.body.removeAttribute("data-stand");
@@ -202,6 +203,24 @@ describe("Otra ronda y Cambiar la lista", () => {
     stand.cambiarLaLista();
     expect(freeze.unfreeze).toHaveBeenCalledTimes(1);
     expect(freeze.unfreeze).toHaveBeenCalledWith("Ana\nBeto");
+  });
+
+  it("con el show que sigue aparte ni Cambiar la lista ni Otra ronda ni Gente nueva sueltan la ronda: volvería para coronar a alguien de una que ya no está (#955)", async () => {
+    const stand = await conResultado(["Ana", "Beto"]);
+    const draw = await import("./draw"), freeze = await import("./freeze"), { app } = await import("../state"), { drawn } = app;
+    document.body.setAttribute("data-show-aparte", "");
+    stand.cambiarLaLista();
+    stand.otraRonda();
+    expect(stand.soltarResultadoDelStand()).toBe(false);
+    // Con el número por llegar todavía no hay resultado, y es lo mismo.
+    app.drawn = null;
+    stand.cambiarLaLista();
+    expect([vi.mocked(draw.newDraw).mock.calls.length, vi.mocked(freeze.unfreeze).mock.calls.length, app.frozen?.names]).toEqual([0, 0, ["Ana", "Beto"]]);
+    expect(document.body.dataset.standArrancando).toBeUndefined();
+    document.body.removeAttribute("data-show-aparte");
+    app.drawn = drawn;
+    stand.cambiarLaLista();
+    expect(draw.newDraw).toHaveBeenCalledTimes(1);
   });
 
   it("Cambiar la lista suelta el resultado y vuelve al cuadro sin arrancar otra ronda", async () => {

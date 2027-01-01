@@ -4,7 +4,7 @@ import { app } from "../../state";
 import { listaBloqueada } from "../participants";
 import { hayToqueQueEspera } from "../toque-que-espera";
 import { sorteoEnMarcha } from "../sorteo-en-marcha";
-import { laSalaMira } from "../tapa-la-sala";
+import { laSalaMira, vaAparte } from "../tapa-la-sala";
 import { VA_A_VER } from "../ver-un-juego";
 import { boton, decir, esperar, nodo, quieto } from "./piezas";
 
@@ -34,9 +34,10 @@ export const yaSeToco = (): boolean => seTocoSellar() || hayToqueQueEspera() || 
 
 /**
  * Se está sellando, se tocó para sortear, o la sala mira la espera o el show: nada nuevo se abre. Si el número tarda, entre el
- * toque y el juego no hay nada que tape la página, y es el mismo momento. Con la lista ya sellada y la página a la vista, sí.
+ * toque y el juego no hay nada que tape la página, y es el mismo momento. Con la lista ya sellada y la página a la vista, sí, y también
+ * si la persona volvió a ella con Atrás: cuando el show vuelve, se cierran (`../lo-de-encima.ts`).
  */
-const enElMomento = (): boolean => (app.frozen ? laSalaMira() || sorteoEnMarcha() : yaSeToco());
+const enElMomento = (): boolean => (app.frozen ? !vaAparte() && (laSalaMira() || sorteoEnMarcha()) : yaSeToco());
 
 const abiertas = new Set<HTMLDialogElement>();
 export const hayVentana = (): boolean => abiertas.size > 0;

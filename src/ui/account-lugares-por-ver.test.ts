@@ -47,6 +47,13 @@ describe("el comprobante en el panel de la cuenta (issue #641)", () => {
     expect(comprobantes()).toEqual([]);
   });
 
+  it("con el show que se cortó antes de verlo, tampoco: el comprobante dice quién ganó (#955)", async () => {
+    h.filas = [{ ...FILA, vistos: 1 }];
+    await abrirElPanel();
+    expect(document.querySelector(".acct-row")).not.toBeNull();
+    expect(comprobantes()).toEqual([]);
+  });
+
   it("en un aparato nuevo, sin filas guardadas, Mis sorteos se abre igual: ahí se traen los de los otros (#854)", async () => {
     h.filas = [];
     history.replaceState(null, "", "/#sortear");

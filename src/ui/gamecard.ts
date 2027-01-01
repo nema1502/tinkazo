@@ -9,7 +9,7 @@ import { esSoloMirar, showTranquilo } from "../solo-mirar";
 import { LECTURA_DE_LA_TARJETA_S, lecturaMinimaS } from "../arranque-del-show";
 import { llegarAlJuego, puntosDeEspera } from "./espera-viva/index";
 import { pantallaDelShow } from "./show/enganche";
-import { APARTAR, REPONER } from "./tapa-la-sala";
+import { vaAparte } from "./tapa-la-sala";
 
 /**
  * La tarjeta de "cómo se juega", antes de que arranque el juego.
@@ -480,8 +480,8 @@ export function showGameCard(
   // tecla no sigue de largo: ni hace scroll ni aprieta otra cosa, ni cierra la
   // espera en grande que queda debajo mientras se graba.
   const tecla = (e: KeyboardEvent): void => {
-    // Con el show en chico (`show-en-chico.ts`) el teclado es de la página.
-    if ((e.key !== "Enter" && e.key !== " " && e.key !== "Escape") || document.body.dataset.showChico) return;
+    // Quien volvió a la página usa el teclado en ella: la tarjeta sigue, sin verse. Con el show en chico (`show-en-chico.ts`), también.
+    if (vaAparte() || document.body.dataset.showChico || (e.key !== "Enter" && e.key !== " " && e.key !== "Escape")) return;
     // El botón del sonido está adentro de la tarjeta: con el foco en él, Enter y espacio lo aprietan a él.
     if (e.key !== "Escape" && e.target instanceof Element && e.target.closest("#st-sound")) return;
     e.preventDefault();
@@ -490,21 +490,6 @@ export function showGameCard(
   };
   addEventListener("keydown", tecla, true);
   el.addEventListener("click", saltar);
-  // Quien vuelve a la página puede recorrerla y usar el teclado aunque el número todavía no haya llegado. La tarjeta sigue, sin verse, hasta que la saque el juego.
-  el.addEventListener(APARTAR, () => {
-    el.style.display = "none";
-    removeEventListener("keydown", tecla, true);
-    if (stadium?.style.display !== "block") document.body.style.overflow = overflowAntes;
-    saltar();
-  });
-  // Volvió a pedir la espera antes de que llegara el número: la tarjeta sigue como si no se hubiera ido, con su cuenta.
-  el.addEventListener(REPONER, () => {
-    if (ido || listo) return;
-    saltada = false;
-    el.style.display = "";
-    document.body.style.overflow = "hidden";
-    addEventListener("keydown", tecla, true);
-  });
 
   const update = (g: Game, motorNuevo = motor): void => {
     motor = motorNuevo;

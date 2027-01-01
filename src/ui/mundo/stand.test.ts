@@ -369,6 +369,31 @@ describe("Otra ronda", () => {
   });
 });
 
+it("con el show que sigue aparte la tecla es Volver al show, y nada a mano suelta la ronda (#955)", async () => {
+  await armar();
+  await entrar();
+  await escribir(TRES);
+  await enMarcha();
+  await hasta(() => expect(alLado()).toContain("Cambiar la lista"));
+  // Atrás en pleno juego: el resultado ya está puesto y nadie lo vio.
+  app.drawn = { winners: [0], round: 7, beacon: null } as unknown as typeof app.drawn;
+  $("stadium").style.display = "block";
+  const volver = document.createElement("button"), vuelve = vi.fn();
+  volver.id = "btn-volver-show";
+  volver.addEventListener("click", vuelve);
+  $("btn-draw").after(volver);
+  document.body.setAttribute("data-show-aparte", "");
+  const tecla = $<HTMLButtonElement>("mundo-sigue");
+  await hasta(() => expect(tecla.textContent).toContain("Volver al show"));
+  expect([tecla.disabled, alLado()]).toEqual([false, []]);
+  tecla.click();
+  expect(vuelve).toHaveBeenCalledTimes(1);
+  // El botón de la página, que sigue ahí aunque no se vea, tampoco la suelta.
+  $("stand-cambiar").click();
+  expect([app.frozen?.names, app.drawn?.winners]).toEqual([TRES, [0]]);
+  document.body.removeAttribute("data-show-aparte");
+});
+
 it("Otra ronda tocada en la escena de quien salió la cierra primero: si no, la ronda no arranca detrás de una ventana", async () => {
   // Acá no corre ningún juego, y sin eso la ronda no se da por mostrada: se suelta como al terminar.
   vi.doMock("../draw", async (orig) => ({ ...(await orig<typeof import("../draw")>()), newDraw: () => { app.frozen = app.drawn = null; } }));
