@@ -208,6 +208,31 @@ export interface Canto extends Omit<Metal, "k"> {
   k: "canto";
 }
 
+/** Las voces de la consola de 8 bits (`src/ritmos/ocho-bits.ts`): las que cantan, la subida, el silencio y cada golpe. */
+export type VozDeConsola = "arpegio" | "bajo" | "tuba" | "melodia" | "segunda" | "barrido" | "corte" | "bombo" | "caja" | "caja-suave" | "plato" | "palmas" | Exclude<TimbreDePercusion, "redoble" | "semillas">;
+export interface Consola extends Base {
+  k: "consola";
+  de: VozDeConsola;
+  v: number;
+  /** Cuánto dura una semicorchea, en segundos: con eso va el eco a tiempo. */
+  dura: number;
+  /** Cuánto dura la nota o el arpegio, en segundos. */
+  dur?: number;
+  /** Lo que toca: desde cuándo, en semitonos desde el la de 440 Hz, y con qué fuerza. Sin fuerza solo cambia de altura. */
+  notas?: readonly (readonly [en: number, semis: number, v: number])[];
+  /** El ancho del pulso del arpegio, y de qué lado suena, de -1 a 1. */
+  onda?: number;
+  lado?: number;
+  /** Cuánto se abre el filtro, de 0 a 1, y cuántas veces ondula el bajo. */
+  abre?: number;
+  ondas?: number;
+  /** Cómo canta: la articulación de quien llevaba la melodía, y cuántas centésimas de semitono va corrida. */
+  como?: "cana" | "metal" | "punteo" | "canto";
+  corrida?: number;
+  /** Cuál de las tomas de ese golpe. */
+  toma?: number;
+}
+
 /** La cama de los ritmos: la tónica y la quinta, muy bajitas, que respiran con el pulso. */
 export interface Cama extends Base {
   k: "cama";
@@ -215,7 +240,7 @@ export interface Cama extends Base {
   v: number;
 }
 
-export type Golpe = Nota | Ruido | Bombo | Charango | Cuerda | Bajo | Zampona | Palmas | Kick | Crash | Corte | Abre | Percusion | Metal | Canto | Cama;
+export type Golpe = Nota | Ruido | Bombo | Charango | Cuerda | Bajo | Zampona | Palmas | Kick | Crash | Corte | Abre | Percusion | Metal | Canto | Cama | Consola;
 
 /** Los instrumentos de la banda pasan por el bus de la música; la nota y el ruido, por la cadena de los efectos. */
 export const esDeBanda = (g: Golpe): boolean => g.k !== "nota" && g.k !== "ruido";
@@ -260,6 +285,8 @@ export interface PerfilMusica {
   deLaRonda?: (semilla: number) => MusicaDeLaRonda;
   /** Toca los golpes que la banda de siempre no conoce. */
   percusion?: (banda: Banda, golpe: Golpe, t: number) => void;
+  /** El golpe de quien gana de un estilo que trae el suyo (`src/ritmos/estilos.ts`). Lo toca la página de escucha: en un juego el golpe es el de siempre. */
+  remate?: (banda: Banda, t: number) => void;
   /** Por dónde sale un golpe: un ritmo manda el bajo y las voces largas por un camino que baja cuando cae el bombo. Sin decirlo, por la banda. */
   mesa?: (banda: Banda, golpe: Golpe) => Banda;
   /** Es el arreglo de hoy con el ritmo nuevo y el volumen ajustado, no uno propio: lo toca el `playStep` de siempre. */

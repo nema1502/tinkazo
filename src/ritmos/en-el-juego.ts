@@ -2,14 +2,15 @@ import { t } from "../i18n";
 import { getLang } from "../idioma";
 import { musicaPorAhora } from "../music";
 import { silenciarPorAhora } from "../sound";
-import { RITMOS_ESCUCHA, texto } from "../ui/escucha-textos";
+import { ESTILOS_ESCUCHA, RITMOS_ESCUCHA, texto } from "../ui/escucha-textos";
 import { prepararRitmo, ritmoPedido } from "./eleccion";
+import { estiloDeLaDireccion } from "./estilo";
 import { sonarAunEnSilencio } from "./silencio";
 import "./en-el-juego.css";
 
 /**
  * Lo que le falta al ejemplo para escuchar un ritmo en él (`?demo=race&ritmo=caporal`): un toque antes de empezar y cómo volver a votar.
- * Baja solo con un ritmo en la dirección.
+ * Baja solo con un ritmo en la dirección. Con `&estilo=8bits` o `&estilo=mezcla` baja también ese estilo, y el ejemplo suena así.
  *
  * El ejemplo se sella solo, y un iPhone no deja sonar nada hasta que se toca la página: sin este toque corría mudo. Va antes de sellar,
  * así el sorteo no se interrumpe.
@@ -17,14 +18,14 @@ import "./en-el-juego.css";
 export async function esperarElToque(): Promise<void> {
   const ritmo = ritmoPedido("");
   if (!ritmo) return;
-  const lang = getLang();
+  const lang = getLang(), estilo = estiloDeLaDireccion(), otro = estilo !== "tambores";
 
   // Al terminar, el botón del ejemplo lleva de vuelta a ese ritmo, y no a entrar.
   const entrar = document.querySelector<HTMLAnchorElement>(".demo-fin .cta");
   if (entrar) {
     const volver = entrar.cloneNode(true) as HTMLAnchorElement, dice = volver.querySelector<HTMLElement>(".cta-t") ?? volver;
     for (const a of ["data-cta-entrar", "data-cta-corto", "aria-busy", "style"]) volver.removeAttribute(a);
-    volver.href = `/escucha.html?escucha=1${lang === "en" ? "&lang=en" : ""}#ritmo-${ritmo}`;
+    volver.href = `/escucha.html?escucha=1${lang === "en" ? "&lang=en" : ""}${otro ? `&estilo=${estilo}` : ""}#ritmo-${ritmo}`;
     dice.removeAttribute("data-i");
     dice.textContent = texto(lang, "ritmoVolver");
     entrar.replaceWith(volver);
@@ -37,7 +38,7 @@ export async function esperarElToque(): Promise<void> {
   const ventana = document.createElement("dialog"), nombre = document.createElement("h2"), boton = document.createElement("button");
   ventana.className = "ritmo-toque";
   nombre.id = "ritmo-toque-nombre";
-  nombre.textContent = RITMOS_ESCUCHA[ritmo].nombre;
+  nombre.textContent = `${RITMOS_ESCUCHA[ritmo].nombre}${otro ? `, ${texto(lang, ESTILOS_ESCUCHA[estilo]).toLowerCase()}` : ""}`;
   ventana.setAttribute("aria-labelledby", nombre.id);
   boton.type = "button";
   boton.className = "primary";
@@ -61,4 +62,5 @@ export async function esperarElToque(): Promise<void> {
   ventana.remove();
   // Que ya esté: si llega tarde, ese juego suena con la música de siempre.
   await prepararRitmo("race");
+  if (otro) await import("./estilos").then((m) => m.ponerEstilo(estilo));
 }

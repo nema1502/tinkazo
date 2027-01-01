@@ -1,4 +1,5 @@
 import type { RitmoId } from "../ritmos/elegidos";
+import type { Estilo } from "../ritmos/estilo";
 
 /**
  * Lo que dice la página de escucha (`escucha.html`), en su propio diccionario y no en el de
@@ -40,6 +41,10 @@ export const TEXTOS_ESCUCHA = {
     noSeOye: "¿No se oye? Subí el volumen o sacá el silencio.",
     armando: "Armando",
     ritmosPara: "Escuchá los ocho ritmos y votá cuáles van en los juegos.",
+    estiloElegir: "Elegí el estilo",
+    estiloTambores: "Con tambores",
+    estilo8bits: "En 8 bits",
+    estiloMezcla: "Mezcla",
     ritmoEscuchar: "Escuchar",
     ritmoEnJuego: "Escucharlo en un juego",
     ritmoVa: "Sí va",
@@ -99,6 +104,10 @@ export const TEXTOS_ESCUCHA = {
     noSeOye: "No sound? Turn the volume up or silent mode off.",
     armando: "Building",
     ritmosPara: "Listen to the eight rhythms and vote for the ones that belong in the games.",
+    estiloElegir: "Choose the style",
+    estiloTambores: "With drums",
+    estilo8bits: "In 8 bits",
+    estiloMezcla: "Mix",
     ritmoEscuchar: "Listen",
     ritmoEnJuego: "Hear it in a game",
     ritmoVa: "It is good",
@@ -133,6 +142,9 @@ export const TEXTOS_ESCUCHA = {
 } as const;
 
 export type ClaveEscucha = keyof typeof TEXTOS_ESCUCHA.es;
+
+/** Cómo se llama cada estilo en la página. */
+export const ESTILOS_ESCUCHA: Readonly<Record<Estilo, ClaveEscucha>> = { tambores: "estiloTambores", "8bits": "estilo8bits", mezcla: "estiloMezcla" };
 
 /**
  * Cada ritmo en la página: su nombre, que es propio y no se traduce, y lo que hay que oír en él para saber si está bien.
