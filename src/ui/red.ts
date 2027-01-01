@@ -66,6 +66,8 @@ export interface OpcionesDeSellado {
   sinSello?: boolean;
   /** Sin sello, la llave no toma el toque (`sellarConLlave` en `llave-sello.ts` devuelve null): va el modo libre de hoy. */
   sinLlave?: boolean;
+  /** Con `sinSello`: esta cuenta sella con su llave, que pide a la persona. No hay con qué seguir intentando el sello solo (#593). */
+  sellaConSuLlave?: boolean;
   /** Ya se miró la red: que el sellado no vuelva a frenar por lo mismo. */
   saltarChequeo?: boolean;
   /** La comisión la paga la cuenta de la persona, no el patrocinador. */
@@ -480,6 +482,11 @@ export const callarElCorte = (): void => void (elSelloQuedoEnDuda = true);
  * en duda, o Ahora no al preparar el aparato (`sellarConLlave` en `llave-sello.ts` devuelve null). Sigue por ese mismo camino.
  */
 let porElCaminoDeHoy = false;
+/**
+ * La lista y la cuenta de ese toque, también después de vencido: quien eligió sellar así y después toca Seguir sin sello sigue intentando con
+ * esa misma cuenta. Se baja con otra cuenta, con el sello que entró y con un toque nuevo por la llave. Con otra lista no vale.
+ */
+let listaDelCaminoDeHoy: string | null = null;
 /** La persona apretó "Sellar la lista" y la red no dejó: si vuelve, se sigue con esa lista. `tocadoEn`: cuándo, si no fue recién. Solo lo llama el camino de hoy. */
 function queriaSellar(tocadoEn = Date.now()): void {
   origen = "sellar";
@@ -487,6 +494,7 @@ function queriaSellar(tocadoEn = Date.now()): void {
   elToqueVencio = elSelloQuedoEnDuda = false;
   quisoSellarEn = tocadoEn;
   listaAlFrenar = listaDeAhora();
+  listaDelCaminoDeHoy = porElCaminoDeHoy ? listaAlFrenar : null;
 }
 /**
  * Ese toque ya no vale: la persona dejó de esperar (acá o en la línea del sello, `freeze.ts`), o ya se le dijo que no se cerró. Sin esto
@@ -1095,12 +1103,20 @@ function hacer(a: AccionRed): void {
   }
 }
 
+/**
+ * La caja le habla a quien sella con su llave, también si entró con la cuenta del proveedor. Un toque que fue por el camino de hoy no, aunque
+ * ya haya vencido: ese sello es de la cuenta con que entró, y se puede seguir intentando con ella.
+ */
+const esDeSuLlave = (): boolean => document.getElementById("btn-freeze")?.dataset.llaveCamino === "llave" && listaDelCaminoDeHoy !== listaDeAhora();
+
 async function seguirSinSello(): Promise<void> {
+  // Se mira antes de sacar la caja: después el botón ya es de otra cosa.
+  const sellaConSuLlave = (import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") && esDeSuLlave();
   anotar({ red: network.name, paso: "sin-sello", accion: NOMBRE_DE_ACCION["seguir-sin-sello"], final: "confirmado" });
   ver({ tipo: "nada" });
   // `sinLlave`: seguir sin sello es el modo libre de hoy, también con la cuenta que sella con su llave. Sin esto, la llave tomaba
   // el toque y sellaba (o abría preparar el aparato) en vez de seguir sin sello.
-  await sellarFn?.({ sinSello: true, saltarChequeo: true, sinLlave: true });
+  await sellarFn?.({ sinSello: true, saltarChequeo: true, sinLlave: true, ...(sellaConSuLlave ? { sellaConSuLlave } : {}) });
 }
 
 /* ------------------------------------------------- lo que usa el resto de la página */
@@ -1127,9 +1143,10 @@ export const hayAccionDeRed = (): boolean => alApretar !== null || vista.tipo ==
 export const cajaDeLaRevisionPrevia = (): boolean =>
   hayAccionDeRed() && origen === "chequeo" && !(enElCaminoDeLaLlave() && "p" in vista && vista.p?.caso === "rpc-caido" && !("d" in vista && vista.d.conexionLenta) && !selloEnDuda());
 
-/** `freeze.ts` está sellando de verdad: el botón es suyo. Al terminar sin sellar (un error), vuelve a pintarse. */
-export function marcarSellado(v: boolean): void {
+/** `freeze.ts` está sellando de verdad: el botón es suyo. Al terminar sin sellar (un error), vuelve a pintarse. `conLlave`: con la llave. */
+export function marcarSellado(v: boolean, conLlave = false): void {
   sellando = v;
+  if (conLlave) listaDelCaminoDeHoy = null;
   if (!v) pintar();
   else {
     detenerReloj();
@@ -1281,6 +1298,8 @@ export function limpiarRed(): void {
   volvioLaRed();
   elSelloQuedoEnDuda = false;
   soltarElToque();
+  // Sin lista sellada, solo se fue una caja que sobraba: por dónde fue el toque sigue valiendo.
+  if (app.frozen) listaDelCaminoDeHoy = null;
   origen = "chequeo";
   if (vista.tipo !== "sin-sello") ver({ tipo: "nada" });
   mostrarElBoton();
@@ -1481,6 +1500,7 @@ export function iniciarRed(o: { sellar: (op: OpcionesDeSellado) => Promise<void>
     if (nueva !== cuenta) {
       cuenta = nueva;
       elSelloQuedoEnDuda = false;
+      listaDelCaminoDeHoy = null;
       chequeo.olvidar();
       if (vista.tipo !== "sin-sello") ver({ tipo: "nada" });
     }

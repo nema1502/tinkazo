@@ -242,6 +242,22 @@ describe("Seguir sin sello con la sesión propia", () => {
     // Ninguna caja dice que el sello no entró a tiempo: no se mandó ninguno, y que va sin sello ya lo dice la pantalla.
     expect(h.verSinSello).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ["sella con su llave: no se insiste con la otra cuenta, que mandaría un sello que no pidió", true, 0],
+    ["sella con ella: se sigue intentando, como siempre", false, 1],
+  ])("quien entró con la cuenta del proveedor y %s", async (_que, sellaConSuLlave, veces) => {
+    h.sesion = { address: "GSESION", label: "Google" };
+    h.porLaLlave = false;
+    h.reintentar.mockImplementation(() => ({ fin: new Promise(() => undefined), cancelar: () => undefined, reintentarYa: () => undefined }));
+    const { f } = await preparar({ quedan: 4 });
+    for (const id of ["k-entries", "wait-id", "entities", "gamepick", "rules-text", "rules-pre-text"]) document.body.insertAdjacentHTML("beforeend", `<div id="${id}"></div>`);
+    await f.freeze({ sinSello: true, saltarChequeo: true, sinLlave: true, sellaConSuLlave });
+    expect((await import("../state")).app.frozen).toMatchObject({ sinSello: true });
+    expect(h.sealOnChain).not.toHaveBeenCalled();
+    expect(h.reintentar).toHaveBeenCalledTimes(veces);
+    expect(h.verSinSello).toHaveBeenCalledTimes(veces);
+  });
 });
 
 describe("con la cuenta de los dólares de visita (#725)", () => {
