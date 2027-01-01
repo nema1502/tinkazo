@@ -159,18 +159,24 @@ const LO_QUE_SE_ENCIMA = () => {
     }
   });
   const ve = (que) => cajas.some((c) => c.que === que);
-  return { encima, qr: Math.round(document.querySelector(".vp-codigo").getBoundingClientRect().width), premios: ve("premios"), gente: ve("gente"), cuantos: ve("cuantos"), apretada: document.querySelector(".vp").dataset.apretada ?? "", dibujadas: document.querySelectorAll(".vp-grupo .vg-f").length };
+  const mide = (sel) => Math.round(document.querySelector(sel).getBoundingClientRect().height);
+  return { lema: ve("lema"), altoDeLaGente: mide(".vp-gente"), premio: mide(".vp-cosa"), encima, qr: Math.round(document.querySelector(".vp-codigo").getBoundingClientRect().width), premios: ve("premios"), gente: ve("gente"), cuantos: ve("cuantos"), apretada: document.querySelector(".vp").dataset.apretada ?? "", dibujadas: document.querySelectorAll(".vp-grupo .vg-f").length };
 };
 
+/** Lo que mide cada cosa, para leerlo al lado de la comprobación. */
+const COMO_QUEDA = (m) => `QR ${m.qr}, premio ${m.premio}, gente ${m.altoDeLaGente}, paso ${m.apretada || "0"}`;
 async function elEnVivo() {
   const p = await ventana(1366, 768);
   await abrirElEnVivo(p);
-  if (va("encima")) for (const [ancho, alto] of [[360, 740], [390, 844]]) {
+  if (va("encima")) for (const [ancho, alto] of [[360, 740], [375, 812], [390, 844], [412, 915]]) {
     await enLaPagina(p, () => { const e = document.getElementById("prize"); e.value = "Bici"; for (const que of ["input", "change"]) e.dispatchEvent(new Event(que, { bubbles: true })); });
     await medida(p, ancho, alto);
     await sleep(300);
     const m = await quieto(p, LO_QUE_SE_ENCIMA);
-    check(`${ancho}x${alto}, sin la dirección: nada se encima y no se va nada`, m.encima.length === 0 && m.premios && m.gente && m.cuantos, `${m.encima.join(", ")} ${m.qr} px, paso ${m.apretada || "0"}`);
+    check(`${ancho}x${alto}, sin la dirección: nada se encima y no se va nada`, m.encima.length === 0 && m.premios && m.gente && m.cuantos && m.lema, `${m.encima.join(", ")} ${COMO_QUEDA(m)}`);
+    // Debajo del QR hay solo un botón: la gente no se achica, y el premio solo en el que algo se encimaba.
+    check(`${ancho}x${alto}, sin la dirección: la gente sigue de su tamaño`, m.altoDeLaGente >= Math.floor(alto * 0.13), COMO_QUEDA(m));
+    if (alto > 800) check(`${ancho}x${alto}, sin la dirección: el premio sigue de su tamaño`, !m.apretada.includes("3"), COMO_QUEDA(m));
     await foto(p, `en-vivo-sin-direccion-${ancho}x${alto}`);
   }
   // Con el zoom al doble, y con la letra al doble en uno angosto, lo que dice si está libre ocupa más de un renglón. El último nombre es
@@ -194,15 +200,16 @@ async function elEnVivo() {
       poner("prize", premios.length === 1 ? premios[0] : premios.map((x, i) => `${i + 1}.º premio: ${x}`).join(", "));
     }, PREMIOS.slice(0, cuantos));
     // El de 320 va solo con las fotos: con la letra de Linux, más ancha que la de un teléfono, una dirección larga ahí no entra de ninguna forma.
-    for (const [ancho, alto] of [...(out ? [[320, 640]] : []), [360, 740], [360, 800], [375, 812], [390, 844], [412, 915], [430, 932], [1366, 768]]) {
+    for (const [ancho, alto] of [...(out ? [[320, 640]] : []), [360, 640], [375, 667], [360, 740], [360, 800], [375, 812], [390, 844], [412, 915], [430, 932], [1366, 768]]) {
       await medida(p, ancho, alto);
       await sleep(300);
       const m = await quieto(p, LO_QUE_SE_ENCIMA), como = `${ancho}x${alto}, ${cuantos === 1 ? "un premio" : "seis premios"}`;
       check(`${como}: con la dirección puesta nada se encima`, m.encima.length === 0, m.encima.join(", "));
-      // Tres puntos por cuadrito es lo menos que lee cualquier celular. En el más chico no hay de dónde sacar más lugar.
-      if (ancho > 320) check(`${como}: cada cuadrito del QR mide tres puntos o más`, m.qr >= 135, `${m.qr} px, premios ${m.premios ? "sí" : "no"}, gente ${m.gente ? "sí" : "no"}`);
-      // En uno de 700 px o menos los premios dejan su lugar (pantalla.css).
-      if (alto > 700) check(`${como}: siguen a la vista el premio, la gente y cuántos son`, m.premios && m.gente && m.cuantos, `premios ${m.premios}, gente ${m.gente}, cuántos ${m.cuantos}, paso ${m.apretada || "0"}`);
+      // Tres puntos por cuadrito es lo menos que lee cualquier celular. En los más chicos no hay de dónde sacar más lugar.
+      if (alto > 640) check(`${como}: cada cuadrito del QR mide tres puntos o más`, m.qr >= 135, COMO_QUEDA(m));
+      // En uno de 700 px o menos los premios y la gente dejan su lugar (pantalla.css), y ningún paso se lo saca al QR.
+      if (alto <= 700) check(`${como}: la gente no le saca lugar al QR`, m.altoDeLaGente === 0, COMO_QUEDA(m));
+      else check(`${como}: siguen a la vista el premio, la gente y cuántos son`, m.premios && m.gente && m.cuantos, `premios ${m.premios}, gente ${m.gente}, cuántos ${m.cuantos}, ${COMO_QUEDA(m)}`);
       for (const tema of out ? ["light", "dark"] : []) {
         await enLaPagina(p, (t) => void (document.documentElement.dataset.theme = t), tema);
         await quieto(p, LO_QUE_SE_ENCIMA);

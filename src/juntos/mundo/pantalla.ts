@@ -285,17 +285,24 @@ export async function abrirPantalla(desde: HTMLElement | null = null, op: { list
   /* ------------------------------------------------------------------ el enlace */
   let altoDeLaGente = 0;
   /**
-   * El lado del QR, con su lugar hecho. En una pantalla parada con lo del nombre debajo, si el QR no se llega a leer lo demás se achica de a un
-   * paso (`data-apretada`, pantalla.css): el premio, después la gente, después Escaneá y miralo. El premio y cuántos son quedan siempre, y los
-   * muñecos solo se van si algo les caería encima. Las marcas se sacan y se ponen en la misma pasada: al girar, o sin el nombre, vuelve todo.
+   * El lado del QR, con su lugar hecho. En una pantalla parada con lo del nombre debajo, si no alcanza se hace lugar de a un paso
+   * (`data-apretada`, pantalla.css): primero los textos, después el premio y al final la gente. Alcanza cuando el QR se lee y, sin una
+   * dirección puesta, cuando nada se encima: ahí debajo del QR hay solo un botón, y por eso no se achica a nadie. Los muñecos se van solo si
+   * algo les caería encima. Las marcas se sacan y se ponen en la misma pasada: al girar, o sin el nombre, vuelve todo.
    */
   const acomodarElQr = (): number => {
     capa.removeAttribute("data-apretada");
+    for (const de of ["gente", "premio"]) capa.style.removeProperty(`--vp-sobra-${de}`);
     capa.style.setProperty("--vp-nota-alto", `${nota.offsetHeight}px`);
-    let mide = medirElQr();
-    for (const paso of [1, 2, 3, 4]) {
-      if (laLista || !parada() || !conNombres?.offsetHeight || (paso < 4 ? mide >= QR_SE_LEE : mide > QR_MINIMO)) break;
-      capa.dataset.apretada = String(paso);
+    const alcanza = conNombres?.querySelector('[data-paso="puesto"]') ? QR_SE_LEE : QR_MINIMO + 1;
+    let mide = medirElQr(), pasos = 0;
+    while (!laLista && parada() && conNombres?.offsetHeight && pasos < 5 && mide < (pasos < 4 ? alcanza : QR_MINIMO + 1)) {
+      capa.dataset.apretada = [1, 2, 3, 4, 5].slice(0, ++pasos).join(" ");
+      mide = medirElQr();
+    }
+    // Un paso suele hacer más lugar del que faltaba: lo que sobra vuelve a la gente y, si queda, al premio.
+    if (pasos > 2) for (const de of ["gente", "premio"]) {
+      capa.style.setProperty(`--vp-sobra-${de}`, `${Math.max(0, mide - alcanza - 1)}px`);
       mide = medirElQr();
     }
     // La gente se acomoda al lugar que le quedó. Sin lugar, quien llega no se dibuja: se dibuja al volver a tenerlo.

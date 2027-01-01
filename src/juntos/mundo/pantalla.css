@@ -240,8 +240,7 @@
 }
 /* Un celular chico: el enlace escrito no entra, y Mandar al grupo hace lo mismo. */
 @media (max-aspect-ratio: 1/1) and (max-height: 700px) { .vp .vp-enlace { display: none; } }
-/* Con el nombre puesto, lo de abajo ocupa un renglón más: la nota va más chica y, en uno muy bajo, la gente y los premios le dejan el lugar.
-   La gente vuelve, más baja, con el segundo paso de los de abajo. */
+/* Con el nombre puesto, lo de abajo ocupa un renglón más: la nota va más chica y, en uno muy bajo, la gente y los premios le dejan el lugar. */
 @media (max-aspect-ratio: 1/1) {
   .vp:has(.vp-nom .nom) .vp-nota:not([data-aviso]) { bottom: calc(90px + env(safe-area-inset-bottom, 0px)); font-size: 14px; line-height: 1.2; }
   /* En un celular angosto, o con otra letra, la nota lleva un renglón más y caía encima de la gente: su alto lo dice la medida. */
@@ -253,34 +252,41 @@
   .vp:has(.vp-nom .nom) .vp-gente { height: 0; overflow: hidden; }
   .vp .vp-nom .nom-dir { font-size: 17px; }
 }
-/* En uno más alto donde tampoco entra, que lo dice la medida (`acomodarElQr`), todo sigue a la vista y se achica de a un paso. El primero: el
-   premio más chico, con su nombre al lado, y Entrá en, en el mismo renglón que la dirección. */
+/* Donde tampoco entra, que lo dice la medida (`acomodarElQr`), se hace lugar de a un paso, y `data-apretada` lleva los que ya se dieron. Primero
+   lo que se lee, que es lo que menos se nota: Entrá en va en el mismo renglón que la dirección, y lo de arriba y lo de debajo del QR se juntan. */
 @media (max-aspect-ratio: 1/1) and (min-width: 301px) {
-  .vp[data-apretada] .vp-premios[data-n] { flex-wrap: nowrap; margin-top: 4px !important; --vp-lado: 5.6vh; }
-  .vp[data-apretada] .vp-premios li:not(.vp-mas) { width: 24vw; }
-  .vp[data-apretada] .vp-premios:has(.vp-mas) li:not(.vp-mas) { width: 20vw; }
-  .vp[data-apretada] .vp-premios:is([data-n="1"], [data-n="2"]) li { display: flex; align-items: center; gap: 10px; width: auto; min-width: 0; text-align: left; }
-  .vp[data-apretada] .vp-premios:is([data-n="1"], [data-n="2"]) :is(.vp-cosa, em) { position: static; flex: none; margin: 0 !important; }
-  .vp[data-apretada="1"] .vp-premios:is([data-n="1"], [data-n="2"]) { --vp-lado: clamp(5.6vh, 5.6vh + (100vh - 815px) / 2, 7.6vh); }
-  .vp[data-apretada] .vp-premios .vp-premio-n { margin: 0 !important; }
-  .vp[data-apretada] .vp-premios .vp-mas { font-size: 17px; white-space: nowrap; }
+  .vp[data-apretada] .vp-dice { top: calc(max(14px, env(safe-area-inset-top, 0px)) + 48px); }
+  .vp[data-apretada] .vp-nom { gap: 4px; }
   .vp[data-apretada] .vp-nom p.nom-placa { display: block; }
   .vp[data-apretada] .vp-nom .nom-entra { margin-right: .35em; }
   .vp[data-apretada] .vp-nom .nom-dir { display: inline; }
-  /* El segundo: la gente más baja, con su número, y lo de arriba más junto. */
-  .vp[data-apretada]:not([data-apretada="1"]) .vp-dice { top: calc(max(14px, env(safe-area-inset-top, 0px)) + 48px); }
-  .vp[data-apretada]:not([data-apretada="1"]) .vp-gente { height: 9vh; }
-  .vp[data-apretada]:not([data-apretada="1"]) .vp-cuantos { bottom: 0; }
-  .vp[data-apretada]:not([data-apretada="1"]) .vp-cuantos b { font-size: 5.4vh; }
-  .vp[data-apretada]:not([data-apretada="1"]) .vp-nom { gap: 4px; }
-  .vp[data-apretada]:not([data-apretada="1"]) .vp-nom p.nom-cuantos { font-size: 18px; }
-  /* El tercero: Entrá en ya dice lo mismo que Escaneá y miralo. */
-  .vp:is([data-apretada="3"], [data-apretada="4"]) .vp-lema { display: none; }
-  /* El último, si a los muñecos les caería algo encima: queda cuántos son, en un renglón. */
-  .vp[data-apretada="4"] .vp-gente { height: 24px; }
-  .vp[data-apretada="4"] .vp-grupo { display: none; }
-  .vp[data-apretada="4"] .vp-cuantos { width: auto; font-size: 18px; line-height: 24px; }
-  .vp[data-apretada="4"] .vp-cuantos b { display: inline; margin: 0; font-size: inherit; letter-spacing: 0; }
+  .vp[data-apretada] .vp-nom p.nom-cuantos { font-size: 18px; }
+  /* El segundo: Entrá en ya dice lo mismo que Escaneá y miralo. Sin la dirección no hay nada que lo diga, y se queda. */
+  .vp[data-apretada~="2"]:has(.vp-nom [data-paso="puesto"]) .vp-lema { display: none; }
+  /* Un poco de aire debajo del QR, mientras no se lo saque a la gente. */
+  .vp[data-apretada~="2"]:not([data-apretada~="4"]):has(.vp-nom [data-paso="puesto"]) .vp-nom { padding-top: 6px; }
+  /* El tercero: el premio más chico, con su nombre al lado. Lo que le sobra al QR (`--vp-sobra-premio`) vuelve a ser suyo, hasta su tamaño. */
+  .vp[data-apretada~="3"] .vp-premios[data-n] { flex-wrap: nowrap; margin-top: 4px !important; --vp-lado: min(17vw, 8.4vh, 5.6vh + var(--vp-sobra-premio, 0px)); }
+  .vp[data-apretada~="3"] .vp-premios[data-n="1"] { --vp-lado: min(26vw, 11vh, 5.6vh + var(--vp-sobra-premio, 0px)); }
+  .vp[data-apretada~="3"] .vp-premios[data-n]:has(.vp-mas) { --vp-lado: min(14vw, 7.5vh, 5.6vh + var(--vp-sobra-premio, 0px)); }
+  .vp[data-apretada~="3"] .vp-premios li:not(.vp-mas) { width: 24vw; }
+  .vp[data-apretada~="3"] .vp-premios:has(.vp-mas) li:not(.vp-mas) { width: 20vw; }
+  .vp[data-apretada~="3"] .vp-premios:is([data-n="1"], [data-n="2"]) li { display: flex; align-items: center; gap: 10px; width: auto; min-width: 0; text-align: left; }
+  .vp[data-apretada~="3"] .vp-premios:is([data-n="1"], [data-n="2"]) :is(.vp-cosa, em) { position: static; flex: none; margin: 0 !important; }
+  .vp[data-apretada~="3"] .vp-premios .vp-premio-n { margin: 0 !important; }
+  .vp[data-apretada~="3"] .vp-premios .vp-mas { font-size: 17px; white-space: nowrap; }
+}
+/* La gente es lo último que se toca. En uno de 700 px o menos ya le dejó su lugar al QR, y ningún paso se lo saca. */
+@media (max-aspect-ratio: 1/1) and (min-width: 301px) and (min-height: 701px) {
+  /* El cuarto: más baja, con su número. También recupera lo que le sobra al QR, y antes que el premio. */
+  .vp[data-apretada~="4"] .vp-gente { height: min(13vh, 9vh + var(--vp-sobra-gente, 0px)); }
+  .vp[data-apretada~="4"] .vp-cuantos { bottom: 0; }
+  .vp[data-apretada~="4"] .vp-cuantos b { font-size: min(15vw, 8vh, 5.4vh + var(--vp-sobra-gente, 0px) * .65); }
+  /* El último, si a los muñecos les caería algo encima: queda cuántos son, en un renglón, y el resto es del QR. */
+  .vp[data-apretada~="5"] .vp-gente { height: 24px; }
+  .vp[data-apretada~="5"] .vp-grupo { display: none; }
+  .vp[data-apretada~="5"] .vp-cuantos { width: auto; font-size: 18px; line-height: 24px; }
+  .vp[data-apretada~="5"] .vp-cuantos b { display: inline; margin: 0; font-size: inherit; letter-spacing: 0; }
 }
 /* Acostado y bajo: el celular de quien organiza de costado. */
 @media (min-aspect-ratio: 1/1) and (max-height: 520px) {
