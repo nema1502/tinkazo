@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import { clave, SEPARADOR } from "../../personajes/clave";
 import { semilla } from "../../personajes/semilla";
 import { todoQuieto } from "../../prueba-todo-quieto";
+import { unidadDePantalla } from "../pixi/letra";
+import { zoomDeLosPalos } from "../pixi/pinata-ronda";
 import type { Nivel3D } from "./calidad";
 import { aplicarPose, type Pose3D } from "./camara";
 import { HECHOS, suyas, traerlas, type AMedida } from "./gente/a-medida";
@@ -17,12 +19,13 @@ import type { EntradaPinata } from "./pinata-3d-tipos";
  */
 
 /** A quiénes se movió de la gente sentada, y cuántas veces se posó a alguien en todo el patio. */
-const movidos = vi.hoisted(() => ({ sentados: new Map<number, number>(), veces: 0 }));
+const movidos = vi.hoisted(() => ({ sentados: new Map<number, number>(), deRelevo: new Map<string, number>(), veces: 0 }));
 vi.mock("./gente/gente", async (original) => {
   const real = await original<typeof import("./gente/gente")>();
   return { ...real, posar: (...a: Parameters<typeof real.posar>) => {
     movidos.veces++;
     if (a[0].malla.name === "gente") movidos.sentados.set(a[3] ?? 0, (movidos.sentados.get(a[3] ?? 0) ?? 0) + 1);
+    else if (a[0].malla.userData.figura !== "chico") movidos.deRelevo.set(`${a[0].malla.uuid} ${a[3] ?? 0}`, (movidos.deRelevo.get(`${a[0].malla.uuid} ${a[3] ?? 0}`) ?? 0) + 1);
     real.posar(...a);
   } };
 });
@@ -58,12 +61,12 @@ const PASE = 7, DESDE = 14, ABRE = 16, CARTEL = 18.2, GANA = 3, ULTIMA = 41;
 const lista = (n: number): string[] => Array.from({ length: n }, (_, i) => `Persona ${i + 1}`);
 
 /** Un cuadro a la hora `t`: empieza pegando la primera, a los 7 segundos le cae su dulce y sigue la sexta, y al final quedan dos. */
-function entrada(t: number, nombres: readonly string[], [w, h]: readonly [number, number] = ANCHA): EntradaPinata {
-  const k = h / 720, R = Math.min(h * 0.13, w * 0.12), piso = h - 0.2 * h - 58 * k, abierta = t >= ABRE, ultima = Math.min(ULTIMA, nombres.length - 1), quedan = [GANA, ultima];
+function entrada(t: number, nombres: readonly string[], [w, h]: readonly [number, number] = ANCHA, k = h / 720, zoom = 1.15): EntradaPinata {
+  const R = Math.min(h * 0.13, w * 0.12), piso = h - 0.2 * h - 58 * k, abierta = t >= ABRE, ultima = Math.min(ULTIMA, nombres.length - 1), quedan = [GANA, ultima];
   const sale = nombres.map((_, i) => (i === 0 ? PASE : quedan.includes(i) || i === 5 || t < 4 + i * 0.15 ? -1 : 4 + i * 0.15)).map((s) => (t < s ? -1 : s)), llega = sale.map((s) => (s < 0 ? -1 : s + 0.6));
   const luz = (estrella: boolean, quien: number): EntradaPinata["ronda"]["luces"][number] => ({ estrella, llega: CARTEL, para: t >= CARTEL - 0.3 ? quien : -1 });
   return {
-    t, w, h, u: k, cam: { x: w / 2, y: piso - 140 * k, zoom: 1.15, rot: 0, sacudonX: 0, sacudonY: 0 }, fase: t >= CARTEL ? "crown" : abierta ? "break" : "hits",
+    t, w, h, u: k, cam: { x: w / 2, y: piso - 140 * k, zoom, rot: 0, sacudonX: 0, sacudonY: 0 }, fase: t >= CARTEL ? "crown" : abierta ? "break" : "hits",
     mundo: { piso, R, k, ks: k * (w > h ? 1.2 : 1), top: 40 * k, restY: piso - 215 * k },
     olla: { x: w / 2, y: piso - 215 * k, rot: 0, escX: 1, escY: 1, ver: !abierta, grietas: 4 }, cuerda: { x: w / 2, y: -200 * k },
     chico: { busca: w / 2, vueltas: 3, inclina: 0, mareo: 0, paso: 0, amp: 0, golpe: null },
@@ -87,6 +90,15 @@ const patio = ({ vista }: Vista, nombres: readonly string[]) => nombres.map((_, 
 /** Quiénes no están, o están en otro lugar, comparando dos patios. */
 const cambiaron = (a: ReturnType<typeof patio>, b: ReturnType<typeof patio>): number[] => a.flatMap((p, i) => (JSON.stringify(p) === JSON.stringify(b[i]) ? [] : [i]));
 const cuantas = (v: Vista, nombres: readonly string[]): number => patio(v, nombres).filter(Boolean).length;
+
+/** Un segundo de juego, y cuántas veces se movió cada quien de la gente sentada. */
+const CUADROS = 24, unSegundo = (v: Vista, nombres: readonly string[], desde: number, pantalla: readonly [number, number] = ANCHA): void => {
+  v.vista.frame(entrada(desde, nombres, pantalla));
+  movidos.veces = 0;
+  movidos.deRelevo.clear();
+  movidos.sentados.clear();
+  for (let q = 1; q <= CUADROS; q++) v.vista.frame(entrada(desde + q / CUADROS, nombres, pantalla));
+};
 
 describe("si la compu se cansa a mitad de la piñata", () => {
   it.each([[60, ANCHA], [24, ANCHA], [60, PARADA]] as const)("con %i personas a %j, siguen las mismas y en los mismos lugares hasta el final", (n, pantalla) => {
@@ -202,13 +214,6 @@ describe("si la compu se cansa a mitad de la piñata", () => {
     v.soltar();
   });
 
-  /** Un segundo de juego, y cuántas veces se movió cada quien de la gente sentada. */
-  const CUADROS = 24, unSegundo = (v: Vista, nombres: readonly string[], desde: number): void => {
-    v.vista.frame(entrada(desde, nombres));
-    movidos.veces = 0;
-    movidos.sentados.clear();
-    for (let q = 1; q <= CUADROS; q++) v.vista.frame(entrada(desde + q / CUADROS, nombres));
-  };
   it.each([["baja", 20], ["minima", 12]] as const)("en %s, mover a las sesenta pide menos del doble que mover a las %i que quedaban antes, y nadie queda duro", (nivel, quedaban) => {
     const nombres = lista(60), v = vistaCon("alta");
     v.vista.frame(entrada(5, nombres));
@@ -309,6 +314,184 @@ describe("si la compu se cansa a mitad de la piñata", () => {
     v.vista.frame(entrada(5, nombres));
     expect(cambiaron(patio(v, nombres), antes)).toEqual([]);
     v.soltar();
+  });
+});
+
+describe("en una pantalla parada, el lugar de quien ya tiene su dulce pasa a quien espera, a la vista de todos", () => {
+  const W = PARADA[0], nombres = lista(60), en = (t: number) => entrada(t, nombres, PARADA);
+  /** El show desde `desde` hasta `hasta`, cuadro por cuadro. */
+  const correr = (v: Vista, desde: number, hasta: number, mira: (t: number) => void = () => {}): void => { for (let q = Math.round(desde * 60); q <= Math.round(hasta * 60); q++) { v.vista.frame(en(q / 60)); mira(q / 60); } };
+
+  it.each(["alta", "media", "baja", "minima"] as const)("en %s, nadie aparece ni desaparece adentro de la pantalla, y a nadie se lo ve saltar de un lugar a otro", (nivel) => {
+    const v = vistaCon(nivel), estuvieron = new Set<number>();
+    let antes: ReturnType<typeof patio> | null = null, cabian = 0;
+    correr(v, 3.5, ABRE - 0.1, (t) => {
+      // La compu se cansa en el medio, y es lo mismo.
+      if (nivel === "media" && t === 7) v.bajar("minima");
+      const ahora = patio(v, nombres), adentro = (p: (typeof ahora)[number]): boolean => !!p && p.x > 0 && p.x < W;
+      ahora.forEach((p, i) => {
+        if (adentro(p)) estuvieron.add(i);
+        if (!antes) return;
+        const q = antes[i] ?? null;
+        if (!p || !q) expect(adentro(p) || adentro(q), `la persona ${i}, a los ${t.toFixed(2)} s`).toBe(false);
+        else expect(Math.hypot(p.x - q.x, p.pie - q.pie), `la persona ${i}, a los ${t.toFixed(2)} s`).toBeLessThan(36);
+      });
+      antes = ahora;
+      cabian = Math.max(cabian, ahora.filter(adentro).length);
+    });
+    const caben = { alta: 19, media: 19, baja: 15, minima: 10 }[nivel];
+    expect(cabian).toBeLessThanOrEqual(caben + 1);
+    expect(estuvieron.size).toBeGreaterThan(caben + 5);
+    v.soltar();
+  });
+
+  it("con doscientas personas, ninguna se moldea al entrar: las que van a entrar ya estaban listas", () => {
+    // Nombres que no usa otra prueba de este archivo, así sus piezas no están hechas. Los dulces les caen en el orden de la lista: las primeras no llegan a entrar.
+    const muchas = Array.from({ length: 200 }, (_, i) => `Invitada ${i + 1} ${["Rojas", "Paz", "Vera", "Flores", "Luna"][i % 5]}`), v = vistaCon("alta"), a = (t: number): EntradaPinata => entrada(t, muchas, PARADA);
+    const caidas = a(ABRE - 0.01).ronda.sale.flatMap((at, quien) => (at < 0 ? [] : [{ quien, at }])), entraron = new Set<number>(), cuadro = (q: number): void => { const e = a(q / 60); v.vista.frame({ ...e, ronda: { ...e.ronda, caidas } }); };
+    cuadro(60);
+    const estaban = patio(v, muchas);
+    let antes = moldesGuardados(), mas = 0;
+    for (let q = 61; q < 14 * 60; q++) {
+      cuadro(q);
+      const ahora = moldesGuardados();
+      mas = Math.max(mas, ahora - antes);
+      antes = ahora;
+      patio(v, muchas).forEach((p, i) => { if (p && !estaban[i] && i !== 5) entraron.add(i); });
+    }
+    // La prueba vale: entran algunas que no están entre las cuarenta que seguían al empezar.
+    const primeras = muchas.flatMap((_, i) => (estaban[i] ? [] : [i])).slice(0, 40);
+    expect([...entraron].filter((i) => !primeras.includes(i)).length).toBeGreaterThan(1);
+    expect(mas).toBeLessThanOrEqual(1);
+    v.soltar();
+  });
+
+  it("a nadie le cae su dulce antes de haber entrado", () => {
+    // Con las horas de todos, como en el juego.
+    const v = vistaCon("alta"), caidas = en(ABRE - 0.01).ronda.sale.flatMap((at, quien) => (at < 0 ? [] : [{ quien, at }])), antes = new Set<number>(), entraron = new Set<number>();
+    for (let q = Math.round(3.5 * 60); q < ABRE * 60; q++) {
+      const t = q / 60, e = en(t);
+      v.vista.frame({ ...e, ronda: { ...e.ronda, caidas } });
+      patio(v, nombres).forEach((p, i) => {
+        if (!p || antes.has(i)) return;
+        antes.add(i);
+        if (q === Math.round(3.5 * 60) || i === 5) return;
+        entraron.add(i);
+        expect(e.ronda.sale[i], `la persona ${i} entró a los ${t.toFixed(2)} s`).toBe(-1);
+      });
+    }
+    expect(entraron.size).toBeGreaterThan(2);
+    v.soltar();
+  });
+
+  it("y si no se sabe a qué hora cae cada uno, el dulce de quien todavía no entró va hacia la sala, y no se pierde debajo del patio", () => {
+    const v = vistaCon("alta");
+    let mas = 0, antesDeEntrar = 0;
+    const visto = new Set<number>();
+    for (let q = Math.round(3.5 * 60); q <= Math.round(14 * 60); q++) {
+      v.vista.frame(en(q / 60));
+      patio(v, nombres).forEach((p, i) => {
+        if (p && !visto.has(i) && q > 3.5 * 60 && i !== 5 && (en(q / 60).ronda.sale[i] as number) >= 0) antesDeEntrar++;
+        if (p) visto.add(i);
+      });
+      v.motor.escena.traverse((o) => { if (o instanceof InstancedMesh && o.name === "dulces") for (let i = 0; i < o.count; i++) mas = Math.min(mas, o.instanceMatrix.array[16 * i + 13] as number); });
+    }
+    // La prueba vale: así sí pasa que le cae antes.
+    expect(antesDeEntrar).toBeGreaterThan(0);
+    expect(mas).toBeGreaterThan(-100);
+    v.soltar();
+  });
+
+  it("si la compu se cansa, quien entró por relevo descansa igual que quien le dejó el lugar: no se mueve en cada cuadro", () => {
+    const v = vistaCon("alta");
+    correr(v, 3.5, 9);
+    v.bajar("minima");
+    correr(v, 9, 14.7);
+    unSegundo(v, nombres, 14.7, PARADA);
+    expect(movidos.deRelevo.size).toBeGreaterThan(3);
+    for (const [quien, veces] of movidos.deRelevo) expect(veces, quien).toBeLessThanOrEqual(13);
+    v.soltar();
+  });
+
+  it.each([[768, 1024], [375, 548]] as const)("en %i por %i, que es más ancha, tampoco aparece ni desaparece nadie adentro de la pantalla", (w, h) => {
+    const v = vistaCon("media"), k = unidadDePantalla(w, h), zoom = zoomDeLosPalos(w / k, h / k), estuvieron = new Set<number>(), MEDIO_CUERPO = 22 * k * zoom;
+    let antes: ReturnType<typeof patio> | null = null;
+    for (let q = Math.round(3.5 * 60); q <= Math.round((ABRE - 0.1) * 60); q++) {
+      v.vista.frame(entrada(q / 60, nombres, [w, h], k, zoom));
+      const ahora = patio(v, nombres), adentro = (p: (typeof ahora)[number]): boolean => !!p && p.x > -MEDIO_CUERPO && p.x < w + MEDIO_CUERPO;
+      ahora.forEach((p, i) => {
+        if (adentro(p)) estuvieron.add(i);
+        const r = antes?.[i] ?? null;
+        if (antes && (!p || !r)) expect(adentro(p) || adentro(r), `la persona ${i}, a los ${(q / 60).toFixed(2)} s`).toBe(false);
+      });
+      antes = ahora;
+    }
+    expect(estuvieron.size).toBeGreaterThan(24);
+    v.soltar();
+  });
+
+  it("quien entró en un relevo y corre al medio se ve con todo el detalle, igual que quien estaba desde el principio, y si la compu se cansa no", () => {
+    /** Los triángulos de quienes no están desde el principio ni pegan. */
+    const deRelevo = (v: Vista): number => {
+      let suma = 0;
+      v.motor.escena.traverse((o) => { if (o instanceof Mesh && o.geometry.getAttribute("quien") && !o.userData.que && o.name !== "gente" && o.userData.figura !== "chico") suma += o.geometry.drawRange.count / 3; });
+      return suma;
+    };
+    for (const nivel of ["alta", "media", "baja"] as const) {
+      const v = vistaCon(nivel);
+      v.vista.frame(en(3.5));
+      const estaban = patio(v, nombres);
+      correr(v, 3.5, ABRE - 0.1);
+      const quien = patio(v, nombres).findIndex((p, i) => !!p && p.x > 0 && p.x < W && !estaban[i] && i !== 5);
+      expect(quien, nivel).toBeGreaterThan(0);
+      const antes = deRelevo(v), alMedio = (t: number): EntradaPinata => ({ ...en(t), ronda: { ...en(t).ronda, faltan: [quien], corren: [quien], luces: [] } });
+      for (const t of [ABRE + 0.1, ABRE + 1]) v.vista.frame(alMedio(t));
+      if (nivel === "baja") expect(deRelevo(v)).toBe(antes);
+      else expect(deRelevo(v) - antes, nivel).toBeGreaterThan(4000);
+      v.bajar("baja");
+      v.vista.frame(alMedio(ABRE + 1.1));
+      expect(deRelevo(v), nivel).toBe(antes);
+      v.soltar();
+    }
+  });
+
+  it("cuando ya quedan menos de las que entran, se ve a la mayoría de las que siguen, y sin los relevos no", () => {
+    const v = vistaCon("alta"), T = 11.6;
+    correr(v, 3.5, T);
+    const { sale } = en(T).ronda, siguen = nombres.flatMap((_, i) => ((sale[i] as number) < 0 ? [i] : [])), ve = patio(v, nombres), alEmpezar = vistaCon("alta");
+    alEmpezar.vista.frame(en(3.5));
+    const estaban = patio(alEmpezar, nombres);
+    expect(siguen.length).toBeLessThan(18);
+    // En esta prueba los dulces caen sin parar, de a seis por segundo. En el juego, con cada palo.
+    expect(2 * siguen.filter((i) => !ve[i]).length).toBeLessThanOrEqual(siguen.length);
+    expect(2 * siguen.filter((i) => !estaban[i]).length).toBeGreaterThan(siguen.length);
+    for (const x of [v, alEmpezar]) x.soltar();
+  });
+
+  it("si en el medio se pierde la placa, baja la calidad o gira la pantalla y vuelve, están las mismas y en los mismos lugares", () => {
+    const seguida = vistaCon("alta"), girada = vistaCon("alta"), horas = [6.2, 9.1, 11.3];
+    correr(seguida, 3.5, 5);
+    correr(girada, 3.5, 5);
+    for (const hasta of horas) {
+      correr(seguida, 5, hasta);
+      const esta = patio(seguida, nombres), otra = vistaCon("baja", "media");
+      girada.vista.frame(entrada(hasta - 0.5, nombres));
+      girada.vista.frame(en(hasta));
+      otra.vista.frame(en(hasta));
+      expect(cambiaron(patio(girada, nombres), esta), `al girar, a los ${hasta} s`).toEqual([]);
+      expect(cambiaron(patio(otra, nombres), esta), `sin la placa, a los ${hasta} s`).toEqual([]);
+      otra.soltar();
+    }
+    for (const v of [seguida, girada]) v.soltar();
+  });
+
+  it("no mueve ni rearma a quienes ya estaban, y si toda la gente entra, nadie se va", () => {
+    const v = vistaCon("alta"), pocas = vistaCon("alta"), quince = lista(15), malla = (() => { v.vista.frame(en(3.5)); return v.publico().uuid; })();
+    correr(v, 3.5, 11);
+    expect(v.publico().uuid).toBe(malla);
+    for (const t of [3.5, 6, 9, 13]) pocas.vista.frame(entrada(t, quince, PARADA));
+    expect(cuantas(pocas, quince)).toBe(15);
+    for (const x of [v, pocas]) x.soltar();
   });
 });
 

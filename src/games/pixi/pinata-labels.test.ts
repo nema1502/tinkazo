@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { MAX_LABEL_ITEMS, capRecent, haciaAbajo, layoutLabels, type LabelItem } from "./pinata-labels";
+import { planNombres } from "../nombres";
+import { MAX_LABEL_ITEMS, capRecent, haciaAbajo, layoutLabels, lugaresEnElPiso, nombresDelPiso, paraQuienAtaja, type LabelItem } from "./pinata-labels";
 
 const B = { w: 390, h: 844, top: 100, bottom: 118 };
 const item = (id: number, x: number, y: number, priority = 0, w = 100, h = 30): LabelItem => ({ id, x, y, w, h, priority });
@@ -157,5 +158,31 @@ describe("layoutLabels performance guards", () => {
     const out = layoutLabels(its, B, blocked);
     expect(performance.now() - t0).toBeLessThan(200);
     expect(out.length).toBeLessThanOrEqual(MAX_LABEL_ITEMS);
+  });
+});
+
+describe("los nombres del piso, con mucha gente en una pantalla parada", () => {
+  it("una parte de los lugares queda para quien acaba de atajar", () => {
+    expect([15, 12, 9, 6, 3].map((lugares) => paraQuienAtaja(lugares, 40))).toEqual([6, 6, 6, 3, 3]);
+    expect([13, 12, 4].map((esperan) => paraQuienAtaja(15, esperan))).toEqual([6, 3, 3]);
+  });
+});
+
+describe("los nombres en las columnas del piso", () => {
+  const con = (nombres: string[], letras: number): [string, number][] => nombresDelPiso(nombres, planNombres(nombres).formas, (s, columnas) => s.length <= letras * columnas).map((x) => [x.texto, x.columnas]);
+  it("con el apellido si entra, si no con la inicial, y si no el nombre solo cuando nadie más se llama así: nunca uno cortado", () => {
+    expect(con(["Ana Rojas", "Nora Huancamamani", "Maximiliano Vera"], 11)).toEqual([["Ana Rojas", 1], ["Nora H.", 1], ["Maximiliano", 1]]);
+    expect(con(["Persona 1", "Persona 2"], 30)).toEqual([["Persona 1", 1], ["Persona 2", 1]]);
+  });
+  it("si de ninguna forma entra en una columna, ocupa dos en vez de achicarse hasta que no se lee", () => {
+    expect(con(["Alejandrina Rojas", "Alejandrina Vera", "Ana Paz"], 11)).toEqual([["Alejandrina Rojas", 2], ["Alejandrina Vera", 2], ["Ana Paz", 1]]);
+    expect(con(["Alejandrina Huancamamani", "Alejandrina Vera"], 11)[0]).toEqual(["Alejandrina H.", 2]);
+    expect(con(["Bartolomeobenedicto Huancamamani"], 7)).toEqual([["Bartolomeobenedicto", 3]]);
+  });
+  it("los lugares son renglones enteros de a tres, entre uno y cinco", () => {
+    expect(lugaresEnElPiso(500, 720, 40)).toBe(15);
+    expect(lugaresEnElPiso(500, 659, 40)).toBe(9);
+    expect(lugaresEnElPiso(500, 480, 40)).toBe(3);
+    expect(lugaresEnElPiso(100, 900, 40)).toBe(15);
   });
 });

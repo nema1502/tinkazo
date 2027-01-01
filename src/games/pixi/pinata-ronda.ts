@@ -20,8 +20,6 @@ const entre = (a: number, b: number, k: number): number => a + (b - a) * k;
 
 /** Lo que mide un muñeco de los pies a la coronilla, con escala 1, y medio ancho de su cabeza, que es lo más ancho que tiene quieto. */
 export const ALTO = 56;
-/** Cuánto más se queda el nombre de quien ataja su dulce, y su lugar antes de pasar a quien espera. */
-export const LINGER = 1.25;
 export const MEDIO = 15;
 
 /** Hasta dónde barre la piñata colgada, meciéndose y girando: ahí no pisa nadie hasta que se abre. */
@@ -61,13 +59,9 @@ export function repartir(n: number, pega: number, parada: boolean, tope: number)
   return out;
 }
 
-/** De quiénes todavía esperan su dulce, el primero después de `desde` en la lista, dando la vuelta. Sin nadie, −1. */
-export function siguienteEspera(esperan: Iterable<number>, n: number, desde: number): number {
-  const hay = new Set(esperan);
-  for (let k = 1; k <= n; k++) {
-    const i = (desde + k) % n;
-    if (hay.has(i)) return i;
-  }
+/** De quienes `esperan` su dulce, la primera persona después de `desde` en la lista, dando la vuelta. Sin nadie, −1. */
+export function siguienteEspera(esperan: (i: number) => boolean, n: number, desde: number): number {
+  for (let k = 1; k <= n; k++) if (esperan((desde + k) % n)) return (desde + k) % n;
   return -1;
 }
 
@@ -238,6 +232,74 @@ export function cambioDePalo(lugar: Lugar | null, parada: boolean, at: number, t
 /** Desde dónde, contado desde quien pegó, y cuánto salta quien viene del otro lado. */
 const POR_ENCIMA = { ancha: { desde: 135, salto: 290, peso: 300 }, parada: { desde: 112, salto: 250, peso: 230 } } as const;
 
+/* ------------------------------------------------------------------ el relevo, en una pantalla parada */
+
+/** Alguien que va por el patio, entre qué horas y a qué escala. */
+export interface Anda { v: Viaje; esc: number; desde: number; hasta: number }
+/** Quien ya tiene su dulce se va, a la vista de todos, y después entra quien esperaba su lugar. */
+export interface Relevo { va: Viaje; viene: Viaje }
+/**
+ * Los tiempos de un relevo, en segundos de juego: cuánto se queda con su dulce en las manos antes de irse, con cuánta diferencia se van juntas y cuántas como mucho, cuánto tarda en salir, cuánto en entrar quien sigue, en
+ * cuánto tiene que estar terminado desde que se decide, y cada cuánto se vuelve a probar si no hubo por dónde.
+ */
+export const RELEVO = { festeja: 0.35, juntas: 0.2, deAUna: 3, sale: 0.95, entra: 0.95, todo: 2.7, otraVez: 0.2 } as const;
+/**
+ * Si todavía se puede empezar un relevo cuando `quedan` personas sin su dulce, de `n` y con `estrellas` premios: con tres palos por delante hay casi tres segundos
+ * hasta la rotura, y quien entra llega a su lugar. Más cerca del final, ya no.
+ */
+export const hayTiempoDeRelevo = (quedan: number, estrellas: number, n: number): boolean => quedan > estrellas + 4 + n / 25;
+/** Por dónde se va y por dónde entra: las dos puntas quedan afuera de la pantalla, y quien espera para entrar no está en el camino de quien se va. */
+const AFUERA = { va: { x: 325, z: PASILLO.parada }, viene: { x: 285, z: -125 }, dobla: { x: 250, z: PASILLO.parada } } as const;
+/** Lo que ocupa alguien de costado mientras corre, con los brazos abiertos. */
+const AL_CORRER = 34;
+/** A qué distancia del medio se va y entra la gente en una pantalla de `w` por `h` (en unidades del patio): en una más ancha, como una tablet o un celular bajo, se ve más a los costados. */
+export const puntasDelRelevo = (w: number, h: number): { va: number; viene: number } => ({
+  va: Math.max(AFUERA.va.x, hastaDondeSeVe(AFUERA.va.z, w, h) + AL_CORRER),
+  viene: Math.max(AFUERA.viene.x, hastaDondeSeVe(AFUERA.viene.z, w, h) + AL_CORRER),
+});
+/** Cada cuánto se mira si dos se tocan, y con cuánto aire: entre una mirada y la otra también se mueven. */
+const PASO_DE_LA_CUENTA = 0.0125, CON_AIRE = 1.1;
+
+/**
+ * Los relevos de un costado, decididos a la hora `en`: primero se van las que ya tienen su dulce, cada una desde que puede (`desde`), y por el mismo lado entran después
+ * las que siguen. Cada una va de un salto al pasillo, por encima de las filas de adelante, y corriendo afuera. Esperan lo que haga falta para no tocarse entre ellas ni
+ * a quienes `andan`. Van todas las que puedan, hasta `RELEVO.deAUna`, y que terminen en `RELEVO.todo`. Las demás, `null`: se prueba después. `puntas`, de `puntasDelRelevo`.
+ */
+export function relevosDe(salen: readonly { lugar: Lugar; desde: number }[], en: number, andan: readonly Anda[], puntas: { va: number; viene: number }): (Relevo | null)[] {
+  for (let van = Math.min(RELEVO.deAUna, salen.length); van > 0; van--) {
+    const hechos = juntas(salen.slice(0, van), en, andan, puntas);
+    if (hechos.every(Boolean)) return salen.map((_, k) => hechos[k] ?? null);
+  }
+  return salen.map(() => null);
+}
+function juntas(salen: readonly { lugar: Lugar; desde: number }[], en: number, andan: readonly Anda[], puntas: { va: number; viene: number }): (Relevo | null)[] {
+  const fin = en + RELEVO.todo - RELEVO.entra, pasan = [...andan], pasillo = (l: Lugar): Punto => ({ x: l.x, y: 0, z: PASILLO.parada }), porEncima = (l: Lugar): Partial<Tramo> => ((salto) => (salto ? { salto, peso: 2 * salto } : {}))(SALTO.parada[l.fila] as number);
+  /** El primer viaje que no toca a nadie, saliendo entre `desde` y `fin`. */
+  const primero = (esc: number, desde: number, viaje: (t: number) => Viaje, otros: readonly Anda[]): Viaje | null => {
+    for (let t0 = desde; t0 <= fin + 1e-9; t0 += 0.05) {
+      const v = viaje(t0);
+      let libre = true;
+      for (let t = v.desde; libre && t <= v.desde + v.dura; t += PASO_DE_LA_CUENTA) libre = !otros.some((o) => t >= o.desde && t <= o.hasta && seTocan(v.a(t), esc * CON_AIRE, o.v.a(t), o.esc * CON_AIRE));
+      if (libre) return v;
+    }
+    return null;
+  };
+  const van = salen.map(({ lugar: l, desde }) => {
+    const v = primero(l.esc, desde, (t) => new Viaje(l, [{ a: pasillo(l), ...porEncima(l) }, { a: { x: Math.sign(l.x) * puntas.va, y: 0, z: AFUERA.va.z } }], t, RELEVO.sale), pasan);
+    if (v) pasan.push({ v, esc: l.esc, desde: v.desde, hasta: v.desde + v.dura });
+    return v;
+  });
+  return salen.map(({ lugar: l }, k) => {
+    const va = van[k], s = Math.sign(l.x);
+    if (!va) return null;
+    // Hasta que se va, la otra está en su lugar.
+    const viene = primero(l.esc, va.desde + 0.2, (t) => new Viaje({ x: s * puntas.viene, y: 0, z: AFUERA.viene.z }, [{ a: { x: s * AFUERA.dobla.x, y: 0, z: AFUERA.dobla.z } }, { a: pasillo(l) }, { a: { x: l.x, y: l.y, z: l.z }, ...porEncima(l) }], t, RELEVO.entra), [...pasan, { v: va, esc: l.esc, desde: -Infinity, hasta: va.desde }]);
+    if (!viene) return null;
+    pasan.push({ v: viene, esc: l.esc, desde: viene.desde, hasta: viene.desde + viene.dura });
+    return { va, viene };
+  });
+}
+
 /** Los lugares del medio, con la piñata ya abierta, de izquierda a derecha, y a qué escala. */
 export function enElMedio(m: number, parada: boolean): { xs: number[]; z: number; esc: number; ancho: number } {
   const esc = parada ? (m <= 2 ? 2.1 : m === 3 ? 1.75 : 1.5) : 2.6, paso = parada ? (m <= 2 ? 92 : m === 3 ? 70 : 60) : m <= 2 ? 148 : m <= 4 ? 118 : m <= 7 ? 100 : 84;
@@ -325,3 +387,20 @@ export const luzDeAdentro = (t: number, palos: number): number => suave(t, ENTRA
 
 /** Hasta cuánto se puede acercar la cámara para que entre algo que llega a `x` de costado, parado en `z` (atrás es negativo), en una pantalla de `w` por `h` (en unidades del patio). */
 export const acercaHasta = (x: number, z: number, w: number, h: number): number => w / 2 / Math.max(1, x + (z * w) / (2 * 1.539 * h));
+/** Hasta cuánto se puede acercar para que entre toda la gente, con quienes están en las puntas. */
+export const conTodaLaGente = (w: number, h: number): number => (w < h ? acercaHasta(222, -122, w, h) : Math.min(acercaHasta(616, -215, w, h), acercaHasta(572, -287, w, h)));
+/** La toma de los palos: cuánto se acerca y cuánto sigue el vaivén de la piñata, siempre y cuando un dulce casi sale. Y a qué altura mira en una pantalla parada. */
+export const TOMA = { siempre: { z: 1.21, sigue: 0.25 }, casi: { z: 1.34, sigue: 0.6 }, mira: 98 } as const;
+/** El acercamiento de los palos en una pantalla parada, hasta `z`: la gente entra justa, con un poco de aire. */
+export const zoomDeLosPalos = (w: number, h: number, z: number = TOMA.siempre.z): number => Math.min(z, 0.96 * conTodaLaGente(w, h));
+/** Cuánto se puede correr la cámara de costado en una pantalla parada sin cortar a quien está en la punta. */
+export const loQueSobra = (w: number, h: number, zoom: number): number => (w / 2) * (1 / zoom - 1 / conTodaLaGente(w, h));
+/** Hasta dónde se mece la piñata de costado, como mucho. */
+const VAIVEN = 150;
+/** Hasta qué distancia del medio se llega a ver, parado en `z`, en una pantalla parada mientras le pegan, con la cámara lo más corrida que va. */
+export const hastaDondeSeVe = (z: number, w: number, h: number): number => Math.max(...[TOMA.siempre, TOMA.casi].map((t) => {
+  const zoom = zoomDeLosPalos(w, h, t.z);
+  return w / 2 / zoom - (z * w) / (2 * 1.539 * h) + Math.min(t.sigue * VAIVEN, loQueSobra(w, h, zoom));
+}));
+/** A qué altura de la pantalla quedan los pies de la fila de adelante con esa toma ya quieta, contra el medio y en unidades del patio. `Y`, cuánto más abajo del piso. */
+export const piesEnLaToma = (w: number, h: number, Y: number): number => (TOMA.mira + Y) * zoomDeLosPalos(w, h);

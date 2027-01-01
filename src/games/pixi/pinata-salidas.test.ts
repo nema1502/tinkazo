@@ -5,7 +5,7 @@ import type { Caja } from "./encuadre";
 import type { CuadroDeSalidas } from "./salida-vista";
 
 /** La piñata entera sin pantalla: se mira qué pide dibujar de cada salida y cómo quedan los nombres de quienes siguen. */
-const casa = vi.hoisted(() => ({ estadio: null as unknown, cuadro: (_dt: number, _ahora: number): void => undefined, pide: null as CuadroDeSalidas | null, encima: false, puestos: new Map<number, number>() }));
+const casa = vi.hoisted(() => ({ estadio: null as unknown, cuadro: (_dt: number, _ahora: number): void => undefined, pide: null as CuadroDeSalidas | null, encima: false, alDecir: (_: number): void => undefined, unidad: 1, puestos: new Map<number, number>() }));
 vi.mock("./stage", async (de) => ({ ...(await de<object>()), mountPixi: async () => casa.estadio }));
 vi.mock("../../sound", async (de) => ({ ...(await de<object>()), beep: () => undefined, fanfare: () => undefined }));
 /** Las fichas grandes van en una esquina donde no hay nadie: ningún nombre queda debajo. O, con `encima`, donde van de verdad: cerca de su persona. */
@@ -24,7 +24,9 @@ import { Camera } from "./camera";
 import { pinataPixi } from "./pinata";
 import { PASE, conElPalo } from "./pinata-plan";
 import { acercaHasta } from "./pinata-ronda";
-import { NOMBRE_SIN_COLOR, POCAS, caraDe, lugarDeLaFicha, lugarDelFarol, momentoDe, pisa } from "./salida";
+import { CHIP_SCALE, escalaChipLegible, unidadDePantalla } from "./letra";
+import { PALABRA } from "./palabra-sala";
+import { NOMBRE_SIN_COLOR, POCAS, SE_VA, caraDe, lugarDeLaFicha, lugarDelFarol, momentoDe, pisa, terminaDe } from "./salida";
 import type { EntradaPinata, VistaPinata3D } from "../tres/pinata-3d-tipos";
 
 function fichasDeVerdad(c: CuadroDeSalidas): Map<number, Caja> {
@@ -32,37 +34,48 @@ function fichasDeVerdad(c: CuadroDeSalidas): Map<number, Caja> {
   for (const s of c.salen) {
     const q = c.conFicha.has(s.quien) && momentoDe(c.t - s.at, s).luz > 0 ? c.donde(s.quien) : null;
     if (!q) continue;
-    const f = lugarDeLaFicha(q, 170, 52, c.zona, [{ ...c.contador, peso: 20 }, ...c.cuida(), ...[...van.values()].map((x) => ({ ...x, peso: 9 }))], 10, casa.puestos.get(s.quien));
+    const f = lugarDeLaFicha(q, 170 * casa.unidad, 52 * casa.unidad, c.zona, [{ ...c.contador, peso: 20 }, ...c.cuida(), ...[...van.values()].map((x) => ({ ...x, peso: 9 }))], 10, casa.puestos.get(s.quien));
     casa.puestos.set(s.quien, f.puesto);
     van.set(s.quien, f);
   }
   return van;
 }
 
+/** Lo ancho de una letra, en promedio, con 12 px de alto. */
+const LETRA_DE_VERDAD = 6.6;
 const NOMBRES = ["Ana", "Beto", "Nora", "Luz", "Sol", "Mar", "Iris", "Hugo", "Rosa", "Tito", "Elsa", "Omar"];
 /** Un nombre con menos opacidad que esta ya no se lee bien. */
 const SE_LEE = 0.6;
-interface Vista { t: number; nombres: Map<string, number>; tintes: Map<string, number>; pide: CuadroDeSalidas; dicho: string; cajas: Map<string, Caja>; contador: Container | undefined; cam: Camera; marcas: Record<string, string> }
+interface Vista { t: number; nombres: Map<string, number>; tintes: Map<string, number>; pide: CuadroDeSalidas; dicho: string; cajas: Map<string, Caja>; contador: Container | undefined; cam: Camera; marcas: Record<string, string>; cuadro: number; chips: [nombre: string, chip: Container][] }
 
 /** Juega hasta un momento después del cartel y mira cada cuadro. */
-async function jugar(semilla: number, ganan: readonly number[], mirar: (v: Vista) => void, o: { lista?: readonly string[]; parada?: boolean; vista?: VistaPinata3D } = {}): Promise<void> {
+async function jugar(semilla: number, ganan: readonly number[], mirar: (v: Vista) => void, o: { lista?: readonly string[]; parada?: boolean; vista?: VistaPinata3D; pantalla?: [w: number, h: number]; gira?: { en: number; a: [w: number, h: number] }; letra?: number; deVerdad?: boolean } = {}): Promise<void> {
   let x = semilla, dicho = "";
   const cam = new Camera();
-  const [w, h] = o.parada ? [390, 844] : [1280, 720], hud = new Container();
+  let [w, h] = o.pantalla ?? (o.parada ? [390, 844] : [1280, 720]);
+  // `deVerdad`: con la unidad, el borde de abajo y el tamaño de las fichas de un celular. Lo ancho de una letra de la ficha, a escala 1, es `LETRA_DE_VERDAD`.
+  const u = (): number => (o.deVerdad ? unidadDePantalla(w, h) : 1), deLaFicha = (escala: number): number => CHIP_SCALE * u() * escala;
+  casa.unidad = u();
+  const hud = new Container(), alGirar: (() => void)[] = [];
   casa.puestos.clear();
   const nada = (): void => undefined, marcas: Record<string, string> = {}, chips: { nombre: string; chip: Container }[] = [];
   casa.estadio = {
     rng: () => (x = (x * 16807) % 2147483647) / 2147483647,
-    cam, dark: true, bg: new Container(), scene: new Container(), hud, palabra: { decir: nada, viva: () => false, cuadro: nada, caja: () => null },
-    sw: () => w, sh: () => h, u: () => 1, portrait: () => !!o.parada, top: () => 60, bottom: () => 60, piso: () => h - 60, color: () => 0xe93d9c,
-    text: () => Object.assign(new Container(), { text: "", anchor: { set: nada }, style: {} }), chip: (nombre: string) => { const chip = new Container(); Object.defineProperties(chip, { width: { value: 90 }, height: { value: 24 } }); chips.push({ nombre, chip }); return chip; },
-    face: () => Texture.EMPTY, crown: () => ({ at: nada }), mark: (que: string, v: string) => void (marcas[que] = v), decisivoEn: nada, breath: nada, despejarGanador: nada, cleanup: nada, onCleanup: nada, onResize: nada, ganadorEn: nada,
+    cam, dark: true, bg: new Container(), scene: new Container(), hud, palabra: { decir: (_: string, t: number) => casa.alDecir(t), viva: () => false, cuadro: nada, caja: () => null },
+    sw: () => w, sh: () => h, u, portrait: () => !!o.parada, top: () => 60, bottom: () => (o.deVerdad ? 118 : 60), piso: () => h - 60, color: () => 0xe93d9c,
+    text: (_: string, estilo: { fontSize?: number } = {}) => { const tx = Object.assign(new Container(), { text: "", anchor: { set: nada }, style: {} }); if (o.deVerdad) Object.defineProperty(tx, "width", { get: () => (tx.text.length * LETRA_DE_VERDAD * (estilo.fontSize ?? 12)) / 12 }); else if (o.letra) Object.defineProperty(tx, "width", { get: () => tx.text.length * (o.letra as number) }); return tx; },
+    chip: (nombre: string, escala = 1) => { const chip = new Container(), e = deLaFicha(escala); Object.defineProperties(chip, { width: { value: o.deVerdad ? (nombre.length * LETRA_DE_VERDAD + 16) * e : o.letra ? nombre.length * o.letra + 24 : 90 }, height: { value: o.deVerdad ? 25 * e : 24 } }); chips.push({ nombre, chip }); return chip; },
+    face: () => Texture.EMPTY, crown: () => ({ at: nada }), mark: (que: string, v: string) => void (marcas[que] = v), decisivoEn: nada, breath: nada, despejarGanador: nada, cleanup: nada, onCleanup: nada, onResize: (f: () => void) => void alGirar.push(f), ganadorEn: nada,
     say: (s: string) => void (dicho = s), run: (f: typeof casa.cuadro) => void (casa.cuadro = f),
   };
   await pinataPixi([...(o.lista ?? NOMBRES)], ganan, { randomness: "ab".repeat(32) } as unknown as Beacon, nada, o.vista ? () => o.vista as VistaPinata3D : undefined);
   for (let i = 1; i < 700; i++) {
+    if (o.gira?.en === i) {
+      [w, h] = o.gira.a;
+      for (const f of alGirar) f();
+    }
     casa.cuadro(0.05, i * 50);
-    if (casa.pide) mirar({ t: casa.pide.t, nombres: new Map(chips.filter((c) => c.chip.visible && !c.chip.destroyed).map((c) => [c.nombre, c.chip.alpha])), tintes: new Map(chips.filter((c) => c.chip.visible && !c.chip.destroyed).map((c) => [c.nombre, c.chip.tint])), pide: casa.pide, dicho, cam, marcas, contador: hud.getChildByLabel("contador") ?? undefined,
+    if (casa.pide) mirar({ t: casa.pide.t, nombres: new Map(chips.filter((c) => c.chip.visible && !c.chip.destroyed).map((c) => [c.nombre, c.chip.alpha])), tintes: new Map(chips.filter((c) => c.chip.visible && !c.chip.destroyed).map((c) => [c.nombre, c.chip.tint])), pide: casa.pide, dicho, cam, marcas, contador: hud.getChildByLabel("contador") ?? undefined, cuadro: i, chips: chips.filter((c) => c.chip.visible && !c.chip.destroyed).map((c) => [c.nombre, c.chip]),
       cajas: new Map(chips.filter((c) => c.chip.visible && !c.chip.destroyed).map((c) => [c.nombre, { x: c.chip.x, y: c.chip.y - 12, w: 90, h: 24 }])) });
   }
 }
@@ -71,6 +84,7 @@ describe("las salidas de la piñata", () => {
   beforeEach(() => {
     casa.pide = null;
     casa.encima = false;
+    casa.alDecir = () => undefined;
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
   });
 
@@ -128,6 +142,28 @@ describe("las salidas de la piñata", () => {
     expect(conPocas).toBeGreaterThan(5);
   });
 
+  it("en un celular, la ficha grande que se va mientras se ve la palabra de la sala se apaga en su lugar y no le pasa por detrás. Las demás, y en una compu, como siempre", async () => {
+    for (const parada of [true, false]) {
+      let conPalabra = 0, sinPalabra = 0;
+      for (const semilla of [7, 99, 4242]) {
+        const dichas: number[] = [], vistas = new Map<number, { termina: number; ahi: boolean }>();
+        casa.alDecir = (t) => void dichas.push(t);
+        await jugar(semilla, [2], ({ pide }) => {
+          for (const s of pide.salen) if (!s.casi && !s.callada) vistas.set(s.quien, { termina: s.at + terminaDe(s), ahi: pide.seApagaAhi?.(s) ?? false });
+        }, { parada });
+        expect(dichas.length).toBeGreaterThan(0);
+        for (const [i, { termina, ahi }] of vistas) {
+          // La palabra se dice en un cuadro de esta prueba, que dura 0,05 s: ahí justo puede dar las dos cosas.
+          const choca = (aire: number): boolean => dichas.some((h) => termina > h + aire && termina - SE_VA < h + PALABRA.fin - aire);
+          if (choca(0.06)) conPalabra++; else if (!choca(-0.06)) sinPalabra++; else continue;
+          expect(ahi, `P${i} con ${semilla}`).toBe(parada && choca(0.06));
+        }
+      }
+      expect(conPalabra).toBeGreaterThan(1);
+      expect(sinPalabra).toBeGreaterThan(10);
+    }
+  });
+
   it("quien pega nunca está marcado como afuera: si le cae su dulce, el palo ya es de otra persona, y quien la abre sigue en juego", async () => {
     let pases = 0, abiertas = 0;
     for (const semilla of [7, 99, 4242, 31337]) for (const parada of [true, false]) {
@@ -167,6 +203,224 @@ describe("las salidas de la piñata", () => {
       if (n > 12) expect(deQuienSalio, `${n} ${parada}`).toBeGreaterThan(20);
       expect(deQuienSigue, `${n} ${parada}`).toBeGreaterThan(20);
     }
+  });
+
+  describe("los nombres del piso de un celular, con mucha gente", () => {
+    const LETRA = 9.6, lista = (primero: string): string[] => [primero, ...Array.from({ length: 39 }, (_, i) => `P${i}`)];
+    /** Quienes se ven en las gradas, y el resto espera sin muñeco. */
+    const conGradas = (seVe: (i: number) => boolean, entrada: (e: EntradaPinata) => void = () => undefined): VistaPinata3D => ({ frame: entrada, destruir: () => undefined, cajaParaDespejar: () => null, cajaDestacada: () => null, pantallaDe: () => null, dondeEsta: (i) => (seVe(i) ? { x: 20 + 9 * i, arriba: 400, pie: 460, fila: 0 } : null) });
+    /** Las gradas con sus relevos: entran las primeras `caben`, y el lugar de quien atajó pasa después a la que sigue y todavía espera. */
+    const conRelevos = (caben: number): { vista: VistaPinata3D; ronda: () => EntradaPinata["ronda"] | undefined } => {
+      let e: EntradaPinata | null = null, sigue = caben;
+      const estan = new Map<number, number>(Array.from({ length: caben }, (_, i) => [i, i]));
+      const vista: VistaPinata3D = { ...conGradas(() => false), dondeEsta: (i) => (estan.has(i) ? { x: 20 + (350 / caben) * (estan.get(i) as number), arriba: 300, pie: 360, fila: 0 } : null), frame: (x) => {
+        e = x;
+        const { sale, nombres } = x.ronda;
+        for (const [i, lugar] of [...estan]) if ((sale[i] as number) >= 0 && x.t > (sale[i] as number) + 2) {
+          estan.delete(i);
+          while (sigue < nombres.length && (sale[sigue] as number) >= 0) sigue++;
+          if (sigue < nombres.length) estan.set(sigue++, lugar);
+        }
+      } };
+      return { vista, ronda: () => e?.ronda };
+    };
+    it("a la vista le llega desde el principio a qué hora cae cada dulce, y es la hora en que después cae", async () => {
+      let caidas: NonNullable<EntradaPinata["ronda"]["caidas"]> | null = null, sale: readonly number[] = [];
+      await jugar(7, [2], () => undefined, { lista: Array.from({ length: 40 }, (_, i) => `P${i}`), parada: true, vista: conGradas((i) => i < 12, (e) => {
+        caidas ??= [...(e.ronda.caidas ?? [])];
+        if (e.rotura < 0) sale = [...e.ronda.sale];
+      }) });
+      expect(caidas).toHaveLength(38);
+      for (const { quien, at } of caidas ?? []) expect(Math.abs((sale[quien] as number) - at), `P${quien}`).toBeLessThan(0.051);
+    });
+    // En el celular más chico hay dos renglones, y las fichas grandes caen encima de uno: ahí no alcanza para todas.
+    /** Una lista como las de verdad: nombres que se repiten, algunos largos, y apellidos. */
+    const DE_PILA = ["Ana", "Alejandra", "Beto", "Maximiliano", "Nora", "Carlos", "Luz", "Guadalupe", "Rodrigo", "Valentina", "Hugo", "Fernando", "Rosa", "Sebastián", "Tito", "Jhoselyn", "Elsa", "Marcelo"], APELLIDOS = ["Rojas", "Mamani", "Quispe", "Vera", "Huanca", "Paz", "Condori", "Flores"];
+    const comoLasDeVerdad = (n: number): string[] => Array.from({ length: n }, (_, i) => `${DE_PILA[i % DE_PILA.length]} ${APELLIDOS[(i + Math.floor(i / DE_PILA.length)) % APELLIDOS.length]}`);
+    it.each([[390, 844, 40, 0], [390, 844, 60, 0], [375, 667, 40, 0], [320, 568, 30, 0.1]] as const)("en %i por %i y con %i personas, a cada quien que ataja se la nombra cuando le cae", async (w, h, n, sin) => {
+      const nombres = comoLasDeVerdad(n), sinNombre: string[] = [], deQuien = (texto: string): number => ((m) => (m.length === 1 ? (m[0] as number) : -1))(nombres.flatMap((x, i) => (x === texto || x.startsWith(texto.replace(/\.$/, "")) ? [i] : [])));
+      let atajaron = 0;
+      for (const encima of [false, true]) for (const semilla of [7, 99, 4242]) {
+        casa.encima = encima;
+        const { vista, ronda } = conRelevos(18), visto = new Map<number, number>();
+        await jugar(semilla, [2], (v) => {
+          const leidos = new Set([...v.nombres].flatMap(([texto, alfa]) => (alfa >= SE_LEE ? [deQuien(texto)] : [])));
+          for (const [i, s] of (ronda()?.sale ?? []).entries()) if (s >= 0 && v.t > s) {
+            const grande = v.pide.salen.find((x) => x.quien === i && v.pide.conFicha.has(i));
+            if (leidos.has(i) || (grande && momentoDe(v.t - grande.at, grande).luz > 0)) visto.set(i, (visto.get(i) ?? 0) + 1);
+            else if (!visto.has(i)) visto.set(i, 0);
+          }
+        }, { lista: nombres, parada: true, pantalla: [w, h], deVerdad: true, vista });
+        // Las dos últimas no atajan acá: salen con las estrellas.
+        visto.delete(2);
+        atajaron += visto.size;
+        for (const [i, cuadros] of visto) if (cuadros * 0.05 < 0.45) sinNombre.push(`${nombres[i]} con ${semilla}${encima ? " encima" : ""}: ${cuadros}`);
+      }
+      expect(atajaron).toBeGreaterThan(5 * (n - 3));
+      expect(sinNombre.length / atajaron, sinNombre.join(", ")).toBeLessThanOrEqual(sin);
+    });
+
+    describe("los del piso, cuadro por cuadro", () => {
+      interface Ficha { id: number; x: number; y: number; w: number; h: number; alfa: number }
+      /** Juega con nombres de verdad y mira las fichas del piso de cada cuadro, hasta que la piñata se abre. */
+      const mirarElPiso = async (w: number, h: number, n: number, semilla: number, mira: (piso: Ficha[], t: number, r: EntradaPinata["ronda"], grandes: Caja[], cuadro: number) => void, gira?: { en: number; a: [number, number] }): Promise<void> => {
+        const nombres = comoLasDeVerdad(n), { vista, ronda } = conRelevos(18);
+        await jugar(semilla, [2], (v) => {
+          const r = ronda();
+          if (!r || r.luces.length || r.faltan) return;
+          mira(v.chips.flatMap(([texto, chip]) => {
+            const ids = nombres.flatMap((x, i) => (x === texto || x.startsWith(texto.replace(/\.$/, "")) ? [i] : []));
+            return ids.length === 1 && chip.y > 370 ? [{ id: ids[0] as number, x: chip.x, y: chip.y, w: chip.width * chip.scale.x, h: chip.height * chip.scale.y, alfa: chip.alpha }] : [];
+          }), v.t, r, casa.encima ? [...fichasDeVerdad(v.pide).values()] : [], v.cuadro);
+        }, { lista: nombres, parada: true, pantalla: [w, h], deVerdad: true, vista, ...(gira ? { gira } : {}) });
+      };
+      const PANTALLAS = [[390, 844, 40], [390, 844, 60], [375, 667, 40]] as const;
+
+      it.each(PANTALLAS)("en %i por %i y con %i personas, el nombre de quien ataja sigue medio segundo desde que le llega, y se va desvaneciéndose", async (w, h, n) => {
+        let atajaron = 0, cedieron = 0;
+        for (const semilla of [7, 99, 4242]) {
+          const antes = new Map<number, number>();
+          await mirarElPiso(w, h, n, semilla, (piso, t, r) => {
+            const estan = new Map(piso.map((q) => [q.id, q.alfa]));
+            for (const [i, alfa] of antes) if ((r.sale[i] as number) >= 0) {
+              const ahora = estan.get(i) ?? 0, pasaron = t - (r.llega[i] as number);
+              // El primero de todos entra de a poco.
+              if (pasaron < 0.5 && alfa > SE_LEE) expect(ahora, `P${i} con ${semilla}, a ${pasaron.toFixed(2)} de llegarle`).toBeGreaterThan(SE_LEE);
+              expect(alfa - ahora, `P${i} con ${semilla}, a ${pasaron.toFixed(2)} de llegarle`).toBeLessThan(0.3);
+              if (!ahora) atajaron++;
+              if (!ahora && pasaron < 1.1) cedieron++;
+            }
+            antes.clear();
+            for (const [i, alfa] of estan) antes.set(i, alfa);
+          });
+        }
+        expect(atajaron).toBeGreaterThan(20);
+        // La prueba vale: a algunas otra persona les pidió el lugar.
+        expect(cedieron).toBeGreaterThan(2);
+      });
+
+      it.each(PANTALLAS)("en %i por %i y con %i personas, los renglones se llenan desde abajo: un nombre baja deslizándose, sin pisar a otro y nunca apenas aparece ni mientras su persona ataja", async (w, h, n) => {
+        let bajaron = 0, cuadros = 0, conHueco = 0, seguidos = 0, peor = 0;
+        for (const encima of [false, true]) for (const semilla of [7, 99, 4242]) {
+          casa.encima = encima;
+          const antes = new Map<number, Ficha & { desde: number; cuadro: number }>();
+          await mirarElPiso(w, h, n, semilla, (piso, t, r, grandes, cuadro) => {
+            if (!piso.length) return;
+            cuadros++;
+            for (const [i, q] of piso.entries()) {
+              const suyo = antes.get(q.id), a = suyo?.cuadro === cuadro - 1 ? suyo : undefined, caso = `P${q.id} con ${semilla} a ${t.toFixed(2)}`;
+              // Debajo de una ficha grande un nombre no se ve: si vuelve donde estaba, no es que recién aparece.
+              const desde = a?.desde ?? (suyo && Math.hypot(suyo.x - q.x, suyo.y - q.y) < 1 ? suyo.desde : t);
+              for (const o of piso.slice(i + 1)) expect(pisa(q, o), `${caso} y P${o.id}`).toBe(0);
+              if (a) {
+                const dx = Math.abs(q.x - a.x), dy = q.y - a.y;
+                // En un cuadro de esta prueba, tres décimos del camino como mucho. Y nunca sube.
+                expect(dx, caso).toBeLessThan((0.31 * 2 * w) / 3);
+                expect(dy, caso).toBeGreaterThan(-0.01);
+                expect(dy, caso).toBeLessThan(0.31 * 4 * 42);
+                if (dx > 0.01 || dy > 0.01) {
+                  bajaron++;
+                  expect(t - desde, caso).toBeGreaterThan(0.45);
+                  const sale = r.sale[q.id] as number;
+                  if (sale >= 0) expect(t, caso).toBeGreaterThan(r.llega[q.id] as number);
+                }
+              }
+              antes.set(q.id, { ...q, desde, cuadro });
+            }
+            // Un renglón con lugar y, más arriba, un nombre que entraría ahí. Sin contar lo que tapa una ficha grande.
+            const ocupa = (q: Ficha): number => (q.w > w / 3 ? 2 : 1), filas = new Map<number, { y: number; usan: number }>();
+            for (const q of piso) {
+              const f = [...filas.values()].find((x) => Math.abs(x.y - q.y) < 6) ?? { y: q.y, usan: 0 };
+              f.usan += ocupa(q);
+              filas.set(f.y, f);
+            }
+            const hueco = !grandes.length && [...filas.values()].some((f) => f.usan < 3 && piso.some((q) => q.y < f.y - 6 && ocupa(q) <= 3 - f.usan));
+            seguidos = hueco ? seguidos + 1 : 0;
+            conHueco += +hueco;
+            peor = Math.max(peor, seguidos);
+          });
+        }
+        expect(bajaron).toBeGreaterThan(20);
+        // El hueco dura lo que tarda en apagarse un nombre y en bajar el de arriba, o lo que ese tiene que quedarse quieto.
+        expect(conHueco / cuadros).toBeLessThan(0.22);
+        expect(peor * 0.05).toBeLessThan(1.7);
+      });
+
+      it("si la pantalla cambia de tamaño mientras alguien ataja, su nombre vuelve a estar", async () => {
+        let miradas = 0;
+        for (const en of [95, 125, 150, 175]) {
+          let estaban: number[] = [], faltaron: number[] = [];
+          await mirarElPiso(390, 844, 40, 7, (piso, t, r, _, cuadro) => {
+            const estan = piso.map((q) => q.id);
+            if (cuadro === en - 1) estaban = estan.filter((i) => (r.sale[i] as number) >= 0 && t < (r.llega[i] as number) + 0.3);
+            if (cuadro === en + 1) faltaron = estaban.filter((i) => !estan.includes(i));
+          }, { en, a: [390, 840] });
+          miradas += estaban.length;
+          expect(faltaron, `al girar en el cuadro ${en}`).toEqual([]);
+        }
+        expect(miradas).toBeGreaterThan(3);
+      });
+    });
+
+    it("que el primero de la lista tenga un nombre muy ancho no saca ningún renglón", async () => {
+      const cuantos = async (primero: string): Promise<number> => {
+        // Un renglón mide 29: lo que ocupa una ficha y su aire. Entre uno y otro puede haber alguno bajando.
+        let mas = 0;
+        const abajo = 844 - 60 - 2 - 29;
+        await jugar(7, [2], (v) => void (mas = Math.max(mas, ...[...v.cajas.values()].filter((c) => c.y > 550).map((c) => 1 + Math.round((abajo - c.y) / 29)))), { lista: lista(primero), parada: true, letra: LETRA, vista: conGradas((i) => i > 0 && i < 12) });
+        return mas;
+      };
+      const corto = await cuantos("Ana");
+      expect(corto).toBe(5);
+      expect(await cuantos("Bartolomeobenedicto Huancamamani")).toBe(corto);
+    });
+
+    it("quien pasa del piso a las gradas lleva su nombre entero y a su tamaño encima de la cabeza", async () => {
+      // Hasta que quedan las últimas, la primera espera sin muñeco. Después se la ve.
+      const quien = "Maximilianoo Huanca";
+      let ultimas = false, enElPiso = 0, encima = 0;
+      await jugar(7, [0], (v) => {
+        for (const [nombre, chip] of v.chips) if (nombre.startsWith("Maximilianoo")) {
+          if (!ultimas) {
+            enElPiso++;
+            // Entra en las dos columnas que ocupa, y no se achica más de lo que se lee.
+            expect(chip.scale.x * (nombre.length * LETRA + 24)).toBeLessThanOrEqual((2 * 390) / 3 - 2 + 1e-6);
+            expect(chip.scale.x).toBeGreaterThanOrEqual(escalaChipLegible(1) - 1e-6);
+          } else if (chip.y < 462) {
+            encima++;
+            expect([nombre, chip.scale.x]).toEqual([quien, 1]);
+          }
+        }
+      }, { lista: lista(quien), parada: true, letra: LETRA, vista: conGradas((i) => (i > 0 && i < 12) || (i === 0 && ultimas), (e) => { ultimas ||= !!e.ronda.faltan && e.rotura < 0; }) });
+      expect(enElPiso).toBeGreaterThan(20);
+      expect(encima).toBeGreaterThan(5);
+    });
+
+    it("si es de las últimas y nunca entró a las gradas, su nombre sigue en el piso hasta que la piñata se abre", async () => {
+      let cuadros = 0, e: EntradaPinata | null = null;
+      for (const semilla of [7, 99]) await jugar(semilla, [2], (v) => {
+        const r = (e as EntradaPinata | null)?.ronda;
+        if (!r?.faltan || (e as EntradaPinata | null)!.rotura >= 0) return;
+        for (const i of r.faltan) if (i >= 12) {
+          cuadros++;
+          expect(v.nombres.get(`P${i}`) ?? 0, `P${i} a ${v.t.toFixed(2)}`).toBeGreaterThan(SE_LEE);
+        }
+      }, { lista: Array.from({ length: 40 }, (_, i) => `P${i}`), parada: true, vista: conGradas((i) => i < 12 && i !== 2, (x) => void (e = x)) });
+      expect(cuadros).toBeGreaterThan(20);
+    });
+
+    it("si la pantalla cambia de alto en el medio, quedan los mismos renglones que si hubiera empezado así: ninguno tapa a la gente", async () => {
+      // Con tanta gente esperando, están todos los lugares ocupados: los renglones que se ven son los que hay.
+      const renglones = async (pantalla: [number, number], gira?: { en: number; a: [number, number] }): Promise<number> => {
+        let mas = 0;
+        await jugar(7, [2], (v) => { if (v.cuadro > 170 && v.cuadro < 240) mas = Math.max(mas, new Set([...v.cajas.values()].map((c) => Math.round(c.y)).filter((y) => y > 200)).size); }, { lista: Array.from({ length: 200 }, (_, i) => `P${i}`), parada: true, pantalla, ...(gira ? { gira } : {}), vista: { ...conGradas((i) => i < 12), dondeEsta: (i) => (i < 12 ? { x: 20 + 9 * i, arriba: 100, pie: 160, fila: 0 } : null) } });
+        return mas;
+      };
+      const bajo = await renglones([390, 580]), alto = await renglones([390, 844]);
+      expect([bajo, alto]).toEqual([4, 5]);
+      expect(await renglones([390, 844], { en: 150, a: [390, 580] })).toBe(bajo);
+      expect(await renglones([390, 580], { en: 150, a: [390, 844] })).toBe(alto);
+    });
   });
 
   it("antes de que se vea a alguien no se elige a quién alumbrar, y con el primer cuadro puesto se elige entre quienes se ven", async () => {
