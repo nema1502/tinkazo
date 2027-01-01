@@ -5,7 +5,7 @@
  * La instancia, `Raffle(id)` y `Draw(id)` llegan en la misma consulta y del
  * mismo ledger. Nada de esto corre dentro del objeto persistente.
  */
-import { Address, scValToNative, xdr } from "@stellar/stellar-sdk/base";
+import { Address, StrKey, scValToNative, xdr } from "@stellar/stellar-sdk/base";
 import type { xdr as XdrNs } from "@stellar/stellar-sdk/base";
 import deployments from "../../../src/stellar/deployments.json";
 import { esCuentaValida } from "./logica";
@@ -15,7 +15,7 @@ export interface SelloEnLaRed {
   count: number;
   numWinners: number;
   sorteado: boolean;
-  /** La cuenta que selló, tal como la guarda el contrato. Null si el sello no la trae en una forma que se entienda. */
+  /** La cuenta que selló (`G…`, o `C…` si selló con su huella), tal como la guarda el contrato. Null si el sello no la trae en una forma que se entienda. */
   organizador: string | null;
   /** La ronda de drand que decide el sorteo. La sala solo acepta el sello si esa ronda todavía no salió. */
   ronda: number;
@@ -66,8 +66,8 @@ export function selloDeLaRed(raw: unknown): SelloEnLaRed {
     count: entero(r.count),
     numWinners: entero(r.num_winners),
     sorteado: estado === "Drawn",
-    // Una dirección que no es de cuenta (o no es texto) queda en null: nunca coincide con la que firmó la campaña.
-    organizador: esCuentaValida(r.organizer) ? r.organizer : null,
+    // Una dirección que no es de cuenta ni de contrato (o no es texto) queda en null: nunca coincide con la de la campaña.
+    organizador: esCuentaValida(r.organizer) || (typeof r.organizer === "string" && StrKey.isValidContract(r.organizer)) ? (r.organizer as string) : null,
     // Sin una ronda legible no hay con qué saber si la semilla ya existe: el sello no se entiende y no comprueba nada.
     ronda: ronda(r.round),
   };

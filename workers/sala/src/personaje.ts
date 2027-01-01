@@ -8,6 +8,7 @@
  * No decide nada del sorteo: la lista que se sella son los nombres o las cuentas, y esto cambia cómo se dibuja cada uno.
  */
 import { VentanaPorMinuto } from "./logica";
+import { quienDejoElCelular } from "./premio-siete-dias";
 import type { Ejecutar } from "./registro";
 
 /**
@@ -60,14 +61,16 @@ export function borrarPersonaje(sql: Ejecutar, n: number): void {
 export interface FilaPropia { n: number; d: string }
 /**
  * La fila que anotó ese celular en su campaña, por la huella de su llave. En una de cuentas hace falta decir cuál, porque un mismo celular puede
- * haber anotado a más de una: tiene que ser suya igual. En una de personas es la última que anotó, la misma de la que ve su estado.
+ * haber anotado a más de una: tiene que ser suya igual. En una de personas es la última que anotó, la misma de la que ve su estado. El celular
+ * que esa persona dejó por otro no elige: con la lista ya cerrada, cuando nadie cambia nada, sí lee con cuál quedó.
  */
 export function filaDelCelular(sql: Ejecutar, llave: string, cuenta: string | null): FilaPropia | null {
   try {
     const fila = cuenta === null
       ? sql<FilaPropia>("SELECT n, d FROM equipos WHERE llave = ? ORDER BY n DESC LIMIT 1", llave)[0]
       : sql<FilaPropia>("SELECT n, d FROM equipos WHERE llave = ? AND cuenta = ?", llave, cuenta)[0];
-    return fila ?? null;
+    if (fila || cuenta !== null || sql("SELECT 1 FROM sala WHERE k = 'fase' AND v IN ('lista', 'abierta')").length > 0) return fila ?? null;
+    return sql<FilaPropia>("SELECT n, d FROM equipos WHERE cuenta = ?", quienDejoElCelular(sql, llave) ?? "")[0] ?? null;
   } catch {
     // Una sala de antes de las llaves no tiene con qué reconocer al celular.
     return null;

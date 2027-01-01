@@ -26,7 +26,8 @@
  */
 import { getLang } from "../i18n";
 import { cargarLlave } from "../llave/carga";
-import { revisarAparato, type Aparato } from "../llave/dispositivo";
+import { aparatoYaMirado, revisarAparato, type Aparato } from "../llave/dispositivo";
+import { EMPRESA_PROPIA, entraPorUnaCampanaSuya } from "../campana/con-su-cuenta";
 import type { AccionesDeLaPagina } from "../llave/pagina";
 import { cuandoTermineLaOtraPestana } from "../llave/otra-pestana";
 import { ahoraNoVigente, anotarMisCuentas, borrarLaPerdida, claveDeLasCuentas, enDescanso, hayCuentaGuardada, llavePerdidaEnEsteAparato, misCuentas, olvidarLasPerdidas, otraPestanaSellaHasta, pestanaGuardada } from "../llave/sin-resolver";
@@ -656,6 +657,22 @@ async function sumarOFallo(p: PuenteDelSitio): Promise<void> {
   await conLaLlave((ls, lp) => mostrarSumar(p, ls, lp));
 }
 
+/**
+ * Preparar este aparato para cerrar la lista de una empresa con su cuenta de Tinkazo, sin ofrecer la del proveedor. Si al aparato le falta
+ * huella o clave no se abre nada que no se pueda terminar: se lleva a la línea del panel que dice qué hacer (`ui/campana-aparato.ts`).
+ */
+function prepararParaLaEmpresa(p: PuenteDelSitio): void {
+  if (!EMPRESA_PROPIA || enElMomento()) return;
+  const linea = aparatoYaMirado()?.puedeSellar === false ? document.getElementById("cpo-preparar") : null;
+  if (linea) {
+    linea.tabIndex = -1;
+    linea.scrollIntoView({ block: "center" });
+    linea.focus({ preventScroll: true });
+    return;
+  }
+  void conLaLlave((ls, lp) => (enElMomento() ? undefined : lp.abrirAparato({ ...accionesDeLaTecla(ls, p), soloLlave: true })));
+}
+
 /** Las acciones de la tecla cuando dice otra cosa que Sellar (`tecla.ts`). */
 function ponerLasAcciones(p: PuenteDelSitio): void {
   ponerAcciones({
@@ -663,6 +680,7 @@ function ponerLasAcciones(p: PuenteDelSitio): void {
     "abrir-navegador": () => abrirLaVentana(p, "app"),
     // Nunca en el momento del sorteo, tampoco desde Tu cuenta abierta antes (#694): se mira al tocar y otra vez cuando bajó la llave.
     "abrir-preparar": () => void (enElMomento() ? undefined : conLaLlave((ls, lp) => (enElMomento() ? undefined : lp.abrirAparato(accionesDeLaTecla(ls, p))))),
+    "preparar-empresa": () => prepararParaLaEmpresa(p),
     "abrir-proveedor": () => p.entrarConElProveedor(),
     // El toque de Elegir tu cuenta para sellar: su ventana, que dice antes con qué cuenta se sigue y deja preparar este aparato (#694).
     "ofrecer-proveedor": () => tocarElProveedor(p, true),
@@ -833,7 +851,8 @@ async function despuesDeEntrar(p: PuenteDelSitio, s: SesionPropia, recien: boole
     if (paso === "navegador") abrirLaVentana(p, "app");
     // Un aparato sin bloqueo, o quien ya eligió Ahora no: la cuenta del proveedor no se abre sola (el navegador la bloquearía sin un
     // toque). Se ofrece ahora, al entrar, en su ventana y con su botón. Si dice Ahora no, la tecla dice Dejá tu cuenta lista.
-    else if (paso === "proveedor" || (paso === "preparar" && ahoraNo)) ofrecerElProveedor(p, true);
+    // A quien entra por su campaña de empresa esa cuenta no le sirve: su panel le dice qué hacer con este aparato.
+    else if (paso === "proveedor" || (paso === "preparar" && ahoraNo)) void (entraPorUnaCampanaSuya() ? undefined : ofrecerElProveedor(p, true));
     else if (paso === "preparar" && leida) {
       const ls = await llaveDelSello().catch(() => null);
       const lp = ls?.laLlave();

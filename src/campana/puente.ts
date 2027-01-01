@@ -185,7 +185,7 @@ export function lineaDelPaso(p: PasoDelPuente): LineaDelPaso | null {
     case "pocos":
       return p.n <= 2 ? sin("cpoPocos") : { clave: "cpoPocosPremios", vars: { n: String(p.n) } };
     case "otra-cuenta":
-      return { clave: "cpoEntraCon", vars: { fin: p.fin } };
+      return p.fin === "" ? sin("cpoEntrarParaSeguir") : { clave: "cpoEntraCon", vars: { fin: p.fin } };
     case "lista-sellada":
       return sin("cpoListaSellada");
     case "otra-red":

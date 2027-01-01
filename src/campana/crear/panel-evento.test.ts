@@ -1,9 +1,8 @@
 // @vitest-environment jsdom
 /**
- * El armador con el cobro del evento. Sin la dependencia (o con ella en null, o con los dos interruptores apagados) la página es
- * la de hoy en los tres modos. Con el primer cobro, la campaña de personas con premio en mano elige cuánta gente se anota con
- * botones, ve el precio, lo lee en las bases y en el resumen, y se activa desde acá. Con el segundo, la de dólares suma el evento
- * al servicio. Los precios de estas pruebas (7 y 12) son números de ejemplo de la configuración, no un precio.
+ * El armador con lo que paga una empresa: un precio fijo, con premio en mano o en dólares. Hasta cuántas personas entran no se elige, lo dicen las
+ * bases y el resumen, y la campaña se activa desde acá. Sin el cobro la página queda como estaba. Los precios de estas pruebas (7 y 0,50) son
+ * números de ejemplo de la configuración, no un precio.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -22,11 +21,7 @@ const palabra = (idioma: "es" | "en", clave: string): string =>
 const CON_DOLARES: PedidoDeModo = { nueva: "personas-dolares", archivoConDolares: true };
 const EN_MANO: PedidoDeModo = { nueva: "personas-en-mano", archivoConDolares: true };
 const DE_CUENTAS: PedidoDeModo = { nueva: "cuentas", archivoConDolares: true };
-const COBRO: Partial<DepsDelCreador> = { comision: comisionDelArmado({ pb: 200n, minimo: 15_000_000n }), envio: 0.5 };
-const precios = { 150: 70_000_000n, 300: 120_000_000n } as const;
-const PRIMERO: CobroDelEvento = { enMano: true, conDolares: false, precios };
-const SEGUNDO: CobroDelEvento = { enMano: false, conDolares: true, precios };
-const APAGADOS: CobroDelEvento = { enMano: false, conDolares: false, precios };
+const COBRO: CobroDelEvento = { precio: 70_000_000n, personas: 250 };
 const PASAR = { aEnMano: "/crear-campana.html?identidad=persona", aDolares: "/crear-campana.html" };
 
 let montados: Creador[] = [];
@@ -63,7 +58,8 @@ function crear(cambios: Partial<DepsDelCreador> = {}, idioma: "es" | "en" = "es"
       return () => window.clearTimeout(temporizador);
     },
     escala: () => () => undefined,
-    ...COBRO,
+    comision: comisionDelArmado(COBRO),
+    envio: 0.5,
     ...cambios,
   };
   const creador = montarCreador(raiz, deps);
@@ -151,103 +147,77 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-describe("sin el cobro del evento", () => {
+describe("sin el cobro", () => {
   const modos: [string, Partial<DepsDelCreador>][] = [
     ["de cuentas", {}],
     ["de personas con dólares", { modo: CON_DOLARES }],
     ["de premio en mano", { modo: EN_MANO }],
-    ["de premio en mano por la identidad", { identidad: "persona" }],
   ];
-
-  for (const [nombre, modo] of modos) {
-    it(`${nombre}: con el cobro en null o con los dos interruptores apagados, los seis pasos son los de sin la dependencia`, () => {
-      const hoy = dibujos(modo);
-      expect(hoy).toHaveLength(6);
-      expect(dibujos({ ...modo, evento: null })).toEqual(hoy);
-      expect(dibujos({ ...modo, evento: APAGADOS })).toEqual(hoy);
-      expect(hoy.join("")).not.toContain("ccp-aforo");
-      expect(hoy.join("")).not.toContain("ccp-pasar-modo");
-    });
-  }
+  it.each(modos)("%s: los seis pasos son los mismos con la dependencia en null, y no dicen ningún tope", (_como, modo) => {
+    const hoy = dibujos(modo);
+    expect(hoy).toHaveLength(6);
+    expect(dibujos({ ...modo, evento: null })).toEqual(hoy);
+    expect(hoy.join("")).not.toMatch(/ccp-aforo|ccp-pasar-modo|250/);
+  });
 });
 
-describe("con el primer cobro, el premio en mano", () => {
-  const conElCobro = (cambios: Partial<DepsDelCreador> = {}): Creador => crear({ modo: EN_MANO, evento: PRIMERO, pasarDeModo: PASAR, ...cambios });
+describe("con premio en mano", () => {
+  const conElCobro = (cambios: Partial<DepsDelCreador> = {}, idioma: "es" | "en" = "es"): Creador => crear({ modo: EN_MANO, evento: COBRO, pasarDeModo: PASAR, ...cambios }, idioma);
 
-  it("el paso 3 elige el tamaño con dos botones y dice lo que cuesta cada uno", () => {
+  it("no se elige cuánta gente entra: el paso 3 no lo pregunta y se puede seguir", () => {
     conElCobro();
     hastaElPaso3();
-    expect(q("#ccp-aforo").className).toBe("ccp-dias");
-    expect(q("#ccp-aforo").tabIndex).toBe(-1);
-    expect([...q("#ccp-aforo").children].map((b) => [b.id, b.textContent, b.getAttribute("aria-pressed")])).toEqual([
-      ["ccp-aforo-150", "Hasta 150", "false"],
-      ["ccp-aforo-300", "Hasta 300", "false"],
-    ]);
-    expect(texto(".ccp-tamano")).toContain("Cuánta gente se anota");
-    expect(texto(".ccp-tamano-linea")).toBe("Hasta 150 personas son 7 dólares digitales. Hasta 300, 12.");
-    expect(document.querySelector("#ccp-aforo input")).toBeNull();
-  });
-
-  it("sin elegir, Seguir dice qué falta y deja el foco en los botones", () => {
-    conElCobro();
-    hastaElPaso3();
-    clic("ccp-seguir");
-    expect(texto(".ccp-lineas")).toContain("Elegí cuánta gente se anota.");
-    expect(document.activeElement?.id).toBe("ccp-aforo");
-    expect(q("#ccp-titulo").textContent).toBe(palabra("es", "ccPaso3"));
-    clic("ccp-aforo-150");
-    expect(q("#ccp-aforo-150").getAttribute("aria-pressed")).toBe("true");
+    expect(existe("#ccp-aforo")).toBe(false);
     clic("ccp-seguir");
     expect(q("#ccp-titulo").textContent).toBe(palabra("es", "ccPaso4"));
   });
 
-  it("las bases traen nueve renglones y el tercero dice el tamaño", () => {
+  it("las bases traen nueve renglones y el tercero dice hasta cuántas personas", () => {
     conElCobro();
     hastaElPaso3();
-    clic("ccp-aforo-300");
     clic("ccp-seguir");
     clic("ccp-seguir");
     const renglones = q<HTMLTextAreaElement>("#ccp-bases").value.split("\n");
     expect(renglones).toHaveLength(9);
-    expect(renglones[2]).toBe("El máximo es de 300 personas. Con la lista completa no entra nadie más.");
+    expect(renglones[2]).toBe("El máximo es de 250 personas. Con la lista completa no entra nadie más.");
   });
 
-  it("el último paso dice el servicio y el tamaño, y Activar es el principal", () => {
+  it("el último paso dice lo único que se paga y lo que conviene saber antes, y Activar es el principal", () => {
     conElCobro();
     hastaElPaso3();
-    clic("ccp-aforo-150");
     delPaso3AlFinal();
     expect(q("#ccp-titulo").textContent).toBe("Activá tu campaña");
-    expect(document.body.textContent).toContain("Servicio de Tinkazo: 7 dólares digitales");
-    expect(document.body.textContent).not.toContain("Total a poner");
-    expect(texto(".ccp-resumen-modo")).toBe("Se anotan hasta 150 personas, sin cuenta. El premio se entrega en mano.");
+    expect(document.body.textContent).toContain("Organizar tu sorteo: 7 dólares digitales");
+    expect(document.body.textContent).not.toMatch(/Total a poner|Envío de los premios/);
+    expect(texto(".ccp-resumen-modo")).toBe(
+      "Hasta 250 personas, con tu QR en una pantalla. El premio se entrega en mano." +
+        "Por ahora sin factura. Si no cerraste tu lista te devolvemos todo: pedilo a hola@tinkazo.app en los 7 días de pagar.",
+    );
     expect(botones()).toEqual(["ccp-activar", "ccp-descargar"]);
     expect(q("#ccp-activar").className).toBe("primary");
   });
 
-  it("Activar lleva la campaña con el tamaño y el premio escrito", async () => {
+  it("Activar lleva la campaña con su tope y el premio escrito", async () => {
     conElCobro();
     hastaElPaso3();
-    clic("ccp-aforo-300");
     delPaso3AlFinal();
     clic("ccp-activar");
     await asentar();
     expect(activadas).toHaveLength(1);
     const archivo = JSON.parse(activadas[0] as string) as Record<string, unknown>;
-    expect(archivo).toMatchObject({ identidad: "persona", aforo: 300, premios: ["0", "0", "0"] });
+    expect(archivo).toMatchObject({ identidad: "persona", aforo: 250, premios: ["0", "0", "0"] });
     expect(archivo.premio_en_mano).toEqual({ es: "Auriculares", en: "Auriculares" });
   });
 
   it("en inglés los textos son los suyos", () => {
-    crear({ modo: EN_MANO, evento: PRIMERO, pasarDeModo: PASAR }, "en");
+    conElCobro({}, "en");
     hastaElPaso3();
-    expect(texto(".ccp-tamano-linea")).toBe("Up to 150 people is 7 digital dollars. Up to 300, 12.");
-    clic("ccp-seguir");
-    expect(texto(".ccp-lineas")).toContain("Choose how many people sign up.");
-    clic("ccp-aforo-150");
     delPaso3AlFinal();
-    expect(texto(".ccp-resumen-modo")).toBe("Up to 150 people sign up, without an account. The prize is handed over in person.");
-    expect(document.body.textContent).toContain("Tinkazo service: 7 digital dollars");
+    expect(texto(".ccp-resumen-modo")).toBe(
+      "Up to 250 people, with your QR code on a screen. The prize is handed over in person." +
+        "No invoices for now. If you did not close your list, you get everything back: write to hola@tinkazo.app within 7 days of paying.",
+    );
+    expect(document.body.textContent).toContain("Organizing your draw: 7 digital dollars");
   });
 
   it("el paso del premio trae el enlace para volver al premio en dólares", () => {
@@ -261,34 +231,31 @@ describe("con el primer cobro, el premio en mano", () => {
 
   it("en el modo de dólares y en el de cuentas el enlace lleva al premio en mano", () => {
     for (const modo of [CON_DOLARES, DE_CUENTAS]) {
-      crear({ modo, evento: PRIMERO, pasarDeModo: PASAR });
+      crear({ modo, evento: COBRO, pasarDeModo: PASAR });
       escribir("ccp-nombre", "Alcancía Andina");
       clic("ccp-seguir");
       expect(texto("#ccp-pasar-modo")).toBe("¿El premio se entrega en mano? Armalo acá.");
       expect(q<HTMLAnchorElement>("#ccp-pasar-modo").getAttribute("href")).toBe(PASAR.aEnMano);
-      // Con el segundo cobro apagado la de dólares no pide tamaño.
-      clic("ccp-monto-40");
-      clic("ccp-seguir");
-      expect(existe("#ccp-aforo")).toBe(false);
       for (const c of montados) c.desmontar();
       montados = [];
       localStorage.clear();
     }
   });
 
-  it("la demostración no trae el enlace ni el selector", () => {
-    crear({ modo: EN_MANO, evento: PRIMERO, pasarDeModo: PASAR, demo: true });
+  it("la demostración no trae el enlace ni el tope", () => {
+    conElCobro({ demo: true });
     clic("ccp-ir-2");
     expect(existe("#ccp-pasar-modo")).toBe(false);
-    clic("ccp-ir-3");
-    expect(existe("#ccp-aforo")).toBe(false);
+    clic("ccp-ir-6");
+    expect(texto("#ccp")).not.toContain("250 personas");
   });
 });
 
-describe("los archivos con el primer cobro", () => {
+describe("los archivos", () => {
   /** Arma un premio en mano con el cobro apagado y devuelve lo que se bajó. */
-  async function armadoSinCobro(aforo?: number): Promise<Record<string, unknown>> {
-    crear({ modo: EN_MANO });
+  const armadoSinCobro = async (aforo?: number): Promise<Record<string, unknown>> => ({ ...(await armado(null)), ...(aforo === undefined ? {} : { aforo }) });
+  async function armado(evento: typeof COBRO | null): Promise<Record<string, unknown>> {
+    crear({ modo: EN_MANO, evento });
     hastaElPaso3();
     delPaso3AlFinal();
     clic("ccp-descargar");
@@ -297,13 +264,12 @@ describe("los archivos con el primer cobro", () => {
     for (const c of montados) c.desmontar();
     montados = [];
     localStorage.clear();
-    return aforo === undefined ? archivo : { ...archivo, aforo };
+    return archivo;
   }
 
   it("uno firmado sin tamaño abre como hoy: se baja tal cual y no ofrece Activar", async () => {
-    const archivo = await armadoSinCobro();
-    const firmado = JSON.stringify({ texto: JSON.stringify(archivo), firma: "F" });
-    crear({ modo: EN_MANO, evento: PRIMERO, pasarDeModo: PASAR });
+    const firmado = JSON.stringify({ texto: JSON.stringify(await armadoSinCobro()), firma: "F" });
+    crear({ modo: EN_MANO, evento: COBRO, pasarDeModo: PASAR });
     elegirArchivo(firmado);
     await asentar();
     expect(existe("#ccp-pasar-modo")).toBe(false);
@@ -315,104 +281,68 @@ describe("los archivos con el primer cobro", () => {
     expect(bajadas.pop()).toBe(firmado);
   });
 
-  it("uno firmado al que se le elige un tamaño cambia y se activa", async () => {
-    const archivo = await armadoSinCobro();
-    crear({ modo: EN_MANO, evento: PRIMERO });
-    elegirArchivo(JSON.stringify({ texto: JSON.stringify(archivo), firma: "F" }));
-    await asentar();
-    clic("ccp-ir-3");
-    clic("ccp-aforo-150");
-    clic("ccp-ir-6");
-    expect(botones()).toEqual(["ccp-activar", "ccp-descargar"]);
-    expect(texto(".ccp-lineas")).toContain(palabra("es", "ccCambiaste"));
+  it("uno sin firma toma el tope de hoy, también si traía otro", async () => {
+    for (const aforo of [undefined, 150, 300]) {
+      // Uno de antes lo arma un sitio que vendía ese tamaño, y sus bases lo dicen.
+      const archivo = await armado(aforo === undefined ? null : { ...COBRO, personas: aforo });
+      if (aforo !== undefined) expect(archivo).toMatchObject({ aforo, bases: { es: expect.stringContaining(`${aforo} personas`) } });
+      crear({ modo: EN_MANO, evento: COBRO });
+      elegirArchivo(JSON.stringify(archivo));
+      await asentar();
+      clic("ccp-ir-6");
+      clic("ccp-descargar");
+      await asentar();
+      expect(JSON.parse(bajadas.pop() as string), String(aforo)).toMatchObject({ aforo: 250, bases: { es: expect.stringContaining("250 personas") } });
+      for (const c of montados) c.desmontar();
+      montados = [];
+      localStorage.clear();
+    }
   });
 
-  it("uno sin firma pide el tamaño antes de bajarlo", async () => {
-    const archivo = await armadoSinCobro();
-    crear({ modo: EN_MANO, evento: PRIMERO });
-    elegirArchivo(JSON.stringify(archivo));
-    await asentar();
-    clic("ccp-ir-6");
-    clic("ccp-descargar");
-    await asentar();
-    expect(bajadas).toEqual([]);
-    expect(q("#ccp-titulo").textContent).toBe(palabra("es", "ccPaso3"));
-    expect(texto(".ccp-lineas")).toContain("Elegí cuánta gente se anota.");
-  });
-
-  it("uno con tamaño lo conserva sin el selector a la vista, lo dice en el resumen y lo vuelve a escribir", async () => {
+  it("donde no se cobra, uno con tamaño lo conserva y lo dice en el resumen", async () => {
     const archivo = await armadoSinCobro(300);
     crear({ modo: EN_MANO });
     elegirArchivo(JSON.stringify(archivo));
     await asentar();
-    clic("ccp-ir-3");
-    expect(existe("#ccp-aforo")).toBe(false);
     clic("ccp-ir-6");
-    expect(texto(".ccp-resumen-modo")).toBe("Se anotan hasta 300 personas, sin cuenta. El premio se entrega en mano.");
+    expect(texto(".ccp-resumen-modo")).toBe("Hasta 300 personas, con tu QR en una pantalla. El premio se entrega en mano.");
     clic("ccp-descargar");
     await asentar();
     expect(JSON.parse(bajadas.pop() as string)).toMatchObject({ aforo: 300 });
   });
 
-  it("un formulario guardado con tamaño lo pierde al cargar en un modo sin selector", () => {
-    const primero = crear({ modo: EN_MANO, evento: PRIMERO });
+  it("un formulario guardado con otro tope toma el de hoy, y donde no se cobra lo pierde", () => {
+    crear({ modo: EN_MANO, evento: { ...COBRO, personas: 150 } });
     hastaElPaso3();
-    clic("ccp-aforo-150");
-    primero.desmontar();
+    for (const c of montados) c.desmontar();
     montados = [];
     expect(JSON.parse(localStorage.getItem("tinkazo.crear-campana.v1") ?? "{}")).toMatchObject({ aforo: 150 });
-    const sinSelectores: [string, Partial<DepsDelCreador>][] = [
-      ["premio en mano sin el cobro", { modo: EN_MANO }],
-      ["cuentas con el cobro", { modo: DE_CUENTAS, evento: PRIMERO }],
-      ["dólares con solo el primer cobro", { modo: CON_DOLARES, evento: PRIMERO }],
-    ];
-    for (const [nombre, sinSelector] of sinSelectores) {
-      const otro = crear(sinSelector);
-      expect(otro.formulario().aforo, nombre).toBeUndefined();
+    for (const [modo, evento, queda] of [[EN_MANO, COBRO, 250], [CON_DOLARES, COBRO, 250], [DE_CUENTAS, COBRO, undefined], [EN_MANO, null, undefined]] as const) {
+      const otro = crear({ modo, evento });
+      expect(otro.formulario().aforo, JSON.stringify(modo)).toBe(queda);
       otro.desmontar();
       montados = [];
     }
-    // Con el selector a la vista lo conserva.
-    expect(crear({ modo: EN_MANO, evento: PRIMERO }).formulario().aforo).toBe(150);
   });
 });
 
-describe("con el segundo cobro, la campaña de personas con dólares", () => {
-  it("elige el tamaño y el servicio suma la comisión y el evento: 9,40 con tres premios de 40 y el ejemplo de 7", () => {
-    crear({ modo: CON_DOLARES, evento: SEGUNDO });
+describe("con premios en dólares", () => {
+  it("dice lo de organizar, los envíos y el total, con el mismo precio para cualquier premio", () => {
+    crear({ modo: CON_DOLARES, evento: COBRO });
     hastaElPaso3();
-    expect(existe("#ccp-aforo")).toBe(true);
-    clic("ccp-aforo-150");
     delPaso3AlFinal();
-    expect(document.body.textContent).toContain("Servicio de Tinkazo: 9,40 dólares digitales");
+    expect(document.body.textContent).toContain("Organizar tu sorteo: 7 dólares digitales");
     expect(document.body.textContent).toContain("Envío de los premios: 1,50 dólares digitales");
-    expect(document.body.textContent).toContain("Total a poner: 130,90 dólares digitales");
-    expect(texto(".ccp-resumen-modo")).toBe(
-      "Se anotan hasta 150 personas, con Google. Después del sorteo le mandás el premio a cada persona que gana.",
-    );
+    expect(document.body.textContent).toContain("Total a poner: 128,50 dólares digitales");
+    expect(texto(".ccp-resumen-modo")).toContain("Después del sorteo le mandás el premio a cada persona que gana.");
     expect(botones()).toEqual(["ccp-activar", "ccp-descargar"]);
   });
 
-  it("con 300 el servicio suma el grande", () => {
-    crear({ modo: CON_DOLARES, evento: SEGUNDO });
+  it("una campaña de cuentas no lleva tope ni dice lo de antes de pagar", () => {
+    crear({ modo: DE_CUENTAS, evento: COBRO });
     hastaElPaso3();
-    clic("ccp-aforo-300");
     delPaso3AlFinal();
-    expect(document.body.textContent).toContain("Servicio de Tinkazo: 14,40 dólares digitales");
-  });
-
-  it("el premio en mano no pide tamaño: su cobro está apagado", () => {
-    crear({ modo: EN_MANO, evento: SEGUNDO });
-    hastaElPaso3();
-    expect(existe("#ccp-aforo")).toBe(false);
-    delPaso3AlFinal();
-    expect(botones()).toEqual(["ccp-mandar", "ccp-descargar"]);
-  });
-
-  it("una campaña de cuentas no pide tamaño", () => {
-    crear({ modo: DE_CUENTAS, evento: SEGUNDO });
-    hastaElPaso3();
-    expect(existe("#ccp-aforo")).toBe(false);
+    expect(texto("#ccp")).not.toMatch(/250 personas|factura/);
   });
 });
 
@@ -430,11 +360,10 @@ describe("lo que se paga, en la moneda de quien organiza (VITE_PRECIOS_LOCALES)"
   it("con el premio en mano, al lado del servicio", async () => {
     await conLoQueBaja();
     vi.stubEnv("VITE_PRECIOS_LOCALES", "1");
-    crear({ modo: EN_MANO, evento: PRIMERO });
+    crear({ modo: EN_MANO, evento: COBRO });
     hastaElPaso3();
-    clic("ccp-aforo-150");
     delPaso3AlFinal();
-    expect(document.body.textContent).toContain("Servicio de Tinkazo: 7 dólares digitales");
+    expect(document.body.textContent).toContain("Organizar tu sorteo: 7 dólares digitales");
     await vi.waitFor(() => expect(renglones()).toEqual(["unos Bs 84"]));
     expect(document.querySelectorAll(".tm-abrir")).toHaveLength(1);
   });
@@ -442,13 +371,12 @@ describe("lo que se paga, en la moneda de quien organiza (VITE_PRECIOS_LOCALES)"
   it("con premios en dólares, solo al lado del total", async () => {
     await conLoQueBaja();
     vi.stubEnv("VITE_PRECIOS_LOCALES", "1");
-    crear({ modo: CON_DOLARES, evento: SEGUNDO });
+    crear({ modo: CON_DOLARES, evento: COBRO });
     hastaElPaso3();
-    clic("ccp-aforo-150");
     delPaso3AlFinal();
-    expect(document.body.textContent).toContain("Total a poner: 130,90 dólares digitales");
-    // 130,90 por 12 son 1.570,80.
-    await vi.waitFor(() => expect(renglones()).toEqual(["unos Bs 1.600"]));
+    expect(document.body.textContent).toContain("Total a poner: 128,50 dólares digitales");
+    // 128,50 por 12 son 1.542.
+    await vi.waitFor(() => expect(renglones()).toEqual(["unos Bs 1.550"]));
   });
 
   it("apagado, los seis pasos son los de siempre", async () => {

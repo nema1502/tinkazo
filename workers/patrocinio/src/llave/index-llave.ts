@@ -17,6 +17,7 @@
  */
 import { type Config, type Env, leerConfig } from "../config";
 import type { Cupos, Sql } from "../cupos";
+import type { ComoQuedo } from "../empresa/a-la-sala";
 import { cors, json, origenPermitido } from "../http";
 import { registrador } from "../registrador";
 import type { Respuesta } from "../servicio";
@@ -117,6 +118,11 @@ export interface ContextoLlave {
    * 503 `apagado` en lugar de decir que no se atiende nada, así el sitio no lo recuerda como una respuesta.
    */
   compradoConFalla?: boolean;
+  /**
+   * Lo que cerrar la lista de un evento de empresa necesita del objeto: cómo preguntarle a la sala por ese evento (null si no contesta)
+   * y a quién avisarle que un sello entró. Sin esto (apagado, o sin su tabla), un pedido con `evento` contesta 503 `apagado` `config`.
+   */
+  empresa?: { preguntar(evento: string): Promise<ComoQuedo | null>; alEntrar(): void };
 }
 
 export type ManejadorLlave = (pedido: PedidoLlave, contexto: ContextoLlave) => Respuesta | Promise<Respuesta>;

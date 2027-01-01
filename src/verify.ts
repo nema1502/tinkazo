@@ -1189,6 +1189,7 @@ function ofrecerElVideo(proof: Proof, r: Revision, premio: string): void {
  * bandera: apagada, esta página no baja nada de eso.
  */
 function pintarPagos(r: Revision, premio: string): void {
+  if (import.meta.env.VITE_EMPRESA_PROPIA === "1" || import.meta.env.VITE_EMPRESA_PROPIA === "piloto") void import("./ui/empresa-que-cerro").then((m) => m.decirQueEmpresaCerro(r, $("v-hash"))).catch(() => undefined);
   if (!pagosActivos()) return;
   void import("./ui/pagos-comprobante").then((m) => m.mostrarPagosDelComprobante(r, premio)).catch(() => undefined);
 }

@@ -1,4 +1,5 @@
 import { claveDeCobrar, cuentaDelPremioActiva, salaDeCobrar } from "../campana/cuenta-del-premio";
+import { EMPRESA_PROPIA, tomarElCodigoDeSeguir } from "../campana/con-su-cuenta";
 import { cuentaConectada, hayCampanaActiva } from "../campana/en-curso";
 import { faseEnCurso, laSinTerminar, lasQueEsperan, plegarLasQueEsperan, volverALaSinTerminar } from "../campana/premios-aparte";
 import { cargaOpcional } from "../carga-opcional";
@@ -79,6 +80,8 @@ function depsReales(): DepsDelPremio {
  * dos casos caen acá. En Prueba no se activa: un aviso lleva a la campaña en el modo oficial (`campana-pendiente.ts`).
  */
 export function arrancar(): void {
+  // El código para seguir en otro aparato trae la clave de los nombres: sale de la dirección antes que nada.
+  if (EMPRESA_PROPIA) tomarElCodigoDeSeguir();
   const premio = new URLSearchParams(location.search).get("premio") === "1";
   let sesion: Storage | null = null;
   try {

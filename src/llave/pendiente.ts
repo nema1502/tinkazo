@@ -68,6 +68,7 @@ function valido(x: unknown): SelloPendiente | null {
     auth: o.auth as string,
     desde: o.desde as number,
     ...(typeof o.premio === "string" ? { premio: o.premio } : {}),
+    ...(typeof o.evento === "string" ? { evento: o.evento } : {}),
     ...(esMarca(o.dueno) ? { dueno: o.dueno } : {}),
   };
 }

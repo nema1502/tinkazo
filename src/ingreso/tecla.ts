@@ -202,9 +202,10 @@ function ahoraNoEnElAparato(red: string, persona: string): boolean {
  * es la misma ventana para la lista de una campaña, sin preparar este aparato: la llave no sella esas listas. `ofrecer-otra-forma` es
  * Sellar de otra forma, después de un sello que no salió (#792): la misma ventana, sin preparar lo que ya está preparado.
  * `abrir-cupon` es Tengo un cupón de la ventana Oficial o Prueba (`src/ui/momentos/ventana-modo.ts`): la caja del cupón, a nombre de
- * quien entró.
+ * quien entró. `preparar-empresa` es preparar este aparato para cerrar la lista de una empresa con su cuenta de Tinkazo: lo mismo, sin
+ * ofrecer la cuenta del proveedor.
  */
-type AccionDeLaPagina = Exclude<ToqueDelMomento, "sellar" | "nada"> | "abrir-de-siempre" | "ofrecer-proveedor" | "ofrecer-campana" | "ofrecer-otra-forma" | "abrir-cupon";
+type AccionDeLaPagina = Exclude<ToqueDelMomento, "sellar" | "nada"> | "abrir-de-siempre" | "ofrecer-proveedor" | "ofrecer-campana" | "ofrecer-otra-forma" | "abrir-cupon" | "preparar-empresa";
 const acciones: Partial<Record<AccionDeLaPagina, () => void>> = {};
 
 export function ponerAcciones(a: typeof acciones): void {
@@ -232,6 +233,8 @@ export interface DatosDeLaTecla {
   sinGrabar?: boolean;
   /** La lista es la de una campaña de empresa, que la llave no sella. */
   campana?: boolean;
+  /** La lista es la de una campaña que se cierra con la cuenta de Tinkazo de quien está adentro. */
+  deEmpresa?: boolean;
 }
 
 /** Si la sesión de la página es la del ingreso propio. */
@@ -256,6 +259,7 @@ export function estadoDe(d: DatosDeLaTecla): EstadoDelMomento {
     ganadores: d.ganadores,
     ...(d.sinGrabar ? { sinGrabar: true } : {}),
     ...(d.campana ? { campana: true } : {}),
+    ...(d.deEmpresa ? { deEmpresa: true } : {}),
   };
 }
 
@@ -474,7 +478,7 @@ export function tocarLaTecla(d: DatosDeLaTecla, idioma: "es" | "en" = "es"): boo
   if (toque === "nada" || toque === "releer") decirJuntoALaTecla("inRetomandoLinea", idioma);
   // Elegir tu cuenta para sellar (también la de una lista de campaña) abre su ventana, que dice antes con qué cuenta se sigue (#694). Si
   // otra cosa a la vista no la deja abrir, el toque abre esa cuenta como antes: nunca queda mudo.
-  const ofrecer = tecla === "proveedor" ? acciones["ofrecer-proveedor"] : tecla === "campana" ? acciones["ofrecer-campana"] : undefined;
+  const ofrecer = d.deEmpresa && tecla === "preparar" ? acciones["preparar-empresa"] : tecla === "proveedor" ? acciones["ofrecer-proveedor"] : tecla === "campana" ? acciones["ofrecer-campana"] : undefined;
   if (ofrecer) ofrecer();
   else if (toque !== "nada") acciones[toque]?.();
   // Retomando tu cuenta: el toque también vuelve a leer, por si la lectura quedó sin contestar.

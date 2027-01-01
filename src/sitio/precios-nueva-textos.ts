@@ -33,7 +33,7 @@ export const HOY = {
   eventoDeEmpresaPorUnAnio: false,
   /** Un premio espera siete días a que lo abran. */
   premioEsperaSieteDias: false,
-  /** Se devuelve lo que se pagó si no se usó y pasaron pocos días. Hoy, como dicen los términos, solo si falla algo nuestro. */
+  /** Se devuelve lo que se pagó si no se usó y pasaron pocos días. Hoy los términos lo dicen para un sorteo de empresa, y no para lo que compra tu gente. */
   devolucionPorDias: false,
   /** Quien entró con su cuenta de Tinkazo compra eventos. Hoy la ventana de sumar de esa cuenta ofrece solo el cupón. */
   compraConLaCuentaDeTinkazo: false,

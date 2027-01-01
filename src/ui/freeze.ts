@@ -20,6 +20,7 @@ import {
   sorteoPorArmar,
   type Game,
 } from "../state";
+import { campanaQueCierraConSuCuenta } from "../campana/con-su-cuenta";
 import { campanaDeLaLista, esListaDeCampana, hayCampanaActiva, listaCambiadaDeLaCampana } from "../campana/en-curso";
 import { esLineaDePersona } from "../campana/forma-persona";
 import { ponerPaso } from "../campana/puente";
@@ -1439,7 +1440,7 @@ function datosDeLaTecla(): DatosDeLaTecla {
     llave: hayLaLlaveDeQuienEsta(),
     ganadores: Math.min(ganadoresPedidos(), Math.max(1, parseNames().length)),
     sinGrabar: sinGrabar(),
-    campana: laListaEsDeUnaCampana(),
+    ...(laCampanaDeQuienEsta() === null ? { campana: laListaEsDeUnaCampana() } : { deEmpresa: true }),
   };
 }
 
@@ -1480,6 +1481,16 @@ function laTeclaPerdioLaLlave(): boolean {
   refreshFreezeLabel();
   decirJuntoALaTecla(lineaDeLaPerdida(btn), getLang() === "en" ? "en" : "es");
   return true;
+}
+
+/** La campaña de la lista de ahora, si la cierra quien está adentro con su cuenta de Tinkazo, o null. Nunca lanza. */
+function laCampanaDeQuienEsta(): ReturnType<typeof campanaQueCierraConSuCuenta> {
+  if (!(import.meta.env.VITE_EMPRESA_PROPIA === "1" || import.meta.env.VITE_EMPRESA_PROPIA === "piloto") || !hayCampanaActiva()) return null;
+  try {
+    return campanaQueCierraConSuCuenta(bytesToHex(listHash(parseNames())), currentSession()?.address ?? null);
+  } catch {
+    return null;
+  }
 }
 
 /** Con el ingreso propio: la lista de campaña que el sello reconoció aunque la tecla no la viera (la sala en otra pestaña). */
@@ -1534,7 +1545,7 @@ function sinCaminoPropio(opciones: OpcionesDeSellado): void {
     decirJuntoALaTecla(lineaDeLaPerdida(document.getElementById("btn-freeze")), en ? "en" : "es");
     return;
   }
-  lp.mostrarFallo("F3", { ...llaveDelSello.accionesSinLista($("btn-freeze")), sellar: () => void freeze(), otraForma: () => void freeze({ sinLlave: true } as OpcionesDeSellado) });
+  lp.mostrarFallo("F3", { ...llaveDelSello.accionesSinLista($("btn-freeze")), ...(laCampanaDeQuienEsta() === null ? {} : { soloLlave: true }), sellar: () => void freeze(), otraForma: () => void freeze({ sinLlave: true } as OpcionesDeSellado) });
 }
 
 /**
@@ -2130,7 +2141,8 @@ function paginaDelSello(): PaginaDelSello {
       anotarLosNombres(premioDeLaLlave, bytesToHex(listHash(parseNames())));
       return premioDeLaLlave;
     },
-    ganadores: (cuantos) => Math.min(ganadoresPedidos(), cuantos),
+    // Los de una campaña son sus premios, como en el otro camino del sello.
+    ganadores: (cuantos) => laCampanaDeQuienEsta()?.premios ?? Math.min(ganadoresPedidos(), cuantos),
     cerrarLista: (cerrada) => {
       cerrarLista(cerrada);
       // La lista se reabre solo cuando no quedó nada mandado sin saberse.
@@ -2573,7 +2585,9 @@ async function sellar(opciones: OpcionesDeSellado, alConfirmar?: () => void): Pr
     soltarLoPedido();
     // Una lista de campaña se sella con la cuenta del proveedor: la línea dice por qué, y la tecla pasa a Elegir tu cuenta para sellar
     // esta lista, también si la sala de la campaña se abrió en otra pestaña y esta no la vio.
-    if (esListaDeCampana(hash) && !(opciones as { sinLlave?: boolean }).sinLlave) {
+    const suya = laCampanaDeQuienEsta();
+    if (suya !== null && names.length < suya.premios) frenarLaCampana(suya.premios === 1 ? "cpoPocos" : "cpoPocosPremios", { n: String(suya.premios) });
+    else if (suya === null && esListaDeCampana(hash) && !(opciones as { sinLlave?: boolean }).sinLlave) {
       listaDeCampanaVista = hash;
       decirJuntoALaTecla("inCampanaCuenta", getLang() === "en" ? "en" : "es");
     }

@@ -12,7 +12,8 @@ import { hayEtiquetas, ponerEtiquetas } from "../equipos/etiquetas";
 import { getLang, t } from "../i18n";
 import { bytesToHex } from "../protocol/quicknet";
 import { listHash } from "../protocol/canonical";
-import { type RedDeCampana, leerOrganizadora, leerTodasLasAnotadas } from "../sala/campana-org";
+import { EMPRESA_PROPIA, esDeUnaPersona } from "../campana/con-su-cuenta";
+import { type RedDeCampana, leerOrg, leerOrganizadora, leerTodasLasAnotadas } from "../sala/campana-org";
 import { app, setPremiosEnShow } from "../state";
 import { network } from "../stellar/config";
 import { logoParaElSorteo } from "./campana-logo";
@@ -47,6 +48,16 @@ function fijarCantidadDeLaCampana(si: boolean): void {
   setPremiosEnShow(si ? () => app.frozen?.numWinners ?? 1 : 1);
 }
 
+/** De quién recuerda esta compu que es esa sala, o null. */
+function cuentaDeLaSala(id: string): string | null {
+  try {
+    const m = leerOrg(localStorage, Date.now(), network.name, currentSession()?.address ?? null);
+    return m?.sala.id === id ? (m.cuenta ?? null) : null;
+  } catch {
+    return null;
+  }
+}
+
 export function depsDelPasoReales(): DepsDelPaso {
   return {
     ahora: () => Date.now(),
@@ -59,6 +70,9 @@ export function depsDelPasoReales(): DepsDelPaso {
     },
     organizadora: async (s) => {
       const r = await leerOrganizadora(s);
+      // La campaña no nombra a nadie y esta compu recuerda que es de una persona de Tinkazo: la cierra ella, con su huella.
+      const suya = EMPRESA_PROPIA && r === null ? cuentaDeLaSala(s.id) : null;
+      if (esDeUnaPersona(suya)) return { cuenta: suya };
       return r === null || (typeof r === "string" && r.startsWith("G") && r.length === 56) ? { cuenta: r } : null;
     },
     cuenta: () => currentSession()?.address ?? null,

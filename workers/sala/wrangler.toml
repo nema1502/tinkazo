@@ -110,38 +110,30 @@ TUS_CAMPANAS = "1"
 CORREO_TOMA = "1"
 
 # La activación al pagar (POST /v1/activar, ver README.md): la sala firma sola el archivo de una campaña cuando comprueba en la red
-# que la comisión del evento se pagó desde la cuenta de Google de quien organiza. Solo con "1" está prendida.
+# que el evento se pagó desde la cuenta de Google de quien organiza. Solo con "1" está prendida.
 ACTIVAR_AL_PAGAR = "1"
-# Lo que se cobra: los mismos números que el sitio (VITE_COMISION_PB, VITE_COMISION_MINIMO, VITE_RETIRO_COSTO, VITE_PREMIO_COSTO). COSTO_RETIRO es
-# también lo más que puede llevar de costo el pago de un premio, salvo que sea, exacto, COSTO_PREMIO: con otro número la sala no lo
-# aparta. COSTO_PREMIO es lo que hay que tener para mandar cada premio, y vacío es lo mismo que el retiro. COSTO_RETIRO_ANTES es el que había antes de un cambio: con valor, un
+# Lo que paga una empresa por su sorteo, siempre lo mismo, con premio en mano o en dólares, y hasta cuántas personas se anotan: los mismos
+# números que el sitio (VITE_EVENTO_EMPRESA_PRECIO y VITE_EVENTO_EMPRESA_PERSONAS). Van juntas: con una vacía o mal escrita la sala no activa
+# nada. El precio es de al menos el costo del retiro más 1, con punto y hasta dos decimales.
+EVENTO_EMPRESA_PRECIO = "6.99"
+EVENTO_EMPRESA_PERSONAS = "250"
+# COSTO_RETIRO es el costo del retiro por el que viaja ese pago (VITE_RETIRO_COSTO), y también lo más que puede llevar de costo el pago de un
+# premio, salvo que sea, exacto, COSTO_PREMIO: con otro número la sala no lo aparta. COSTO_PREMIO es lo que cuesta mandar cada premio
+# (VITE_PREMIO_COSTO), aparte del premio, y vacío es lo mismo que el retiro. COSTO_RETIRO_ANTES es el que había antes de un cambio: con valor, un
 # evento que se pagó con él también abre. Es el mismo número que en el portero, y se vacía acá antes que allá (docs/operacion.md, Cambiar
 # un costo).
-COMISION_PB = "200"
-COMISION_MINIMO = "1.50"
 COSTO_RETIRO = "0.50"
-COSTO_PREMIO = ""
-COSTO_RETIRO_ANTES = ""
-# La cuenta que recibe la comisión: la misma de VITE_COMISION_CUENTA del sitio, que ya es pública en sus páginas. Vacía, la
+COSTO_PREMIO = "1.99"
+COSTO_RETIRO_ANTES = "0.50"
+# La cuenta que recibe ese pago: la misma de VITE_COMISION_CUENTA del sitio, que ya es pública en sus páginas. Vacía, la
 # activación queda apagada (503 apagada): nunca mira pagos a una cuenta que no es la que cobra. Escribirla no prende nada por
 # sí sola: sin los secretos CAMPANAS_LLAVE_AUTO y SALA_SECRETO la ruta sigue en 503 sin-llave.
 COMISION_CUENTA = "GDJFIZCMUKQM3GHSIJXZ5CR7S2HRJB5GO5NUA2I55HVUV54FW32M2HYM"
 # El portero de la red principal: la sala le pide que dé acceso a quien organiza antes de firmar.
 PORTERO_URL = "https://pm.tinkazo.app"
-# El costo del evento de una campaña de personas (ver README.md): viaja en el mismo pago que la comisión, a la misma cuenta. Los
-# dos interruptores nacen en "0" en el código y los precios vacíos, y así cada campaña se activa como siempre. Solo con "1" prende
-# cada uno, y solo con los dos precios bien escritos (dólares digitales con punto y hasta dos decimales, cada uno de al menos el
-# costo del retiro más 1, y el grande no menor que el chico). Son los mismos números que el sitio (VITE_EVENTO_*).
-# EVENTO_AL_PAGAR: la campaña de personas con premio en mano se activa sola al pagar el evento. Prendido desde el 13 de diciembre
-# de 2026. El sitio lo ofrece recién con VITE_EVENTO_AL_PAGAR, después del ensayo de 3 dólares (docs/operacion.md, El cobro del
-# evento): mientras tanto el panel no toma ese borrador.
-EVENTO_AL_PAGAR = "1"
-# EVENTO_CON_DOLARES: la campaña de personas con premios en dólares paga también el evento. Sigue en "0": el segundo cobro va en
-# su propia ventana, primero el sitio y después la sala.
-EVENTO_CON_DOLARES = "0"
-# Lo que cuesta el evento de hasta 150 personas y el de hasta 300: 3 y 5 dólares digitales, los precios aprobados el 30 de
-# noviembre de 2026.
-EVENTO_PRECIO_CHICO = "3"
-EVENTO_PRECIO_GRANDE = "5"
+# La empresa que entra con su cuenta de Tinkazo en lugar de la del proveedor, solo con premio en mano: la sala le pregunta al portero quién
+# es y si puede abrir ese evento, y el portero le trae el sello. Solo "1" lo prende, después del portero. Nunca se vuelve a "0" con una de
+# esas campañas abierta: no se podría cerrar. Para cortar está el ajuste empresa_propia_pausa del portero (docs/operacion.md).
+EMPRESA_PROPIA = "0"
 # Secretos (se cargan con `npx wrangler@4.160.0 secret put`, nunca en este archivo): CAMPANAS_LLAVE_AUTO (la llave privada Ed25519
 # de la activación automática, 32 bytes en hexadecimal), SALA_SECRETO (el mismo que el portero) y POLLAR_SECRETO.

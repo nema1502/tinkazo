@@ -26,7 +26,7 @@ El sitio abre en el modo **Oficial**, que sella en la red principal de Stellar, 
 | Comprobar un sorteo | El enlace rehace el sorteo en el navegador. Verde quiere decir que el contrato confirma la lista. Amarillo, que hay algo para mirar, por ejemplo que el sorteo no quedó en Stellar. Rojo, que algo no coincide, y dice qué |
 | Comprobar un evento entero | Un solo enlace junta sus sorteos en una página y dice si falta alguno. [Cómo funciona](evento.md) |
 | Enlaces con nombre | Una noche en vivo o la página de un evento pueden tener una dirección corta, `tinkazo.app/<nombre>`. La dirección dura 30 días desde la última visita, y [algunas copias quedan más tiempo](privacidad.md#en-nuestros-servicios). Un nombre fácil se adivina: para una lista que no puede ver cualquiera, va el QR o el enlace entero |
-| Campañas de empresa | Para una empresa que quiere regalar premios en dólares digitales (USDC). La gente se anota desde el celular con Google, la lista se sella como cualquier otra y la empresa paga el costo del servicio antes de abrir la inscripción |
+| Campañas de empresa | Para una empresa que sortea con su marca, con un premio que entrega en mano o en dólares digitales (USDC). La gente se anota desde el celular con Google, la lista se sella como cualquier otra y la empresa paga un precio fijo antes de abrir la inscripción. Mandar cada premio en dólares cuesta aparte |
 | Pagar un premio | Cuando quien ganó tiene una cuenta de Stellar, quien organiza le paga desde la suya, y el resultado muestra si se pagó. [Cómo funcionan los premios](premios.md) |
 | Guía para organizar | [Una página para meetups](https://tinkazo.app/sorteo-para-meetup.html), con tarjetas para imprimir y dejar en las mesas |
 

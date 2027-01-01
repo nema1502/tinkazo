@@ -18,7 +18,7 @@ import {
   type OrigenDelArchivo,
   type PasoDelFormulario,
 } from "./estado";
-import { fechaYHoraDe, instantesDe, revisarHoras } from "./horas";
+import { fechaYHoraDe, hoyNoAlcanza, instantesDe, revisarHoras, sumarDias } from "./horas";
 import { revisarEnlace, type MotivoDeEnlace, type ResultadoDeEnlace, type TipoDeRed } from "./redes";
 
 /** Lo que falta o está mal, con el paso al que lleva y, si hay, el control que lo tiene. */
@@ -148,6 +148,7 @@ function faltasDelPaso4(f: FormularioDeCampana): Falta[] {
 const CLAVE_DE_HORA = {
   "falta-dia": "ccFaltaDia",
   "falta-hora": "ccFaltaHora",
+  "hoy-no-alcanza": "ccHoyNoAlcanza",
   "abre-pasada": "ccCorregiAbre",
   "cierra-antes": "ccCorregiCierra",
   "cierra-lejos": "ccCierraLejos",
@@ -155,21 +156,16 @@ const CLAVE_DE_HORA = {
   "sorteo-lejos": "ccSorteoLejos",
 } as const;
 
-/** Los tamaños que se eligen con los botones del paso 3. */
-const TAMANOS_ELEGIBLES: readonly number[] = [150, 300];
-
 /**
- * Lo que falta en un paso. `automaticas` son las bases de ahora, para saber si las escritas quedaron desfasadas. Con `pideAforo`
- * (una campaña que paga el evento y todavía no está firmada), el paso 3 pide además elegir cuánta gente se anota. Sin él, las
- * faltas de siempre. Con `maximoDeGanan`, el paso 2 pide además no pasarse de esa cantidad de personas que ganan: lo usa el
- * armador en una campaña de personas con dólares, cuyo tope es 8 porque cada premio es un envío aparte.
+ * Lo que falta en un paso. `automaticas` son las bases de ahora, para saber si las escritas quedaron desfasadas. Con
+ * `maximoDeGanan`, el paso 2 pide además no pasarse de esa cantidad de personas que ganan: lo usa el armador en una campaña de personas
+ * con dólares, cuyo tope es 8 porque cada premio es un envío aparte.
  */
 export function faltasDelPaso(
   f: FormularioDeCampana,
   paso: NumeroDePaso,
   ahora: number,
   automaticas: Bilingue,
-  pideAforo = false,
   maximoDeGanan?: number,
 ): Falta[] {
   if (paso === 1) return f.nombre.trim() === "" ? [{ paso, clave: "ccFaltaNombre", donde: "ccp-nombre" }] : [];
@@ -186,7 +182,6 @@ export function faltasDelPaso(
     const hora = revisarHoras(f, ahora);
     if (hora) faltas.push({ paso, clave: CLAVE_DE_HORA[hora.problema], donde: hora.donde });
     if (f.lugar.trim() === "") faltas.push({ paso, clave: "ccFaltaLugar", donde: "ccp-lugar" });
-    if (pideAforo && !TAMANOS_ELEGIBLES.includes(f.aforo ?? 0)) faltas.push({ paso, clave: "ccFaltaTamano", donde: "ccp-aforo" });
     return faltas;
   }
   if (paso === 4) return faltasDelPaso4(f);
@@ -199,9 +194,9 @@ export function faltasDelPaso(
   return [];
 }
 
-/** Lo que falta en todos los pasos, en orden. `pideAforo` y `maximoDeGanan` como en `faltasDelPaso`. */
-export function faltas(f: FormularioDeCampana, ahora: number, automaticas: Bilingue, pideAforo = false, maximoDeGanan?: number): Falta[] {
-  return ([1, 2, 3, 4, 5] as const).flatMap((paso) => faltasDelPaso(f, paso, ahora, automaticas, pideAforo, maximoDeGanan));
+/** Lo que falta en todos los pasos, en orden. `maximoDeGanan` como en `faltasDelPaso`. */
+export function faltas(f: FormularioDeCampana, ahora: number, automaticas: Bilingue, maximoDeGanan?: number): Falta[] {
+  return ([1, 2, 3, 4, 5] as const).flatMap((paso) => faltasDelPaso(f, paso, ahora, automaticas, maximoDeGanan));
 }
 
 /** El pedido tal como viaja en el archivo. Uno que venía en el archivo abierto y no se tocó sale con su dirección y su texto. */
@@ -291,7 +286,9 @@ export function campanaParaLaVista(
 ): { campana: Record<string, unknown>; muestras: MuestrasDeLaVista } {
   const nombre = f.nombre.trim();
   const lugar = f.lugar.trim();
-  const horasBien = revisarHoras(f, o.ahora) === null ? instantesDe(f) : null;
+  // Si hoy ya no alcanza, las horas escritas valen para mañana, que es lo que se ofrece: la vista dice las mismas que los campos.
+  const conDia = hoyNoAlcanza(f, o.ahora) ? { ...f, fecha: sumarDias(f.fecha, 1) } : f;
+  const horasBien = revisarHoras(conDia, o.ahora) === null ? instantesDe(conDia) : null;
   const abreMs = horasBien?.abreMs ?? o.ahora - 3_600_000;
   const cierraMs = horasBien?.cierraMs ?? o.ahora + 3 * 3_600_000;
   const sorteoMs = horasBien?.sorteoMs ?? o.ahora + 4 * 3_600_000;

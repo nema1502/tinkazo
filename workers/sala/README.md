@@ -138,7 +138,7 @@ con los bits sobrantes del final distintos de cero no es canónica y no verifica
 | `POST /v1/sala/<id>/campana/cuenta` | JSON `{"llave","cuenta"?}`: quien ganó una campaña de personas deja la cuenta donde recibe su premio, con la llave de su celular, y la cambia mientras el premio esté libre. Sin `cuenta` solo mira. `200` con su premio (`cuenta`, `dejada`, `letras`, `estado` y `destino`, los que haya) y `d`, su nombre cifrado. Donde el código abre el premio y nadie lo escribió, suma `codigo` y `empresa`. Con su premio apartado o mandado, salvo que vaya a esa misma cuenta, `409 {"error":"en-camino"}`. Con más de 3 cambios en un minuto o de 10 en una hora, `429 {"error":"muchos-cambios"}` con `Retry-After`, y vale la última guardada. Si quien organiza la descarta, se cuenta de nuevo desde cero. Con `{"sesion","cuenta"?,"celular"?}` va sin la llave: la sala le pregunta al proveedor de cuentas qué correo comprobado tiene esa sesión y, si es el de quien se anotó y ganó, guarda la cuenta. Con otro correo no guarda nada y contesta `409 {"error":"otro-correo"}`, con `"con"`, el correo tapado, solo si `celular` es la llave del que ganó. Con una sesión sin ningún correo comprobado, `409 {"error":"sin-correo"}`. Con el pago ya apartado o mandado, y la llave o el correo de quien ganó, contesta cómo va, también a quien entró con otra cuenta. Si salió, la red lo mostró y la sala ya borró a qué cuenta fue, suma `"salio": true`. El sitio suma `?con=sesion` a la dirección: dice que entiende estas respuestas, y a una página de antes, que no lo suma, la llave sola le contesta `400 no-gano` al querer dejar una cuenta. Donde no se sabe de quién es el premio, `409 {"error":"sin-dueno"}`, antes de mirar la sesión. Donde sí se sabe, la llave sola mira y ya no deja una cuenta (`otro-correo`). Antes del sorteo, `409 {"error":"fase"}`. Sin haber ganado, `400 {"error":"no-gano"}`. Atiende solo con la variable `CUENTA_DEL_PREMIO` en `"1"`: si no, `503 {"error":"apagada"}`. Se borra con la sala | Desde el sitio. Hasta 200 bytes. Nunca se recuerda (`no-store`) |
 | `POST /v1/mis-premios` | JSON `{"google"}`, `{"pase"}` o `{"sesion"}`: los premios que esperan a esa persona, `200 {"premios":[{"sala","empresa","hasta","falta"?}],"pase"?}`, sin la clave del evento. `falta` en `codigo`: ya dejó su cuenta y nadie escribió su código. Uno que ya no espera nada de esa persona no viene. La sala comprueba el token de Google, o le pregunta al proveedor de cuentas qué correo comprobado tiene la sesión. Con el token de Google suma `pase`: el navegador lo guarda y con él vuelve a preguntar lo mismo cuando la persona abre la página con su sesión puesta. Vale 30 días, no dice de quién es y no sirve para nada más (`src/pase-de-la-persona.ts`). Vencido o sin su forma, `401 {"error":"sesion"}`. Un correo escrito es `400 forma`. Con `PREMIO_DE_LA_PERSONA` apagada sigue contestando mientras algún premio espere a su persona, y dice solo los de las salas que ya pasaron sus 24 horas. Sin ninguno, `503 {"error":"apagada"}` | Desde el sitio. Nunca se recuerda (`no-store`) |
 | `POST /v1/sala/<id>/campana/alta` | Sesión, datos cifrados, llave y pase. `201`, o `200` si ya estaba. Si ya estaba y la lista todavía acepta altas, el nombre cifrado de su fila pasa al nuevo (con la clave de la compu nueva) y sube su versión | Desde el sitio. Hasta 6.000 bytes |
-| `POST /v1/sala/<id>/campana/yo` | `{"cuenta","llave"}`: fase, total, cierre y si ese celular está anotado. Con la lista sellada o sorteada suma `"sorteo"` y `"ronda"`, como el estado | Solo lectura. Hasta 300 bytes. Con `"c": true` y la marca prendida (ver abajo) deja de ser lectura y pide un origen del sitio |
+| `POST /v1/sala/<id>/campana/yo` | `{"cuenta","llave"}`: fase, total, cierre y si ese celular está anotado. Con la lista sellada o sorteada suma `"sorteo"` y `"ronda"`, como el estado, y `"volvio": true` si a esa persona la dejaron volver y todavía no se anotó de nuevo. Con la lista ya cerrada suma además `quitada`, y en una campaña de cuentas va solo `quitada` | No cambia la lista. Hasta 300 bytes. Con `"c": true` y la marca prendida (ver abajo) deja de ser lectura y pide un origen del sitio |
 
 El permiso del evento se da en dos tiempos en el objeto de cupos: se reserva antes de crear la sala y se confirma, con el id de
 la sala, recién cuando quedó creada. Si la creación falla (`503 {"error":"ocupado"}`, un corte), la reserva se suelta y el mismo
@@ -217,7 +217,23 @@ las vías ni en las activaciones del día. El nombre de quien se quitó sigue ci
 y la sala lo borra al dejarla volver y al sellar la lista. Vive en una tabla que se suma (`campana_quitadas_nombres`) y que se crea
 sola la primera vez que hace falta, también en una sala creada antes. Con la lista llena no la deja volver: seguiría sin poder
 anotarse. Que una persona ya había entrado se recuerda en una clave de la tabla `sala` con su huella (`vuelta:<huella>`), así que un
-alta solo suma una lectura.
+alta solo suma unas lecturas por clave.
+
+Sus celulares se enteran de que volvió. Cada uno recuerda que ella está en la lista, y sin un aviso lo seguiría diciendo: la persona se
+queda tranquila y el sorteo se hace sin ella. Al dejarla volver, la sala anota la huella de la llave de cada celular donde se había
+anotado (`campana_vueltas`, que nace con la primera vuelta), y `campana/yo` les contesta `"volvio": true` hasta que se anota de nuevo desde
+cualquiera. Ahí los demás vuelven a decir que está, salvo el que mientras tanto usó otra persona. Una página que ya estaba abierta al
+publicar esto no conoce `volvio`: la primera respuesta lleva además `quitada`, y la siguiente no, que es lo que esa página entiende como
+salir y poder anotarse de nuevo. Con la lista cerrada, o pasada su hora, ya no se puede anotar: la respuesta lleva siempre `quitada`, así
+ninguna página le dice que está en la lista. El celular que después usó otra persona no se anota: dice lo de ella, esté o haya salido.
+
+**Los celulares de una persona.** En una campaña de personas, cuando alguien entra con la misma cuenta de Google en otro celular la fila
+pasa a la llave del nuevo, y la del anterior queda anotada en `campana_dejados`, que nace con el primero que hace falta, también en una
+sala creada antes. Los dos se enteran por `campana/yo` de si está en la lista, si salió de ella y si ganó. El que dejó atrás pudo ser
+prestado o haberse perdido: no recibe `puesto`, `codigo` ni `visto`, en `campana/cuenta` es uno que no ganó, y su personaje solo lo lee
+con la lista cerrada. Para tener todo eso hay que volver a entrar ahí con Google: con la lista abierta la fila vuelve a ese celular, y
+cerrada queda en `campana_llaves`, donde la sala tiene la regla de los 7 días. Si en ese celular se anota otra persona, pasa a ser el de
+ella. El que ya habían usado dos personas no se ata a ninguna.
 
 Avisar exige la fase `sorteada` y una cuenta que figure entre las ganadoras. En otro caso contesta
 `400 {"error":"no-gano"}`. Repetir el aviso contesta `204` y conserva una sola marca por cuenta.
@@ -338,7 +354,8 @@ llamar a nadie si vale la pena verificar:
   proveedor de cuentas, y si no es de nadie de la lista la sala contesta `409 cerrada`. Un token que no sirve sigue dando
   `401 sesion`: ahí no hay ninguna cuenta que averiguar, y quien vuelve con un token vencido lee que entre de nuevo.
 
-`POST /v1/sala/<id>/campana/yo` no exige origen porque no escribe nada. Con la cuenta y la llave correctas devuelve
+`POST /v1/sala/<id>/campana/yo` no exige origen: no cambia nada de la lista, y lo único que anota es qué le contestó a una página de antes
+cuando la persona volvió (`volver.ts`). Con la cuenta y la llave correctas devuelve
 `anotada: true`; con otra llave devuelve lo público y `anotada: false`. Nunca devuelve el número de anotación.
 Si quitaron a esa persona, su propia llave le permite ver `quitada` con el motivo. Con la fase `sorteada`, quien ganó
 recibe `gano: true` y su `puesto` desde cero, y otra cuenta anotada recibe `gano: false`. Después del aviso recibe
@@ -416,9 +433,8 @@ La activación al pagar firma las campañas de personas con premios en dólares,
 ruta `POST /v1/activar`, con el mismo costo del servicio que pagaba una campaña de cuentas (que desde el 30 de noviembre de 2026
 ya no se activa sola: ver el paso 4a de Activar una campaña al pagar). Con las personas apagadas contesta
 `503 personas-apagadas` antes de mirar la sesión o la red, así nadie gasta un tope ni paga por una campaña que la sala después no
-puede crear. Con `EVENTO_AL_PAGAR` apagada, que es como nace en el código, el premio en mano no se activa solo: un texto con `premio_en_mano`
-da `400 forma` con el campo `premio_en_mano` y esas campañas las firma Tinkazo a mano. Con ella prendida se activa solo al pagar el
-evento de su tamaño (El costo del evento, en Activar una campaña al pagar). En una campaña de personas con
+puede crear. La de premio en mano se activa igual, por el mismo precio (Lo que cuesta un evento, en
+Activar una campaña al pagar). En una campaña de personas con
 premios en dólares nadie recibe una cuenta al anotarse: después del sorteo quien organiza le manda el premio a cada persona que
 gana, desde su cuenta, a la que esa persona dejó en su fila. Por eso llevan hasta 8 premios, y desde el 28 de noviembre de 2026
 ninguno puede ser menor a 1 dólar digital, lo menos que llega con un envío. La activación exige además en la cuenta el costo de
@@ -435,8 +451,8 @@ mandar cada uno (los pasos 2 y 6 de Activar una campaña al pagar).
   `"identidad": "persona"` y con todos los `premios` en `"0"`:
   sin la identidad de persona da `400 forma` con el campo `premio_en_mano`, y con algún monto distinto de `"0"` da `400 forma` con
   el campo `premios`. La sala no guarda ni usa el texto: solo lo deja pasar. Una campaña de personas con montos y sin
-  `premio_en_mano` se sigue aceptando al leerla: es la de premios en dólares. Con `EVENTO_AL_PAGAR` apagada, la activación al
-  pagar no acepta `premio_en_mano`.
+  `premio_en_mano` se sigue aceptando al leerla: es la de premios en dólares. La activación al pagar acepta las dos, por el
+  mismo precio.
 
 - **El tamaño.** El texto firmado de una campaña de personas puede traer `"aforo"`: hasta cuántas personas se anotan, un entero
   de 2 a 300. Con otra cosa, o en una campaña sin `"identidad": "persona"`, da `400 forma` con el campo `aforo`, también al crear
@@ -473,7 +489,7 @@ mandar cada uno (los pasos 2 y 6 de Activar una campaña al pagar).
   del celular para guardar el perfil de la persona (más abajo): solo cuenta el booleano `true`, cualquier otro valor se ignora sin
   dar error y la respuesta es la misma con él o sin él.
 - **Una entrada por persona.** La misma cuenta de Google no se anota dos veces en la misma campaña, tampoco desde otro celular:
-  la sala la reconoce por su línea, el celular nuevo pasa a ser el suyo y recibe `ya`.
+  la sala la reconoce por su línea, el celular nuevo recibe `ya` y el de antes sigue diciendo si está y si ganó.
 - **Lo que se sella.** En la fila de la lista va la línea de la persona (`linea-persona.ts`, ver `docs/premios.md`) en la misma
   columna donde una campaña de cuentas guarda su cuenta. La lista sale igual que siempre: sin repetidas, ordenada como texto,
   una línea por fila. Quitar a alguien, cerrar, sellar, sortear y el resultado andan igual, y el resultado nombra a quienes
@@ -685,8 +701,8 @@ Las pruebas: `workers/sala/src/perfiles.test.ts` (el interruptor, la limpieza y 
 ### Activar una campaña al pagar (`POST /v1/activar`)
 
 Hasta ahora una campaña solo nacía si Tinkazo firmaba su archivo a mano con la llave de siempre. La activación al pagar deja que
-cualquier cuenta de Google arme la suya: la sala firma **sola**, con una segunda llave (automática), cuando comprueba en la red que la
-comisión del evento se pagó desde la cuenta de quien organiza. La llave de siempre sigue valiendo igual, y `POST /v1/campana`
+cualquier cuenta de Google arme la suya: la sala firma **sola**, con una segunda llave (automática), cuando comprueba en la red que el
+evento se pagó desde la cuenta de quien organiza. La llave de siempre sigue valiendo igual, y `POST /v1/campana`
 acepta lo que firme cualquiera de las dos (la pública de la segunda se deriva en el momento del secreto: no se escribe en el código).
 
 Pedido, desde un origen permitido, JSON de hasta 24.000 bytes con `Content-Length`:
@@ -699,7 +715,7 @@ pedido da la misma firma.
 
 El orden va de lo más barato a lo más caro y nada se firma con la duda:
 
-1. Apagada (`503 apagada`) si `ACTIVAR_AL_PAGAR` no es `"1"` o si la comisión está mal escrita; sin llave (`503 sin-llave`) si falta
+1. Apagada (`503 apagada`) si `ACTIVAR_AL_PAGAR` no es `"1"` o si el precio está mal escrito; sin llave (`503 sin-llave`) si falta
    `CAMPANAS_LLAVE_AUTO` (o está mal escrita) o `SALA_SECRETO`.
 2. El texto, con el mismo lector que usa la sala al crear (`leerTextoDeCampana`), y además: red principal (`400 red` si no),
    entrada `google`, estado `abierta`, `anotadas` en 0, `contrato`, `promo` y `comprobante` en `null`, `organizadora` escrita, de 1 a
@@ -711,10 +727,9 @@ El orden va de lo más barato a lo más caro y nada se firma con la duda:
    premio es un envío desde la cuenta de quien organiza, y el servicio de comisiones acepta 10 por cuenta y por día contando el
    pago del costo del servicio. Desde el 28 de noviembre de 2026, además, ninguno de esos premios puede ser menor a 1 dólar
    digital, lo menos que llega con un envío (`PREMIO_MINIMO_CON_ENVIO`, en `activar.ts`): con uno así, `400 forma` con el campo
-   `premios`. Es un piso propio, que no baja si algún día baja el de todas las campañas. Con `premio_en_mano` y
-   `EVENTO_AL_PAGAR` apagada, que es como nace en el código, `400 forma` con el campo `premio_en_mano`. Con el cobro del evento prendido para
-   su modo (El costo del evento, más abajo), una campaña de personas sin `aforo`, o con uno que no es 150 ni 300, da `400 forma` con
-   el campo `aforo`. El premio en mano que paga el evento lleva de 1 a 10 premios, todos en `"0"`, y los topes de 8 premios y de 1
+   `premios`. Es un piso propio, que no baja si algún día baja el de todas las campañas. Una campaña
+   de personas sin `aforo`, o con uno mayor que `EVENTO_EMPRESA_PERSONAS`, da `400 forma` con el campo `aforo`, salvo que se haya
+   pagado con el precio de antes (Lo que cuesta un evento, más abajo). El premio en mano lleva de 1 a 10 premios, todos en `"0"`, y los topes de 8 premios y de 1
    dólar no le tocan.
 2b. Las personas prendidas: si el texto es de una campaña de personas y la sala no tiene `DIFERIDA` en `"1"` y su
    `GOOGLE_CLIENT_ID`, `503 {"error":"personas-apagadas"}`, antes de los topes, de la sesión y de la red. Una campaña de cuentas
@@ -753,7 +768,7 @@ El orden va de lo más barato a lo más caro y nada se firma con la duda:
    campañas se activan y el aviso `corte-cuentas-descartado` es solo informativo. La tabla `activar_corte` conserva el dato
    histórico y la activación no lo lee.
 
-   Un pago que no abre se devuelve entero a la cuenta que pagó, como en El cobro del evento de `docs/operacion.md`, o la campaña
+   Un pago que no abre se devuelve entero a la cuenta que pagó, como en El precio fijo de una empresa de `docs/operacion.md`, o la campaña
    se firma a mano con la llave de siempre. Si la nota es anterior a la columna `cuentas` y no hay texto en `campanas_de_cuenta`,
    `formaDeLaNota` devuelve null y la sala contesta `409`: ese caso va a mano, con la misma devolución o la misma firma.
 
@@ -787,15 +802,14 @@ El orden va de lo más barato a lo más caro y nada se firma con la duda:
    cuenta una sola vez. Si no alcanzan, no se pudieron leer o no vinieron, la historia de la cuenta de la sesión, que trae lo que
    esa cuenta mandó y también lo que recibió. En los dos casos cuentan los pagos de USDC de Circle a
    `COMISION_CUENTA`, exitosos, de una transacción con nota `id` igual a la nota del evento (`notaDeLaComision`), que salgan de
-   la cuenta de la sesión y de los últimos 30 días. Se suman. Pagada cuando la suma llega a la comisión menos el costo del retiro
-   (`umbralPagado`). Una campaña que paga el evento suma su precio a la comisión, en el mismo pago y con la misma nota, y con
-   premio en mano el evento es todo el servicio (`servicioDeLaCampana`). De la historia mira hasta 3 páginas de 200. Si Horizon no contesta o
+   la cuenta de la sesión y de los últimos 30 días. Se suman. Pagada cuando la suma llega al precio del evento menos el costo del
+   retiro (`umbralPagado`), o a lo que costaba con el precio de antes, contando solo los pagos de entonces. De la historia mira hasta 3 páginas de 200. Si Horizon no contesta o
    quedan páginas sin mirar antes de llegar al umbral, `502 red` y no firma. Sin pagar,
    `402 {"error":"no-pagada","falta","nota"}`, con `falta` en stroops (lo que falta para el umbral).
 6. Los fondos: el saldo de USDC de Circle de la cuenta tiene que ser al menos el total de los premios, si no
    `402 {"error":"sin-fondos","falta"}`. En una campaña de personas tiene que ser el total de los premios más el costo de mandar uno
    (`COSTO_PREMIO` o, vacía, `COSTO_RETIRO`, y el menor entre ese y `COSTO_RETIRO_ANTES` si está escrita) por cada premio: quien organiza pone el costo de mandar cada uno, y así a quien gana le llega el premio
-   entero. Con dos premios de 50 y el costo en 0,50 son 101, y `falta` es lo que falta para llegar a eso. Con premio en mano no
+   entero. Con dos premios de 50 y el costo en 1,99 son 103,98, y `falta` es lo que falta para llegar a eso. Con premio en mano no
    hay premios que mandar y el saldo no se mira.
 7. La nota: la primera activación pagada se queda con la nota de su evento por 31 días, y guarda si era de cuentas o de personas
    (no cambia después). Otro evento con la misma nota (dos nombres con la misma huella) no se activa con ese pago:
@@ -836,43 +850,33 @@ Las cuentas, los montos, el emisor y la nota se calculan con las funciones puras
 `src/stellar/comision-config.ts`, `src/stellar/retiro-config.ts`), importadas con ruta relativa y no copiadas: el panel y la sala
 dan siempre el mismo monto y la misma nota.
 
-Variables en `wrangler.toml`: `ACTIVAR_AL_PAGAR = "1"`, `COMISION_PB = "200"`, `COMISION_MINIMO = "1.50"`, `COSTO_RETIRO = "0.50"`,
-`COSTO_PREMIO = ""` y `COSTO_RETIRO_ANTES = ""` (vacías, un solo costo. Con la segunda escrita, un pago que llegó con el costo de antes
-también alcanza, ver Cambiar un costo en `docs/operacion.md`),
+Variables en `wrangler.toml`: `ACTIVAR_AL_PAGAR = "1"`, `EVENTO_EMPRESA_PRECIO = "6.99"`, `EVENTO_EMPRESA_PERSONAS = "250"`, `COSTO_RETIRO = "0.50"`,
+`COSTO_PREMIO = "1.99"` y `COSTO_RETIRO_ANTES = "0.50"` (con esta última escrita, lo que se cargó con el costo de antes también
+alcanza, ver Cambiar un costo en `docs/operacion.md`. Las dos últimas vacías, un solo costo),
 `COMISION_CUENTA` (en el archivo está vacía y la activación queda apagada: al desplegar se escribe la de `VITE_COMISION_CUENTA`
 del sitio) y `PORTERO_URL = "https://pm.tinkazo.app"`. Secretos, con `npx wrangler@4.160.0 secret put`: `CAMPANAS_LLAVE_AUTO` (la llave
 privada Ed25519 de la activación automática, 32 bytes en hexadecimal), `SALA_SECRETO` (el mismo secreto que carga el portero, de 32 caracteres o más) y
 `POLLAR_SECRETO` (ya existe). Quien tenga la llave automática puede firmar campañas: vive solo como secreto de Cloudflare, y lo único que la
-mueve es una comisión pagada. `CORTE_CUENTAS_MS` no va en el archivo: se pasa una vez, con `--var`, para guardar el dato
+mueve es un evento pagado. `CORTE_CUENTAS_MS` no va en el archivo: se pasa una vez, con `--var`, para guardar el dato
 histórico del cambio (paso 4a).
 
-#### El costo del evento
+#### Lo que cuesta un evento
 
-Una campaña de personas puede pagar también el evento, según su tamaño (`aforo`, en Campañas de personas): hasta 150 o hasta 300
-personas. Son cuatro variables más en `wrangler.toml`, después de `PORTERO_URL`. En el código nacen apagadas y vacías, y el archivo
-de la red principal prende la primera desde el 13 de diciembre de 2026:
+Un solo precio, con premio en mano o en dólares: `EVENTO_EMPRESA_PRECIO`, hasta `EVENTO_EMPRESA_PERSONAS` personas. Van juntas: con una
+vacía o mal escrita `configDelEvento` (`activar.ts`) devuelve `null` y la sala no activa nada al pagar, así nunca se cobra con un monto
+dudoso. El precio es de al menos el costo del retiro más 1 dólar. Mandar cada premio va aparte (`COSTO_PREMIO`), y la sala solo mira que
+haya con qué. Lo que paga cada campaña lo decide `src/campana/cobro-evento.ts`, el mismo archivo que usan el panel y el armador. Con
+6,99 y el costo del retiro en 0,50, la sala tiene que ver llegar 6,49.
 
-- `EVENTO_AL_PAGAR = "1"`: solo con `"1"`, la campaña de personas con premio en mano se activa sola al pagar el evento.
-- `EVENTO_CON_DOLARES = "0"`: solo con `"1"`, la campaña de personas con premios en dólares paga también el evento.
-- `EVENTO_PRECIO_CHICO = "3"` y `EVENTO_PRECIO_GRANDE = "5"`: lo que cuesta el evento de hasta 150 y de hasta 300 personas, en
-  dólares digitales con punto y hasta dos decimales, con la misma forma que `COMISION_MINIMO`.
+**Lo que se pagó con el precio de antes** vale igual si el pago es de hasta `HASTA_MS` (`src/campana/precio-de-antes.ts`), también en un
+texto sin `aforo` o con uno más grande, que con el precio de ahora no se activa.
 
-Los valores que se ponen al prender son 3 y 5: `EVENTO_PRECIO_CHICO = "3"` y `EVENTO_PRECIO_GRANDE = "5"`, con los mismos números en el sitio (`VITE_EVENTO_PRECIO_*`). El archivo de la red principal los trae desde el 13 de diciembre de 2026. En el código nacen vacíos y ningún precio está escrito ahí: los 7 y 12 de abajo son números de ejemplo. El orden, el ensayo con 3 dólares antes de abrirlo a todos y la devolución cuando cambia el día están en `docs/operacion.md`, en El cobro del evento.
-
-`configDelEvento` (`activar.ts`) exige la activación configurada y los dos precios bien escritos, cada uno de al menos el costo del
-retiro más 1 dólar, y el grande no menor que el chico. Si algo no cuadra devuelve `null` y todo queda como si no existiera: nunca se
-cobra con un monto dudoso. Lo que paga cada campaña lo decide `eventoDeLaCampana` (`src/campana/cobro-evento.ts`), el mismo archivo
-que usan el panel y el armador. Por ejemplo, con los precios en 7 y 12 (números de ejemplo, no un precio) y el costo del retiro en
-0,50, un premio en mano de hasta 150 personas tiene que ver llegar 6,50, y con tres premios de 40, hasta 150 y el segundo cobro, el
-servicio es 9,40 y tiene que ver llegar 8,90.
-
-Con algún cobro prendido, `GET /v1/personas/estado` suma `"evento": {"en_mano","con_dolares","chico","grande"}`, con los precios
-en stroops como texto: el panel lo compara con lo que cobra el sitio antes de ofrecer el pago, y si no dicen lo mismo no cobra. Con
-los dos apagados el cuerpo es el de siempre, letra por letra.
+`GET /v1/personas/estado` trae `"evento": {"precio","personas"}`, con el precio en stroops como texto: el panel lo compara con lo que
+cobra el sitio antes de ofrecer el pago, y si no dicen lo mismo no cobra. Una página de antes no entiende esa forma y tampoco cobra.
 
 Si el pago entra y la activación falla, la campaña se activa después con el mismo pago: la sala lo cuenta 30 días y la firma de un
-mismo texto es siempre la misma. No hay devolución automática. El orden para prender y apagar, y lo que no se hace con campañas
-pagadas sin activar, están en [docs/operacion.md](../../docs/operacion.md), en El cobro del evento.
+mismo texto es siempre la misma. No hay devolución automática. El orden para publicar y apagar, y lo que no se hace con campañas
+pagadas sin activar, están en [docs/operacion.md](../../docs/operacion.md), en El precio fijo de una empresa.
 
 **Volver atrás con la sala** (desplegar una versión anterior) pierde el tope en silencio: el tamaño de la campaña (`aforo`, la clave
 `aforo` de la tabla `sala`) lo guarda y lo respeta solo esta versión, y una sala de antes ignora el campo y deja anotar hasta 300
@@ -1014,7 +1018,7 @@ Con el mismo interruptor, los mismos permisos de origen y la misma verificación
 | Con una sala muerta y el evento sellado o el cierre pasado | `409 {"error":"terminada"}` |
 | Con una sala muerta cuya dueña no es la cuenta (o no dejó dueña) | `404 {"error":"no-existe"}` |
 
-**`409 evento-devuelto`.** Antes de entregar el texto y la firma de una campaña activada, la sala le pregunta al portero si Tinkazo devolvió la inscripción de ese evento (`POST /v1/alta/organizadora/devuelto`, de solo lectura y con el mismo `SALA_SECRETO`, sin secretos nuevos). Si dice que sí, contesta `409 {"error":"evento-devuelto"}` y no entrega nada. Lo mismo hace `POST /v1/campana` con un texto que firmó la activación automática: no crea la sala de un evento devuelto. Un texto que Tinkazo firmó a mano con la llave de siempre no se mira: es la salida para volver a abrir el mismo día y hora a propósito. Si el portero no contesta, contesta mal, tarda más de 3 segundos o es uno de antes sin la ruta, la sala sigue como siempre: un corte nunca frena un evento en vivo. Solo pregunta por una campaña de cuentas o de personas con tamaño (`aforo`), que es la que paga la inscripción: una de personas sin tamaño, como se activa con el cobro del evento apagado, no pregunta nada. Con la activación apagada, o sin `PORTERO_URL` y `SALA_SECRETO`, tampoco. Una sala viva no se toca: la toma y el resto de sus rutas no cambian.
+**`409 evento-devuelto`.** Antes de entregar el texto y la firma de una campaña activada, la sala le pregunta al portero si Tinkazo devolvió la inscripción de ese evento (`POST /v1/alta/organizadora/devuelto`, de solo lectura y con el mismo `SALA_SECRETO`, sin secretos nuevos). Si dice que sí, contesta `409 {"error":"evento-devuelto"}` y no entrega nada. Lo mismo hace `POST /v1/campana` con un texto que firmó la activación automática: no crea la sala de un evento devuelto. Un texto que Tinkazo firmó a mano con la llave de siempre no se mira: es la salida para volver a abrir el mismo día y hora a propósito. Si el portero no contesta, contesta mal, tarda más de 3 segundos o es uno de antes sin la ruta, la sala sigue como siempre: un corte nunca frena un evento en vivo. Solo pregunta por una campaña de cuentas o de personas con tamaño (`aforo`), que es la que paga la inscripción: una de personas sin tamaño no pregunta nada. Con la activación apagada, o sin `PORTERO_URL` y `SALA_SECRETO`, tampoco. Una sala viva no se toca: la toma y el resto de sus rutas no cambian.
 
 **`404 no-existe`** es la misma respuesta para una campaña de otra cuenta, un evento que no existe y uno que ya venció: no se puede usar para averiguar nada. Un evento sellado no se reabre por ningún camino, tampoco con el token de su sala vieja. Además: `429 {"error":"pausa"}` con `Retry-After` si pasaron menos de 60 segundos desde la toma anterior de esa campaña, y `409 {"error":"ocupado"}` si la toma perdió contra otra.
 

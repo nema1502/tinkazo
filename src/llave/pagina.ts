@@ -86,6 +86,8 @@ export interface AccionesDeLaPagina {
    * sellando si a la pantalla la abrió el toque de Sellar.
    */
   ahoraNo?: () => void;
+  /** La lista de una empresa que organiza con su cuenta de Tinkazo: otra cuenta no la puede sellar, y ninguna pantalla la ofrece. */
+  soloLlave?: boolean;
   /** A dónde vuelve el foco al cerrar (el botón de sellar). */
   volverA: HTMLElement | null;
   salidas: SalidasDeLaPantalla;
@@ -1132,6 +1134,7 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
       aparato: tipo(),
       modo: acciones.modo,
       salidas: acciones.salidas,
+      ...(acciones.soloLlave ? { soloLlave: true } : {}),
       volverA: acciones.volverA,
       montarGoogle: (lugares, proposito, sinCabeza) =>
         montarP0a(lugares, {

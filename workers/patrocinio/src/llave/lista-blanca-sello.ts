@@ -20,11 +20,14 @@
  */
 import { Address, StrKey, hash, xdr, type Transaction } from "@stellar/stellar-sdk/base";
 import { credencialesDe, type TipoDeCredencial } from "../../../../src/llave/firma";
+import umbralesDeRed from "../../../../src/stellar/red-umbrales.json";
 
 export type RazonDeSello = "funcion" | "contrato" | "organizador" | "argumentos" | "raiz" | "subllamadas" | "credencial" | "huella" | "recursos";
 
 /** Lo más que se acepta del mínimo de recursos de un sello con la llave, en stroops (decisión 13). */
 export const TOPE_SELLO_LLAVE = 2_000_000;
+/** Lo mismo con el permiso de un evento de empresa: el número que mira el panel antes de la hora (`topeEventoPagadoXlm`). */
+export const TOPE_SELLO_EVENTO = Math.round(umbralesDeRed.mainnet.topeEventoPagadoXlm * 10_000_000);
 /** Lo que se acepta además cuando el sello restaura entradas archivadas propias de la cuenta, en stroops. */
 export const TOPE_RESTAURAR_PROPIA = 2_000_000;
 /** La oferta de inclusión de la interna, por operación: la base de la red. La del sobre es la del portero. */

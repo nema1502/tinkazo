@@ -12,9 +12,12 @@
  * Si algo guardado para esa cuenta se ve desde la cuenta conectada. Sin cuenta guardada (la campaña no nombra a nadie, o es
  * una memoria de antes) lo ve cualquiera. Sin cuenta conectada se ve todo: la sala se muestra para mirar y toda acción pide
  * entrar. Con otra cuenta conectada, no.
+ *
+ * Quien entró con su cuenta de Tinkazo (`tk:…`) ve las que guardó una cuenta del proveedor, como sin sesión: puede ser suya de antes, y
+ * moverla pide entrar con esa. La de otra persona de Tinkazo, no.
  */
 export function seVeDesde(duena: string | null | undefined, conectada: string | null): boolean {
-  return typeof duena !== "string" || conectada === null || duena === conectada;
+  return typeof duena !== "string" || conectada === null || duena === conectada || (conectada.startsWith("tk:") && !duena.startsWith("tk:"));
 }
 
 /**
@@ -25,3 +28,6 @@ export function seVeDesde(duena: string | null | undefined, conectada: string | 
 export function puedeMoverLaSala(duena: string | null | undefined, conectada: string | null): boolean {
   return duena === null || (typeof duena === "string" && duena === conectada);
 }
+
+/** Las últimas letras de una cuenta, para decir con cuál entrar. Nada con la clave de una persona de Tinkazo, que no le dice nada a nadie. */
+export const finDeLaCuenta = (cuenta: string | null | undefined): string => (typeof cuenta !== "string" || cuenta.startsWith("tk:") ? "" : cuenta.slice(-4));

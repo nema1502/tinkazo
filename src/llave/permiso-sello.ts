@@ -55,10 +55,10 @@ export function sellarConPermiso(p: SelloPreparado, lista: ListaParaSellar, perm
   } catch {
     /* lo de la pantalla no toca el sello */
   }
-  return despuesDeFirmar(firma, p, permiso, armado, vence, ronda, deps);
+  return despuesDeFirmar(firma, p, permiso, armado, vence, ronda, deps, lista.evento);
 }
 
-async function despuesDeFirmar(firma: Promise<Uint8Array>, p: SelloPreparado, permiso: PermisoParaSellar, armado: SelloArmado, vence: number, ronda: number, deps: DependenciasDelToque): Promise<ResultadoConPermiso> {
+async function despuesDeFirmar(firma: Promise<Uint8Array>, p: SelloPreparado, permiso: PermisoParaSellar, armado: SelloArmado, vence: number, ronda: number, deps: DependenciasDelToque, evento?: string): Promise<ResultadoConPermiso> {
   let auth: string;
   try {
     const firmada = entradaConPermiso(armado.entrada, vence, { verificador: p.fila.verificadorPermiso, regla: permiso.regla, llave: permiso.llave, firma: await firma });
@@ -69,7 +69,7 @@ async function despuesDeFirmar(firma: Promise<Uint8Array>, p: SelloPreparado, pe
     return { tipo: "con-la-huella", motivo: "no-firmo" };
   }
   deps.alDesbloquear?.();
-  const sello: SelloFirmado = { cuenta: p.cuenta.cuenta, func: armado.func.toXdr("base64"), auth, nonce: String(armado.nonce), vence, ronda };
+  const sello: SelloFirmado = { cuenta: p.cuenta.cuenta, func: armado.func.toXdr("base64"), auth, nonce: String(armado.nonce), vence, ronda, ...(evento === undefined ? {} : { evento }) };
   /** Alguna respuesta no dejó en claro si salió: desde ahí no se firma otro. */
   let enDuda = false;
   const cliente: ClientePortero = {

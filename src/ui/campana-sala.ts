@@ -2,6 +2,8 @@ import "../campana/campana-sala.css";
 import { alLlegarLaCara, caraDelPanel } from "../campana/cara-del-panel";
 import { campanasActivo } from "../campana/bandera";
 import { esLineaDePersona } from "../campana/forma-persona";
+import { EMPRESA_PROPIA, type SeguirAca, anotarQueEntraPorSuCampana, direccionParaSeguir, empresaPropiaActiva, esDeUnaPersona, quienOrganizaAca, soltarElCodigoDeSeguir, tomarElCodigoDeSeguir, vaConSuCuenta } from "../campana/con-su-cuenta";
+import { TEXTOS_CON_SU_CUENTA } from "../campana/textos-con-su-cuenta";
 import {
   type FilaDeGanadora,
   accionesDelPuente,
@@ -106,6 +108,7 @@ import { type PantallaGrande, crearPantallaGrande, rellenar } from "./campana-gr
 import { conSalida } from "../carga-con-salida";
 import type { LoQueFalta } from "./campana-cuenta-lista";
 import type { ControlDeLugar } from "./campana-lugar";
+import type { ControlDelAparato, DepsDelAparato } from "./campana-aparato";
 import { type AccionDeComision, type ControlDeComision, type DepsDeComision, crearControlDeComision } from "./campana-comision";
 import { cambiarDeCuentaReal, depsDeComisionReales, entrarConGoogleReal } from "./campana-comision-real";
 import { type DepsDeDeposito, type EstadoDelDeposito, depsDeDepositoReales, estadoDelDeposito } from "./campana-deposito";
@@ -212,7 +215,22 @@ export interface DepsDeMandarPremio {
   enSala?: PremiosEnSala;
 }
 
+/** La empresa que organiza con su cuenta de Tinkazo (`con-su-cuenta.ts`), con premio en mano. */
+export interface DepsPropia {
+  /** Quién entró con su cuenta de Tinkazo, o null. */
+  quien: () => { persona: string; sesion: string; correo: string } | null;
+  /** Abre la ventana de entrar de Tinkazo. */
+  entrar: () => void | Promise<void>;
+  /** El código con que se llegó para seguir acá una campaña de otro aparato, o null. */
+  seguir: () => SeguirAca | null;
+  soltarSeguir: () => void;
+  direccion: (s: SeguirAca) => string;
+  aparato: (d: DepsDelAparato) => Promise<ControlDelAparato>;
+}
+
 export interface DepsDelPanelDeCampana {
+  /** Sin esto (la bandera apagada, o fuera del piloto) toda campaña va por el proveedor, como siempre. */
+  propia?: DepsPropia;
   tx: (clave: string) => string;
   idioma: () => Lang;
   red: () => RedDeCampana;
@@ -228,8 +246,8 @@ export interface DepsDelPanelDeCampana {
   cuenta: () => string | null;
   crear: (
     archivo: { texto: string; firma: string },
-    de: { evento: string; red: RedDeCampana; anterior: string | null; intento: string },
-  ) => Promise<{ ok: true; sala: SalaDeCampana } | { ok: false; motivo: FallaAlCrear }>;
+    de: { evento: string; red: RedDeCampana; anterior: string | null; intento: string; sesion?: string },
+  ) => Promise<{ ok: true; sala: SalaDeCampana; propia?: true } | { ok: false; motivo: FallaAlCrear }>;
   pase: (s: SalaDeCampana) => Promise<PaseDeSala | FallaDeSala>;
   fase: (s: SalaDeCampana, fase: "abierta" | "cerrada", cierraMs: number | null) => Promise<true | FallaDeSala>;
   quitar: (s: SalaDeCampana, n: number, motivo: MotivoDeSalida) => Promise<true | FallaDeSala>;
@@ -492,6 +510,57 @@ export function depsReales(): DepsDelPanelDeCampana {
       },
     },
     ...(import.meta.env.VITE_PRECIO_EMPRESA === "1" ? { cuentaParaSellar: () => import("./campana-cuenta-lista"), recargar: recargarPagina } : {}),
+    ...(EMPRESA_PROPIA && empresaPropiaActiva() ? { propia: propiaReal() } : {}),
+  };
+}
+
+const propiaReal = (): DepsPropia => ({
+  quien: () => (laCuentaYaSalio() ? null : quienOrganizaAca()),
+  entrar: () => {
+    anotarQueEntraPorSuCampana(true);
+    return openPicker();
+  },
+  seguir: tomarElCodigoDeSeguir,
+  soltarSeguir: soltarElCodigoDeSeguir,
+  direccion: (s) => direccionParaSeguir(location.origin, s),
+  aparato: (d) => import("./campana-aparato").then((m) => m.crearControlDelAparato(d)),
+});
+
+/**
+ * Las dependencias del panel con la cuenta de Tinkazo puesta: mientras `va` (no hay una campaña del proveedor a la vista) y sin una
+ * billetera conectada, la cuenta, la sesión y la entrada son las de quien organiza. Con una campaña en dólares, las de siempre.
+ */
+function conSuCuenta(d: DepsDelPanelDeCampana, propia: DepsPropia, va: () => boolean): DepsDelPanelDeCampana {
+  const aca = (): boolean => d.cuenta() === null && va();
+  return {
+    ...d,
+    cuenta: () => d.cuenta() ?? (va() ? (propia.quien()?.persona ?? null) : null),
+    sesion: async () => (aca() ? (propia.quien()?.sesion ?? null) : ((await d.sesion?.()) ?? null)),
+    entrar: () => (aca() ? propia.entrar() : (d.entrar ?? d.cambiarDeCuenta)?.()),
+    entraConGoogle: () => !aca() && d.entraConGoogle?.() === true,
+  };
+}
+
+/**
+ * El cobro de una campaña que va con la cuenta de Tinkazo: no hay nada que pagar desde acá, el servicio dice si puede abrir ese evento. Sin
+ * haber entrado ofrece entrar, y con la sesión puesta es como una ya pagada.
+ */
+function sinCobro(cm: ControlDeComision, propia: () => "entro" | "sin-entrar" | null, entrar: () => string, alMirar: () => void): ControlDeComision {
+  const vacia = { titulo: null, linea: null, principal: null, secundario: null, plegado: null };
+  const o = <T>(suyo: T, deSiempre: () => T): T => (propia() === null ? deSiempre() : suyo);
+  return {
+    ...cm,
+    activo: () => o(true, cm.activo),
+    estado: () => (propia() === "entro" ? { tipo: "pagada" } : propia() === "sin-entrar" ? { tipo: "sin-mirar" } : cm.estado()),
+    bloqueaElAbrir: () => (propia() === null ? cm.bloqueaElAbrir() : propia() === "sin-entrar"),
+    mirar: async () => (propia() === null ? cm.mirar() : alMirar()),
+    etapaDelPago: () => o(null, cm.etapaDelPago),
+    descripcion: () => (propia() === "sin-entrar" ? { ...vacia, linea: "", principal: { texto: entrar(), accion: "entrar", apagado: false } } : o(vacia, cm.descripcion)),
+    firma: () => (propia() === null ? cm.firma() : `propia ${propia()} ${entrar()}`),
+    datosDelPlegado: () => o(null, cm.datosDelPlegado),
+    llegado: () => o(0n, cm.llegado),
+    pagadaConElDeAntes: async () => (propia() === null ? cm.pagadaConElDeAntes() : false),
+    pagos: () => o([], cm.pagos),
   };
 }
 
@@ -643,6 +712,8 @@ const SE_REINTENTA_SOLO: ReadonlySet<MotivoQueSeDice> = new Set<MotivoQueSeDice>
 const ESPERA_AL_DEJAR_MS = 2_000;
 /** Lo más que espera la página, al abrir, a saber si se pagó un evento guardado al que se le pasó el día. */
 const ESPERA_DEL_PAGO_MS = 8_000;
+/** Cuánto se espera para saber con qué precio se pagó. Sin respuesta se sigue, y mandar cobra el menor de los dos costos. */
+const ESPERA_DEL_PRECIO_MS = 4_000;
 /** Lo menos entre dos miradas a la cuenta al volver a la pestaña. */
 const ENTRE_MIRADAS_MS = 30_000;
 
@@ -773,7 +844,9 @@ const nombreDeRed = (red: string | null): string => (red === "mainnet" ? "cpoMod
 
 /* ------------------------------------------------------------ el panel */
 
-export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLElement; pintar: () => void; detener: () => void } {
+export function crearPanelDeCampana(deAfuera: DepsDelPanelDeCampana): { raiz: HTMLElement; pintar: () => void; detener: () => void } {
+  const { propia } = deAfuera;
+  const deps = propia ? conSuCuenta(deAfuera, propia, () => vaPropia()) : deAfuera;
   const tx = (clave: string): string => deps.tx(clave);
   const fmt = (clave: string, valores: Record<string, string | number>): string => rellenar(tx(clave), valores);
 
@@ -849,6 +922,8 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
    * la comisión y la sala lo firma (`activar`): antes de cobrar no se crea nada. Son los datos sin cuenta, que se suma al activar.
    */
   let borrador: Record<string, unknown> | null = null;
+  /** El evento del último borrador que llegó sin decir hasta cuántas entran, y al que se le puso el tamaño que se vende. */
+  let sinTamano: string | null = null;
   let activacion: Activacion = { tipo: "esperando" };
   /** Si la sala puede activar el borrador: se pregunta antes de ofrecer el pago, y con un no, no se cobra. */
   let salaDeActivar: "preguntando" | "lista" | "no" | "sin-lugar" | "cuentas" = "lista";
@@ -1064,7 +1139,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
    * El cobro de Tinkazo antes de abrir la inscripción. Solo existe con sus dependencias: el panel de las pruebas de siempre
    * no las trae y no cambia en nada. Con la comisión apagada, tampoco.
    */
-  const cm: ControlDeComision | null = deps.comision
+  const elCobro: ControlDeComision | null = deps.comision
     ? crearControlDeComision(deps.comision, {
         campana: () => campana,
         pide: () => pide,
@@ -1095,6 +1170,81 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
         puedeEntrar: () => deps.cambiarDeCuenta !== undefined,
       })
     : null;
+  const cm: ControlDeComision | null =
+    elCobro && propia
+      ? sinCobro(
+          elCobro,
+          () => (campana === null || !vaPropia() || deAfuera.cuenta() !== null ? null : propia.quien() === null ? "sin-entrar" : "entro"),
+          () => TEXTOS_CON_SU_CUENTA[deps.idioma()].entrar,
+          () => {
+            pintar();
+            quizasActivar();
+          },
+        )
+      : elCobro;
+
+  /** El servicio no abre ese evento con la cuenta de Tinkazo (en pausa, o sin con qué): desde ahí sigue por el camino de siempre. */
+  let sigueConElProveedor = false;
+  /**
+   * Si lo que está a la vista va con la cuenta de Tinkazo: la sala de una persona o, sin sala, una con premio en mano que no nombra a nadie.
+   * Sin nada a la vista también, que es cuando se buscan Tus campañas.
+   */
+  function vaPropia(): boolean {
+    if (sigueConElProveedor) return false;
+    if (sala !== null) return esDeUnaPersona(duena);
+    return campana === null || (pide === null && vaConSuCuenta(campana));
+  }
+  /** Con una campaña propia a la vista y su dueña adentro. */
+  const enSuCuenta = (): boolean => propia !== undefined && campana !== null && vaPropia() && deAfuera.cuenta() === null && propia.quien() !== null;
+
+  /** Lo de este aparato, con una campaña propia a la vista. Baja recién ahí. */
+  let elAparato: ControlDelAparato | null = null;
+  let bajandoElAparato = false;
+  /** Dónde se dice: antes de que empiece, nunca con la lista trabada ni en pleno sorteo. */
+  const seDiceElAparato = (): boolean => {
+    if (!enSuCuenta() || deps.enPlenoSorteo?.() === true || listaTrabada()) return false;
+    return vista === "abierta" || vista === "cerrada" || (vista === "previa" && (sala !== null || activacion.tipo === "temprano"));
+  };
+  function mirarElAparato(): void {
+    if (!propia || elAparato !== null || bajandoElAparato || !seDiceElAparato()) return;
+    bajandoElAparato = true;
+    void propia
+      .aparato({
+        red: () => deps.red(),
+        persona: () => propia.quien()?.persona ?? null,
+        idioma: () => deps.idioma(),
+        direccion: () => (campana === null || (sala === null && activacion.tipo !== "temprano") ? null : propia.direccion({ evento: campana.evento, clave: sala?.clave ?? null })),
+        qr: (img, texto, ancho) => deps.qr(img, texto, ancho),
+        esperar: (f, ms) => deps.esperar(f, ms),
+        alCambiar: () => pintar(),
+      })
+      .then((c) => {
+        elAparato = c;
+        pintar();
+      })
+      // No bajó: la tecla de sellar igual ofrece prepararlo. Se vuelve a pedir en un rato.
+      .catch(() => void deps.esperar(() => void (bajandoElAparato = false), 15_000));
+  }
+  const bloqueDelAparato = (): HTMLElement[] => (elAparato !== null && seDiceElAparato() ? elAparato.bloque() : []);
+
+  /** Se llegó con el código de otro aparato: la campaña que hay que seguir acá, apenas entre la misma persona. */
+  let porSeguir: SeguirAca | null = propia?.seguir() ?? null;
+  async function seguirLaDelCodigo(): Promise<void> {
+    if (!propia || porSeguir === null || sala !== null || tusTrabajando !== null) return;
+    const { evento } = porSeguir;
+    vista = "tus";
+    if (propia.quien() === null) return pintar();
+    await usarAqui(evento, "tus");
+    porSeguir = null;
+    propia.soltarSeguir();
+    // No se pudo: quedan a la vista sus campañas, con lo que pasó en la suya.
+    if (sala === null && tus.length === 0) {
+      const dicho = tusFalla;
+      await pedirTus(true);
+      tusFalla = dicho;
+      pintar();
+    }
+  }
 
   /* --- el reloj de la sala --- */
 
@@ -1543,6 +1693,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
       ayuda: false,
     };
     if (f.estado === "terminada") return terminada;
+    if (f.deAntes) return { linea: tx("cpoTusDeAntesL"), usable: false, ayuda: false };
     if (f.estado === "por-abrir") return { linea: lugar?.lineaSinAbrir(f, idioma) ?? tx("cpoSeguirNoL"), usable: true, ayuda: false };
     if (f.estado === "activada") {
       if (f.cierraMs <= ahora) return terminada;
@@ -1744,6 +1895,8 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
         return { clave: "cpoAcLimiteL", boton: "usar" };
       case "sesion":
         return { clave: "cpoTusSesionL", boton: "usar" };
+      case "de-antes":
+        return { clave: "cpoTusDeAntesL", boton: null };
       default:
         return { clave: "cpoSeguirNoL", boton: "reintentar" };
     }
@@ -1796,7 +1949,9 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     if (!r.ok) return terminarFallo(evento, desde, r.motivo);
     if (r.estado === "viva") {
       // La memoria se guarda antes de cualquier otra cosa: el token nuevo ya vale y el de la otra compu dejó de valer.
-      const s: SalaDeCampana = { ...r.sala, clave: generarClave(), evento, red: deps.red() };
+      // Con el código del otro aparato vienen los nombres de quienes ya se anotaron. Sin él, la clave es nueva.
+      const laTraida = porSeguir?.evento === evento ? porSeguir.clave : null;
+      const s: SalaDeCampana = { ...r.sala, clave: laTraida ?? generarClave(), evento, red: deps.red() };
       const g: MemoriaDeOrg = { sala: s, fase: r.fase, cuenta, recuperada: true };
       volverAGuardarla(deps.almacen, s.id, deps.ahora());
       guardarOrg(deps.almacen, g, deps.ahora());
@@ -2184,6 +2339,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     temprana = null;
     diaPasado = false;
     traidoDe = null;
+    sigueConElProveedor = false;
     if (borrador === null) return;
     const { evento } = borrador;
     borrador = null;
@@ -2194,6 +2350,40 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
   /** ¿La pantalla es la de un borrador por activar? Lo es con el borrador sin archivo y mientras la sala firmada se crea y se abre. */
   function esDeBorrador(): boolean {
     return archivo === null ? borrador !== null : activandoLaSala;
+  }
+
+  /**
+   * Un borrador de personas armado antes del precio fijo no dice hasta cuántas entran: se le pone lo que se vende, y no hay que armarlo otra vez.
+   * Queda anotado, porque al que ya se pagó con el precio de antes se le saca al activarlo (`comoSePago`).
+   */
+  function ponerElTamano(b: Record<string, unknown>): void {
+    const cobro = cobroDelEventoDelSitio();
+    sinTamano = null;
+    if (cobro === null || b.identidad !== "persona" || b.aforo !== undefined) return;
+    b.aforo = cobro.personas;
+    sinTamano = String(b.evento);
+  }
+
+  /** El borrador sin el tamaño que le puso este panel. Uno que ya lo traía queda igual. */
+  function sinElTamanoPuesto(b: Record<string, unknown>): Record<string, unknown> {
+    if (sinTamano === null || b.evento !== sinTamano) return b;
+    const { aforo: _puesto, ...resto } = b;
+    return resto;
+  }
+
+  /** Lo que se le pide firmar a la sala: a quien pagó con el precio de antes no se le suma un tope de personas que no tenía. */
+  async function comoSePago(b: Record<string, unknown>): Promise<Record<string, unknown>> {
+    const suyo = sinElTamanoPuesto(b);
+    return suyo !== b && (await pagadaConElDeAntes()) === true ? suyo : b;
+  }
+
+  /** Si la campaña a la vista se pagó con el precio de antes, o `null` si no se pudo saber a tiempo. */
+  async function pagadaConElDeAntes(): Promise<boolean | null> {
+    if (cm === null) return null;
+    let parar: () => void = () => undefined;
+    const dice = await Promise.race([cm.pagadaConElDeAntes(), new Promise<null>((listo) => (parar = deps.esperar(() => listo(null), ESPERA_DEL_PRECIO_MS)))]);
+    parar();
+    return dice;
   }
 
   /**
@@ -2212,6 +2402,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     if (!esObjeto(datos)) return tx("cpoNoEsCampana");
     const limpio: Record<string, unknown> = { ...datos };
     delete limpio.organizadora;
+    ponerElTamano(limpio);
     const texto = JSON.stringify(limpio);
     const { lectura, red } = leerDelTexto(texto);
     if (!lectura.ok) {
@@ -2229,8 +2420,8 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
       return null;
     }
     const revisa = (campo: string): string => fmt("cpoRevisaCampo", { campo });
-    // Lo que paga la campaña por el evento, con la cuenta del sitio, antes que nada: con premio en mano y el cobro apagado es lo de
-    // siempre (no se toma), y sin un tamaño con precio no se toma. Lo que se rechaza acá no llega a pagarse.
+    // Lo que paga la campaña, con la cuenta del sitio, antes que nada: con premio en mano y el cobro apagado no se toma, y con más
+    // personas de las que se venden tampoco. Lo que se rechaza acá no llega a pagarse.
     const enMano = c.premioEnMano !== undefined;
     const delEvento = eventoDelSitio(c);
     if (delEvento.tipo === "no-se-activa") return revisa(delEvento.campo === "aforo" ? "aforo" : "premios");
@@ -2431,7 +2622,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
   /** El mismo evento a otra hora: lo que ya se pagó sigue atado a él. Se guarda antes de seguir, así una recarga no vuelve a la de antes. */
   async function seguirCon(b: Record<string, unknown>): Promise<void> {
     if (borrador === null || campana === null) return;
-    const crudo = JSON.stringify(b);
+    const crudo = JSON.stringify(sinElTamanoPuesto(b));
     guardarEsteBorrador(crudo, campana.evento);
     const dicho = await usarBorrador(crudo);
     if (dicho !== null) aviso(dicho);
@@ -2454,7 +2645,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     const dice = await deps.salaLista(campana === null || campana.premioEnMano !== undefined ? 0 : campana.premios.length).catch(() => false);
     const lista = dice === true;
     if (borrador !== b || (sola && (!lista || salaDeActivar !== "sin-lugar"))) return;
-    // Un borrador de personas pide además que la sala tenga las personas listas y que cobre por el evento lo mismo que el sitio.
+    // Un borrador de personas pide además que la sala tenga las personas listas y que cobre lo mismo que el sitio.
     // Uno de cuentas no pregunta nada más.
     const sinPersonas = lista && b.identidad === "persona" && !(await personasYEventoEnLaSala());
     if (borrador !== b) return;
@@ -2540,12 +2731,25 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     if (token === null || token === "") return fallo(deps.sesionPerdida?.() === false ? "red" : "sesion");
     // Con qué transacciones pagó esta compu: la sala lee esas antes que la historia de la cuenta.
     const pagos = cm?.pagos() ?? [];
-    const r = await deps.activar({ texto: JSON.stringify({ ...b, organizadora: cuenta }), sesion: token, ...(pagos.length > 0 ? { pagos } : {}) });
+    const conLaSuya = enSuCuenta();
+    const suyo = conLaSuya ? b : await comoSePago(b);
+    if (borrador !== b) return;
+    const { activar: pedir } = deps;
+    const pedirCon = (datos: Record<string, unknown>): ReturnType<typeof pedir> =>
+      pedir(
+        conLaSuya
+          ? { texto: JSON.stringify({ ...datos, organizadora: null }), sesion: token, correo: propia?.quien()?.correo ?? "" }
+          : { texto: JSON.stringify({ ...datos, organizadora: cuenta }), sesion: token, ...(pagos.length > 0 ? { pagos } : {}) },
+      );
+    let r = await pedirCon(suyo);
+    // Si para la sala no alcanza con lo de antes, va con el tamaño que se vende: lo pagado puede alcanzar para el precio de ahora.
+    if (suyo !== b && borrador === b && !r.ok && r.motivo === "forma" && r.campo === "aforo") r = await pedirCon(b);
     if (borrador !== b) return;
     if (!r.ok) {
       // Con el reloj de esta compu atrasado, que el día pasó lo dice la sala.
       if (r.motivo === "forma" && r.campo === "cierra_ms" && seLePasoElDia(true)) return;
       if (r.motivo === "evento-usado") return dejarElUsado();
+      if (r.motivo === "sin-derecho" || r.motivo === "empresa-apagada") return seguirConElProveedor();
       return fallo(r.motivo, r.campo, r.falta);
     }
     // Lo que la sala firmó se lee con el mismo lector de siempre: si no se entiende, no se sigue.
@@ -2594,6 +2798,15 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
       activandoLaSala = false;
       pintar();
     }
+  }
+
+  /** Por ahora no se abre con la cuenta de Tinkazo: el mismo evento sigue por el camino de siempre, sin ningún error. */
+  function seguirConElProveedor(): void {
+    sigueConElProveedor = true;
+    activacion = { tipo: "esperando" };
+    cm?.reiniciar();
+    pintar();
+    void cm?.mirar();
   }
 
   /** Llegó la hora de crear la sala de un borrador activado antes de tiempo: se vuelve a activar y sigue el camino de siempre. */
@@ -2716,7 +2929,12 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
       };
     }
     if (a.tipo !== "error") {
-      return { ...con("cpoAcActivandoT", "cpoAcActivandoL", "cpoAcActivando", "activar"), principal: { texto: tx("cpoAcActivando"), accion: "activar", apagado: true } };
+      const espera = { ...con("cpoAcActivandoT", "cpoAcActivandoL", "cpoAcActivando", "activar"), principal: { texto: tx("cpoAcActivando"), accion: "activar" as const, apagado: true } };
+      // Con su cuenta de Tinkazo no pagó nada en esta pantalla: no se le habla de un pago.
+      return enSuCuenta() ? { ...espera, titulo: TEXTOS_CON_SU_CUENTA[deps.idioma()].abriendo, linea: "" } : espera;
+    }
+    if (a.motivo === "sesion" && propia && vaPropia() && deAfuera.cuenta() === null) {
+      return { ...con("cpoAcSesionT", "cpoAcSesionL", "cpoCmEntrar", "entrar"), titulo: TEXTOS_CON_SU_CUENTA[deps.idioma()].sesion, linea: "", principal: { texto: TEXTOS_CON_SU_CUENTA[deps.idioma()].entrar, accion: "entrar", apagado: false } };
     }
     switch (a.motivo) {
       case "no-pagada":
@@ -2752,6 +2970,10 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
         return con("cpoAcApagadaT", "cpoAcApagadaL", "cpoReintentar", "activar");
       case "sin-respuesta":
         return con("cpoSinConexionT", "cpoAcRedL", "cpoReintentar", "activar");
+      case "sin-derecho":
+      case "empresa-apagada":
+        // No llegan acá: el mismo evento sigue por el camino de siempre (`seguirConElProveedor`).
+        return con("cpoAcApagadaT", "cpoAcApagadaL", "cpoReintentar", "activar");
       case "cuentas-con-dolares":
         // La sala ya no activa sola una campaña de cuentas con premios en dólares: reintentar no la arregla. El panel lo dice antes
         // de cobrar, así que acá llega un pago anterior al cambio, uno hecho a mano o una activada antes de la columna `cuentas`
@@ -2947,12 +3169,13 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     // Lo que se recuerda de un evento es de la cuenta que lo creó: otra cuenta en esta compu no lo usa ni lo pisa.
     const quien = deps.cuenta() ?? undefined;
     // Con la cuenta que la activó en Oficial, Tus campañas la recupera aunque este navegador olvide sus accesos.
-    const suyos = { ...(quien === undefined ? {} : { cuenta: quien }), ...(red === "mainnet" && quien !== undefined && quien === pide && archivo === archivoDeLaCuenta ? { enTusCampanas: true } : {}) };
+    const suyos = { ...(quien === undefined ? {} : { cuenta: quien }), ...(red === "mainnet" && quien !== undefined && (quien === pide || enSuCuenta()) && archivo === archivoDeLaCuenta ? { enTusCampanas: true } : {}) };
     const anterior = tokenDeEvento(deps.almacen, evento, quien ?? null);
     // El intento se guarda antes de pedir: si la respuesta se pierde y la pestaña se recarga, el mismo archivo lo repite.
     intento ??= intentoDeArchivo(deps.almacen, evento, archivo.firma, quien ?? null) ?? generarClave();
     guardarIntentoDeArchivo(deps.almacen, { evento, firma: archivo.firma, intento, ...suyos });
-    const r = await deps.crear(archivo, { evento, red, anterior, intento });
+    const sesion = enSuCuenta() ? propia?.quien()?.sesion : undefined;
+    const r = await deps.crear(archivo, { evento, red, anterior, intento, ...(sesion === undefined ? {} : { sesion }) });
     if (!r.ok) {
       // Con la cuenta conectada, el evento que ya tiene sala no manda a pedir otro archivo: se ofrece usar la campaña acá. Si
       // mientras se creaba se dejó la campaña, no se ofrece nada.
@@ -2965,7 +3188,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     if (!archivo || !campana) return tx("cpoNoEsCampana");
     sala = r.sala;
     // La sala es de quien nombra el texto firmado, o de quien tenga el token si no nombra a nadie.
-    duena = pide;
+    duena = r.propia === true && quien !== undefined ? quien : pide;
     activada = archivo === archivoDeLaCuenta;
     marca++;
     faseSala = "lista";
@@ -3906,6 +4129,8 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
   /** El evento que está por sellarse desde acá, o `null`: en el momento del sorteo no se mira ni se dice nada nuevo. */
   function porSellarse(): { duena: string | null; ganadores: number } | null {
     if (!(import.meta.env.VITE_PRECIO_EMPRESA === "1") || !deps.cuentaParaSellar || campana === null || deps.enPlenoSorteo?.() === true) return null;
+    // Con su cuenta de Tinkazo lo que hace falta es este aparato, y lo dice `bloqueDelAparato`.
+    if (enSuCuenta()) return null;
     const ganadores = campana.premios.length;
     // Antes de abrir la inscripción, que es cuando todavía no hay nadie mirando: con el evento ya pagado y a un toque de abrirse.
     if (vista === "previa") {
@@ -4031,7 +4256,9 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     // Donde el código abre el premio, la cuenta que paga se puede elegir antes de escribir el primero. Con una fila abierta, va en esa fila.
     const elegirAntes = porElegirAntes();
     const falta = faltaParaSellar();
+    const suyo = bloqueDelAparato();
     const firma = [
+      suyo.length > 0 || vista === "olvidar" ? (elAparato?.firma() ?? "") : "",
       vista,
       vistaAntes,
       trabajando,
@@ -4115,7 +4342,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
         if (accion === "cargar") cm?.cargar();
         else if (accion === "pagar") void cm?.pagar();
         else if (accion === "mirar") void cm?.mirar();
-        // Cambiar el tamaño o los premios: al armador, sin soltar el borrador (lo pagado sigue atado a su evento).
+        // Cambiar los premios: al armador, sin soltar el borrador (lo pagado sigue atado a su evento).
         else if (accion === "armar") deps.ir?.("/crear-campana.html");
         // Con el correo abierto, la campaña pide Google: ahí no se ofrece el selector con el correo. Con otra billetera, sí.
         else if (cm?.estado().tipo === "solo-google") void entrarConGoogle();
@@ -4155,6 +4382,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
         if (!(trabajando && enFila !== null)) botones.push(principal(tx(trabajando ? "cpoAbriendo" : "cpoAbrir"), () => void abrirInscripcion(), trabajando));
       }
       if (falta !== null) botones.push(...botonesDeLaCuenta(falta));
+      botones.push(...suyo);
       // Mientras se paga o se duda de un pago no se deja la campaña: el pago ya salió con esta pantalla.
       const tipoDelCobro = cm?.estado().tipo;
       if (diceQueEscriban(mensaje)) botones.push(teclaDeEscribir());
@@ -4168,7 +4396,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
       const abrirGrande = (b: HTMLButtonElement): void => grande.abrir(b);
       const cerrar = (): void => pedirCerrar();
       // Lo que falta para poder sellar va apenas debajo de la principal: con tiempo, y a la vista también en un celular chico.
-      const deLaCuenta = falta === null ? [] : botonesDeLaCuenta(falta);
+      const deLaCuenta = falta === null ? suyo : botonesDeLaCuenta(falta);
       if (sumarTiempo) {
         botones.push(principal(tx("cpoMas15"), () => void masQuince(), trabajando), ...deLaCuenta);
         botones.push(boton(tx("cpoGrande"), "ghost", abrirGrande));
@@ -4190,6 +4418,9 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     } else if (vista === "olvidar") {
       if (volverEsLoPrimero) {
         botones.push(principal(tx("cpoCancelar"), () => cancelarOlvidar(), borrandoLaSala));
+        // Quien deja esta pantalla muchas veces quiere seguir en otro aparato: acá está, sin sumar un botón al panel.
+        const enOtro = (vistaAntes === "abierta" || vistaAntes === "cerrada") && enSuCuenta() && !listaTrabada() ? elAparato?.seguirEnOtro() : null;
+        if (enOtro) botones.push(enOtro);
         botones.push(boton(tx("cpoOlvidarSi"), "ghost", () => void confirmarOlvidar(), trabajando));
       } else {
         botones.push(principal(tx("cpoOlvidarSi"), () => void confirmarOlvidar(), trabajando));
@@ -4204,6 +4435,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
       else if (sinLeer) botones.push(principal(tx("cpoReintentar"), () => void (sala && leerListaCompleta(sala))));
       else if (retomada && !leyendoLaLista) botones.push(principal(tx("cpoPasar"), () => void (sala && leerListaCompleta(sala))));
       else if (falta !== null) botones.push(...botonesDeLaCuenta(falta, principal));
+      botones.push(...suyo);
       botones.push(boton(tx("cpoGrande"), "ghost", (b) => grande.abrir(b)));
       if (!listaTrabada() && !pocas) botones.push(boton(tx("cpoReabrir"), "enlace", () => void reabrir(), trabajando));
       // Armar otra campaña en el mismo lugar. La lista cerrada todavía tiene que llegar al sorteo: antes de olvidarla pregunta.
@@ -4461,7 +4693,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     // Con el cobro prendido y pagado, el panel lo dice: sin la marca se vería igual al que nunca cobró.
     // Si la sala todavía no ve el pago de un borrador, la marca de pagado se contradice con el título: no se muestra.
     const sinVerElPago = borrador !== null && archivo === null && activacion.tipo === "error" && activacion.motivo === "no-pagada";
-    const pagadaConCobro = raiz.dataset.comision === "pagada" && !sinVerElPago;
+    const pagadaConCobro = raiz.dataset.comision === "pagada" && !sinVerElPago && !enSuCuenta();
     if (pagadaConCobro && !marcaEl) {
       marcaEl = document.createElement("p");
       marcaEl.id = "cpo-marca";
@@ -4697,14 +4929,18 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     };
   }
 
+  /** ¿Está cambiando lo que cuesta mandar un premio? Mientras dura hay dos costos, el de ahora y el de antes. */
+  const cambiaLoDeMandar = (): boolean => costosDelBuild(entornoDelBuild(), "premio").length > 1;
+
   /**
    * Los premios que faltan mandar, con el de `puesto`. Solo mientras cambia lo que cuesta mandar un premio, cambie o no el del retiro: con
-   * eso la ventana sabe si lo que se cargó antes del cambio alcanza para todos.
+   * eso la ventana sabe si lo que se cargó antes del cambio alcanza para todos. A quien pagó su sorteo con el precio de antes se le dijo el
+   * costo de mandar de entonces: lo dice su pago. Sin poder verlo va igual, así una falla de la red no cobra de más.
    */
-  function premiosQueQuedan(puesto: number): PremiosQueQuedan | undefined {
-    if (campana === null || costosDelBuild(entornoDelBuild(), "premio").length < 2) return undefined;
+  function premiosQueQuedan(puesto: number, conElDeAntes: boolean | null): PremiosQueQuedan | undefined {
+    if (campana === null || !cambiaLoDeMandar()) return undefined;
     const faltan = campana.premios.filter((_, i) => i === puesto || (premios?.estado(i) ?? "libre") !== "mandado");
-    return { total: faltan.reduce((a, p) => a + p, 0n), cuantos: faltan.length };
+    return { total: faltan.reduce((a, p) => a + p, 0n), cuantos: faltan.length, ...(conElDeAntes === false ? {} : { deAntes: true as const }) };
   }
 
   /**
@@ -4725,6 +4961,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
       return;
     }
     const soltar = mandar.cuenta ? usarLaCuenta(mandar.cuenta, persona) : undefined;
+    const conQuePrecio = cambiaLoDeMandar() ? pagadaConElDeAntes() : null;
     // Con los premios en la sala, primero se la lee de nuevo: solo un premio libre abre la ventana, con la cuenta de quien ganó.
     const contesto = premios === null ? "sin-sala" : await premios.paraMandar(puesto).catch((): "red" => "red");
     const enSala = contesto === "sin-sala" ? undefined : contesto;
@@ -4734,7 +4971,12 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
       if (sala === s && vista === "sorteada") aviso(tx(enSala === "red" ? "cpoSinConexion" : "cpoPremioNoLibre"));
       return;
     }
-    const quedan = premiosQueQuedan(puesto);
+    const quedan = premiosQueQuedan(puesto, await conQuePrecio);
+    if (sala !== s || vista !== "sorteada") {
+      abriendoMandar = false;
+      soltar?.();
+      return;
+    }
     const r = await Promise.resolve()
       .then(() => mandar.abrir({ llega, para, ...(quedan === undefined ? {} : { quedan }), ...(enSala === undefined ? {} : { enSala }), ...(campana === null ? {} : { premio: { evento: campana.evento, puesto } }), ...(soltar === undefined ? {} : { alSoltar: soltar }) }))
       .catch((): ResultadoDeAbrirMandar => "sin-lectura");
@@ -5437,7 +5679,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     // debajo del QR, arriba de la lista, y no arriba del botón: ahí empujaría la acción principal fuera de la pantalla.
     const sinNombre = recuperada && visibles().some((f) => f.nombre === null);
     antesEl.hidden = !sinNombre;
-    antesEl.textContent = sinNombre ? tx(vista === "abierta" ? "cpoAntesConNumero" : "cpoAntesCerrada") : "";
+    antesEl.textContent = sinNombre ? enSuCuenta() ? TEXTOS_CON_SU_CUENTA[deps.idioma()].sinNombres : tx(vista === "abierta" ? "cpoAntesConNumero" : "cpoAntesCerrada") : "";
     if (firma === firmaDeLista) return;
     firmaDeLista = firma;
     pintadas = ns;
@@ -5472,6 +5714,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
       },
     });
     mirarLaCuentaDelSello();
+    mirarElAparato();
   }
 
   /* --- lo que se toca --- */
@@ -5549,6 +5792,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
   // campaña el cuadro se vacía y se dice con cuál entrar, en lugar de dejar Sellar a la vista; si es, se vuelve a pasar.
   const alCambiarLaSesion = (): void => {
     const conectada = deps.cuenta();
+    if (porSeguir !== null && propia?.quien()) return void seguirLaDelCodigo();
     elLugar?.olvidar();
     cuentaDelSello?.olvidarLoVisto();
     // Con otra cuenta cambia si se puede mandar un premio desde acá: se vuelve a preguntar en el próximo dibujo del resultado.
@@ -5602,9 +5846,12 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
   // Se supo algo más de quien está adentro (`AVISO_LEIDO` del ingreso): la cuenta guardada puede ser suya.
   const alLeerLaCuenta = (): void => {
     mandarPorPreguntar = true;
-    if (vista === "sorteada") pintar();
+    if (vista === "sorteada" || elAparato !== null) pintar();
   };
   document.addEventListener("tinkazo:leido", alLeerLaCuenta);
+  // Lo de este aparato se va al empezar el momento del sorteo, y vuelve si hace falta cuando la página queda quieta (`src/ingreso/tecla.ts`).
+  const alCambiarElMomento = (): void => void (elAparato !== null && pintar());
+  for (const cual of ["tinkazo:momento", "tinkazo:quieta"]) document.addEventListener(cual, alCambiarElMomento);
   // Al salir la borraron de este aparato (#845). Lo dice esta página, u otra pestaña por el almacén. Una que dormía lo mira al volver.
   const alBorrarse = (e: Event): void => {
     if (!(e instanceof StorageEvent) || e.key === CLAVE_BORRADAS) soltarLaBorrada();
@@ -5621,6 +5868,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     for (const cual of ["storage", "pageshow"]) removeEventListener(cual, alBorrarse);
     document.removeEventListener("tinkazo:sesion", alCambiarLaSesion);
     document.removeEventListener("tinkazo:leido", alLeerLaCuenta);
+    for (const cual of ["tinkazo:momento", "tinkazo:quieta"]) document.removeEventListener(cual, alCambiarElMomento);
   };
 
   registrarAcciones({
@@ -5631,7 +5879,9 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
 
   const guardada = leerOrg(deps.almacen, deps.ahora(), deps.red(), deps.cuenta());
   const otra: RedDeCampana = deps.red() === "mainnet" ? "testnet" : "mainnet";
-  if (guardada) {
+  if (porSeguir !== null) {
+    // El código del otro aparato manda: lo que recordaba este sigue guardado.
+  } else if (guardada) {
     void retomar(guardada);
     if (cm?.activo()) quitarElBorradorDe(guardada.sala.evento);
   } else if (leerOrg(deps.almacen, deps.ahora(), otra, deps.cuenta())) {
@@ -5643,7 +5893,8 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
   // campañas y el botón de la pantalla de tomada salen solo cuando la función existe.
   void asegurarTus();
   // Un borrador que dejó crear-campana.html se retoma solo si no hay una sala para retomar: la sala guardada manda.
-  if (!guardada) {
+  if (porSeguir !== null) void seguirLaDelCodigo();
+  else if (!guardada) {
     const retomado = retomarBorrador();
     // Con la sesión y sin nada a la vista, la dirección del panel pide Tus campañas una vez.
     void retomado.then(() => {
@@ -5652,6 +5903,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
   }
 
   function detener(): void {
+    elAparato?.detener();
     dejarDeSaber?.();
     dejarDeSaber = null;
     pararOtraMirada?.();

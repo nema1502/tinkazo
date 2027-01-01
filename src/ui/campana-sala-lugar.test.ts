@@ -23,7 +23,7 @@ import { correrElCierre, correrElDia, crearControlDeLugar, diasQueSirven } from 
 const DIA = 86_400_000;
 const d = (dolares: number): bigint => BigInt(Math.round(dolares * 100)) * CENTAVO;
 const ORIGEN = cuentaDePrueba(5);
-const CONFIG = { pb: 200n, minimo: d(1.5), cuenta: cuentaDePrueba(2), costo: d(0.5), cobros: cuentaDePrueba(1) };
+const CONFIG = { precio: d(2.4), personas: 300, cuenta: cuentaDePrueba(2), costo: d(0.5), cobros: cuentaDePrueba(1) };
 const campana = (cambios: Record<string, unknown> = {}): Record<string, unknown> => campanaDeArchivo({ identidad: "persona", premios: ["1200000000"], anotadas: 0, ...cambios });
 const corrida = (dias: number): Record<string, unknown> => correrElDia(campana(), "America/La_Paz", dias);
 
@@ -356,6 +356,30 @@ describe("lo pagado no se cobra otra vez", () => {
     expect(x.activaciones[0]).toMatchObject({ evento: "evento-uno" });
     expect(Number(x.activaciones[0]?.cierra_ms)).toBeGreaterThan(x.m.ahora);
     expect(x.pagos).toHaveLength(0);
+  });
+});
+
+describe("uno armado antes del precio fijo, sin tamaño y pagado con el precio de antes", () => {
+  it("al pasarlo de día sigue sin tamaño, guardado y al activarlo: no gana un tope que no tenía", async () => {
+    const x = armar();
+    if (!x.m.deps.comision) throw new Error("falta el cobro");
+    Object.assign(x.m.deps.comision, {
+      comision: () => ({ ...CONFIG, precio: d(6.99), personas: 250 }),
+      evento: () => ({ precio: d(6.99), personas: 250 }),
+      mirarRed: async (): Promise<LecturaDeComision> => ({ tipo: "pagada", suma: d(1.9) }),
+    });
+    x.pagadas.add(notaDeLaComision("evento-uno"));
+    x.m.ahora = AHORA + DIA + 3_600_000;
+    const p = await abrir(x);
+    await deNuevo(p, () => texto(p, "#cpo-h") === "Ese día ya pasó");
+    // Con el guardado a la vista: se borra recién al abrir la inscripción.
+    x.respuestas = [{ ok: false, motivo: "limite" }];
+    principales(p)[0]?.click();
+    await deNuevo(p, () => x.activaciones.length > 0);
+    expect(x.activaciones[0]).not.toHaveProperty("aforo");
+    const guardado = JSON.parse(leerBorrador(x.m.almacen, ORIGEN) ?? "{}") as Record<string, unknown>;
+    expect(guardado.evento).toBe("evento-uno");
+    expect(guardado).not.toHaveProperty("aforo");
   });
 });
 

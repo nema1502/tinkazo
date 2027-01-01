@@ -53,7 +53,7 @@ describe("el portugués", () => {
     expect(textosPt({ faq3a: "Ahora cuesta otra cosa." }).faq3a).toBeUndefined();
     // La de la portada publicada, con lo que hoy está prendido.
     const publicada =
-      "Organizá gratis 5 veces cada mes, mientras haya lugar. Para más, usá un cupón. Si tu empresa sortea premios en dólares digitales, paga 2 % de los premios, con un mínimo de 1,50 dólares digitales, y 50 centavos por cada premio que se manda desde Tinkazo a quien gana. Participar, comprobar y recibir un premio son gratis siempre. Retirar cuesta 50 centavos.";
+      "Organizá gratis 5 veces cada mes, mientras haya lugar. Para más, usá un cupón. Organizar un sorteo con la marca de tu empresa cuesta US$ 6,99, siempre lo mismo. Mandar cada premio en dólares cuesta US$ 1,99 más. Participar, comprobar y recibir un premio son gratis siempre. Retirar cuesta US$ 0,50.";
     expect(String(textosPt({ faq3a: publicada }).faq3a)).toMatch(/^Organize grátis 5 vezes por mês/);
     // Y la que trae el HTML de origen.
     expect(textosPt({ faq3a: portada.querySelector('[data-i="faq3a"]')?.textContent ?? "" }).faq3a).toBeTypeOf("string");

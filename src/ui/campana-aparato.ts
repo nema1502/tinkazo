@@ -1,0 +1,175 @@
+/**
+ * En el panel de una empresa que organiza con su cuenta de Tinkazo: que este aparato pueda cerrar la lista con la huella, dicho con tiempo y
+ * no con la gente esperando, y el código para seguir en otro. Con el aparato ya preparado no dice nada.
+ *
+ * Nunca se ofrece la cuenta del proveedor: esta persona entró con la nuestra, y con aquella no puede cerrar esta lista. En el momento del
+ * sorteo no aparece nada de esto (`prepararAManoPara` no lo ofrece, y el panel no lo dibuja con la lista trabada).
+ */
+import { TEXTOS_CON_SU_CUENTA } from "../campana/textos-con-su-cuenta";
+import { anotarDelMomento, hacerDeLaTecla } from "../ingreso/tecla";
+import { type Aparato, aparatoYaMirado, revisarAparato, volverAMirarElAparato } from "../llave/dispositivo";
+import { prepararAManoPara } from "../ingreso/vuelta-de-la-llave";
+import type { Lang } from "../idioma";
+
+export interface DepsDelAparato {
+  red: () => string;
+  persona: () => string | null;
+  idioma: () => Lang;
+  /** La dirección para seguir en otro aparato, o null si no hay nada que seguir todavía. */
+  direccion: () => string | null;
+  qr: (img: HTMLImageElement, texto: string, ancho: number) => Promise<boolean>;
+  esperar: (f: () => void, ms: number) => () => void;
+  alCambiar: () => void;
+  /** Lo que se sabe del aparato de verdad: las pruebas ponen el suyo. */
+  aparato?: {
+    /** Si falta prepararlo y se puede. Con la lectura de la persona sin contestar, no: pudo prepararlo con una cuenta de antes. */
+    porPreparar: (red: string, persona: string) => boolean;
+    mirado: () => Aparato | null;
+    mirar: () => Promise<Aparato>;
+    mirarDeNuevo: () => Promise<Aparato>;
+    preparar: () => void;
+    abrirAfuera: () => void;
+  };
+}
+
+/** Cuánto queda el código a la vista: el panel puede estar en una pantalla que mira todo el local. */
+export const CODIGO_A_LA_VISTA_MS = 2 * 60_000;
+const LADO_DEL_CODIGO = 220;
+
+const deVerdad: NonNullable<DepsDelAparato["aparato"]> = {
+  porPreparar: (red, persona) => prepararAManoPara(red, persona) !== null,
+  mirado: aparatoYaMirado,
+  mirar: () => revisarAparato(),
+  mirarDeNuevo: async () => {
+    volverAMirarElAparato();
+    const a = await revisarAparato();
+    anotarDelMomento({ aparato: a.enApp ? "app" : a.puedeSellar ? "sirve" : "sin-bloqueo" });
+    // La tecla de sellar y la llave guardan lo que miraron: se enteran también.
+    await import("./llave-sello").then((m) => m.elAparatoCambio(a));
+    return a;
+  },
+  preparar: () => hacerDeLaTecla("preparar-empresa"),
+  abrirAfuera: () => hacerDeLaTecla("abrir-navegador"),
+};
+
+export type FaltaDelAparato = "preparar" | "sin-bloqueo" | "app";
+
+export interface ControlDelAparato {
+  /** Lo que le falta a este aparato para cerrar la lista, o null si está listo o todavía no se sabe. */
+  falta: () => FaltaDelAparato | null;
+  /** La línea y sus botones. Vacío si no hay nada que decir. */
+  bloque: () => HTMLElement[];
+  /** El botón de seguir en otro aparato, para la pregunta de dejar la campaña. Null si no hay nada que seguir. */
+  seguirEnOtro: () => HTMLElement | null;
+  /** Lo que cambia lo que se dibuja. */
+  firma: () => string;
+  detener: () => void;
+}
+
+export function crearControlDelAparato(d: DepsDelAparato): ControlDelAparato {
+  const ap = d.aparato ?? deVerdad;
+  const tx = (clave: keyof (typeof TEXTOS_CON_SU_CUENTA)["es"]): string => TEXTOS_CON_SU_CUENTA[d.idioma()][clave];
+  let mirando = false;
+  let esconder: (() => void) | null = null;
+
+  const mirar = (como: () => Promise<Aparato>): void => {
+    if (mirando) return;
+    mirando = true;
+    void como()
+      .catch(() => null)
+      .then(() => {
+        mirando = false;
+        d.alCambiar();
+      });
+  };
+
+  function falta(): FaltaDelAparato | null {
+    const persona = d.persona();
+    if (persona === null) return null;
+    const a = ap.mirado();
+    if (a === null) {
+      mirar(ap.mirar);
+      return null;
+    }
+    if (a.enApp) return "app";
+    if (!a.puedeSellar) return "sin-bloqueo";
+    return ap.porPreparar(d.red(), persona) ? "preparar" : null;
+  }
+
+  function boton(texto: string, estilo: "ghost" | "enlace", tocar: () => void, apagado = false): HTMLButtonElement {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = estilo;
+    b.textContent = texto;
+    b.disabled = apagado;
+    b.addEventListener("click", tocar);
+    return b;
+  }
+
+  function parrafo(...partes: string[]): HTMLElement {
+    const p = document.createElement("p");
+    p.id = "cpo-preparar";
+    p.className = "cpo-salio cpo-aparato";
+    p.setAttribute("role", "status");
+    partes.forEach((texto, i) => {
+      const e = document.createElement(i === 0 && partes.length > 1 ? "strong" : "span");
+      e.textContent = texto;
+      p.append(...(i > 0 ? [document.createElement("br")] : []), e);
+    });
+    return p;
+  }
+
+  const esCompu = (): boolean => ap.mirado()?.tipo === "compu";
+  const mostrarElCodigo = (): void => {
+    esconder?.();
+    const parar = d.esperar(() => {
+      esconder = null;
+      d.alCambiar();
+    }, CODIGO_A_LA_VISTA_MS);
+    esconder = parar;
+    d.alCambiar();
+  };
+
+  /** El código, a la vista recién al tocarlo. */
+  function elCodigo(): HTMLElement[] {
+    const direccion = d.direccion();
+    if (esconder === null || direccion === null) return [];
+    const caja = document.createElement("div");
+    caja.className = "cpo-seguir";
+    const img = document.createElement("img");
+    img.alt = tx("codigoAlt");
+    img.width = LADO_DEL_CODIGO;
+    img.height = LADO_DEL_CODIGO;
+    const p = document.createElement("p");
+    p.setAttribute("role", "status");
+    p.textContent = tx("escanea");
+    caja.append(img, p);
+    void d.qr(img, direccion, LADO_DEL_CODIGO);
+    return [caja];
+  }
+
+  const botonDeSeguir = (texto: string, estilo: "ghost" | "enlace"): HTMLElement[] => (d.direccion() === null || esconder !== null ? [] : [boton(texto, estilo, mostrarElCodigo)]);
+
+  return {
+    falta,
+    bloque() {
+      const que = falta();
+      const codigo = elCodigo();
+      if (que === null) return codigo;
+      if (que === "app") return [parrafo(tx("enApp")), boton(tx("abrirEnNavegador"), "ghost", ap.abrirAfuera)];
+      if (que === "preparar") return [parrafo(tx("prepararL")), boton(tx(esCompu() ? "prepararCompu" : "prepararCelular"), "ghost", ap.preparar), ...codigo];
+      if (esCompu()) return [parrafo(tx("compuNoPuede")), ...botonDeSeguir(tx("seguirCelular"), "ghost"), ...codigo];
+      return [parrafo(tx("celularSinClave"), tx("celularSinClaveL")), boton(tx("yaLaPuse"), "ghost", () => mirar(ap.mirarDeNuevo), mirando), ...botonDeSeguir(tx("seguirOtroCelular"), "enlace"), ...codigo];
+    },
+    seguirEnOtro() {
+      if (d.persona() === null || d.direccion() === null) return null;
+      const caja = elCodigo()[0];
+      return caja ?? boton(tx(esCompu() ? "seguirCelular" : "seguirOtroCelular"), "ghost", mostrarElCodigo);
+    },
+    firma: () => [falta(), mirando, esconder !== null, d.direccion() !== null, ap.mirado()?.tipo].join(","),
+    detener() {
+      esconder?.();
+      esconder = null;
+    },
+  };
+}

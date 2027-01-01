@@ -55,7 +55,8 @@ export async function crearSalaDeCampana(a: {
   huellaDe: (token: string) => Promise<string>;
   nuevoId: () => string;
 }): Promise<CreacionDeCampana> {
-  let permiso = await a.cupos.reservarCampana(a.c.evento, null, a.c.organizadora);
+  const duena = a.c.organizadora ?? a.c.duena ?? null;
+  let permiso = await a.cupos.reservarCampana(a.c.evento, null, duena);
   if (!permiso.ok && permiso.motivo === "ya-existe" && permiso.sala !== null && a.propio) {
     // El pedido de antes sí creó la sala y la respuesta no llegó: con el mismo token, es la misma persona y la misma sala.
     const previa = await a.cupos.salaDelIntento(a.c.evento, await a.huellaDe(a.token));
@@ -66,7 +67,7 @@ export async function crearSalaDeCampana(a: {
     // mira: la respuesta es la misma que con la sala viva y no dice nada de ella.
     if (!(await a.salas.viva(permiso.sala))) {
       const reemplazo = { sala: permiso.sala, huella: await a.huellaDe(a.anterior) };
-      permiso = await a.cupos.reservarCampana(a.c.evento, reemplazo, a.c.organizadora);
+      permiso = await a.cupos.reservarCampana(a.c.evento, reemplazo, duena);
     }
   }
   if (!permiso.ok) return { ok: false, motivo: permiso.motivo };

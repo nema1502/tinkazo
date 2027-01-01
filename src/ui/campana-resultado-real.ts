@@ -5,6 +5,7 @@
  * pendiente sale igual después de una recarga o de volver de la ventana de Google sin `?campana`.
  */
 import { type EstadoDeAltaPremio, cuentaConectada, entradaDelEvento, guardarSorteoDeCampana } from "../campana/en-curso";
+import { quienOrganizaAca } from "../campana/con-su-cuenta";
 import { registrarAcciones, ponerPaso } from "../campana/puente";
 import { cuentaDelPremioActiva } from "../campana/cuenta-del-premio";
 import { esLineaDePersona } from "../campana/forma-persona";
@@ -58,6 +59,9 @@ function almacen(): Storage | null {
   }
 }
 
+/** Quién está adentro: la cuenta del proveedor o, sin ella, la persona que entró con su cuenta de Tinkazo (#557). */
+const quienEsta = (): string | null => cuentaConectada() ?? quienOrganizaAca()?.persona ?? null;
+
 /** La última hora que dijo la sala y cuándo (en el reloj de esta pestaña) la dijo. */
 let horaDeLaSala: { ms: number; marca: number } | null = null;
 
@@ -78,7 +82,7 @@ function ahoraDeLaRonda(): number {
  * guardada) espera a que el panel la complete con la sesión.
  */
 function memoriaPropia(): MemoriaDeOrg | null {
-  const conectada = cuentaConectada();
+  const conectada = quienEsta();
   const memoria = leerOrg(almacen(), Date.now(), network.name, conectada);
   return memoria && puedeMoverLaSala(memoria.cuenta, conectada) ? memoria : null;
 }
@@ -209,14 +213,14 @@ export function depsDelResultadoReales(): DepsDelResultado {
     nombreDe: (cuenta, puesto) => nombreDelEquipo(cuenta) ?? nombresLeidos.get(cuenta) ?? (esLineaDePersona(cuenta) ? ganadoraN(puesto) : cuentaCorta(cuenta)),
     traerNombres,
     sinPoderMoverLaSala: () => {
-      const conectada = cuentaConectada();
+      const conectada = quienEsta();
       const memoria = leerOrg(almacen(), Date.now(), network.name, conectada);
       return memoria !== null && !puedeMoverLaSala(memoria.cuenta, conectada);
     },
-    completarLaCuenta: () => completarLaCuentaDeLaMemoria(almacen(), Date.now(), network.name, cuentaConectada()),
+    completarLaCuenta: () => completarLaCuentaDeLaMemoria(almacen(), Date.now(), network.name, quienEsta()),
     otraBilletera: () => sesionDeGoogle() === null,
     // Tras una recarga la sesión se retoma aparte (`wallet-ui.ts`): sin billetera activa todavía no se sabe cuál es.
-    billeteraPendiente: () => activeWallet() === null,
+    billeteraPendiente: () => quienEsta() === null,
     alLlegarLaSesion: (f) => {
       document.addEventListener("tinkazo:sesion", f);
       return () => document.removeEventListener("tinkazo:sesion", f);

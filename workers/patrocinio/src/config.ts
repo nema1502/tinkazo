@@ -11,6 +11,7 @@
 import { StrKey } from "@stellar/stellar-sdk/base";
 import deployments from "../../../src/stellar/deployments.json";
 import { esCorreo } from "./correo-bienvenida";
+import { type ConfigEmpresa, leerConfigEmpresa } from "./empresa/config-empresa";
 import { type ConfigLlave, leerConfigLlave } from "./llave/config-llave";
 import { leerCuentaUrl } from "./plan";
 
@@ -458,6 +459,8 @@ export interface Config {
   faltaAltas: string[];
   /** La llave de quien organiza (`llave/config-llave.ts`), ajena a las altas y al proveedor: apagada salvo `LLAVE = "1"`. */
   llave: ConfigLlave;
+  /** Las empresas que entran y cierran su lista con su cuenta de Tinkazo (`empresa/config-empresa.ts`). */
+  empresa: ConfigEmpresa;
 }
 
 /** Lo que se da a quien organiza una campaña cuando su comisión ya está pagada. */
@@ -672,8 +675,7 @@ export const TECHO_ORGANIZADORA_DIAS = 30;
 export const TECHO_ORGANIZADORAS_DIA = 300;
 /** Lo más que se acepta en cada variable de lo que se aparta: un cero de más se toma como mal escrito. */
 const TECHOS_DE_APARTAR = { evento: 1_000, premio: 1_000, gente: 1_000, firma: 100, cierres: 8, topeRed: 100 * 10_000_000 } as const;
-/** Lo más corto que se acepta de `SALA_SECRETO`. */
-export const SALA_SECRETO_MINIMO = 32;
+export { SALA_SECRETO_MINIMO } from "./secreto-de-la-sala";
 
 /** El correo de bienvenida en caliente (`PUT /v1/patrocinio/ajustes`): con `1`, `correo_bienvenida_cerrado` lo apaga sin desplegar. */
 export const AJUSTE_CORREO_CERRADO = "correo_bienvenida_cerrado";
@@ -1040,6 +1042,7 @@ export function leerConfig(env: Partial<Env>): Config {
     correoDe,
     faltaAltas,
     llave,
+    empresa: leerConfigEmpresa(env, llave.activa),
   };
 }
 

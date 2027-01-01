@@ -9,13 +9,13 @@ import { diaUtc, esCuentaValida, grupoDeIp, iguales } from "./logica";
 import { crearTablasDeEquipos, siguienteVersion } from "./registro";
 import type { Ejecutar } from "./registro";
 import { crearTablasDeVigilancia } from "./vigilancia-campana";
-import { crearTablaDeNombresQuitados, esVuelta, olvidarNombresQuitados, recordarQuitada } from "./volver";
+import { alAnotarse, crearTablaDeNombresQuitados, esVuelta, olvidarNombresQuitados, olvidarVuelta, recordarQuitada } from "./volver";
 import { deHex, esPedidoLocal, verificarFirma } from "./firma";
 import type { VariablesDePrueba } from "./firma";
 import type { SelloEnLaRed } from "./cadena";
 import { limpiarTexto } from "./correo";
 import { lugaresTomados, tieneLugar } from "./lugares-sql";
-import { atarCelular, cuantasSeAnotaron, personaDelCelular } from "./premio-siete-dias";
+import { atarCelular, cuantasSeAnotaron, dejarCelular, personaDelCelular, quienDejoElCelular, soltarCelular } from "./premio-siete-dias";
 
 export const VIDA_CAMPANA_MS = 24 * 3_600_000;
 /**
@@ -112,6 +112,8 @@ export interface CampanaFirmada {
   premios: number;
   /** La cuenta que tiene que sellar, si la campaña la nombra. Sin ella, el sello de cualquier cuenta sirve. */
   organizadora: string | null;
+  /** La persona que la activó con su cuenta de Tinkazo. No sale del texto, que es público y no la nombra: la pone `index.ts`. */
+  duena?: string;
   /**
    * Cómo se anota la gente: solo viene con el valor `persona` (se anotan con Google, sin billetera, y la lista sella una línea
    * por persona). Una campaña sin este campo, o con `cuenta`, es la de siempre y el lector no agrega nada a su lectura.
@@ -369,6 +371,19 @@ export function listaDeLaCampana(cuentas: readonly string[]): string[] {
   return [...new Set(cuentas)].sort();
 }
 
+/** La huella de la lista de ahora, la que se sella. */
+export const huellaDeLaLista = (sql: Ejecutar): string => hexadecimal(listHash(listaDeLaSala(sql)));
+
+/** Si el texto firmado es de una campaña con premio en mano. */
+export function conPremioEnMano(texto: string): boolean {
+  try {
+    const c = JSON.parse(texto) as { premio_en_mano?: unknown } | null;
+    return c !== null && typeof c === "object" && c.premio_en_mano !== undefined;
+  } catch {
+    return false;
+  }
+}
+
 /** Las cuentas anotadas ahora, en el orden de la lista. */
 export function listaDeLaSala(sql: Ejecutar): string[] {
   const filas = sql<{ cuenta: string }>("SELECT cuenta FROM equipos");
@@ -381,6 +396,12 @@ export function listaDeLaSala(sql: Ejecutar): string[] {
  */
 export function esCampanaDePersonas(sql: Ejecutar): boolean {
   return sql<{ v: string }>("SELECT v FROM sala WHERE k = 'identidad'")[0]?.v === "persona";
+}
+
+/** Las cuentas con que la persona dueña puede cerrar, como las dijo el portero la última vez. */
+function cuentasDeLaDuena(sql: Ejecutar): string[] {
+  const v = sql<{ v: string }>("SELECT v FROM sala WHERE k = 'duena_cuentas'")[0]?.v;
+  return v === undefined ? [] : (JSON.parse(v) as string[]);
 }
 
 export type MotivoDeSelloRechazado =
@@ -401,17 +422,21 @@ export type MotivoDeSelloRechazado =
  *    conviene: la lista tiene que quedar atada a un sorteo antes de que exista el número que lo decide.
  * Lo que no coincide se rechaza con su motivo y la fase sigue `cerrada`, así que se puede reintentar. La huella se calcula
  * acá, en el mismo bloque, con `listHash` (síncrona): entre leer la lista y escribir no hay esperas.
+ *
+ * Si la dueña es una persona (`duena`), quien selló tiene que ser una de sus cuentas (`duena_cuentas`). `rondaPasada`: lo trae el portero,
+ * que pagó el único sello de ese evento, así que vale aunque su ronda ya haya salido (`como-quedo.ts`).
  */
 export function sellar(
   sql: Ejecutar,
   sorteo: string,
   sello: SelloEnLaRed,
   ahora: number,
+  o: { rondaPasada?: boolean } = {},
 ): { ok: true } | { ok: false; motivo: MotivoDeSelloRechazado } {
   const fase = sql<{ v: string }>("SELECT v FROM sala WHERE k = 'fase'")[0]?.v;
   if (fase !== "cerrada") return { ok: false, motivo: "fase" };
   // Con la semilla a la vista (o el sorteo ya hecho) el sello no ata nada: se rechaza y la campaña sigue cerrada.
-  if (sello.sorteado || roundTime(sello.ronda) * 1000 - ahora < MARGEN_DE_RONDA_MS) {
+  if (!o.rondaPasada && (sello.sorteado || roundTime(sello.ronda) * 1000 - ahora < MARGEN_DE_RONDA_MS)) {
     return { ok: false, motivo: "ronda-pasada" };
   }
   // Sin la cantidad firmada no hay con qué comparar: no se sella.
@@ -421,6 +446,9 @@ export function sellar(
   }
   const organizadora = sql<{ v: string }>("SELECT v FROM sala WHERE k = 'organizadora'")[0]?.v;
   if (organizadora !== undefined && (sello.organizador === null || !iguales(organizadora, sello.organizador))) {
+    return { ok: false, motivo: "organizador-distinto" };
+  }
+  if (sql("SELECT 1 FROM sala WHERE k = 'duena'").length > 0 && !(sello.organizador !== null && cuentasDeLaDuena(sql).includes(sello.organizador))) {
     return { ok: false, motivo: "organizador-distinto" };
   }
   const lista = listaDeLaSala(sql);
@@ -1139,6 +1167,14 @@ interface Reingreso {
 
 const HORA_MS = 3_600_000;
 
+const CLAVE_VERSION = "version";
+/**
+ * La versión del cambio que sigue. Sale de las filas, y al quitar la última bajaría: una pantalla sin conexión en vivo pregunta por lo que
+ * vino después de lo que ya vio, y no se enteraría de quien se anota ahora. Por eso al quitar se recuerda hasta dónde se había llegado.
+ */
+const versionNueva = (sql: Ejecutar): number =>
+  Math.max(siguienteVersion(sql), Number(sql<{ v: string }>("SELECT v FROM sala WHERE k = ?", CLAVE_VERSION)[0]?.v ?? 0) + 1);
+
 /** `nombre` viene solo cuando el reingreso cambió el nombre cifrado de la fila: la pantalla se entera con eso. */
 type Reanotada =
   | { ok: true; cuenta: string; n: number; v: number; nombre?: { d: string; estado: string } }
@@ -1163,18 +1199,20 @@ function contarReingreso(sql: Ejecutar, persona: string, ahora: number): number 
  * puede reingresar `REINGRESOS_POR_PERSONA_POR_HORA` veces por hora: pasado el tope no se escribe nada, así nadie gira la
  * llave de su otro celular ni llena el almacén repitiendo el alta. Si el alta trae su nombre cifrado y la fase todavía acepta
  * altas, la fila pasa también al nombre nuevo (con la clave de la compu nueva): sube `v` igual y la clave nunca viaja. Pasada
- * la hora de cierre la fase ya no acepta altas aunque siga `abierta`: el reingreso cambia solo la llave y el nombre queda.
+ * la hora de cierre la fase ya no acepta altas aunque siga `abierta`: el reingreso cambia solo la llave y el nombre queda. El celular
+ * que tenía hasta ahora sigue diciendo lo de ella (`pasarDeCelular`).
  */
 function reanotar(sql: Ejecutar, a: Reingreso): Reanotada | null {
-  const hay = sql<{ cuenta: string; n: number; d: string; estado: string }>(
-    "SELECT p.cuenta AS cuenta, e.n AS n, e.d AS d, e.estado AS estado " +
+  const hay = sql<{ cuenta: string; n: number; d: string; estado: string; llave: string }>(
+    "SELECT p.cuenta AS cuenta, e.n AS n, e.d AS d, e.estado AS estado, e.llave AS llave " +
       "FROM personas p JOIN equipos e ON e.cuenta = p.cuenta WHERE p.persona = ?",
     a.persona,
   )[0];
   if (!hay) return null;
   const esperaS = contarReingreso(sql, a.persona, a.ahora);
   if (esperaS !== null) return { ok: false, esperaS };
-  const v = siguienteVersion(sql);
+  if (esCampanaDePersonas(sql)) pasarDeCelular(sql, { cuenta: hay.cuenta, de: hay.llave, a: a.llave });
+  const v = versionNueva(sql);
   const fase = sql<{ v: string }>("SELECT v FROM sala WHERE k = 'fase'")[0]?.v;
   const nombreNuevo = a.d !== undefined && fase === "abierta" && !pasoLaHora(sql, a.ahora);
   if (nombreNuevo && a.d !== undefined) sql("UPDATE equipos SET llave = ?, d = ?, v = ? WHERE n = ?", a.llave, a.d, v, hay.n);
@@ -1183,6 +1221,18 @@ function reanotar(sql: Ejecutar, a: Reingreso): Reanotada | null {
   contarEnvio(sql, a.grupo, ventana, false);
   const nombre = nombreNuevo && a.d !== undefined && a.d !== hay.d ? { d: a.d, estado: hay.estado } : undefined;
   return { ok: true, cuenta: hay.cuenta, n: hay.n, v, ...(nombre ? { nombre } : {}) };
+}
+
+/**
+ * La fila pasa a la llave de otro celular, y el de antes sigue diciendo si ella está y si ganó, sin su código (`dejarCelular`). Salvo que en
+ * el de antes se haya anotado otra persona: ahí la sala no sabe cuál de las dos lo mira (`estadoDeCelularPorLlave`). Solo en una campaña de
+ * personas: en una de cuentas el celular compara su cuenta con las que ganaron.
+ */
+function pasarDeCelular(sql: Ejecutar, x: { cuenta: string; de: string; a: string }): void {
+  const soloSuyo = x.de !== x.a && personasDeLaLlave(sql, x.de) === 1 && personaDelCelular(sql, x.de) === null;
+  soltarCelular(sql, x.a);
+  olvidarVuelta(sql, x.a);
+  if (soloSuyo) dejarCelular(sql, x.de, x.cuenta);
 }
 
 /** `nombre` viene solo si el reingreso cambió el nombre cifrado de la fila (con `v` y `n` para avisar a la pantalla). */
@@ -1288,7 +1338,7 @@ export function anotarPersona(
     contarEnvio(sql, alta.grupo, ritmo.ventana, false);
     return { ok: false, motivo: "rapido" };
   }
-  const v = siguienteVersion(sql);
+  const v = versionNueva(sql);
   const n = sql<{ n: number }>(
     "INSERT INTO equipos (cuenta, d, estado, v, llave) VALUES (?, ?, 'aceptado', ?, ?) RETURNING n",
     alta.cuenta,
@@ -1298,6 +1348,9 @@ export function anotarPersona(
   )[0]?.n;
   if (typeof n !== "number") throw new Error("el alta no devolvió su número");
   sql("INSERT INTO personas (persona, cuenta) VALUES (?, ?)", alta.persona, alta.cuenta);
+  // Este celular pasa a ser el de esta persona, sea de quien sea que haya sido antes.
+  soltarCelular(sql, alta.llave);
+  alAnotarse(sql, alta, () => esCampanaDePersonas(sql));
   contarEnvio(sql, alta.grupo, ritmo.ventana, true);
   // Quien se quitó y se dejó volver ya se contó la primera vez.
   if (esVuelta(sql, alta.persona)) return { ok: true, cuenta: alta.cuenta, ya: false, v, n, vuelve: true };
@@ -1339,6 +1392,9 @@ export function quitarPersona(
     motivo,
   );
   recordarQuitada(sql, { cuenta: equipo.cuenta, n, d: equipo.d });
+  if (esCampanaDePersonas(sql)) {
+    sql("INSERT INTO sala (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v", CLAVE_VERSION, String(versionNueva(sql) - 1));
+  }
   sql("DELETE FROM equipos WHERE n = ?", n);
   sql("DELETE FROM personas WHERE cuenta = ?", equipo.cuenta);
   return { ok: true, cuenta: equipo.cuenta };
@@ -1477,6 +1533,8 @@ export interface EstadoDeCelular {
   sorteo?: string;
   ronda?: number;
   quitada?: MotivoDeSalida;
+  /** La dejaron volver y todavía no se anotó de nuevo (`volver.ts`). Lo suma la sala: no sale de `estadoDeCelular`. */
+  volvio?: true;
   gano?: boolean;
   puesto?: number;
   avisado?: boolean;
@@ -1487,8 +1545,8 @@ export interface EstadoDeCelular {
 }
 
 /**
- * Lo que ve un celular de sí mismo. Sin la llave correcta, solo lo público y `anotada: false`. `entro`: esa persona entró en este celular
- * con su Google después del cierre (`personaDelCelular`), así que no hace falta que la llave sea la de su fila.
+ * Lo que ve un celular de sí mismo. Sin la llave correcta, solo lo público y `anotada: false`. `entro`: el celular es de esa persona
+ * (`personaDelCelular`), así que no hace falta que la llave sea la de su fila. Si salió de la lista, también se entera ahí.
  */
 export function estadoDeCelular(sql: Ejecutar, cuenta: string, llave: string, entro = false): EstadoDeCelular {
   const valor = sql<{ v: string }>("SELECT v FROM sala WHERE k = 'fase'")[0]?.v;
@@ -1501,7 +1559,7 @@ export function estadoDeCelular(sql: Ejecutar, cuenta: string, llave: string, en
     cuenta,
   )[0];
   const llaveDeEquipo = equipo !== undefined && (entro || iguales(equipo.llave, llave));
-  const salidaPropia = salida !== undefined && iguales(salida.llave, llave) ? salida : undefined;
+  const salidaPropia = salida !== undefined && (entro || iguales(salida.llave, llave)) ? salida : undefined;
   const sello = selloPublico(sql, valor);
   if (!llaveDeEquipo && !salidaPropia) return { fase: valor, total, cierraMs, anotada: false, ...sello };
   const estado: EstadoDeCelular = {
@@ -1532,11 +1590,18 @@ export function estadoDeCelular(sql: Ejecutar, cuenta: string, llave: string, en
  * varias filas (un solo celular usado por varias personas) vale la última que se anotó, y el resultado no se dice: con dos
  * personas en el mismo celular la sala no sabe cuál de las dos lo mira, y a quien ganó no se le puede decir que no ganó, ni a
  * quien no ganó que ganó. Sin `gano` el celular dice que el sorteo ya se hizo y que se pregunte en el stand. Cuando una de ellas entra ahí
- * con su Google, después del cierre, ya se sabe cuál es: el celular dice lo suyo, hasta que entre otra (issue 848).
+ * con su Google, después del cierre, ya se sabe cuál es: el celular dice lo suyo, hasta que entre otra (issue 848). El celular donde alguien
+ * estaba antes de entrar en otro dice si está en la lista y si ganó, sin su puesto, hasta que ahí se anote otra persona.
  */
 export function estadoDeCelularPorLlave(sql: Ejecutar, llave: string): EstadoDeCelular {
   const entro = personaDelCelular(sql, llave);
   if (entro !== null) return estadoDeCelular(sql, entro, llave, true);
+  const dejo = quienDejoElCelular(sql, llave);
+  if (dejo !== null) {
+    // Sin el puesto no hay código ni premio que tocar: eso es del celular donde entró después.
+    const { puesto: _, ...loDeElla } = estadoDeCelular(sql, dejo, llave, true);
+    return loDeElla;
+  }
   const equipo = sql<{ cuenta: string }>("SELECT cuenta FROM equipos WHERE llave = ? ORDER BY n DESC LIMIT 1", llave)[0];
   const salida = sql<{ cuenta: string }>("SELECT cuenta FROM campana_quitadas WHERE llave = ? LIMIT 1", llave)[0];
   const estado = estadoDeCelular(sql, equipo?.cuenta ?? salida?.cuenta ?? "", llave);

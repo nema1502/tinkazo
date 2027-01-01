@@ -11,13 +11,13 @@
  */
 import {
   SALA_SECRETO_MINIMO,
+  alcanzaLoAnotado,
   configDeActivar,
   configDelEvento,
   horarioDeLaCampana,
   leerParaActivar,
   loYaPagado,
   seDevolvio,
-  umbralDeLaCampana,
   verificarQuienOrganiza,
   yaSeDevolvio,
 } from "./activar";
@@ -26,6 +26,7 @@ import { esDeCuentasConDolares } from "../../../src/campana/reglas-de-activar";
 import { ES_EVENTO_CAMPANA } from "./campana";
 import type { EventoParaElLugar, RespuestaDelLugar } from "./lugares-sql";
 import { personasPrendido } from "./personas";
+import { esSesionPropia } from "./quien-organiza";
 
 /** Solo con el "1" exacto. Apagado, la sala no aparta nada y el tope del día se mira como siempre, al crear la sala. */
 export const lugaresPrendidos = (env: Pick<VariablesDeActivar, "PRECIO_EMPRESA">): boolean => env.PRECIO_EMPRESA === "1";
@@ -64,19 +65,22 @@ export async function apartarLugarDeCampana(cuerpo: unknown, d: DepsDeLugar): Pr
   if (soltar !== undefined || usado !== undefined) return delEvento(soltar === undefined ? "usado" : "soltar", soltar === undefined ? usado : soltar, sesion, d);
   if (typeof texto !== "string") return error(400, "forma", { campo: "texto" });
   if (typeof sesion !== "string") return error(400, "forma", { campo: "sesion" });
-  const campana = leerParaActivar(texto, d.ahora, configDelEvento(d.env));
-  if (!campana.ok) return error(400, campana.error, { campo: campana.campo });
+  const propia = !!d.propia && esSesionPropia(sesion);
+  const campana = leerParaActivar(texto, d.ahora, configDelEvento(d.env), propia);
+  if (!campana.ok) return error(campana.error === "en-mano" ? 409 : 400, campana.error, { campo: campana.campo });
   if (campana.identidad === "persona" && !personasPrendido(d.env)) return error(503, "personas-apagadas");
   if (esDeCuentasConDolares(campana)) return error(409, "cuentas-con-dolares");
-  const quien = await verificarQuienOrganiza(sesion, d);
+  const quien = await verificarQuienOrganiza(sesion, d, propia ? { empezar: campana.evento } : {});
   if (!quien.ok) return quien.respuesta;
   const cuenta = quien.cuenta;
-  if (cuenta === null || cuenta !== campana.organizadora) return error(403, "organizadora");
+  if (cuenta === null || (!propia && cuenta !== campana.organizadora)) return error(403, "organizadora");
   const evento = paraElLugar(campana, cuenta);
   if (evento === null) return error(400, "forma", { campo: campana.lista.ok ? "texto" : campana.lista.campo });
   if (!(await d.topes.eventoLibre(cuenta, campana.evento))) return error(409, "evento-ajeno");
   const yaPagado = await loYaPagado(d.topes, cuenta, campana.evento);
-  const pagado = yaPagado !== null && yaPagado >= umbralDeLaCampana(campana, config);
+  const pagado = yaPagado !== null && alcanzaLoAnotado(yaPagado, campana, config);
+  // Un texto de antes del precio fijo vale solo si ya se pagó: el panel le pone su tamaño antes de preguntar.
+  if (campana.soloDeAntes && !pagado) return error(400, "forma", { campo: "aforo" });
   // Apagado no se aparta nada, y del que no se vio pagado no se dice nada: se cobra como siempre.
   const aparta = lugaresPrendidos(d.env);
   if (!aparta && !pagado) return error(503, "apagada");
@@ -86,7 +90,7 @@ export async function apartarLugarDeCampana(cuerpo: unknown, d: DepsDeLugar): Pr
   if (!cupo.ok) return { ...error(429, "cupo-cuenta"), esperaS: cupo.esperaS };
   if (await seDevolvio(d, campana.evento, campana.compacto)) return error(409, "evento-devuelto");
   // Lo mismo que diría al activarlo, dicho antes de cobrar.
-  if (!(await d.topes.horario(horario))) return error(409, "evento-otra-hora");
+  if (!propia && !(await d.topes.horario(horario))) return error(409, "evento-otra-hora");
   if (!aparta) return { estado: 200, cuerpo: { evento: campana.evento, hasta: campana.cierraMs, pagado: true } };
   const lugar = await d.apartar(evento);
   if (!lugar.ok) return error(409, "sin-lugar", { dias: lugar.dias });

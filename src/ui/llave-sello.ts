@@ -25,6 +25,7 @@ import type { AccionesDeLaPagina, DatosDeLaPagina, LlaveDeLaPagina } from "../ll
 import { ID_DE_LA_LINEA } from "./sello-sin-internet";
 import { bytesToHex } from "../protocol/quicknet";
 import { listHash } from "../protocol/canonical";
+import { EMPRESA_PROPIA, campanaQueCierraConSuCuenta } from "../campana/con-su-cuenta";
 import { esListaDeCampana, listaCambiadaDeLaCampana } from "../campana/en-curso";
 import { avisarError } from "../errores/aviso";
 import { contar as contarEnElEmbudo, errorContable } from "../contar";
@@ -572,6 +573,7 @@ function accionesDe(p: PaginaDelSello): AccionesDeLaPagina {
     sellar: () => p.sellar(),
     premios: () => p.ganadores(p.nombres().length),
     otraForma: (o) => (o?.cupon ? cuponDesdeElSello(p) : p.sellar({ sinLlave: true })),
+    ...(EMPRESA_PROPIA && campanaQueCierraConSuCuenta(bytesToHex(listHash(parseNames())), persona()) !== null ? { soloLlave: true } : {}),
   };
 }
 
@@ -1128,13 +1130,25 @@ export function pintarElBoton(btn: HTMLButtonElement): void {
   if (lp) seguirElToque(btn, lp);
 }
 
+/** La de una empresa que organiza con su cuenta de Tinkazo (#557) sí va por la llave, mientras tenga gente para todos sus premios. */
+const laCierraConSuCuenta = (huellaHex: string): boolean => {
+  const suya = EMPRESA_PROPIA ? campanaQueCierraConSuCuenta(huellaHex, persona()) : null;
+  return suya !== null && parseNames().length >= suya.premios;
+};
+
+/** La persona le puso una clave a su aparato y se volvió a mirar (`campana-aparato.ts`): la tecla se entera en el acto. */
+export function elAparatoCambio(a: Aparato): void {
+  cache.aparato = a;
+  repintarElBoton?.();
+}
+
 /**
  * Si esta lista no se sella con la llave aunque el camino sea ese: la de una campaña (o la que se cambió después de pasarla), que se
  * sella con la cuenta que la campaña pide, y la que tiene un sello del camino de hoy que no se sabe si entró. Lo miran el toque y la
  * tecla, así la tecla nunca anuncia algo que no va a pasar.
  */
 function vaPorElCaminoDeHoy(huellaHex: string): boolean {
-  if (esListaDeCampana(huellaHex) || listaCambiadaDeLaCampana(huellaHex)) return true;
+  if ((esListaDeCampana(huellaHex) && !laCierraConSuCuenta(huellaHex)) || listaCambiadaDeLaCampana(huellaHex)) return true;
   const sesion = currentSession();
   return sesion !== null && !!network.contractId && pendienteDelCaminoDeHoy(sesion.address, huellaHex, network.name, network.contractId) !== null;
 }
@@ -1618,7 +1632,9 @@ export function sellarConLlave(opciones: { sinLlave?: boolean; soloPreguntar?: b
   const btn = document.getElementById("btn-freeze") as HTMLButtonElement;
   const prize = p.premio();
   const numWinners = p.ganadores(names.length);
-  const lista = { huella, huellaHex, cantidad: names.length, ganadores: numWinners, meta: lp.meta(prize || t("defaultMeta")), premio: prize };
+  // El evento de una empresa con su cuenta de Tinkazo lo paga el servicio con el permiso que le dio al abrirlo.
+  const suCampana = EMPRESA_PROPIA ? campanaQueCierraConSuCuenta(huellaHex, persona()) : null;
+  const lista = { huella, huellaHex, cantidad: names.length, ganadores: numWinners, meta: lp.meta(prize || t("defaultMeta")), premio: prize, ...(suCampana === null ? {} : { evento: suCampana.evento }) };
   const pasos = (step: AnchorStep, detalle?: string): void => {
     btn.textContent = stepLabel(step);
     showTxStatus("seal-status", step, detalle);
@@ -2084,7 +2100,7 @@ function decirLlavePerdida(lp: LlaveDeLaPagina, acciones: AccionesDeLaPagina, bt
     if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && currentSession()?.label === ETIQUETA_PROPIA) hacerDeLaTecla("ofrecer-otra-forma");
     else acciones.otraForma();
   });
-  estado.append(" ", otraForma);
+  if (!acciones.soloLlave) estado.append(" ", otraForma);
   // Quien usó la barra de lo que sigue tiene la línea fuera de la pantalla: se lleva a la vista, como los demás errores del sello.
   void import("./siguiente")
     .then((s) => {

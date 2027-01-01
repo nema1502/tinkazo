@@ -21,7 +21,7 @@
 import { StrKey } from "@stellar/stellar-sdk/base";
 import { AJUSTE_TOPE_EMPRESA, Apartado, CIERRE_CARO, DE_PAGO, type QuienPaga, type SoloDe, soloDe } from "./apartado";
 import { DIA_MS, RESERVA_SORTEO_MS, type ReglaDeApartar, inicioDelMesQueViene, mesUtc } from "./config";
-import { type Dueno, EVENTO_MS, type EventoParaElSitio, Eventos, type Plan, type ReglaDelEvento, TANDAS_SIN_LLAVE, cortesiaDe, planDe } from "./eventos";
+import { type Dueno, EVENTO_MS, type EventoParaElSitio, Eventos, MES_DE_EMPRESA, type Plan, type ReglaDelEvento, TANDAS_SIN_LLAVE, cortesiaDe, planDe } from "./eventos";
 import { CuentaDelEvento, EventosV3, type MetodoDeEvento, type NoDelEvento, RESERVA_DE_EVENTO_MS, cuentaDeReserva, esMetodoDeEvento, sorteosPorPremios } from "./eventos-v3";
 import type { LlamadaV3 } from "./lista-blanca-v3";
 
@@ -923,6 +923,8 @@ export class Cupos {
    * - Con `lim.evento`, un `seal` que entra en el evento abierto de su dueño no gasta sorteos oficiales, y el que abre uno aparta en
    *   la bolsa del día lo de la tanda que sigue (`eventos.ts`). Lo apartado para otros no lo puede gastar quien todavía no abrió el
    *   suyo. Un `draw` no lo mira: lo sellado siempre se puede sortear.
+   * - Con `p.deEvento` (un sello pagado con el permiso de un evento de empresa) no se mira ni se gasta nada de la persona: ni sus
+   *   sorteos, ni su mes, ni su día. Sí la bolsa, lo guardado para el sorteo y la fila de `sellos_portero`. El `draw` de ese sello, igual.
    * - Con lo apartado para quien pagó (`usarApartado`), lo que no es el primer cierre de un evento de empresa, ni el sorteo de su lista,
    *   deja lugar para los primeros cierres que faltan (`sinTocarLosPrimeros`). También lo que cuesta de más el sorteo de una lista gratis.
    */
@@ -937,6 +939,7 @@ export class Cupos {
       sello?: { huellaLista: string; ronda: number } | null;
       selloHash?: string | null;
       titular?: string | null;
+      deEvento?: boolean;
     },
     ahora: number,
     lim: Limites,
@@ -948,14 +951,16 @@ export class Cupos {
     // El cupo del mes y las devoluciones son de la persona si hay titular; si no, de la cuenta, como siempre.
     const clave = titular ?? p.cuenta;
     const porSorteos = titular !== null || lim.porSorteos === true;
+    const deEvento = p.deEvento === true || (p.metodo === "draw" && !!p.selloHash && this.buscar(p.selloHash)?.mes === MES_DE_EMPRESA);
     const cupo = this.consultar(clave, ahora, lim);
+    const mes = deEvento ? MES_DE_EMPRESA : cupo.mes;
     // Otro pedido del mismo hash llegó antes (hubo un await entre mirar y reservar): ya está contado, no se cuenta dos veces.
     const previa = this.buscar(p.hash);
     if (previa && previa.estado !== "devuelto") return { ok: true, quedan: cupo.quedan, quedanSorteos: cupo.quedanSorteos, yaContado: true };
     // Los sorteos oficiales van antes que el cupo del mes: sin sorteos no se gasta nada más.
     let tomar: Array<{ id: number; cuantos: number }> = [];
     let evento: PlanConSorteos | null = null;
-    if (p.metodo === "seal" && porSorteos) {
+    if (p.metodo === "seal" && porSorteos && !deEvento) {
       evento = this.planDelSello(p, ahora, lim);
       if (!evento) {
         // Le quedan sorteos, y son gratis: los créditos que hay son de quien pagó.
@@ -967,8 +972,8 @@ export class Cupos {
     }
     const tope = p.metodo === "seal" ? cupo.maxSellos : cupo.maxSorteos;
     const usados = p.metodo === "seal" ? cupo.sellos : cupo.sorteos;
-    if (usados >= tope) return { ok: false, motivo: "cupo-cuenta", que: p.metodo === "seal" ? "sellos" : "sorteos", liberaEn: cupo.liberaEn, max: tope };
-    const delDia = p.metodo === "seal" ? this.topeDelDia(p, ahora, lim) : null;
+    if (usados >= tope && !deEvento) return { ok: false, motivo: "cupo-cuenta", que: p.metodo === "seal" ? "sellos" : "sorteos", liberaEn: cupo.liberaEn, max: tope };
+    const delDia = p.metodo === "seal" && !deEvento ? this.topeDelDia(p, ahora, lim) : null;
     if (delDia) return { ok: false, motivo: "cupo-cuenta", que: "sellos", ...delDia };
 
     // Lo de la persona sale de su bolsa de sellos; lo de las G, del tope general. Ninguno toca al otro.
@@ -1017,7 +1022,7 @@ export class Cupos {
           p.hash,
           p.cuenta,
           p.metodo,
-          cupo.mes,
+          mes,
           ahora,
           p.estimado,
           p.vence,
@@ -1028,15 +1033,15 @@ export class Cupos {
           p.hash,
           p.cuenta,
           p.metodo,
-          cupo.mes,
+          mes,
           ahora,
           p.estimado,
           p.vence,
           titular,
         );
       }
-      this.sql.exec("INSERT OR IGNORE INTO cuentas (cuenta, mes, sellos, sorteos) VALUES (?, ?, 0, 0)", clave, cupo.mes);
-      this.sql.exec(`UPDATE cuentas SET ${p.metodo === "seal" ? "sellos = sellos + 1" : "sorteos = sorteos + 1"} WHERE cuenta = ? AND mes = ?`, clave, cupo.mes);
+      if (!deEvento) this.sql.exec("INSERT OR IGNORE INTO cuentas (cuenta, mes, sellos, sorteos) VALUES (?, ?, 0, 0)", clave, cupo.mes);
+      this.sql.exec(`UPDATE cuentas SET ${p.metodo === "seal" ? "sellos = sellos + 1" : "sorteos = sorteos + 1"} WHERE cuenta = ? AND mes = ?`, clave, mes);
       if (p.metodo === "seal") this.sql.exec("INSERT OR REPLACE INTO reserva (hash, cuenta, creado, stroops, usada) VALUES (?, ?, ?, ?, NULL)", p.hash, p.cuenta, ahora, guarda);
       else if (guardada) this.sql.exec("UPDATE reserva SET usada = ? WHERE hash = ?", p.hash, guardada);
       if (p.metodo === "draw" && p.selloHash) {

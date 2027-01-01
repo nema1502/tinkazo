@@ -235,6 +235,7 @@ const ESTADO_EN_EL_CONTRATO: Record<Motivo, number> = {
   "nonce-repetido": 409,
   "en-curso": 409,
   "cupo-mes": 429,
+  evento: 409,
   "otra-cuenta": 409,
   "union-ocupada": 409,
   pollar: 502,
@@ -259,7 +260,7 @@ const PROPIOS_EN_EL_CONTRATO: Record<RutaLlave, Motivo[]> = {
   perdida: ["token", "google", "ajena", "sin-llave", "bloqueada", "creando", "falta-codigo"],
   "cerrar-sesiones": ["sesion"],
   // 9-dic (paquete D): `bloqueada`, la persona dueña de la cuenta está bloqueada.
-  sellar: ["no-permitida", "vencimiento", "firma", "fallaria", "sin-sorteos", "llave-desconocida", "llave-perdida", "cuenta-alterada", "firma-vieja", "ronda-cerca", "nonce-repetido", "en-curso", "cupo-mes", "bolsa", "ocupado", "archivado", "red", "bloqueada", "sesion"],
+  sellar: ["no-permitida", "vencimiento", "firma", "fallaria", "sin-sorteos", "llave-desconocida", "llave-perdida", "cuenta-alterada", "firma-vieja", "ronda-cerca", "nonce-repetido", "en-curso", "cupo-mes", "evento", "bolsa", "ocupado", "archivado", "red", "bloqueada", "sesion"],
   sello: [],
   unir: ["sesion", "otra-cuenta", "union-ocupada", "pollar", "freno"],
   // 18-dic (#552): lo comprado y el cupón con la llave.

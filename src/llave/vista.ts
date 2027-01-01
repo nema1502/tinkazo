@@ -482,6 +482,19 @@ function conLaQueYaTiene(v: Vista, llave: "primero" | "corre" | "otra-vez" | und
   };
 }
 
+/**
+ * La misma pantalla sin Sellar de otra forma: la lista de una empresa que organiza con su cuenta de Tinkazo no se puede sellar con otra. Donde
+ * era la principal queda Probar de nuevo, así ninguna pantalla se queda sin una acción.
+ */
+export function soloConLaLlave(v: Vista, idioma: Idioma): Vista {
+  const sin = (b: Boton | null): Boton | null => (b?.accion === "otra-forma" ? null : b);
+  const secundario = sin(v.secundario);
+  const repite = v.medio?.accion === "probar-de-nuevo" || secundario?.accion === "probar-de-nuevo";
+  if (v.principal?.accion !== "otra-forma") return { ...v, medio: sin(v.medio), secundario };
+  const probar: Boton = { accion: "probar-de-nuevo", texto: textoDeLaLlave("llProbarDeNuevo", idioma) };
+  return { ...v, principal: probar, medio: repite && v.medio?.accion === "probar-de-nuevo" ? null : sin(v.medio), secundario: repite && secundario?.accion === "probar-de-nuevo" ? null : secundario };
+}
+
 function vistaDelFallo(f: Fallo, repetido: boolean, copiado: boolean | undefined, enlace: string | undefined, tx: (c: ClaveDeLaLlave) => string, deAparato: (c: keyof typeof DE_APARATO) => string, sinLista = false): Vista {
   const def = FALLOS[f];
   const textos = TEXTOS_DEL_FALLO[f];

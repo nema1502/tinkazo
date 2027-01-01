@@ -169,6 +169,7 @@ export function falloDelMotivo(motivo: Motivo | "perdida" | "alterada" | "rechaz
     case "fallo":
     case "devuelto":
     case "nonce-repetido":
+    case "evento":
     case "rechazada":
     case "fallo-en-red":
       return "no-se-pudo";

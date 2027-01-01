@@ -14,6 +14,7 @@
  * registro de lo que falta.
  */
 import type { Sql } from "../cupos";
+import { TABLAS_DE_EMPRESA } from "../empresa/permisos";
 import { NOMBRES_DE_UNIONES, TABLAS_DE_UNIONES } from "./uniones";
 
 /**
@@ -65,7 +66,7 @@ export const TABLAS_DE_LLAVE: ReadonlyArray<readonly [nombre: string, consulta: 
       "CREATE TABLE IF NOT EXISTS sellos_llave (cuenta TEXT NOT NULL, nonce TEXT NOT NULL, persona TEXT NOT NULL, raiz TEXT NOT NULL, intencion TEXT NOT NULL,",
       "ronda INTEGER NOT NULL, huella_lista TEXT NOT NULL, vence_ledger INTEGER NOT NULL, max_time INTEGER, selladora TEXT, secuencia TEXT,",
       "hash_interno TEXT, hash_externo TEXT, xdr_bump TEXT, estado TEXT NOT NULL, sorteo TEXT, creado INTEGER NOT NULL, actualizado INTEGER NOT NULL,",
-      "entro INTEGER NOT NULL DEFAULT 0, revisado INTEGER, visto INTEGER, contrato TEXT, PRIMARY KEY (cuenta, nonce))",
+      "entro INTEGER NOT NULL DEFAULT 0, revisado INTEGER, visto INTEGER, contrato TEXT, evento TEXT, PRIMARY KEY (cuenta, nonce))",
     ].join(" "),
   ],
   ["sellos_llave_intencion", "CREATE INDEX IF NOT EXISTS sellos_llave_intencion ON sellos_llave (intencion, creado)"],
@@ -78,6 +79,8 @@ export const TABLAS_DE_LLAVE: ReadonlyArray<readonly [nombre: string, consulta: 
   ...TABLAS_DE_UNIONES,
   // 18-dic (#552): el correo de los canjes con la cuenta del proveedor. Opcional, como las de arriba.
   ...TABLAS_DE_CANJES_CORREO,
+  // Los permisos de los eventos de empresa. Opcional: sin ella se apaga solo eso (`empresaAtiende`).
+  ...TABLAS_DE_EMPRESA,
 ];
 
 /** Los estados de `sellos_llave` con la intención viva: los que el índice único no deja repetir. */
@@ -88,7 +91,7 @@ export const ESTADOS_DE_INTENCION_VIVA = ["reservado", "enviado", "ok", "ajeno-p
  * canjes (`TABLAS_DE_CANJES_CORREO`). Si falta alguno de las cuentas de antes, las uniones se apagan (`unionesListas`); si falta el
  * correo de los canjes, el canje sale sin ese lazo. Ni las rutas ni la alarma se frenan.
  */
-export const TABLAS_OPCIONALES_DE_LLAVE: readonly string[] = [...NOMBRES_DE_UNIONES, ...TABLAS_DE_CANJES_CORREO.map(([n]) => n)];
+export const TABLAS_OPCIONALES_DE_LLAVE: readonly string[] = [...NOMBRES_DE_UNIONES, ...[...TABLAS_DE_CANJES_CORREO, ...TABLAS_DE_EMPRESA].map(([n]) => n)];
 
 /** Si las tablas de las cuentas de antes están: sin ellas, nada se une ni se lee de ellas. Las del correo de los canjes no cuentan. */
 export const unionesListas = (t: Pick<EstadoDeTablasLlave, "faltan">): boolean => !t.faltan.some((n) => NOMBRES_DE_UNIONES.includes(n));
@@ -123,6 +126,7 @@ export const EXPORTE_DE_LLAVE: ReadonlyArray<readonly [nombre: string, consulta:
   ["uniones", "SELECT * FROM uniones ORDER BY creado, usuario"],
   ["correo_probado", "SELECT * FROM correo_probado ORDER BY creado, usuario"],
   ["canjes_correo", "SELECT * FROM canjes_correo ORDER BY creado, lote, usuario"],
+  ["empresa_permisos", "SELECT * FROM empresa_permisos ORDER BY creado, evento"],
 ];
 
 /** Lo que la llave suma al exporte: las tablas que se pudieron leer y los nombres de las que no. */
@@ -180,7 +184,8 @@ export function exportarTablasDeLlave(sql: Sql, siempre: boolean, registrar?: (e
  * configuración en las vivas (`rellenarContrato`, en cada arranque mientras quede alguna vacía) y null en las cerradas; y
  * `frenos_ip.regalos`, los regalos de la llave que recibió ese grupo de dirección ese día, con 0 en las de antes (el código que no
  * la conoce no la nombra y sigue escribiendo igual); y `cuentas_llave.perdida_a_mano`, cuándo la marcó perdida quien opera
- * (`perdida-a-mano.ts`), null si la marcó la persona o no está perdida.
+ * (`perdida-a-mano.ts`), null si la marcó la persona o no está perdida; y `sellos_llave.evento`, el evento de empresa que pagó ese
+ * sello, null en todos los demás.
  */
 export const COLUMNAS_DE_TABLAS_LLAVE: ReadonlyArray<readonly [tabla: string, columna: string, alter: string]> = [
   ["cuentas_llave", "grupo_ip", "ALTER TABLE cuentas_llave ADD COLUMN grupo_ip TEXT"],
@@ -189,6 +194,7 @@ export const COLUMNAS_DE_TABLAS_LLAVE: ReadonlyArray<readonly [tabla: string, co
   ["sellos_llave", "revisado", "ALTER TABLE sellos_llave ADD COLUMN revisado INTEGER"],
   ["sellos_llave", "visto", "ALTER TABLE sellos_llave ADD COLUMN visto INTEGER"],
   ["sellos_llave", "contrato", "ALTER TABLE sellos_llave ADD COLUMN contrato TEXT"],
+  ["sellos_llave", "evento", "ALTER TABLE sellos_llave ADD COLUMN evento TEXT"],
   ["frenos_ip", "regalos", "ALTER TABLE frenos_ip ADD COLUMN regalos INTEGER NOT NULL DEFAULT 0"],
 ];
 
@@ -198,7 +204,7 @@ export const COLUMNAS_DE_TABLAS_LLAVE: ReadonlyArray<readonly [tabla: string, co
  * firma; sin `sellos_llave.contrato`, no busca, y la fila queda sin decidir con su aviso. `frenos_ip.regalos` y
  * `cuentas_llave.perdida_a_mano` no las mira. Las rutas sí las escriben: sin alguna, se apagan.
  */
-export const COLUMNAS_OPCIONALES_DE_LLAVE: readonly string[] = ["sellos_llave.visto", "sellos_llave.contrato", "frenos_ip.regalos", "cuentas_llave.perdida_a_mano"];
+export const COLUMNAS_OPCIONALES_DE_LLAVE: readonly string[] = ["sellos_llave.visto", "sellos_llave.contrato", "sellos_llave.evento", "frenos_ip.regalos", "cuentas_llave.perdida_a_mano"];
 
 /** Las columnas opcionales de `sellos_llave` que no se pudieron sumar, por base: las anota `crearTablasDeLlave`. */
 const opcionalesQueFaltan = new WeakMap<Sql, ReadonlySet<string>>();

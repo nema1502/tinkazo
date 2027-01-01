@@ -5,7 +5,7 @@ import { basename, dirname, relative, resolve } from "node:path";
 import { defineConfig, loadEnv, runnerImport, type IndexHtmlTransformContext, type Plugin } from "vite";
 import { configDefaults } from "vitest/config";
 import { problemasDeAlta } from "./src/stellar/alta-build";
-import { avisosDelRetiro, problemasDeComprarConDolares, problemasDeLaComision, problemasDePagarConGoogle, problemasDePremios, problemasDelRetiro, problemasDelVoto } from "./src/stellar/premios-build";
+import { VARIABLES_DE_LA_SALA_DEL_COBRO, avisosDelRetiro, problemasDeComprarConDolares, problemasDeLaComision, problemasDePagarConGoogle, problemasDePremios, problemasDelRetiro, problemasDelVoto } from "./src/stellar/premios-build";
 import { comisionDelBuild, costoDelRetiroDelToml, cuentasDelPorteroEnElToml, retirosDelToml, variablesDelPorteroEnElToml } from "./src/stellar/comision-config";
 import { precioDeEmpresaPrendido, problemasDelPrecioConLosServicios, VARIABLES_DE_LA_SALA_DEL_PRECIO, VARIABLES_DEL_PORTERO_DEL_PRECIO } from "./src/stellar/empresa-config";
 import { VARIABLES_DE_LOS_COSTOS, costosDelPortero, problemasDeLosDosCostos } from "./src/stellar/costos-config";
@@ -162,7 +162,7 @@ function textosPorPagina(): Plugin[] {
   textosParaLaCaraNueva = diccionario;
 
   /** Si una página trae algún bloque con números: si no, no hace falta el diccionario. */
-  const llevaNumeros = (html: string): boolean => /\sdata-(?:i-)?con-(?:comision|retiro|evento)\b/.test(html);
+  const llevaNumeros = (html: string): boolean => /\sdata-(?:i-)?con-(?:comision|retiro)\b/.test(html);
 
   const numeros: Plugin = {
     name: "tinkazo:numeros-en-las-paginas",
@@ -231,7 +231,7 @@ function textosPorPagina(): Plugin[] {
         // Con los bloques que este armado publica: las claves de lo apagado no viajan.
         const { paginaConNumeros, textosConSusNumeros } = await conNumeros();
         const pagina = paginaConNumeros(entorno, fuente, T.es);
-        const delHtml = [...pagina.html.matchAll(/\bdata-(?:i|i-html|i-ph|i-title|i-aria|i-alt|i-con-comision|i-con-evento|label-i|titulo-clave|desc-clave)="([^"]+)"/g)].map((m) => m[1] as string);
+        const delHtml = [...pagina.html.matchAll(/\bdata-(?:i|i-html|i-ph|i-title|i-aria|i-alt|i-con-comision|label-i|titulo-clave|desc-clave)="([^"]+)"/g)].map((m) => m[1] as string);
         for (const k of delHtml) {
           if (typeof T.es[k] !== "string" || typeof T.en[k] !== "string") {
             this.warn(`${ctx.path}: la clave "${k}" no es una cadena en los dos idiomas de src/i18n.ts`);
@@ -597,7 +597,7 @@ function wranglerDeLaSala(): string | null {
 }
 
 /**
- * El build no sale con lo que Tinkazo cobra a una campaña a medio poner (`VITE_COMISION_PB`, `VITE_COMISION_MINIMO` y
+ * El build no sale con lo que paga una empresa a medio poner (`VITE_EVENTO_EMPRESA_PRECIO`, `VITE_EVENTO_EMPRESA_PERSONAS` y
  * `VITE_COMISION_CUENTA`): las tres van juntas, bien escritas, con el costo del retiro cobrándose y pagar con Google
  * prendido, con la cuenta común (no la de cobros ni otra del portero) y con el mismo costo y los retiros prendidos del lado
  * del portero (`src/stellar/premios-build.ts`). Ningún mensaje escribe el valor de una variable. Con la comisión prendida
@@ -610,19 +610,20 @@ function validarComision(): Plugin {
     name: "tinkazo:comision",
     apply: "build",
     config(_config, { mode }) {
-      const env = loadEnv(mode, __dirname, ["VITE_"]);
-      const toml = wranglerDelPortero();
+      const env = loadEnv(mode, __dirname, ["VITE_", "VERCEL_ENV"]);
+      const toml = wranglerDelPortero(), sala = wranglerDeLaSala();
       const problemas = problemasDeLaComision(env, {
         cuentasDelPortero: toml === null ? null : cuentasDelPorteroEnElToml(toml),
         costoDelPortero: toml === null ? null : costoDelRetiroDelToml(toml),
         // Mientras dura un cambio, el portero acepta también el de antes: un sitio que todavía no cambió sale igual.
         costoDeAntesDelPortero: toml === null ? null : (costosDelPortero(variablesDelPorteroEnElToml(toml, VARIABLES_DE_LOS_COSTOS)).retiro[1] ?? null),
         retirosDelPortero: toml === null ? null : retirosDelToml(toml),
+        sala: sala === null ? null : variablesDelPorteroEnElToml(sala, VARIABLES_DE_LA_SALA_DEL_COBRO, "vars"),
       });
-      if (problemas.length) throw new Error(`La comisión de las campañas está a medio poner:\n- ${problemas.join("\n- ")}`);
+      if (problemas.length) throw new Error(`Lo que paga una empresa está a medio poner:\n- ${problemas.join("\n- ")}`);
       const c = comisionDelBuild(env);
       publicar = c
-        ? { pb: String(c.pb), minimo: String(c.minimo), cuenta: c.cuenta, costo: String(c.costo), ...(c.costoPremio === undefined ? {} : { costoPremio: String(c.costoPremio) }), ...(c.costoAntes === undefined ? {} : { costoAntes: String(c.costoAntes) }) }
+        ? { precio: String(c.precio), personas: String(c.personas), cuenta: c.cuenta, costo: String(c.costo), ...(c.costoPremio === undefined ? {} : { costoPremio: String(c.costoPremio) }), ...(c.costoAntes === undefined ? {} : { costoAntes: String(c.costoAntes) }) }
         : null;
     },
     generateBundle() {

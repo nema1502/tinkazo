@@ -4,14 +4,14 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Precios de Tinkazo: participar y comprobar es gratis</title>
-<meta name="description" content="Participar y comprobar es gratis, siempre. Quien organiza tiene sus primeros 3 sorteos oficiales gratis, y paga una comisión por premios en dólares digitales." />
+<meta name="description" content="Participar y comprobar es gratis, siempre. Quien organiza tiene sus primeros 3 sorteos oficiales gratis, y una empresa paga un precio fijo por sorteo." />
 <meta name="robots" content="max-image-preview:large" />
 <link rel="canonical" href="https://tinkazo.app/precios.html" />
 <link rel="alternate" hreflang="es" href="https://tinkazo.app/precios.html" />
 <link rel="alternate" hreflang="en" href="https://tinkazo.app/precios.html?lang=en" />
 <link rel="alternate" hreflang="x-default" href="https://tinkazo.app/precios.html" />
 <meta property="og:title" content="Precios de Tinkazo: participar y comprobar es gratis" />
-<meta property="og:description" content="Participar y comprobar es gratis, siempre. Quien organiza tiene sus primeros 3 sorteos oficiales gratis, y paga una comisión por premios en dólares digitales." />
+<meta property="og:description" content="Participar y comprobar es gratis, siempre. Quien organiza tiene sus primeros 3 sorteos oficiales gratis, y una empresa paga un precio fijo por sorteo." />
 <meta property="og:type" content="website" />
 <meta property="og:locale" content="es_BO" />
 <meta property="og:locale:alternate" content="en_US" />
@@ -23,14 +23,14 @@
 <meta property="og:image:alt" content="Tinkazo: sorteos que cualquiera puede comprobar" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="Precios de Tinkazo: participar y comprobar es gratis" />
-<meta name="twitter:description" content="Participar y comprobar es gratis, siempre. Quien organiza tiene sus primeros 3 sorteos oficiales gratis, y paga una comisión por premios en dólares digitales." />
+<meta name="twitter:description" content="Participar y comprobar es gratis, siempre. Quien organiza tiene sus primeros 3 sorteos oficiales gratis, y una empresa paga un precio fijo por sorteo." />
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#fff6e9" />
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#171126" />
 <link rel="icon" href="/favicon.ico" sizes="48x48" />
 <link rel="icon" type="image/png" href="/icon-96.png" sizes="96x96" />
 <link rel="icon" type="image/svg+xml" href="/favicon.svg" sizes="any" />
 <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebPage","@id":"https://tinkazo.app/precios.html#webpage","url":"https://tinkazo.app/precios.html","name":"Precios de Tinkazo: participar y comprobar es gratis","description":"Participar y comprobar es gratis, siempre. Quien organiza tiene sus primeros 3 sorteos oficiales gratis, y paga una comisión por premios en dólares digitales.","inLanguage":"es","isPartOf":{"@id":"https://tinkazo.app/#website"},"breadcrumb":{"@id":"https://tinkazo.app/precios.html#breadcrumb"}},{"@type":"BreadcrumbList","@id":"https://tinkazo.app/precios.html#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"Tinkazo","item":"https://tinkazo.app/"},{"@type":"ListItem","position":2,"name":"Precios","item":"https://tinkazo.app/precios.html"}]}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebPage","@id":"https://tinkazo.app/precios.html#webpage","url":"https://tinkazo.app/precios.html","name":"Precios de Tinkazo: participar y comprobar es gratis","description":"Participar y comprobar es gratis, siempre. Quien organiza tiene sus primeros 3 sorteos oficiales gratis, y una empresa paga un precio fijo por sorteo.","inLanguage":"es","isPartOf":{"@id":"https://tinkazo.app/#website"},"breadcrumb":{"@id":"https://tinkazo.app/precios.html#breadcrumb"}},{"@type":"BreadcrumbList","@id":"https://tinkazo.app/precios.html#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"Tinkazo","item":"https://tinkazo.app/"},{"@type":"ListItem","position":2,"name":"Precios","item":"https://tinkazo.app/precios.html"}]}]}</script>
 </head>
 <body>
 <header>
@@ -76,24 +76,16 @@
       <p class="precios-texto" data-i="prCardParticipateLine">Siempre, para quien entra a un sorteo y para quien lo comprueba.</p>
     </article>
 
-  <!-- La tarjeta de la campaña de empresa: entra solo con la comisión configurada (src/comision-texto.ts), que cambia {p} y {m} por los números. -->
+  <!-- La tarjeta de la empresa: entra solo con el cobro configurado (src/comision-texto.ts), que cambia los marcadores por los números. -->
   <template data-con-comision>
   <article class="precios-tarjeta" data-comision>
-    <h2 data-i="prCardCompany">Campaña de empresa</h2>
-    <p class="precios-numero" data-i="prCardPercentage">{p}</p>
-    <p class="precios-texto" data-i="prCardCompanyLine" data-i-con-evento="prCardCompanyLineEvento">Del total de los premios, y al menos {m} dólares digitales.</p>
+    <h2 data-i="prCardCompany">Organizar con tu marca</h2>
+    <p class="precios-numero" data-i="prCardCompanyPrice">US$ {p}</p>
+    <p class="precios-texto" data-i="prCardCompanyLine">{bs}Siempre lo mismo, hasta {q} personas.</p>
     <a class="sec-link" href="/crear-campana.html" data-i="prComisionLink">Armá tu campaña →</a>
   </article>
   </template>
   </div>
-
-  <!-- La inscripción en tu evento: entra solo con el cobro del evento prendido (src/evento-texto.ts), que cambia {chico} y {grande} por los precios. -->
-  <template data-con-evento>
-  <section class="precios-seccion" data-evento>
-    <h2 class="kicker" data-i="prEventoT">La inscripción en tu evento</h2>
-    <p class="precios-texto" data-i="prEvento" data-i-con-evento="prEventoDolares">Si organizás un evento con premio en mano y querés que la gente se anote sola desde su celular, pagás {chico} dólares digitales por todo el evento hasta 150 personas, y {grande} hasta 300. Lo paga quien organiza, una vez por evento y desde su cuenta. Anotarse es gratis, siempre.</p>
-  </section>
-  </template>
 
   <!-- La compra de sorteos oficiales: entra solo con VITE_ALTA_PAGO (src/paginas-cobro.ts) y la lista la llena el servidor. -->
   <template data-con-cobro>
@@ -117,18 +109,24 @@
   </section>
   </template>
 
-  <!-- El detalle de lo que cuesta una campaña de empresa: entra con la misma comisión configurada que su tarjeta (src/comision-texto.ts), que cambia {p}, {m}, {c}, {r}, {n}, {u} y {e} por los números. -->
+  <!-- El detalle de lo que paga una empresa: entra con el mismo cobro que su tarjeta (src/comision-texto.ts). -->
   <template data-con-comision>
   <section class="precios-seccion" data-comision>
-    <h2 class="kicker" data-i="prComisionT">Lo que cuesta una campaña de empresa</h2>
-    <p class="precios-texto" data-i="prComision" data-i-con-evento="prComisionEvento">
-      Cuando una empresa sortea premios en dólares digitales, paga a Tinkazo {p} del total de los premios, con un mínimo de {m}, antes de abrir la inscripción.
-      Lo paga directo desde su cuenta, se suma a lo que carga y no sale del premio. Si los premios se mandan desde Tinkazo a quienes ganan, cada envío cuesta {c} dólares digitales más. Por ejemplo, para repartir {r} en {n} premios de {u}, carga {e}.
-      Quien gana recibe el premio entero y anotarse es gratis. Un dólar digital equivale a un dólar.</p>
+    <h2 class="kicker" data-i="prComisionT">Lo que cuesta organizar con tu marca</h2>
+    <p class="precios-texto" data-i="prComision">
+      Organizar un sorteo con tu marca cuesta US$ {p}{b}: tu gente se anota sola, con un QR. Entran hasta {q} personas y {t} premios, {d} si son en dólares.
+      Con premio en mano no pagás nada más. Mandar cada premio en dólares cuesta US$ {c} aparte: para dar {n} premios de {u} ponés {e} en total.
+      Sortear tu propia lista con tu logo no paga este precio.</p>
+    <p class="precios-texto" data-i="prComisionAntes">
+      El QR va en una pantalla. Impreso o en Instagram todavía no sirve.
+      Lo dejás listo desde {h} días antes, también el mismo día, y se anotan en las {o} horas antes del sorteo.
+      Se paga con dólares digitales. Por ahora no damos factura.
+      Si no cerraste tu lista te devolvemos todo: escribinos a hola@tinkazo.app dentro de los {v} días de pagar.</p>
+    <a class="sec-link" href="mailto:hola@tinkazo.app?subject=Sorteo%20de%20empresa" data-i="prComisionEscribir">¿Más de {q} personas, varias marcas o pagar en bolivianos? Escribinos</a>
   </section>
   </template>
 
-  <!-- Lo que cuesta mandar un premio: el mismo costo que el retiro, con el mismo molde (src/costo-del-retiro.ts). -->
+  <!-- Lo que cuesta mandar un premio, con su propio costo y el mismo molde (src/costo-del-envio.ts). -->
   <template data-con-retiro>
   <section class="precios-seccion" data-retiro>
     <h2 class="kicker" data-i="prEnvioT">Lo que cuesta mandar un premio</h2>

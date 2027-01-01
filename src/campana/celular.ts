@@ -79,6 +79,8 @@ export interface EstadoPropio extends DatosDeLaRonda {
   cierraMs: number;
   anotada: boolean;
   quitada?: MotivoDeSalida;
+  /** Salió de la lista, la dejaron volver y todavía no se anotó de nuevo. */
+  volvio?: boolean;
   gano?: boolean;
   avisado?: boolean;
   /** Solo en una campaña de personas y solo a quien ganó: cuatro cifras que se le muestran a quien organiza para recibir el premio. */
@@ -177,6 +179,8 @@ export interface DepsDelCelular {
     visto?: () => Promise<boolean | "red" | null>;
     /** Después de cada pintura, qué pantalla quedó: con la lista cerrada ofrece volver a entrar (`volver-con-google.ts`). */
     alPintar?: (raiz: HTMLElement, pantalla: string) => void;
+    /** Quien ganó entró después en otro celular: su código y su premio están en ese, y acá no se ofrecen. */
+    codigoEnOtro?: () => boolean;
   };
   /**
    * Solo en una campaña de personas: si hay una entrada con Google en curso (la persona tocó el botón y su ventana todavía no
@@ -1582,6 +1586,11 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
       cierraMs: propio.cierraMs,
       pase: estado.publico?.pase ?? "sin",
     };
+    // La dejaron volver: lo que este celular recuerda ya no vale, y se empieza de nuevo. Después la sala no contesta `quitada` enseguida.
+    if (propio.volvio) {
+      borrarMemoria(deps.memoria, deps.sala);
+      return iniciar();
+    }
     if (propio.quitada) {
       salioPorSuLlave = true;
       estado.motivoSalida = propio.quitada;

@@ -14,6 +14,7 @@
  * un error, ni al detalle de un evento, ni al paso que dibuja el panel.
  */
 import { CAMINO_DEL_COMPROBANTE } from "../campana/camino-comprobante";
+import { finDeLaCuenta } from "../campana/de-quien";
 import { type SorteoDeCampana, conSorteoSinResolver } from "../campana/en-curso";
 import { formaDeLista } from "../campana/forma-de-lista";
 import {
@@ -431,7 +432,7 @@ async function rechazar(d: DepsDelResultado, sorteo: string, motivo: MotivoDeRec
         : motivo === "ganadores-distintos"
           ? { paso: "ganadoras", n: e?.premios ?? 1 }
           : motivo === "organizador-distinto"
-            ? { paso: "otra-cuenta", fin: e?.organizadora?.slice(-4) ?? "" }
+            ? { paso: "otra-cuenta", fin: finDeLaCuenta(e?.organizadora) }
             : motivo === "token"
               ? { paso: "tomada" }
               : { paso: "sala-borrada" };

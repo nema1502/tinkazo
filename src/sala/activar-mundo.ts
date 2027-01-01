@@ -5,7 +5,8 @@
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { Keypair } from "@stellar/stellar-sdk/base";
 import { vi } from "vitest";
-import { DOLAR, comisionDe, notaDeLaComision, umbralPagado } from "../campana/comision";
+import { DOLAR, notaDeLaComision, umbralPagado } from "../campana/comision";
+import { HASTA_MS } from "../campana/precio-de-antes";
 import { montarMundo, personaDePrueba, type MundoDeSala, type PersonaDePrueba } from "./mundo-sala";
 
 export const EMISOR = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
@@ -22,10 +23,12 @@ export const HORA_DE_LA_PRUEBA = Date.UTC(2026, 10, 21, 15, 0, 0);
  */
 export const HORA_DE_UN_PAGO_ANTERIOR = HORA_DE_LA_PRUEBA - 2 * 3_600_000;
 const DIA_S = 86_400;
+/** Una hora en que ya no vale ningún pago con el precio de antes: lo que llega paga el de ahora. */
+export const HORA_SIN_EL_PRECIO_DE_ANTES = HASTA_MS + 40 * DIA_S * 1000;
 
 /** Lo que cuesta una campaña de dos premios de 50 dólares digitales con la configuración de la prueba. */
 export const PREMIO = 500_000_000n;
-export const COMISION_DE_DOS = comisionDe([PREMIO, PREMIO], 200n, 15_000_000n);
+export const COMISION_DE_DOS = 20_000_000n;
 export const UMBRAL_DE_DOS = umbralPagado(COMISION_DE_DOS, 5_000_000n);
 
 export interface Registro {
@@ -100,6 +103,43 @@ export interface PorteroFalso {
   consulta: "ok" | "basura" | "sin-ruta";
   /** Las preguntas de solo lectura que llegaron, con sus cabeceras. */
   consultas: { cabeceras: Record<string, string>; cuerpo: unknown }[];
+  /** Las empresas con su cuenta de Tinkazo (`/v1/empresa/*`). */
+  empresa: EmpresaEnElPortero;
+}
+
+/** Lo que sabe el portero de mentira de las personas, y cómo contesta: bien, callado, como uno de antes, o en pausa. */
+export interface EmpresaEnElPortero {
+  modo: "ok" | "calla" | "viejo" | "pausa";
+  sesiones: Map<string, string>;
+  personas: Map<string, { cuentas: string[]; antes: string[]; correo: string }>;
+  piloto: Set<string>;
+  permisos: Map<string, { persona: string; sorteo: number; premios: number }>;
+  llamadas: { ruta: string; secreto: string | null; cuerpo: Record<string, unknown> }[];
+}
+
+function contestarDeEmpresa(e: EmpresaEnElPortero, ruta: string, secreto: string | null, c: Record<string, unknown>): Response {
+  const responder = (estado: number, x: unknown): Response => new Response(JSON.stringify(x), { status: estado });
+  e.llamadas.push({ ruta, secreto, cuerpo: c });
+  if (e.modo === "viejo") return responder(404, { motivo: "no-existe" });
+  if (secreto !== SECRETO_DE_SALA) return responder(401, { motivo: "secreto" });
+  if (ruta === "quien") {
+    const persona = e.sesiones.get(String(c.sesion));
+    const p = persona === undefined ? undefined : e.personas.get(persona);
+    if (persona === undefined || p === undefined) return responder(401, { motivo: "sesion" });
+    if (e.modo === "pausa" && c.empezar !== undefined && e.permisos.get(String(c.empezar))?.persona !== persona) return responder(503, { motivo: "apagada" });
+    return responder(200, { persona, cuentas: p.cuentas, antes: p.antes, correo: c.correo === undefined ? null : c.correo === p.correo });
+  }
+  if (ruta === "cuentas") {
+    const p = e.personas.get(String(c.persona));
+    return p ? responder(200, { cuentas: p.cuentas }) : responder(404, { motivo: "persona" });
+  }
+  const evento = String(c.evento), persona = String(c.persona);
+  const hay = e.permisos.get(evento);
+  if (hay && hay.persona !== persona) return responder(409, { motivo: "evento-usado" });
+  if (!hay && e.modo === "pausa") return responder(503, { motivo: "apagada" });
+  if (!hay && !e.piloto.has(persona)) return responder(402, { motivo: "sin-derecho" });
+  e.permisos.set(evento, { persona, sorteo: Number(c.sorteo), premios: Number(c.premios) });
+  return responder(200, { ok: true, ya: hay !== undefined });
 }
 
 export interface MundoDeActivar {
@@ -113,7 +153,7 @@ export interface MundoDeActivar {
    * `{ campana: "personas" }`. Desde el 30 de noviembre de 2026 la sala ya no activa sola una de cuentas.
    */
   campana(cambios?: Record<string, unknown>): Record<string, unknown>;
-  /** El pago que deja pagada la comisión de una campaña de dos premios. */
+  /** El pago que deja pagada una campaña con la configuración de la prueba. */
   pagoCompleto(evento: string, cambios?: Partial<Registro>): Registro;
   activar(cuerpo: unknown, extra?: { ip?: string; base?: string }): Promise<Response>;
 }
@@ -121,8 +161,9 @@ export interface MundoDeActivar {
 /** Las variables que prenden la activación en el Worker de la prueba. */
 export const VARIABLES_DE_ACTIVAR = {
   ACTIVAR_AL_PAGAR: "1",
-  COMISION_PB: "200",
-  COMISION_MINIMO: "1.50",
+  // Lo mismo que costaba con el precio de antes, que a esta hora de la prueba también vale: así cada prueba mira una sola cosa.
+  EVENTO_EMPRESA_PRECIO: "2",
+  EVENTO_EMPRESA_PERSONAS: "300",
   COSTO_RETIRO: "0.50",
   COMISION_CUENTA: CUENTA_DE_COMISION,
   PORTERO_URL: PORTERO,
@@ -142,12 +183,12 @@ export const PERSONAS_PRENDIDAS = { DIFERIDA: "1", GOOGLE_CLIENT_ID: CLIENTE_DE_
  */
 export async function montarMundoDeActivar(
   extra: Record<string, string> = {},
-  opciones: { campana?: "cuentas" | "personas" } = {},
+  opciones: { campana?: "cuentas" | "personas"; hora?: number } = {},
 ): Promise<MundoDeActivar> {
-  const dePersonas = opciones.campana === "personas";
+  const dePersonas = opciones.campana === "personas", hora = opciones.hora ?? HORA_DE_LA_PRUEBA;
   const mundo = await montarMundo({ ...VARIABLES_DE_ACTIVAR, ...(dePersonas ? PERSONAS_PRENDIDAS : {}), ...extra });
   const horizon: HorizonFalso = { pagos: [], saldo: "1000.0000000", caido: false, paginasPedidas: 0, transaccionesPedidas: [], transaccionesCaidas: false, cuentasMiradas: [], pagosSinCuenta: false };
-  const portero: PorteroFalso = { modo: "ok", llamadas: [], devueltos: new Set(), consulta: "ok", consultas: [] };
+  const portero: PorteroFalso = { modo: "ok", llamadas: [], devueltos: new Set(), consulta: "ok", consultas: [], empresa: { modo: "ok", sesiones: new Map(), personas: new Map(), piloto: new Set(), permisos: new Map(), llamadas: [] } };
   const organizadora = personaDePrueba(mundo, 1);
   const delProveedor = globalThis.fetch;
 
@@ -201,6 +242,10 @@ export async function montarMundoDeActivar(
       });
       const cuerpo = JSON.parse(String(init?.body)) as unknown;
       const responder = (estado: number, x: unknown): Response => new Response(JSON.stringify(x), { status: estado });
+      if (u.pathname.startsWith("/v1/empresa/")) {
+        if (portero.empresa.modo === "calla") throw new TypeError("Failed to fetch");
+        return contestarDeEmpresa(portero.empresa, u.pathname.slice("/v1/empresa/".length), cabeceras["x-sala-secreto"] ?? null, cuerpo as Record<string, unknown>);
+      }
       // La pregunta de solo lectura: no da acceso ni se cuenta entre los pedidos de acceso.
       if (u.pathname === "/v1/alta/organizadora/devuelto") {
         portero.consultas.push({ cabeceras, cuerpo });
@@ -236,16 +281,16 @@ export async function montarMundoDeActivar(
         v: 1,
         evento: "casa-andina-k7p2",
         red: "mainnet",
-        ...(dePersonas ? { identidad: "persona" } : {}),
+        ...(dePersonas ? { identidad: "persona", aforo: 150 } : {}),
         estado: "abierta",
         empresa: { nombre: "Casa Andina", logo: null, color: "verde" },
         lugar: { es: "Feria del libro", en: "Book fair" },
         zona: "America/La_Paz",
         premios: [PREMIO.toString(), PREMIO.toString()],
-        abre_ms: HORA_DE_LA_PRUEBA,
-        cierra_ms: HORA_DE_LA_PRUEBA + 3_600_000,
-        sorteo_ms: HORA_DE_LA_PRUEBA + 7_200_000,
-        recibir_hasta_ms: HORA_DE_LA_PRUEBA + 30 * DIA_S * 1000,
+        abre_ms: hora,
+        cierra_ms: hora + 3_600_000,
+        sorteo_ms: hora + 7_200_000,
+        recibir_hasta_ms: hora + 30 * DIA_S * 1000,
         entrada: "google",
         pasos: [],
         bases: { es: "Participar es gratis.", en: "Taking part is free." },
@@ -262,7 +307,7 @@ export async function montarMundoDeActivar(
         from: organizadora.cuenta,
         monto: `${UMBRAL_DE_DOS / DOLAR}.${(UMBRAL_DE_DOS % DOLAR).toString().padStart(7, "0")}`,
         nota: notaDeLaComision(evento),
-        cuandoS: Math.floor(HORA_DE_LA_PRUEBA / 1000) - 3_600,
+        cuandoS: Math.floor(hora / 1000) - 3_600,
         ...cambios,
       };
     },

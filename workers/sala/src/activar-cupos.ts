@@ -26,6 +26,7 @@ import {
   organizadoraDelTexto,
 } from "./campana";
 import { crearTablaDeLugares, limpiarLugares } from "./lugares-sql";
+import { esPersona } from "./quien-organiza";
 import type { Ejecutar } from "./registro";
 
 /** El día del cambio de las campañas de cuentas: un corte anterior no puede ser (sería un número en segundos, o un error). */
@@ -74,8 +75,12 @@ export function crearTablasDeActivar(sql: Ejecutar, ahora: number = Date.now(), 
       "empresa TEXT NOT NULL, zona TEXT NOT NULL, abre_ms INTEGER NOT NULL, cierra_ms INTEGER NOT NULL, sorteo_ms INTEGER NOT NULL, " +
       "en_ms INTEGER NOT NULL, hasta_ms INTEGER NOT NULL, PRIMARY KEY (cuenta, evento))",
   );
+  // El correo que una empresa con su cuenta de Tinkazo comprobó al activar: ahí llega el aviso de la toma. Null en todas las demás.
+  const deLaLista = sql<{ name: string }>("PRAGMA table_info(campanas_de_cuenta)").map((columna) => columna.name);
+  if (!deLaLista.includes("correo")) sql("ALTER TABLE campanas_de_cuenta ADD COLUMN correo TEXT");
   sql("CREATE UNIQUE INDEX IF NOT EXISTS campanas_de_cuenta_evento ON campanas_de_cuenta (evento)");
   sql("CREATE INDEX IF NOT EXISTS campanas_de_cuenta_hasta ON campanas_de_cuenta (hasta_ms)");
+  sql("CREATE TABLE IF NOT EXISTS sellos_de_empresa (red TEXT NOT NULL, sorteo TEXT NOT NULL, empresa TEXT NOT NULL, hasta_ms INTEGER NOT NULL, PRIMARY KEY (red, sorteo))");
   // Los lugares apartados antes de cobrar (`lugares-sql.ts`). Queda vacía con `PRECIO_EMPRESA` apagado.
   crearTablaDeLugares(sql);
   // Las tomas de cada evento: la generación ordena dos tomas a la vez y la hora de la última da la pausa entre una y otra.
@@ -305,6 +310,7 @@ export function limpiarVencido(sql: Ejecutar, ahora: number): void {
   sql("DELETE FROM tomas WHERE evento IN (SELECT evento FROM campanas_de_cuenta WHERE hasta_ms < ?)", ahora);
   sql("DELETE FROM campanas_de_cuenta WHERE hasta_ms < ?", ahora);
   sql("DELETE FROM eventos_sellados WHERE hasta_ms < ?", ahora);
+  sql("DELETE FROM sellos_de_empresa WHERE hasta_ms < ?", ahora);
   limpiarLugares(sql, ahora);
 }
 
@@ -355,6 +361,8 @@ export interface CampanaParaGuardar {
   cierraMs: number;
   sorteoMs: number;
   ahora: number;
+  /** Solo el correo ya comprobado de una empresa con su cuenta de Tinkazo. Sin decirlo queda el que había. */
+  correo?: string;
 }
 
 /**
@@ -383,6 +391,7 @@ export function guardarCampanaDeCuenta(sql: Ejecutar, a: CampanaParaGuardar): { 
     a.ahora,
     a.sorteoMs + DIAS_DE_LA_LISTA * DIA_MS,
   );
+  if (a.correo !== undefined) sql("UPDATE campanas_de_cuenta SET correo = ? WHERE cuenta = ? AND evento = ?", a.correo, a.cuenta, a.evento);
   const cuantas = sql<{ n: number }>("SELECT COUNT(*) AS n FROM campanas_de_cuenta WHERE cuenta = ?", a.cuenta)[0]?.n ?? 0;
   if (cuantas > MAX_CAMPANAS_POR_CUENTA) {
     const vieja = sql<{ evento: string }>(
@@ -435,20 +444,39 @@ export function horarioDelEvento(sql: Ejecutar, a: HorarioParaActivar & { ahora:
  * Lo último antes de entregar la firma: guarda la campaña en Tus campañas y, con ella ya guardada, deja sus horas fijas. Va todo junto y
  * sin esperas, y el objeto atiende de a uno: de dos pedidos a la vez con horas de abrir distintas pasa uno solo, y si guardar falla las
  * horas no quedan fijas. `campana` es null si el texto no entra en la lista: igual se entrega firmado, así que sus horas también se fijan.
+ * `otroDia`: una empresa con su cuenta de Tinkazo puede cambiarlas, y quien llama ya miró que el evento no se usó.
  */
 export function guardarConSuHorario(
   sql: Ejecutar,
   h: HorarioParaActivar,
   campana: Omit<CampanaParaGuardar, "ahora"> | null,
   ahora: number,
+  otroDia = false,
 ): { ok: true } | { ok: false; motivo: "ajeno" | "otra-hora" } {
-  if (!horarioDelEvento(sql, { ...h, ahora })) return { ok: false, motivo: "otra-hora" };
+  if (!otroDia && !horarioDelEvento(sql, { ...h, ahora })) return { ok: false, motivo: "otra-hora" };
   if (campana !== null) {
     const guardada = guardarCampanaDeCuenta(sql, { ...campana, ahora });
     if (!guardada.ok) return guardada;
   }
   sql("UPDATE activar_nota SET abre_ms = COALESCE(?, abre_ms), sorteo_ms = ? WHERE nota = ? AND evento = ?", h.abreMs, h.sorteoMs, h.nota, h.evento);
   return { ok: true };
+}
+
+/** La persona que activó ese mismo texto con su cuenta de Tinkazo, o null: de acá sale de quién es la sala, que el texto no dice. */
+export function personaQueActivo(sql: Ejecutar, a: { evento: string; texto: string; firma: string }): string | null {
+  const consulta = "SELECT cuenta FROM campanas_de_cuenta WHERE evento = ? AND texto = ? AND firma = ?";
+  const cuenta = sql<{ cuenta: string }>(consulta, a.evento, a.texto, a.firma)[0]?.cuenta ?? null;
+  return esPersona(cuenta) ? cuenta : null;
+}
+
+/** El correo comprobado de quien activó ese evento, o null (`campanas_de_cuenta.correo`). */
+export const correoDeLaCampana = (sql: Ejecutar, a: { cuenta: string; evento: string }): string | null =>
+  sql<{ correo: string | null }>("SELECT correo FROM campanas_de_cuenta WHERE cuenta = ? AND evento = ?", a.cuenta, a.evento)[0]?.correo ?? null;
+
+/** La última sala de un evento y si quedó sellado: lo que le contesta al portero (`como-quedo.ts`). */
+export function salaDelEvento(sql: Ejecutar, a: { evento: string; ahora: number }): { sala: string | null; sellado: boolean } {
+  const sellado = sql("SELECT 1 FROM eventos_sellados WHERE evento = ? AND hasta_ms >= ?", a.evento, a.ahora).length > 0;
+  return { sala: sql<{ sala: string | null }>("SELECT sala FROM eventos_campana WHERE evento = ?", a.evento)[0]?.sala ?? null, sellado };
 }
 
 /** La firma guardada en Tus campañas para este mismo texto, de esta cuenta y este evento, o null. */
@@ -461,8 +489,9 @@ export function firmaGuardada(sql: Ejecutar, a: { cuenta: string; evento: string
  * Anota que el evento ya se selló. La hora que vale es la del sorteo del texto firmado, no la clave `sorteo` de la sala (que
  * después de sellar guarda el número del sorteo).
  */
-export function marcarEventoSellado(sql: Ejecutar, a: { evento: string; sorteoMs: number; ahora: number }): void {
+export function marcarEventoSellado(sql: Ejecutar, a: { evento: string; sorteoMs: number; ahora: number; sello?: { red: string; sorteo: string } }): void {
   limpiarVencido(sql, a.ahora);
+  if (a.sello) anotarQuienCerro(sql, { ...a, sello: a.sello });
   sql(
     "INSERT INTO eventos_sellados (evento, en_ms, hasta_ms) VALUES (?, ?, ?) ON CONFLICT(evento) DO UPDATE SET " +
       "en_ms = excluded.en_ms, hasta_ms = excluded.hasta_ms",
@@ -471,6 +500,26 @@ export function marcarEventoSellado(sql: Ejecutar, a: { evento: string; sorteoMs
     a.sorteoMs + DIAS_DE_LA_LISTA * DIA_MS,
   );
 }
+
+/**
+ * De qué empresa es ese sorteo de la red, para el comprobante: solo si la cerró con su cuenta de Tinkazo. El nombre ya es público en su
+ * campaña. Dura lo mismo que la lista de la cuenta.
+ */
+function anotarQuienCerro(sql: Ejecutar, a: { evento: string; sorteoMs: number; sello: { red: string; sorteo: string } }): void {
+  const de = sql<{ cuenta: string; empresa: string }>("SELECT cuenta, empresa FROM campanas_de_cuenta WHERE evento = ?", a.evento)[0];
+  if (!de?.cuenta.startsWith("v1:")) return;
+  sql(
+    "INSERT OR REPLACE INTO sellos_de_empresa (red, sorteo, empresa, hasta_ms) VALUES (?, ?, ?, ?)",
+    a.sello.red,
+    a.sello.sorteo,
+    de.empresa,
+    a.sorteoMs + DIAS_DE_LA_LISTA * DIA_MS,
+  );
+}
+
+/** El nombre de la empresa que cerró ese sorteo con su cuenta de Tinkazo, o null. */
+export const empresaDelSello = (sql: Ejecutar, a: { red: string; sorteo: string; ahora: number }): string | null =>
+  sql<{ empresa: string }>("SELECT empresa FROM sellos_de_empresa WHERE red = ? AND sorteo = ? AND hasta_ms >= ?", a.red, a.sorteo, a.ahora)[0]?.empresa ?? null;
 
 /** Las salas anteriores a la dueña que todavía no se miraron, hasta `MAX_BARRIDO` por pedido. */
 export function pendientesDeBarrido(sql: Ejecutar): { evento: string; sala: string }[] {

@@ -113,21 +113,8 @@ describe("el archivo", () => {
 });
 
 describe("lo que falta", () => {
-  it("con el tamaño pedido falta elegir uno con precio en el paso 3", () => {
-    for (const aforo of [undefined, 200, 2]) {
-      const f = lleno(aforo === undefined ? {} : { aforo });
-      expect(faltasDelPaso(f, 3, AHORA, automaticas(f), true), String(aforo)).toEqual([{ paso: 3, clave: "ccFaltaTamano", donde: "ccp-aforo" }]);
-    }
-    for (const aforo of [150, 300]) {
-      const f = lleno({ aforo });
-      expect(faltasDelPaso(f, 3, AHORA, automaticas(f), true)).toEqual([]);
-    }
-  });
-
-  it("sin el pedido, las faltas de siempre", () => {
-    const f = lleno();
-    expect(faltasDelPaso(f, 3, AHORA, automaticas(f))).toEqual([]);
-    expect(faltasDelPaso(f, 3, AHORA, automaticas(f), false)).toEqual([]);
+  it("el tamaño no lo elige nadie, así que nunca falta", () => {
+    for (const f of [lleno(), lleno({ aforo: 250 })]) expect(faltasDelPaso(f, 3, AHORA, automaticas(f))).toEqual([]);
   });
 
   it("si un lector rechaza el aforo, lleva al paso 3", () => {
@@ -136,11 +123,6 @@ describe("lo que falta", () => {
 });
 
 describe("el estado", () => {
-  it("la acción del tamaño lo guarda", () => {
-    expect(reducir(lleno(), { t: "aforo", valor: 150 }).aforo).toBe(150);
-    expect(reducir(lleno({ aforo: 150 }), { t: "aforo", valor: 300 }).aforo).toBe(300);
-  });
-
   it("lo guardado en el navegador lo trae si vale, y sin él no suma la clave", () => {
     const guardado = JSON.parse(JSON.stringify(lleno({ aforo: 150 }))) as Record<string, unknown>;
     expect(leerGuardado(JSON.stringify(guardado))?.aforo).toBe(150);
