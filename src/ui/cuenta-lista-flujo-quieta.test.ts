@@ -607,6 +607,26 @@ describe("lo leído no queda viejo ni se lee por debajo del toque", () => {
     expect(h.estado).toHaveBeenCalledTimes(2);
   });
 
+  it("si el reintento volvió a fallar por la cuenta, se olvida lo leído de esa cuenta sin abrir nada ni leer, y el toque siguiente lee (#663)", async () => {
+    const f = await flujo();
+    await conLaPaginaQuieta(f);
+    expect(h.estado).toHaveBeenCalledTimes(1);
+    const { olvidarLoLeidoDeLaCuenta } = await import("./proteger-flujo");
+    // De otra cuenta no toca nada.
+    await olvidarLoLeidoDeLaCuenta("GOTRA");
+    expect(await f.cuentaListaParaGrabar("sello")).toBe(true);
+    expect(h.estado).toHaveBeenCalledTimes(1);
+    await olvidarLoLeidoDeLaCuenta("GAAA");
+    await vueltas();
+    expect(h.abrir).not.toHaveBeenCalled();
+    expect(h.estado).toHaveBeenCalledTimes(1);
+    h.abrir.mockResolvedValue(false);
+    h.estado.mockResolvedValue({ ...TODO, proteccion: "falta" });
+    expect(await f.cuentaListaParaGrabar("sello")).toBe(false);
+    expect(h.estado).toHaveBeenCalledTimes(2);
+    expect(h.abrir).toHaveBeenCalledTimes(1);
+  });
+
   it("la protección de una sesión anterior no descarta lo adelantado para la siguiente", async () => {
     const f = await flujo();
     await f.abrirParaElError("sorteo", null);

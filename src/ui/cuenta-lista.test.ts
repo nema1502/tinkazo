@@ -589,10 +589,13 @@ describe("la sucesión de una cuenta nueva", () => {
     expect(llamadas).toContain("activarCuenta");
     expect(textoDe()).toContain(t("clActivada"));
     expect(principal().textContent).toBe(t("clDesbloqueoCel"));
+    const antes = vi.mocked(cuenta.estadoOficial).mock.calls.length;
     principal().click();
-    await pasa();
+    await pasa(10_000);
     expect(llamadas).toContain("passkey");
     expect(alProteger).toHaveBeenCalledOnce();
+    // Una sola lectura al terminar de proteger: ni dos, ni otra detrás de esa.
+    expect(vi.mocked(cuenta.estadoOficial).mock.calls.length - antes).toBe(1);
     expect(cuenta.estadoOficial).toHaveBeenLastCalledWith(true);
     expect(alSeguir).not.toHaveBeenCalled();
     expect(principal().textContent).toBe(t("clSeguir"));

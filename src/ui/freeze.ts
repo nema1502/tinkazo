@@ -36,7 +36,7 @@ import { esCostoAlto } from "../stellar/chequeo-red";
 import type { IntentoDeSello } from "../stellar/envio";
 import { contractUrl, hayModoOficial, modeNameKey, network } from "../stellar/config";
 import { anotar } from "../stellar/registro-red";
-import { pideProtegerLaCuenta, protegerLaCuenta } from "./proteger-flujo";
+import { olvidarLoLeidoDeLaCuenta, pideProtegerLaCuenta, protegerLaCuenta } from "./proteger-flujo";
 import { type AnchorStep, clienteListo, cuentaPatrocinada, escribirError, hideTxStatus, margenParaAprobar, pagaElPortero, precargarParaElSorteo, resolverSelloEnLaRed, sealOnChain, selloSinGrabar, showTxStatus, stepLabel } from "./anchor";
 import { precargarQr } from "./qr";
 import { juegoPorDefecto, juegoSiguiente, limiteVisible, rangoParaLeer, rangoVisible, recomendar } from "./recomendar";
@@ -2872,6 +2872,10 @@ async function sellar(opciones: OpcionesDeSellado, alConfirmar?: () => void): Pr
         } finally {
           protegiendoLaCuenta = false;
         }
+      } else if (protegiendoLaCuenta && (await pideProtegerLaCuenta(e))) {
+        // El único reintento volvió a fallar por la cuenta: no se abre nada ni se sella otra vez, pero lo leído de ella ya no vale (#663).
+        // El toque siguiente la vuelve a leer y pide lo que falte antes de mandar otro sello.
+        await olvidarLoLeidoDeLaCuenta(session.address);
       }
       void soltarLosNombres(names, prize);
       btn.disabled = false;
