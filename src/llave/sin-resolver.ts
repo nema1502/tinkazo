@@ -225,6 +225,20 @@ export const VIDA_DE_LA_PERDIDA_MS = 30 * 24 * 3600_000;
 /** La marca de que este aparato olvidó la cuenta de una persona porque el servicio la dijo perdida (#608). */
 export const claveDeLaPerdida = (red: string): string => `tinkazo.llave.${red}.perdida-aca`;
 
+/** Al recuperar el aparato, borra la marca de esa persona sin tocar las de las demás. */
+export function borrarLaPerdida(red: string, persona: string | null, almacen: LeerYEscribir | null): void {
+  if (!persona || !almacen) return;
+  const clave = claveDeLaPerdida(red);
+  const todas = filas(almacen, clave);
+  const otras = todas.filter((x) => !esDe(x.dueno, persona));
+  if (otras.length === todas.length) return;
+  try {
+    almacen.setItem(clave, JSON.stringify(otras));
+  } catch {
+    /* almacén bloqueado: con cuenta guardada la marca tampoco se muestra */
+  }
+}
+
 /** Anota que este aparato olvidó por perdida la cuenta de `persona`. Las marcas de otras personas quedan. Nunca lanza. */
 function anotarLaPerdida(red: string, persona: string, ahora: number, almacen: LeerYEscribir): void {
   const dueno = marcaPara(persona);

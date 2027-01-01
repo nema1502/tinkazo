@@ -18,6 +18,7 @@ const h = vi.hoisted(() => ({
   nombres: ["Ana", "Beto"] as string[],
   cargar: (() => new Promise(() => undefined)) as () => Promise<unknown>,
   lp: null as unknown,
+  alCrear: vi.fn(),
   historia: [] as Array<Record<string, unknown>>,
   deCampana: false,
   campanaCambiada: false,
@@ -67,7 +68,7 @@ vi.mock("../llave/bandera", () => ({ armadoDeLlave: () => "1", redDeLaLlave: () 
 vi.mock("../llave/rp", () => ({ rpDeLaLlave: () => ({ rpId: "localhost", origenes: ["http://localhost:3000"], red: h.redLlave }) }));
 vi.mock("../llave/carga", () => ({
   cargarLlave: () => h.cargar(),
-  llaveCargada: () => (h.lp ? { laLlaveDeLaPagina: () => h.lp, contextoDelArmado: () => null } : null),
+  llaveCargada: () => (h.lp ? { laLlaveDeLaPagina: (_: unknown, o: unknown) => { h.alCrear(o); return h.lp; }, contextoDelArmado: () => null } : null),
   precargarLlave: (c: unknown) => void h.precargas.push(c),
 }));
 vi.mock("./bolsa-del-portero", () => ({
@@ -217,6 +218,7 @@ beforeEach(() => {
   h.nombres = ["Ana", "Beto"];
   h.cargar = () => new Promise(() => undefined);
   h.lp = null;
+  h.alCrear.mockClear();
   h.historia = [];
   h.deCampana = false;
   h.campanaCambiada = false;
@@ -2408,6 +2410,42 @@ describe("con el ingreso propio, un toque que espera para seguir solo", () => {
 });
 
 describe("la lectura del estado de la llave con la cuenta del proveedor (#608)", () => {
+  it("sin ingreso propio tampoco olvida entre el toque, la espera y el resultado hasta la lista siguiente", async () => {
+    const { app } = await import("../state");
+    const { marcarTocoSellar } = await import("./logo-a-tiempo");
+    const { marcarToqueQueEspera, marcarQueEsperaALaRed } = await import("./toque-que-espera");
+    h.lp = llaveFalsa();
+    (await import("./llave-sello")).laLlave();
+    expect(h.alCrear).toHaveBeenCalledOnce();
+    const { enElMomento, alQuedarQuieta } = h.alCrear.mock.calls[0]![0];
+    const olvidar = vi.fn();
+    expect(enElMomento()).toBe(false);
+    marcarTocoSellar(true);
+    expect(enElMomento()).toBe(true);
+    alQuedarQuieta(olvidar);
+    marcarToqueQueEspera(Date.now() + 11_000);
+    marcarTocoSellar(false);
+    await Promise.resolve();
+    expect(enElMomento()).toBe(true);
+    marcarToqueQueEspera(null);
+    marcarQueEsperaALaRed(true);
+    await Promise.resolve();
+    expect(enElMomento()).toBe(true);
+    app.frozen = {} as never;
+    app.drawn = {} as never;
+    marcarQueEsperaALaRed(false);
+    document.dispatchEvent(new Event("tinkazo:paso"));
+    await Promise.resolve();
+    expect(enElMomento()).toBe(true);
+    expect(olvidar).not.toHaveBeenCalled();
+    app.drawn = app.frozen = null;
+    document.dispatchEvent(new Event("tinkazo:paso"));
+    await Promise.resolve();
+    document.dispatchEvent(new Event("tinkazo:paso"));
+    await Promise.resolve();
+    expect(olvidar).toHaveBeenCalledTimes(1);
+  });
+
   it("si la lectura falla, se vuelve a intentar con la página quieta pasado un rato, y la que salió no se repite", async () => {
     let lecturas = 0;
     let sale = false;
@@ -2441,6 +2479,27 @@ describe("la lectura del estado de la llave con la cuenta del proveedor (#608)",
 });
 
 describe("otra pestaña olvida la cuenta de este aparato (#608)", () => {
+  it("repinta sin interrumpir a quien escribe la lista", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    try {
+      const m = await import("./llave-sello");
+      const texto = document.createElement("textarea");
+      document.body.append(texto);
+      texto.focus();
+      const repintar = deEstaPrueba(() => { boton().dataset.momento = "preparar"; });
+      m.caminoDelBoton(boton(), repintar);
+      const key = "tinkazo.llave.testnet.cuentas";
+      const oldValue = localStorage.getItem(key);
+      localStorage.removeItem(key);
+      window.dispatchEvent(new StorageEvent("storage", { key, oldValue, newValue: null }));
+      expect(boton().dataset.momento).toBe("preparar");
+      expect(document.getElementById("llave-espera")?.textContent ?? "").toBe("");
+      expect(document.activeElement).toBe(texto);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("la tecla de esta pestaña se vuelve a pintar enseguida y, si pasó a Preparar, la línea junto a ella dice por qué", async () => {
     vi.stubEnv("VITE_INGRESO_PROPIO", "1");
     try {
