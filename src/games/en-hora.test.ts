@@ -1,6 +1,7 @@
+import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DETRAS_DE_LA_SALA_MS } from "../juntos/ritmo";
-import { PASO_S, anotarCierre, cerrarElShow, finalSoltado, horarioPedido, pasoIntermedio, pedirHorario, ponerElHorario, ponerseAlDiaAlVolver, relojDelShow, soltarElFinal, tomarHorario } from "./en-hora";
+import { PASO_S, anotarCierre, cerrarElShow, finalSoltado, horarioPedido, pasoIntermedio, pedirHorario, ponerElHorario, ponerseAlDiaAlVolver, relojDelShow, soltarElFinal, tomarHorario, type EstadoDelShow } from "./en-hora";
 
 /**
  * El reloj del show con horario (`en-hora.ts`): el juego de la sala y el del celular siguen la hora fija que les dio el
@@ -74,6 +75,22 @@ describe("el reloj del show con horario", () => {
     const r = relojDelShow(tomarHorario()!.horario, { ritmo: 1 });
     for (let i = 0; i < 20; i++) r.cuadro(21_000 + i, j.paso, () => false);
     expect(j.t()).toBeCloseTo(20.019, 2);
+  });
+
+  it("lo que dura en la sala se cuenta desde que el juego arranca, no desde que se pidió: la tarjeta no le saca tiempo", () => {
+    const j = juego();
+    pedirHorario({ inicio: 0, desdeQueArranca: true, alcanzar: true, dura: 28 });
+    const r = relojDelShow(tomarHorario()!.horario, { ritmo: 1 });
+    const corre = (de: number, a: number): void => {
+      for (let now = de; now < a; now += 16) r.cuadro(now, j.paso, () => false, () => 20 - j.t());
+    };
+    corre(9_000, 12_000);
+    r.esconder(12_000);
+    // Van 24 de los 28 segundos: la sala todavía lo juega.
+    r.mostrar(33_000);
+    corre(33_000, 34_000);
+    expect(r.estado.sigueSolo).toBeFalsy();
+    expect(j.t()).toBeGreaterThan(16);
   });
 
   it("cuenta desde la hora fijada, no desde el primer cuadro: unas décimas tarde se saltan", () => {
@@ -315,6 +332,97 @@ describe("el reloj del show con horario", () => {
     r.cuadro(916, j.paso, () => false);
     r.cuadro(12_916, j.paso, () => false);
     expect(dice).toEqual([[true, 1], [false, 0], [true, 12]]);
+  });
+
+  describe("ponerse al día no se come a quien gana (#955)", () => {
+    /** Un juego donde se ve quién gana a los 20 segundos y que en la sala dura 28. Se va a los 5 y vuelve en `vuelve`. */
+    const volver = (vuelve: number, ritmo = 1) => {
+      const j = juego(), dice: boolean[] = [], r = relojDelShow({ inicio: 0, alcanzar: true, dura: 28 }, { ritmo, avisos: { alPonerseAlDia: (en) => dice.push(en) } });
+      let now = 0;
+      const corre = (s: number): void => {
+        for (const h = now + s * 1000; now < h; ) r.cuadro((now += 16), j.paso, () => false, () => 20 / ritmo - j.t());
+      };
+      corre(5);
+      r.esconder(now);
+      r.mostrar((now = vuelve * 1000));
+      return { j, r, corre, dice };
+    };
+    it.each([1, 1.5])("si volvió cuando en la sala ya se vio, corre hasta unos segundos antes y desde ahí a su velocidad, con el ritmo %s", (ritmo) => {
+      const { j, corre } = volver(23, ritmo);
+      corre(0.5);
+      expect(j.t() * ritmo).toBeGreaterThan(15);
+      expect(j.t() * ritmo).toBeLessThan(17.2);
+      const antes = j.t();
+      corre(2);
+      expect((j.t() - antes) * ritmo).toBeCloseTo(2, 1);
+    });
+    it("si en la sala ese juego ya terminó sigue desde donde lo dejó, sin saltarse nada, y si recién entra lo ve desde el principio", () => {
+      const { j, r, corre, dice } = volver(60);
+      corre(2);
+      expect(j.t()).toBeCloseTo(7, 1);
+      expect([r.estado.sigueSolo, dice]).toEqual([true, []]);
+      const otro = juego(), nuevo = relojDelShow({ inicio: 0, alcanzar: true, dura: 28 }, { ritmo: 1 });
+      for (let now = 60_000; now < 61_000; now += 16) nuevo.cuadro(now, otro.paso, () => false, () => 20 - otro.t());
+      expect(otro.t()).toBeLessThan(1.1);
+    });
+    it("si la hora en que termina en la sala se cumple mientras corre, igual llega hasta unos segundos antes de quién gana. Si se va otra vez y vuelve después, sigue desde donde quedó", () => {
+      const j = juego();
+      let lento = 0;
+      // Un teléfono que calcula de a poco: cada paso le lleva 20 ms, y por cuadro alcanza a dar dos.
+      const r = relojDelShow({ inicio: 0, alcanzar: true, dura: 28 }, { ritmo: 1, ahora: () => (lento += 20) });
+      const cuadro = (now: number): void => r.cuadro(now, j.paso, () => false, () => 20 - j.t());
+      let now = 27_900;
+      for (; now < 28_100; now += 16) cuadro(now);
+      const alCumplirse = j.t();
+      expect(alCumplirse).toBeLessThan(5);
+      for (; now < 30_500; now += 16) cuadro(now);
+      expect(r.estado.sigueSolo).toBeFalsy();
+      expect(j.t()).toBeGreaterThan(14);
+      const otro = juego(), s = relojDelShow({ inicio: 0, alcanzar: true, dura: 28 }, { ritmo: 1, ahora: () => (lento += 20) });
+      const suyo = (en: number): void => s.cuadro(en, otro.paso, () => false, () => 20 - otro.t());
+      for (now = 27_900; now < 28_100; now += 16) suyo(now);
+      s.esconder(now);
+      s.mostrar((now = 90_000));
+      const antes = otro.t();
+      for (; now < 91_000; now += 16) suyo(now);
+      expect([s.estado.sigueSolo, otro.t() - antes < 1.2]).toEqual([true, true]);
+    });
+    it("lo que manda es cuándo se ve quién gana, y no el momento decisivo, que es bastante antes: pasado ese, todavía alcanza a la sala", () => {
+      // Empieza a decidirse a los 8 segundos, y se ve a los 20.
+      const volver = (vuelve: number): { t: number; estado: EstadoDelShow } => {
+        const j = juego(), r = relojDelShow({ inicio: 0, alcanzar: true, dura: 28 }, { ritmo: 1 });
+        let now = 0;
+        const corre = (s: number): void => {
+          for (const h = now + s * 1000; now < h; ) r.cuadro((now += 16), j.paso, () => false, () => 8 - j.t(), undefined, () => 20 - j.t());
+        };
+        corre(9);
+        r.esconder(now);
+        r.mostrar((now = vuelve * 1000));
+        corre(1);
+        return { t: j.t(), estado: r.estado };
+      };
+      const aTiempo = volver(14);
+      expect(aTiempo.t).toBeCloseTo(15, 1);
+      expect([aTiempo.estado.falta, aTiempo.estado.faltaParaVerse]).toEqual([expect.closeTo(8 - aTiempo.t), expect.closeTo(20 - aTiempo.t)]);
+      // Y si allá ya se vio, corre hasta unos segundos antes de eso.
+      const tarde = volver(23).t;
+      expect(tarde).toBeGreaterThan(16);
+      expect(tarde).toBeLessThan(17.7);
+      // El estadio de los juegos le dice las dos horas.
+      expect(readFileSync("src/games/pixi/stage.ts", "utf8")).toContain("enElDecisivo, faltaParaElDecisivo, coronaCae ? alBorde : undefined, faltaParaVerse)");
+    });
+    it("un teléfono que dibuja un cuadro cada siete décimas también llega a quién gana, a la par o a su propio tiempo", () => {
+      for (const inicio of [0, -60_000]) {
+        const j = juego(), r = relojDelShow({ inicio, alcanzar: true, dura: 28 }, { ritmo: 1 });
+        for (let now = 0; now < 60_000; now += 700) r.cuadro(now, j.paso, () => false, () => 20 - j.t());
+        expect(j.t(), String(inicio)).toBeGreaterThan(20);
+      }
+    });
+    it("si volvió con tiempo, entra donde va la sala", () => {
+      const { j, corre } = volver(12);
+      corre(1);
+      expect(j.t()).toBeCloseTo(13, 1);
+    });
   });
 
   it("el 3D dibuja una vez por cuadro: los pasos de en medio no lo dibujan", () => {

@@ -22,7 +22,7 @@ vi.mock("./show/enganche", async (de) => ({
 }));
 
 const { reproducir, adelantar } = await import("./reproducir-show");
-const { anotarCierre } = await import("../games/en-hora");
+const { anotarCierre, cerrarElShow } = await import("../games/en-hora");
 const { toggleSound, isMuted } = await import("../sound");
 const nombres = ["Ana", "Beto", "Ana", "Dani"];
 const r = { nombres, ganadores: [3, 0, 2], ronda: 42, firma: "ab".repeat(48), semilla: "cd".repeat(32) } as Revision;
@@ -348,6 +348,39 @@ it("lo que se dice antes no le gasta su tiempo: quien llega con la sala en march
   expect(motor.tarjeta).not.toHaveBeenCalled();
   expect((performance.now() - tomarHorario()!.horario.inicio) / 1000).toBeGreaterThan(8);
   (document.getElementById("race-canvas") as HTMLElement).dataset.corona = "1";
+  equis();
+  expect(await fin).toBe(true);
+  vi.unstubAllGlobals();
+});
+
+it("quien entra a la mitad de un evento, se va y vuelve con el show de la sala ya terminado, sigue desde donde lo dejó", async () => {
+  const { tomarHorario, relojDelShow } = await import("../games/en-hora"), { duraEnLaSala } = await import("./donde-va"), ronda = 32254977;
+  vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ round: ronda + 5 })));
+  motor.listo.mockResolvedValue(undefined);
+  queCorre();
+  const pagina = document.querySelector("main") as HTMLElement, suyo = { ...unJuego, r: { ...r, ronda, veredicto: "verde" } as Revision };
+  const fin = reproducir([suyo, suyo], null, undefined, { alTapar: () => undefined, alAbrir: () => undefined, alAchicar: () => pagina, alVolver: () => undefined });
+  await vi.waitFor(() => expect(motor.pixi).toHaveBeenCalledTimes(1), { timeout: 5000 });
+  const { horario } = tomarHorario()!, termina = duraEnLaSala("race", nombres.length, 1);
+  // El reloj de verdad del show, con un juego donde se ve quién gana seis segundos antes de que termine.
+  let t = 0, now = performance.now();
+  const va = (now - horario.inicio) / 1000, reloj = relojDelShow(horario, { ritmo: 1 });
+  const corre = (s: number): void => {
+    for (const h = now + s * 1000; now < h; ) reloj.cuadro((now += 16), (dt) => void (t += dt), () => false, () => termina - 6 - t);
+  };
+  corre(1);
+  expect(t).toBeCloseTo(va + 1, 0);
+  const dondeEstaba = t;
+  reloj.esconder(now);
+  reloj.mostrar((now += 120_000));
+  corre(1);
+  expect(reloj.estado.sigueSolo).toBe(true);
+  expect(t - dondeEstaba).toBeLessThan(1.2);
+  for (const [n, k] of [[1, "1"], [2, "2"]] as const) {
+    await vi.waitFor(() => expect(motor.pixi).toHaveBeenCalledTimes(n), { timeout: 5000 });
+    (document.getElementById("race-canvas") as HTMLElement).dataset.corona = k;
+    if (n === 1) cerrarElShow();
+  }
   equis();
   expect(await fin).toBe(true);
   vi.unstubAllGlobals();

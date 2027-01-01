@@ -137,7 +137,8 @@ export const DIA_DE_TU_MARCA = "2026-12-24";
 export const DIA_DEL_LUGAR = "2026-12-25";
 /** El día desde el que los términos dicen qué ve quien abre tarde el enlace en vivo (`tmCortoB`). */
 export const DIA_DE_QUIEN_LLEGA_TARDE = "2026-12-29";
-/** El día desde el que los términos dicen que el navegador recuerda qué shows se vieron (`tmQ4B`, `shows-vistos.ts`). */
+/** El día desde el que los términos dicen que el navegador recuerda qué shows se vieron (`tmQ4B`): el evento y el comprobante en
+ * `shows-vistos.ts`, y el en vivo en `lo-que-vi.ts`. */
 export const DIA_DE_LOS_SHOWS = "2027-01-01";
 
 /**

@@ -221,17 +221,43 @@ describe("con la cara nueva y las animaciones del sistema apagadas", () => {
     expect(document.getElementById("motion-note")?.style.display).toBe("none");
   });
 
-  it("el celular de quien mira no juega nada que su dueño no pidió, y si después sortea en esa página, sí", async () => {
+  it("al celular de quien mira le toca la versión tranquila, en el mundo quieto y con su tarjeta, y si después sortea en esa página, el juego (#955)", async () => {
     const state = await sellar();
     const { showALaPar, draw } = await import("./draw");
     showALaPar({ personas: V.list.length, premios: 3, orden: false, resultado: Promise.resolve(undefined), deAUno: true });
-    expect(h.tarjetas).toHaveLength(0);
-    expect(state.skipMotion()).toBe(true);
+    expect(h.tarjetas).toHaveLength(1);
+    expect([state.skipMotion(), state.showTranquilo()]).toEqual([false, true]);
     const sorteo = draw();
     await vi.waitFor(() => expect(h.juego).toHaveBeenCalled());
-    expect(state.skipMotion()).toBe(false);
+    expect([state.skipMotion(), state.showTranquilo()]).toEqual([false, false]);
     h.fin?.();
     await sorteo;
+  });
+});
+
+describe("el mundo quieto en el celular de quien mira (#955)", () => {
+  it("dura lo que el juego de la sala, que con poca gente es más largo: no dice quién gana antes que ella", async () => {
+    const mundoShow = vi.fn(async (..._a: unknown[]) => undefined);
+    vi.doMock("../games/mundo", () => ({ mundoShow, precargarMundo: () => undefined }));
+    vi.stubEnv("VITE_MUNDO", "1");
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("reduced-motion"), addEventListener: () => undefined, removeEventListener: () => undefined }));
+    try {
+      const { app } = await sellar(), { showALaPar } = await import("./draw");
+      app.drawn = { beacon: { round: V.quicknet.round, signature: V.quicknet.signature, randomness: V.quicknet.randomness }, winners: [...ESPERADOS] } as never;
+      const jugar = async (horario: { inicio: number; dura?: number }): Promise<unknown> => {
+        mundoShow.mockClear();
+        showALaPar({ personas: V.list.length, premios: 3, orden: false, resultado: Promise.resolve(undefined), deAUno: true, conTarjeta: false }).jugar({ horario, avisos: {} }, () => undefined);
+        await vi.waitFor(() => expect(mundoShow).toHaveBeenCalled());
+        return mundoShow.mock.calls[0]?.[5];
+      };
+      expect(await jugar({ inicio: 50_000, dura: 34.5 })).toBe(34.5);
+      // Lo que repasa va a su propio tiempo.
+      expect(await jugar({ inicio: 50_000 })).toBeUndefined();
+    } finally {
+      vi.doUnmock("../games/mundo");
+      vi.unstubAllEnvs();
+      vi.unstubAllGlobals();
+    }
   });
 });
 
