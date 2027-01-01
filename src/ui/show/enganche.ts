@@ -88,12 +88,12 @@ export function ponerPantallaDelShow(p: PantallaDelShow | null): void {
   if (p) document.dispatchEvent(new Event(ESCENA_LISTA));
 }
 
-let quienMira: () => string | null = () => null;
-/** El celular de cada persona dice de quién es: si gana, la escena se lo dice a ella. En la pantalla de la sala no es de nadie. */
-export function decirQuienMira(quien: () => string | null): void {
+let quienMira: (lugar?: number) => string | null = () => null;
+/** El celular de cada persona dice de quién es: si gana, la escena se lo dice a ella. `lugar`: el de ese show, contando desde uno, si es de uno solo. En la pantalla de la sala no es de nadie. */
+export function decirQuienMira(quien: (lugar?: number) => string | null): void {
   quienMira = quien;
 }
-export const esQuienMira = (persona: string): boolean => quienMira() === persona;
+export const esQuienMira = (persona: string, lugar?: number): boolean => quienMira(lugar) === persona;
 
 /** Cada cuánto se vuelve a mirar si el sorteo en marcha terminó, y cuánto se espera para volver a bajarla si falló. */
 const MIRAR_MS = 400;

@@ -192,6 +192,9 @@ export const huellaDeLaLista = (nombres: readonly string[]): string => bytesToHe
 /** Que a esa persona se le quitó lo que ganó en el sorteo de esa ronda. Con `lugar`, solo ese premio: otro ya se le pagó y sigue siendo suyo. */
 export const marcaDeQuitado = (ronda: number, nombre: string, lugar?: number): string => huellaDeLaLista([String(ronda), nombreDePersona(nombre), ...(lugar === undefined ? [] : [String(lugar)])]).slice(0, 16);
 
+/** Qué se le dice a quien le quitaron lo que ganó en la ronda `ronda`: se sortea de nuevo, o el sorteo que lo reemplaza ya salió. */
+export const comoSeLoQuitaron = (p: Pizarra | null, ronda: number): "jvTuPremio" | "jvTuPremioYa" => ((p?.t?.r ?? 0) > ronda || (p?.x === "m" && (p.d?.r ?? 0) > ronda) ? "jvTuPremioYa" : "jvTuPremio");
+
 /** El sorteo sellado que nombra un contenido: su ronda, su red, su contrato y su número. Null si no es de un contrato oficial. */
 function selloDe(v: unknown): NonNullable<Pizarra["d"]> | null {
   const d = v as { r?: unknown; net?: unknown; k?: unknown; i?: unknown } | undefined;

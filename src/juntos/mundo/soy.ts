@@ -4,7 +4,7 @@ import { clave, type Clave } from "../../personajes/clave";
 import { mandarTexto } from "../../ui/mandar";
 import { animar, nodo } from "../../ui/mundo/piezas";
 import { ponerPersona } from "../../ui/mundo/retratos";
-import { coincidencias, escribioEntero, OFRECER, porNombreEntero, recordado, recordar, type CajaDeSoy } from "../soy";
+import { coincidencias, escribioEntero, OFRECER, porNombreEntero, recordado, recordar, type CajaDeSoy, type Encontrados } from "../soy";
 import { tocayos } from "../tocayos";
 import type { Vestibulo } from "./vestibulo";
 
@@ -39,8 +39,10 @@ export interface SoyDelMundo extends CajaDeSoy {
 const TOQUE_EN_CAMINO_MS = 350;
 
 export function crearSoy(v: Vestibulo, noche: string, o: { alElegir: (nombre: string | null) => void; sePuedeArreglar: () => boolean; alCambiar: () => void; claves: (nombres: readonly string[]) => (nombre: string) => Clave | null; tambien?: () => ReadonlyMap<string, Clave | null>; entero?: boolean; yaGano?: () => boolean }): SoyDelMundo {
-  // Quien entró por el nombre del enlace, que lo adivina cualquiera, tiene que saber a quién busca (`../soy.ts`).
-  const busca = o.entero ? porNombreEntero : coincidencias;
+  // Quien entró por el nombre del enlace, que lo adivina cualquiera, tiene que saber a quién busca (`../soy.ts`). Y sin la lista quedan solo
+  // quienes ganaron: con una parte del nombre se vería quiénes son (#955).
+  const porEntero = (): boolean => !!o.entero || (!nombres.length && !!o.tambien?.().size);
+  const busca = (todos: readonly string[], escrito: string): Encontrados => (porEntero() ? porNombreEntero : coincidencias)(todos, escrito);
   if (o.entero) v.campo.placeholder = t("jvCompletoPh");
   const el = v.capa.querySelector<HTMLElement>(".jv-soy") as HTMLElement;
   const ops = el.querySelector<HTMLElement>(".jv-soy-ops") as HTMLElement, linea = el.querySelector<HTMLElement>(".jv-soy-linea") as HTMLElement;
@@ -84,7 +86,7 @@ export function crearSoy(v: Vestibulo, noche: string, o: { alElegir: (nombre: st
   /** Quienes coinciden con lo escrito. Se arma de nuevo solo si cambió: el lector no lo vuelve a oír. */
   let ofrecido = "";
   function ofrecer(): void {
-    const todos = entre(), escrito = v.campo.value.trim(), c = busca(todos, escrito), completo = !o.entero || escribioEntero(escrito);
+    const todos = entre(), escrito = v.campo.value.trim(), c = busca(todos, escrito), entero = porEntero(), completo = !entero || escribioEntero(escrito);
     // Sin la lista, entre quienes se busca son solo quienes ganaron: que no esté entre ellos no dice que falte en ella.
     const nadie = hay && nombres.length > 0 && (c.total === 0 || c.casi === true) && completo && escrito.length >= 3;
     const que = JSON.stringify([c.ofrecer, nadie && o.sePuedeArreglar() ? escrito : ""]);
@@ -114,7 +116,7 @@ export function crearSoy(v: Vestibulo, noche: string, o: { alElegir: (nombre: st
       }
       for (const [i, x] of [...ops.children].entries()) void animar(x, [{ opacity: 0, transform: "translateY(14px)" }, { opacity: 1, transform: "none" }], 180, { delay: i * 40 });
     }
-    const dice = escrito.length < 2 ? "" : !hay ? t("jvAbriendo") : !todos.length || (completo && !nombres.length && c.total === 0) ? t("vvArmando") : c.total === 0 ? t(!o.entero ? "jvNadie" : completo ? "jvNoAsi" : "jvCompleto") : c.total > OFRECER ? t("jvMuchos").replace("{n}", String(c.total)) : "";
+    const dice = escrito.length < 2 ? "" : !hay ? t("jvAbriendo") : !todos.length || (completo && !nombres.length && c.total === 0) ? t("vvArmando") : c.total === 0 ? t(!entero ? "jvNadie" : completo ? "jvNoAsi" : "jvCompleto") : c.total > OFRECER ? t("jvMuchos").replace("{n}", String(c.total)) : "";
     if (linea.textContent !== dice) linea.textContent = dice;
   }
 
@@ -166,6 +168,7 @@ export function crearSoy(v: Vestibulo, noche: string, o: { alElegir: (nombre: st
     },
     encontrado: () => mio() !== null && !abierta,
     escribiendo: () => estado() === "pregunta" && (v.campo.value.trim() !== "" || document.activeElement === v.campo),
+    preguntando: () => estado() === "pregunta" && v.capa.dataset.cara === "quien",
     soloSaludo(si) {
       quieta = si;
       pintar();

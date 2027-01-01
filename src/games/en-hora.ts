@@ -20,6 +20,8 @@
  *   efectos callados para que no suenen de golpe los de los segundos que se saltan (la música sigue). La sala que ya
  *   grabó a la par (`ponerseAlDiaAlVolver`) tampoco se pausa: lo grabado soltó el final de los celulares, que siguen a
  *   horario, y la sala no puede quedar atrás de ellos. Al volver se pone al día igual que el celular.
+ * - **Ponerse al día no se come a quien gana** (#955): el celular que volvió, o que entró sobre el final, corre hasta unos segundos antes y
+ *   eso lo ve entero. Si en la sala ese juego ya terminó, no se salta nada: sigue desde donde lo dejó, o desde el principio (`sigueSolo`).
  * - **El celular retiene el final** (`retener`): el juego no pasa de su momento decisivo (lo dice cada juego, el estadio
  *   lo pregunta) hasta `soltarElFinal()`. Mientras retiene se sigue dibujando (la cámara respira con el reloj de
  *   verdad) y el horario se corre: al soltar, el juego sigue desde ahí, sin saltar.
@@ -46,6 +48,8 @@ const TOPE_AL_PONERSE_MS = 28;
 const PONERSE_DESDE_S = 0.5;
 /** Los efectos se callan mientras falte más que esto: los del último tramo suenan. */
 const CALLAR_SI_FALTAN_S = 0.3;
+/** Ponerse al día llega, como mucho, hasta este rato antes de que se vea quién gana (#955). Menos que lo que deja `juntos/celular.ts` cuando la sala lo salta. */
+const ANTES_DEL_GOLPE_S = 3.5;
 /** La sala que arranca más tarde que esto arranca desde cero. */
 export const TARDE_PARA_ARRANCAR_S = 1.5;
 
@@ -70,6 +74,8 @@ export interface Horario {
   yaSePuede?(): boolean;
   /** El celular: si queda atrás (entró tarde, se le apagó la pantalla), se pone al día. Sin esto, se pausa. */
   alcanzar?: boolean;
+  /** Y cuántos segundos dura en la sala: pasados, allá ya terminó y no hay a quién alcanzar. */
+  dura?: number;
 }
 
 export interface Avisos {
@@ -109,8 +115,12 @@ export interface EstadoDelShow {
   retenidoS: number;
   /** Se vio el cartel de quien gana. */
   coronado: boolean;
+  /** En la sala ese juego ya terminó y acá sigue desde donde se lo dejó, a su propio tiempo. */
+  sigueSolo?: boolean;
   /** Segundos que faltan para el momento decisivo, si el estadio lo dice (negativo, ya pasó). */
   falta?: number;
+  /** Y para que se vea quién gana, que puede llegar bastante después. */
+  faltaParaVerse?: number;
   /** El segundo 0 del juego en el reloj monótono (ms), corrido si arrancó tarde o se pausó: la hora en que empezó de verdad. */
   readonly inicio?: number;
   /**
@@ -235,7 +245,8 @@ export interface OpcionesDelReloj {
  * El reloj de un show con horario. `cuadro(now, paso, decisivo)` lo llama el estadio en cada cuadro, con la hora del
  * cuadro (ms del reloj monótono), el paso del juego (`dt` en segundos de juego y la hora del show en segundos de reloj,
  * para la cámara) y si el juego ya llegó a su momento decisivo. `alBorde`: si en el paso que sigue, o dentro de
- * `antes` segundos de reloj, se vería quién gana.
+ * `antes` segundos de reloj, se vería quién gana. `faltaParaVerse`: cuántos segundos de juego faltan para eso. Hasta ahí se pone al día el
+ * celular que quedó atrás. Medido contra el momento decisivo no alcanzaba más a la sala: en una carrera es varios segundos antes.
  */
 export function relojDelShow(horario: Horario, o: OpcionesDelReloj) {
   const avisos = o.avisos ?? {};
@@ -264,7 +275,11 @@ export function relojDelShow(horario: Horario, o: OpcionesDelReloj) {
   /** Segundos de reloj de juego ya corridos. */
   let hecho = 0;
   let ocultoDesde = -1;
+  /** El último cuadro, o cuándo volvió la pestaña. */
+  let anterior = Number.NaN;
   let poniendose = false;
+  /** Ya corre para alcanzar a la sala, desde que entró o volvió. */
+  let alcanzando = false;
   let enElBorde = false;
   let seAcerco = false;
   let seVio = false;
@@ -274,8 +289,13 @@ export function relojDelShow(horario: Horario, o: OpcionesDelReloj) {
     callado = c;
     o.callar?.(c);
   };
+  /** Cuándo termina en la sala. Si se la adelanta porque lo saltó, eso no cambia. */
+  const suFinal = (): number => inicio + (horario.dura ?? Infinity) * 1000;
+  let termina = suFinal();
   correrElInicio = (en) => {
     inicio = en;
+    termina = Math.max(termina, suFinal());
+    estado.sigueSolo = false;
     // Con el juego en marcha la cámara sigue con su hora: no salta.
     if (!estado.arranco) inicio0 = en;
   };
@@ -285,6 +305,7 @@ export function relojDelShow(horario: Horario, o: OpcionesDelReloj) {
     /** La pestaña se escondió (la sala se pausa al volver). */
     esconder(now: number): void {
       estado.oculto = true;
+      alcanzando = false;
       if (ocultoDesde < 0) ocultoDesde = now;
     },
     /** La pestaña volvió: la sala corre su horario lo que estuvo escondida; el celular, y la sala que grabó a la par, se ponen al día. */
@@ -293,13 +314,14 @@ export function relojDelShow(horario: Horario, o: OpcionesDelReloj) {
       if (ocultoDesde < 0) return;
       const pausa = now - ocultoDesde;
       ocultoDesde = -1;
+      anterior = now;
       if (!estado.arranco || horario.alcanzar || alVolverSePoneAlDia || pausa <= 0) return;
       inicio += pausa;
       estado.seEscondio = true;
     },
     /** El segundo 0 del juego en el reloj monótono (el de la cámara: sin correr por las pausas ni lo retenido). */
     inicioDelJuego: (): number => inicio0,
-    cuadro(now: number, paso: (dt: number, t: number) => boolean | void, decisivo: () => boolean, faltaParaElDecisivo?: () => number, alBorde?: (antes?: number) => boolean): void {
+    cuadro(now: number, paso: (dt: number, t: number) => boolean | void, decisivo: () => boolean, faltaParaElDecisivo?: () => number, alBorde?: (antes?: number) => boolean, faltaParaVerse = faltaParaElDecisivo): void {
       let borde = false;
       /** Está en el momento decisivo, o en el borde de que se vea quién gana, y no puede pasar. */
       const frena = (): boolean => {
@@ -308,7 +330,10 @@ export function relojDelShow(horario: Horario, o: OpcionesDelReloj) {
       };
       if (!estado.arranco) {
         estado.arranco = true;
-        if (horario.desdeQueArranca) inicio = inicio0 = horario.desdeCuando?.() ?? now;
+        if (horario.desdeQueArranca) {
+          inicio = inicio0 = horario.desdeCuando?.() ?? now;
+          termina = suFinal();
+        }
         estado.tardeAlArrancar = (now - inicio) / 1000;
         if (!horario.alcanzar && estado.tardeAlArrancar > TARDE_PARA_ARRANCAR_S) {
           inicio = now;
@@ -318,7 +343,18 @@ export function relojDelShow(horario: Horario, o: OpcionesDelReloj) {
         avisos.alArrancar?.(estado.tardeAlArrancar);
       }
       const t = (now - inicio0) / 1000;
+      /** Lo que dura este cuadro avanza siempre. Si no, un teléfono que dibuja uno cada medio segundo se queda quieto justo antes de quién gana. */
+      const loDelCuadro = Math.min(PONERSE_DESDE_S, (now - anterior) / 1000 || 0);
+      anterior = now;
       let falta = (now - inicio) / 1000 - hecho;
+      if (horario.alcanzar && faltaParaVerse && !estado.coronado && falta > PONERSE_DESDE_S) {
+        // Se decide al empezar: si la hora de la sala se cumple mientras corre, no se queda a la mitad.
+        if (now > termina && !alcanzando) estado.sigueSolo = true;
+        alcanzando = !estado.sigueSolo;
+        const corre = Math.max(loDelCuadro, estado.sigueSolo ? 0 : Math.min(falta, faltaParaVerse() * o.ritmo - ANTES_DEL_GOLPE_S));
+        inicio += (falta - corre) * 1000;
+        falta = corre;
+      } else alcanzando = false;
       const ponerse = falta > PONERSE_DESDE_S;
       if (ponerse !== poniendose) {
         poniendose = ponerse;
@@ -376,6 +412,7 @@ export function relojDelShow(horario: Horario, o: OpcionesDelReloj) {
       }
       estado.atraso = Math.max(0, falta);
       if (faltaParaElDecisivo) estado.falta = faltaParaElDecisivo() * o.ritmo;
+      if (faltaParaVerse) estado.faltaParaVerse = faltaParaVerse() * o.ritmo;
     },
   };
 }

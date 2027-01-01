@@ -29,11 +29,12 @@ export interface Formacion {
 
 /** Lo que ocupan la barra de arriba, con el contador debajo, y el relator. En un celular girado el contador va en la barra. */
 export function pantallaDelMundo(w: number, h: number): Pantalla {
-  const arriba = h < BAJA ? 74 : Math.round(102 + 1.5 * Math.min(40, Math.max(17, h * 0.027)));
-  return { w, h, arriba, abajo: h > w * 1.1 ? 124 : h < BAJA ? 96 : 112 };
+  const arriba = esBaja(h) ? 74 : Math.round(102 + 1.5 * Math.min(40, Math.max(17, h * 0.027)));
+  return { w, h, arriba, abajo: h > w * 1.1 ? 124 : esBaja(h) ? 96 : 112 };
 }
-/** Una pantalla baja (un celular girado), en píxeles. Lo mismo mira `mundo.css`. */
+/** Una pantalla baja (un celular girado), en píxeles. `vista.ts` se lo dice a `mundo.css`. */
 const BAJA = 520;
+export const esBaja = (h: number): boolean => h < BAJA;
 
 /** La letra de la casa: 2,6 % del alto en una pantalla ancha, 17 px en un celular parado. */
 export const letraDelNombre = (p: Pick<Pantalla, "w" | "h">): number => (p.h > p.w * 1.1 ? 17 : Math.max(17, Math.round(p.h * 0.027)));

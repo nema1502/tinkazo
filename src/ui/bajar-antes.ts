@@ -55,7 +55,7 @@ const PARTES: readonly (() => Promise<unknown> | null)[] = [
   // La espera y el juego. El juego elegido lo baja `games/engine.ts`.
   () => import("./espera"),
   () => import("./espectador-enlace"),
-  () => import("./espectador"),
+  () => conTodosSusEstilos(import("./espectador")),
   // Quien ganó.
   () => import("./pantalla"),
   () => conTodosSusEstilos(import("./compartir")),

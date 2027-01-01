@@ -265,7 +265,7 @@ export function datosDeGano(s: ShowQueEmpieza, ganador: number): DatosDeGano {
   const g = gentioDe(s.nombres), linea = s.nombres[ganador] ?? "", nombre = g.persona(linea), lugar = (s.lugar ?? 1) - 1, premio = s.stand ? "" : premioDe(s, lugar);
   const dibujo = premio ? cualPremio(premio, getLang()) : null;
   const faltan = s.lugar !== undefined && s.vistos.filter((k) => k !== lugar).length + 1 < s.total;
-  const seCuenta = !faltan && s.sinResultado !== true, suplentes = faltan ? "" : losSuplentes(s), suyo = !s.stand && esQuienMira(nombre);
+  const seCuenta = !faltan && s.sinResultado !== true, suplentes = faltan ? "" : losSuplentes(s), suyo = !s.stand && esQuienMira(nombre, s.lugar);
   return {
     nombre, clave: g.clave(linea),
     premio: dibujo ? { dibujo, nombre: premio } : null,

@@ -255,9 +255,11 @@ async function jugar({ r, premio, suplentes = [] }: SorteoAVer, { juego, puestos
     if (!isMuted() && !yaSeDijo()) startMusic(parseInt(beacon.randomness.slice(8, 16), 16));
   });
   let armado: Promise<void> = Promise.resolve();
+  // Hasta cuándo hay a quién alcanzar: quien vuelve con la sala ya terminada sigue desde donde lo dejó, y no salta casi al final.
+  const dura = duraEnLaSala(juego, lista.names.length, ganan.length);
   if (va) {
     let poniendose = false;
-    pedirHorario({ inicio: va.inicio, alcanzar: true }, {
+    pedirHorario({ inicio: va.inicio, alcanzar: true, dura }, {
       alPonerseAlDia: (en) => void ((poniendose = en) || va.listo()),
       alArrancar: () => (va.largo(), queueMicrotask(() => poniendose || va.listo())),
       alCoronar: va.listo,
@@ -266,7 +268,7 @@ async function jugar({ r, premio, suplentes = [] }: SorteoAVer, { juego, puestos
     // Su segundo 0 es el fin de la tarjeta: quien se va ahí y vuelve lo encuentra donde va, aunque todavía no se haya dibujado nada.
     let desde: number | null = null;
     void larga?.then(() => (desde = performance.now()));
-    pedirHorario({ inicio: performance.now(), desdeQueArranca: true, desdeCuando: () => desde, alcanzar: true });
+    pedirHorario({ inicio: performance.now(), desdeQueArranca: true, desdeCuando: () => desde, alcanzar: true, dura });
   }
   let acabo = false, dejarDeVigilar = (): void => undefined;
   if (salida.alColgarse) void (larga ?? Promise.resolve()).then(() => void (acabo || (dejarDeVigilar = vigilar(salida))));
@@ -275,7 +277,7 @@ async function jugar({ r, premio, suplentes = [] }: SorteoAVer, { juego, puestos
       const elMundo = async (): Promise<void> => {
         setShowGate(larga);
         const m = await import("../games/mundo");
-        if (!salida.cerrada) await m.mundoShow(juego, sin.names, sin.winners, beacon, cerrado, aLaPar ? duraEnLaSala(juego, lista.names.length, ganan.length) : 0);
+        if (!salida.cerrada) await m.mundoShow(juego, sin.names, sin.winners, beacon, cerrado, aLaPar ? dura : 0);
       };
       const elJuego = async (): Promise<void> => {
         // Quien pidió menos movimiento lo ve en el mundo quieto: la misma función, sin cámaras ni sacudidas.

@@ -26,6 +26,24 @@ describe("lo que se escribe en ¿Quién sos?", () => {
   });
 });
 
+describe("Ver de nuevo en el mundo quieto", () => {
+  it("con la pantalla baja, cuántos quedan va al lado de Saltar y no debajo (#955)", () => {
+    const noche = readFileSync("src/juntos/mundo/noche.css", "utf8"), regla = /^(.*\.mundo-baja \.mundo-cuenta) \{ left: calc\((.+) \+ (\d+)px\); \}/m.exec(noche);
+    document.body.className = "pagina-viva";
+    const corre = (conSaltar: boolean): boolean => {
+      document.body.innerHTML = `<div class="stadium"><button id="st-skip"${conSaltar ? "" : " hidden"}></button><div class="mundo-show mundo-baja"><div class="mundo-cuenta"></div></div></div>`;
+      return document.querySelector(regla?.[1] ?? "nada") !== null;
+    };
+    expect([corre(true), corre(false)]).toEqual([true, false]);
+    // Saltar mide 82 px, y empieza donde la barra deja de dejarle lugar a la muesca: los dos salen del mismo borde.
+    expect(Number(regla?.[3])).toBeGreaterThan(82);
+    const barra = /\n  \.st-top \{\n    padding: ([^;]+);/.exec(readFileSync("src/styles.css", "utf8").replaceAll("\r\n", "\n"))?.[1] ?? "";
+    expect(regla?.[2]).toContain("safe-area-inset-left");
+    expect(barra.endsWith(` 12px ${regla?.[2]}`)).toBe(true);
+    document.body.className = "";
+  });
+});
+
 describe("el viaje sin el micro", () => {
   it("la frase de la espera se ve, y sola: si la persona se está buscando, le deja el lugar", () => {
     const regla = /\n(#vivo#vivo\[data-cara="viaje"\]\[data-sin-micro\] > \.espera-reloj) \{([^}]*)\}/.exec(css);
