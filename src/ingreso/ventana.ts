@@ -20,6 +20,7 @@ import { traeUnCupon } from "../ui/cupon-paso";
 import { network } from "../stellar/config";
 import type { Clave } from "../personajes/clave";
 import { abrirEntrada, type FormasDeEntrar, type VentanaDeEntrar } from "./escena/ventana";
+import type { CartelDeLaHuella, RespuestaDeLaLlave } from "../entrar-con-la-huella/pedir";
 import { conSuAncho, cuandoHayBoton } from "./boton-de-google";
 import { conOido, perfilDelToken, type PerfilDeGoogle } from "./perfil";
 import { textoDelIngreso, type ClaveDelIngreso } from "./textos";
@@ -44,6 +45,12 @@ export interface Entrada {
   vence: number;
   sujeto: string;
   perfil: PerfilDeGoogle;
+  /** Con qué se entró. Sin decirlo, con Google. */
+  con?: "google" | "key";
+  /** Con la huella: lo que contestó la llave, para dejar listo un aparato nuevo (`adoptar-la-que-entro.ts`). */
+  respuesta?: RespuestaDeLaLlave;
+  /** Con la huella: el código de su Google, si abre la cuenta de un correo. */
+  deGoogle?: string;
 }
 
 export interface OpcionesDeLaVentana {
@@ -62,6 +69,8 @@ export interface OpcionesDeLaVentana {
   paso?: "correo" | "billetera";
   /** Entra para usar el cupón que trajo un enlace: sin billetera, que no lo puede usar. */
   cupon?: boolean;
+  /** La huella se pidió antes y no salió: qué se dice, en el lugar de los dibujitos. */
+  cartel?: CartelDeLaHuella;
   volverA?: HTMLElement;
   /** Quién renueva: su personaje espera en el medio. */
   quien?: { de: Clave; nombre: string };
@@ -174,6 +183,7 @@ export function abrirVentanaDeEntrar(o: OpcionesDeLaVentana): { cerrar: (entro?:
       if (modo !== "renovar" && !entro) olvidarQueEntraParaElAviso();
     },
   });
+  if ((import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") && o.cartel) v.nota(o.cartel);
   return { cerrar: (entro = false) => v.cerrar(entro) };
 
   /** Su lugar ya se ve, y Correo y Billetera ya andan: lo de la llave puede estar bajando. */
@@ -213,6 +223,8 @@ export function abrirVentanaDeEntrar(o: OpcionesDeLaVentana): { cerrar: (entro?:
       // Claro siempre, también de noche: es el que se ve, y va sobre nuestra base.
       enGrande: true,
       ...(o.correoDeLaSesion ? { correoDeLaSesion: o.correoDeLaSesion } : {}),
+      // Entró con la huella, sin correo (#557): se compara el código de la cuenta antes de mandar nada, así otro Google no llega al servicio.
+      ...((import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") && o.sujetoDeLaSesion && !o.correoDeLaSesion ? { persona: () => `tk:${o.sujetoDeLaSesion}`, correoDeLaSesion: () => null } : {}),
       google: () =>
         import("../campana/google").then((m) =>
           m.cargarElGuionDeGoogle().then((g) =>

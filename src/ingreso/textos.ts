@@ -12,6 +12,7 @@
  * Si el servicio cuenta el evento entero como uno (`src/evento-textos.ts`), las que nombran los sorteos del mes o los que se suman
  * dicen eventos (`CON_EVENTOS`).
  */
+import { seDiceConHuella } from "../entrar-con-la-huella/bandera";
 import { hablaDeEventos } from "../evento-cuenta";
 
 const ES = {
@@ -231,6 +232,13 @@ export const CON_EVENTOS: Readonly<Record<"es" | "en", Partial<Record<ClaveDelIn
 
 export const TEXTOS_DEL_INGRESO = { es: ES as Readonly<Record<ClaveDelIngreso, string>>, en: EN };
 
+/** La línea de este aparato en Tu cuenta cuando la huella también abre la puerta (#557), como en los textos de la llave. */
+const CON_HUELLA: Readonly<Record<"es" | "en", Partial<Record<ClaveDelIngreso, string>>>> = {
+  es: { inEsteCelularListo: "Este celular ya te reconoce para entrar y sortear", inEstaCompuLista: "Esta compu ya te reconoce para entrar y sortear" },
+  en: { inEsteCelularListo: "This phone recognizes you to sign in and run draws", inEstaCompuLista: "This computer recognizes you to sign in and run draws" },
+};
+
 /** El texto de una clave en el idioma pedido. */
 export const textoDelIngreso = (clave: ClaveDelIngreso, idioma: "es" | "en"): string =>
+  ((import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") && seDiceConHuella(clave) ? CON_HUELLA[idioma][clave] : undefined) ??
   (hablaDeEventos() ? CON_EVENTOS[idioma][clave] : undefined) ?? TEXTOS_DEL_INGRESO[idioma][clave];

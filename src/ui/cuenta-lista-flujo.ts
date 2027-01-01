@@ -571,7 +571,7 @@ async function prepararPaso(para: Para, extra: Extra = {}): Promise<Apertura> {
         puedePasarAPrueba: () => modo.puedeCambiarDeModo(),
         // Con el correo, la ventana abre con el correo a la vista, y es la del proveedor: su cuenta, con sus dólares, está ahí.
         // Quien venía de su sesión de Tinkazo volvió a ella al cerrar esa cuenta: ahí `entrar` no abriría nada, y la ventana sigue a Google.
-        entrarDeNuevo: () => (porCorreo ? ui.openPicker({ paso: "correo", cuenta: "proveedor" }) : ui.currentSession()?.address.startsWith("tk:") ? ui.openPicker() : ui.entrar()),
+        entrarDeNuevo: () => (porCorreo ? ui.openPicker({ paso: "correo", cuenta: "proveedor" }) : ui.currentSession()?.address.startsWith("tk:") ? ui.openPicker() : (import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") ? ui.entrar({ sinHuella: true }) : ui.entrar()),
         recargar: () => recargarElPaso(),
       },
       {

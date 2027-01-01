@@ -34,6 +34,7 @@ import type { LoCompradoConLaLlave } from "./llave-comprado";
 import { type EleccionDeLaHoja, type FuentesDeLaHoja, TOPE_DE_MIS_DOLARES_MS, abrirHojaDeSumar, conTope } from "./sumar-sorteos";
 import { type LoDeMisDolares, TOPE_DE_LECTURA_MS } from "./sumar-sorteos-vista";
 import { currentSession } from "./wallet-ui";
+import { conSuCorreo } from "../entrar-con-la-huella/enganche";
 
 const idioma = (): IdiomaDeComprar => (getLang() === "en" ? "en" : "es");
 
@@ -176,6 +177,7 @@ async function laPropia(cantidad: number | null): Promise<boolean | null> {
   // En el momento del sorteo no se abre nada, tampoco la pantalla de antes. Con la cuenta de quien ya salió en otra pestaña no se compra: se
   // dice, como en Sumar sorteos (#718).
   if (enPlenoMomento() || document.querySelector(OTRA_VENTANA) || tocaronLaCuentaQueSalio()) return false;
+  if ((import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") && !s.mail) return (await conSuCorreo(s, "comprar")) && currentSession()?.mail ? laPropia(cantidad) : false;
   const persona = s.address;
   const correo = s.mail ?? "";
   const volverA = document.activeElement instanceof HTMLElement ? document.activeElement : null;

@@ -139,6 +139,7 @@ import { desafiosPorHora } from "./llave/topes-llave";
 import { type Aviso, avisoPorCorreo } from "./llave/aviso-correo";
 import type { EnvCorreoPropio } from "./llave/codigo-por-correo";
 import { type AccionDeFormas, formasAMano } from "./llave/formas-a-mano";
+import { type PedidoDeHuellaAlObjeto, atenderHuella, atenderHuellaEnElObjeto } from "./llave/rutas-huella";
 import { type PedidoDeCorreo, atenderCorreo, atenderCorreoEnElObjeto, contextoDeCorreo, estadoDelCorreoPropio, exportarLoDelCorreo } from "./llave/rutas-correo";
 import { type DependenciasDeCrear, creacionEnElAire, hayCreaciones, terminarCreaciones } from "./llave/crear";
 import { Cerrojo, Desplegador } from "./llave/desplegador";
@@ -150,7 +151,7 @@ import { cuentasDelCorreo, marcarPerdidaAMano } from "./llave/perdida-a-mano";
 import { GrupoDeSelladoras, asegurarSelladoras } from "./llave/selladoras";
 import { EVENTO_EN_EL_AIRE_MS, crearTablaDeRenta, eventoEnCurso, proximaEnElAire, proximaRenta, rentaEnElAire, vueltaDeRenta } from "./llave/renta";
 import { estadoDeLaLlave } from "./llave/estado-llave";
-import { AJUSTES_LLAVE, unionEnPausa } from "./llave/topes-llave";
+import { AJUSTES_LLAVE, huellaEnPausa, unionEnPausa } from "./llave/topes-llave";
 import { TurnoDeFichas } from "./fichas-proveedor";
 import { type EnvQrBanco, leerConfigQr } from "./qr-banco/config-qr";
 import { correoDeAviso } from "./qr-banco/correo-qr";
@@ -368,6 +369,17 @@ export class Patrocinio extends DurableObject<EnvPortero> {
     const contexto = contextoDeCorreo(this.env, cfg, () => ({ sql: this.sql, tablas: this.tablasLlave, cfg, reloj: () => Date.now(), cupos: this.cupos, claves, registrar, ...(aviso ? { aviso } : {}) }));
     const unir = contexto && pedido.ruta === "entrar" ? await this.dependenciasDeUnir() : null;
     return atenderCorreoEnElObjeto(pedido, contexto && unir ? { ...contexto, unir } : contexto);
+  }
+
+  /** Entrar con la huella (`llave/rutas-huella.ts`): con `HUELLA_ENTRA` apagada no llega ningún pedido acá. */
+  async huella(pedido: PedidoDeHuellaAlObjeto): Promise<Respuesta> {
+    const claves = { sesion: this.env.SESION_SECRETO ?? "", persona: this.env.PERSONA_SECRETO_V1 ?? "", correo: this.env.CORREO_SECRETO_V1 ?? "" };
+    return atenderHuellaEnElObjeto(pedido, { sql: this.sql, tablas: this.tablasLlave, cfg: leerConfig(this.env), reloj: () => Date.now(), cupos: this.cupos, claves, registrar });
+  }
+
+  /** Si entrar con la huella está apagado en caliente: el Worker lo recuerda un minuto por nodo. Solo lee. */
+  async huellaFrenada(): Promise<boolean> {
+    return huellaEnPausa((clave) => this.cupos.ajuste(clave));
   }
 
   /**
@@ -1760,6 +1772,10 @@ const rutas = {
     // Entrar con el correo y un código: apagado, el pedido sigue de largo.
     const correo = await atenderCorreo(request, env, (pedido) => objeto.correoPropio(pedido));
     if (correo) return correo;
+
+    // Entrar con la huella: apagado, también sigue de largo.
+    const huella = await atenderHuella(request, env, { huella: (pedido) => objeto.huella(pedido), freno: () => objeto.huellaFrenada() }, (p) => ctx?.waitUntil(p));
+    if (huella) return huella;
 
     // La llave de quien organiza (`/v1/llave/*`): apagada, no atiende nada y el pedido sigue hasta el 404 de siempre.
     const llave = await atenderLlave(request, env, () => (pedido) => objeto.llave(pedido), undefined, () => objeto.topeDeDesafios(), (p) => ctx?.waitUntil(p));

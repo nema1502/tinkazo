@@ -47,6 +47,7 @@ const SALTOS: Readonly<Record<string, readonly (readonly [salto: string, porque:
   "src/marca-de-empresa/recorrido.ts": [["history.back()", "queda"], ["history.go(-pasos)", "queda"], ["history.go(x.aparte ? -2 : -1)", "queda"], ["irAPagina", "toque"]],
   "src/marca-de-empresa/traer.ts": [["history.back()", "queda"]],
   "src/n.ts": [["irAPagina(`/${encodeURIComponent(otra)}${location.search}`)", "toque"]],
+  "src/pagina.ts": [["irAPagina(a.href)", "toque"]],
   "src/participar.ts": [
     ["irAPagina(destinoDeRecibir(network.name))", "toque"],
     ["irAPagina", "toque"],

@@ -187,6 +187,58 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe("quien entró con la huella, que no trae su correo", () => {
+  const dePersona = async (jwt: (nonce: string) => string, o: { correo?: string; persona?: string } = {}) => {
+    const suyo = sujetoDelToken(jwtCon({ sub: SUB_ANA }));
+    const m = montar("perdida", { persona: () => o.persona ?? `tk:${suyo}`, correoDeLaSesion: () => o.correo ?? "" });
+    await calma();
+    m.google.entregar(jwt(m.google.ultimoNonce() ?? ""));
+    await calma();
+    return m;
+  };
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("saca un aparato con su misma cuenta de Google, y con otra contesta lo mismo que siempre", async () => {
+    vi.stubEnv("VITE_HUELLA_ENTRA", "1");
+    const suya = await dePersona((nonce) => jwtCon({ nonce, sub: SUB_ANA, email: "ana@example.org" }));
+    expect(suya.fallas).toEqual([]);
+    expect(suya.listos.map((x) => x.tipo)).toEqual(["token"]);
+    const ajena = await dePersona((nonce) => jwtCon({ nonce, sub: "200", email: "beto@example.org" }));
+    expect(ajena.listos).toEqual([]);
+    expect(ajena.fallas).toMatchObject([{ motivo: "otra-persona", rearmado: true }]);
+  });
+
+  it("con el Google unido a la cuenta de un correo, compara la cuenta que abre", async () => {
+    vi.stubEnv("VITE_HUELLA_ENTRA", "1");
+    const unida = "c".repeat(64);
+    anotarUnida("testnet", sujetoDelToken(jwtCon({ sub: SUB_ANA })), unida);
+    const m = await dePersona((nonce) => jwtCon({ nonce, sub: SUB_ANA, email: "ana@example.org" }), { persona: `tk:${unida}` });
+    expect(m.listos).toHaveLength(1);
+  });
+
+  it("al confirmar para entrar, otra cuenta de Google no llega al servicio: no nace otra persona. Con la suya, sí", async () => {
+    vi.stubEnv("VITE_HUELLA_ENTRA", "1");
+    const suyo = sujetoDelToken(jwtCon({ sub: SUB_ANA }));
+    for (const [sub, llega] of [["200", false], [SUB_ANA, true]] as const) {
+      const m = montar("entrar", { persona: () => `tk:${suyo}`, correoDeLaSesion: () => null });
+      await calma();
+      m.google.entregar(jwtCon({ nonce: m.google.ultimoNonce() ?? "", sub, email: "ana@example.org" }));
+      await calma();
+      expect(m.portero.pedidos.some((p) => p.ruta === "entrar"), sub).toBe(llega);
+      expect(m.fallas.map((f) => f.motivo), sub).toEqual(llega ? [] : ["otra-persona"]);
+    }
+  });
+
+  it("con el correo a mano, o sin la bandera, manda la comparación de siempre", async () => {
+    vi.stubEnv("VITE_HUELLA_ENTRA", "1");
+    const otroCorreo = await dePersona((nonce) => jwtCon({ nonce, sub: SUB_ANA, email: "ana@example.org" }), { correo: "beto@example.org" });
+    expect(otroCorreo.fallas).toMatchObject([{ motivo: "otra-persona" }]);
+    vi.stubEnv("VITE_HUELLA_ENTRA", "");
+    const apagada = await dePersona((nonce) => jwtCon({ nonce, sub: SUB_ANA, email: "ana@example.org" }));
+    expect(apagada.fallas).toMatchObject([{ motivo: "servicio", razon: "sin-comparar" }]);
+  });
+});
+
 describe("el desafío como nonce", () => {
   it("pide el desafío con su propósito y lo pone como nonce del token, con el cliente del sitio", async () => {
     const m = montar("crear");
