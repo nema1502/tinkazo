@@ -111,9 +111,20 @@ Hay más en las [amenazas](docs/amenazas.md) y en [qué guardamos](docs/privacid
 
 ¿Encontraste una forma de torcer un sorteo? Escribinos a hola@tinkazo.app antes de contarlo en público ([cómo avisar](SECURITY.md)).
 
-## Correlo en tu compu
+## Cómo correrlo
 
-Hace falta Node 24 y pnpm 11.
+**La demo, con una sola orden.** Hace falta Node 24. Sin cuenta, sin llave y sin nada que configurar.
+
+```bash
+git clone --depth 1 https://github.com/nema1502/tinkazo.git
+cd tinkazo
+npx -y pnpm@11 install
+npx -y pnpm@11 demo
+```
+
+Inventa 130 personas y le pide al [servidor para asistentes](packages/mcp/README.es.md) 20 lugares y 10 suplentes, con la lista sellada en la red de prueba de Stellar. Después pide el sorteo otra vez, le salen las mismas personas, y comprueba el comprobante. Ya instalada, tarda cerca de un minuto.
+
+**El sitio.** Con Node 24 y pnpm 11:
 
 ```bash
 git clone --depth 1 https://github.com/nema1502/tinkazo.git

@@ -111,9 +111,20 @@ More in the [threat model](docs/threat-model.en.md) and in [what we store](docs/
 
 Found a way to skew a draw? Tell us at hola@tinkazo.app before making it public ([how to report](SECURITY.md)).
 
-## Run it
+## How to run
 
-You need Node 24 and pnpm 11.
+**The demo, in one command.** You need Node 24. No account, no key and nothing to set up.
+
+```bash
+git clone --depth 1 https://github.com/nema1502/tinkazo.git
+cd tinkazo
+npx -y pnpm@11 install
+npx -y pnpm@11 demo
+```
+
+It makes up 130 people and asks the [server for AI assistants](packages/mcp/README.md) for 20 places and 10 alternates, sealed on the Stellar test network. Then it asks for the draw again, gets the same people, and checks the receipt. Once it is installed it takes about a minute.
+
+**The site.** With Node 24 and pnpm 11:
 
 ```bash
 git clone --depth 1 https://github.com/nema1502/tinkazo.git
