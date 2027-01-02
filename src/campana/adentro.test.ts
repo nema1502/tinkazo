@@ -112,10 +112,16 @@ describe("el saludo y el nombre abreviado", () => {
     expect(raiz.querySelector(".cmp-accion .primary")?.textContent).toBe("Acepto y me anoto");
   });
 
-  it.each(["solo-google", "sesion"] as const)(
-    "con el error %s el botón principal cambia de cuenta y ya no dice Acepto",
-    (motivo) => {
+  it.each([
+    ["solo-google", "es", "Usar otra cuenta"],
+    ["solo-google", "en", "Use another account"],
+    ["sesion", "es", "Entrar de nuevo"],
+    ["sesion", "en", "Sign in again"],
+  ] as const)(
+    "con el error %s en %s el único botón dice %s, y ya no dice Acepto",
+    (motivo, idioma, dice) => {
       const { raiz, deps } = preparar([]);
+      setLang(idioma);
       let salidas = 0;
       pintarHola(raiz, deps, { nombre: "Ana P.", error: motivo }, {
         alAnotar: () => undefined,
@@ -125,8 +131,8 @@ describe("el saludo y el nombre abreviado", () => {
       });
       const principal = raiz.querySelectorAll(".cmp-accion .primary");
       expect(principal).toHaveLength(1);
-      expect(principal[0]?.textContent).toBe("Usar otra cuenta");
-      expect(raiz.querySelector(".cmp-accion")?.textContent).not.toContain("Acepto y me anoto");
+      expect(principal[0]?.textContent).toBe(dice);
+      expect(raiz.querySelector(".cmp-accion")?.textContent).not.toContain(TEXTOS_CAMPANA[idioma].cpAcepto);
       expect(raiz.querySelector(".cmp-otra-cuenta")).toBeNull();
       expect(raiz.querySelectorAll(".cmp-accion .cmp-error")).toHaveLength(1);
       raiz.querySelector<HTMLButtonElement>(".cmp-accion .primary")?.click();

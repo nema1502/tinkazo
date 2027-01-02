@@ -51,7 +51,7 @@
 .bl-fondo::after { content: ""; position: absolute; inset: 0; background: rgba(var(--s-velo), .22); }
 
 /* ------------------------------------------------ los pasos */
-.bl-paso { display: grid; width: var(--adentro); margin: 30px auto 0; border-radius: 28px; background: var(--s-panel); box-shadow: 0 9px 0 var(--s-canto); overflow: hidden; }
+.bl-paso { display: grid; grid-template-columns: minmax(0, 1fr); width: var(--adentro); margin: 30px auto 0; border-radius: 28px; background: var(--s-panel); box-shadow: 0 9px 0 var(--s-canto); overflow: hidden; }
 .bl-paso > :is(.bl-escena, .bl-foto) { order: -1; }
 .bl-paso > :not(.bl-escena, .bl-foto) { align-self: center; padding: 24px 22px 34px; }
 .bl-n { display: grid; place-items: center; width: 54px; height: 54px; border-radius: 16px; background: var(--ink); color: var(--paper); font-size: 30px; font-weight: 900; line-height: 1; transform: rotate(-4deg); }

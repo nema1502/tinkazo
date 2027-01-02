@@ -76,6 +76,9 @@ function montarLaCuenta(): void {
       lado.appendChild(idiomas);
     } else cabecera.appendChild(lado);
   }
+  // La página para anotar a un equipo ya tiene su Entrar con Google, que deja a la persona en su equipo. Este la llevaba a la herramienta de
+  // sortear, y Mi cuenta a sus sorteos. No se crea, en vez de esconderlo: la cabecera de la cara nueva lo muestra con una regla más fuerte.
+  if (document.querySelector(".eqp")) return;
   const via = viaGuardada();
   const chip = via
     ? crearChip({ estado: "dentro", via, nombre: "", inicial: "", foto: "", direccion: "", marca: loadBilletera(network.name)[0] }, { tx: texto, enlace: "/#mis-sorteos", titulo: texto("navCuenta") })

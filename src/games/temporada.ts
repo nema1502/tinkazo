@@ -3,7 +3,7 @@ import { temporadaForzada } from "./temporada-vista";
 
 // Ventanas inclusivas en formato MMDD. La primera coincidencia tiene prioridad.
 const temporadas = [
-  { nombre: "navidad", desde: 1201, hasta: 106 },
+  { nombre: "navidad", desde: 1201, hasta: 1231 },
 ] as const;
 
 /** Solo para escenas automáticas. Una repetición mantiene el día boliviano de la ronda. */
