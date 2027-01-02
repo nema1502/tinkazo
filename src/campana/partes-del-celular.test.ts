@@ -44,7 +44,8 @@ const FUERA_DE_LA_ENTRADA = [
   "src/campana/comprobar-registro.ts",
   "src/campana/comprobar-tanda.ts",
   "src/campana/textos-comprobar.ts",
-  // La demostración y la vista para armar campañas.
+  // La demostración y la vista para armar campañas, y lo que las pide.
+  "src/campana/sin-sala.ts",
   "src/campana/demostracion.ts",
   "src/campana/ejemplo.ts",
   "src/campana/vista-previa.ts",
@@ -109,6 +110,15 @@ describe("las partes de la página del celular", () => {
 
   it("las pantallas de después del sorteo las pide la página del celular con import(), y solo así", () => {
     expect(aPedido.get("src/campana/despues.ts")).toEqual(["src/campana/celular.ts"]);
+  });
+
+  it("lo que usa poca gente no lo pide la entrada misma: la lista de todo lo que arrastra pesa, y viaja con quien lo pide", () => {
+    // El armado escribe, en el trozo de cada import(), el nombre de todo lo que baja con él, y cada nombre son hasta 24 bytes que no se comprimen.
+    expect(aPedido.get("src/campana/sin-sala.ts")).toEqual([ENTRADA]);
+    for (const f of ["src/campana/vista-previa.ts", "src/campana/ejemplo.ts", "src/campana/demostracion.ts"]) expect(aPedido.get(f), f).toBeUndefined();
+    // El proveedor de cuentas lo pide solo su conexión, que tiene su propio trozo y ya bajó con la página: no suma un paso antes del toque.
+    expect(aPedido.get("src/stellar/wallet-pollar.ts") ?? []).not.toContain(ENTRADA);
+    expect(aPedido.get("src/stellar/wallet-pollar.ts")).toContain("src/campana/sesion.ts");
   });
 
   it("lo que baja aparte con los textos de la página existe, la página lo baja con import() y no está en la entrada", () => {
