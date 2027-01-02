@@ -958,13 +958,13 @@ async function porteroCalladoAlSortear(browser, vista, tema, completo) {
 
 /**
  * Un sorteo que se siguió sin sello nunca suena a sellado ni invita a comprobar (protocolo §8: lo que no está anclado
- * jamás se presenta como verificable). "Sin sello: no se puede comprobar" no invita a nada, es lo que se quiere decir;
+ * jamás se presenta como verificable). "No quedó guardado. No se puede comprobar." no invita a nada, es lo que se quiere decir;
  * cualquier otro "comprobar", "verificar" o "check" sí.
  */
 const NEGADO = /no se (?:puede|va a poder) comprobar|(?:can't|cannot|won't be able to) be (?:checked|verified)/gi;
 const sueleASellada = (texto) => /sellad[oa]s?|sealed/i.test(texto);
 const invitaAComprobar = (texto) => /comprob|verific|\bverif|\bcheck/i.test(texto.replace(NEGADO, ""));
-const DICE_SIN_SELLO = /sin sello|no seal/i;
+const DICE_SIN_SELLO = /sin sello|no seal|no quedó guardad|not saved/i;
 /** El texto no promete nada. */
 const honesto = (texto) => !sueleASellada(texto) && !invitaAComprobar(texto);
 

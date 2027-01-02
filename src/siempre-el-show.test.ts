@@ -15,7 +15,7 @@ import { TEXTOS_SITIO } from "./sitio/textos";
  * La regla (docs/ux.md, principio 12): quién ganó se descubre en el show. Recorre los estados de la página de un sorteo y, en cada cambio que
  * pasa hasta la coronación, mira que quien ganó no esté escrito en ningún lado. El show es el de verdad, con un juego de mentira.
  */
-const motor = vi.hoisted(() => ({ pixi: vi.fn(), mundo: vi.fn(), baja: vi.fn(), listo: vi.fn(), sellos: vi.fn(), prueba: vi.fn(), toco: vi.fn(), billetera: vi.fn(), conectar: vi.fn(), manda: vi.fn(), cuenta: vi.fn(), recarga: vi.fn() }));
+const motor = vi.hoisted(() => ({ pixi: vi.fn(), mundo: vi.fn(), baja: vi.fn(), listo: vi.fn(), sellos: vi.fn(), otraRed: vi.fn(), prueba: vi.fn(), toco: vi.fn(), billetera: vi.fn(), conectar: vi.fn(), manda: vi.fn(), cuenta: vi.fn(), recarga: vi.fn() }));
 vi.mock("./games/engine", async (de) => ({ ...(await de<object>()), usePixi: () => true, preloadGame: () => undefined }));
 vi.mock("./games/pixi", () => ({ playPixi: motor.pixi, preloadPixi: motor.listo }));
 vi.mock("./games/mundo", () => ({ mundoShow: motor.mundo }));
@@ -28,8 +28,9 @@ vi.mock("./se-va", async (de) => ({ ...(await de<object>()), recargarPagina: mot
 // La lista de los vectores es la del ejemplo, que la sella cualquiera: acá es la de un grupo.
 vi.mock("./ejemplo", async (de) => ({ ...(await de<object>()), HUELLAS_DE_EJEMPLO: new Set() }));
 vi.mock("./registro-con-respaldo", () => ({ leerRegistroConRespaldo: vi.fn() }));
+// Los sellos de esa lista: los de su contrato, y aparte los de Oficial, que se miran también (`otra-red.ts`).
 vi.mock("./stellar/seals", async (de) => {
-  return { ...(await de<object>()), sealsOnChain: motor.sellos, sealsOf: motor.sellos };
+  return { ...(await de<object>()), sealsOnChain: (...a: unknown[]) => (a[1] === contract ? motor.sellos : motor.otraRed)(...a), sealsOf: motor.sellos };
 });
 // Si este navegador puede terminar de grabar un sorteo.
 vi.mock("./stellar/wallet-lite", () => ({ guestAvailable: motor.prueba, freighterInstalled: async () => false }));
@@ -88,6 +89,7 @@ beforeEach(async () => {
   motor.billetera.mockReturnValue(false);
   document.body.className = "";
   motor.sellos.mockReset().mockResolvedValue({ raffles: [], elsewhere: [], despues: [], cercanos: [], truncated: false });
+  motor.otraRed.mockReset().mockResolvedValue({ raffles: [], elsewhere: [], despues: [], cercanos: [], truncated: false });
   motor.toco.mockReset();
   motor.prueba.mockReset().mockReturnValue(true);
   motor.listo.mockReset().mockResolvedValue(undefined);
@@ -451,7 +453,7 @@ describe("quién ganó se descubre en el show", () => {
     const { tomarHorario } = await import("./games/en-hora"), { inicio } = tomarHorario()!.horario;
     expect((performance.now() - inicio) / 1000).toBeGreaterThan(15);
     expect((performance.now() - inicio) / 1000).toBeLessThan(25);
-    expect(document.querySelector(".st-repeticion")!.textContent).toBe("");
+    expect(document.querySelector(".st-repeticion")!.textContent).toBe("Sorteo de prueba");
     await terminarlo();
   });
 
@@ -462,7 +464,7 @@ describe("quién ganó se descubre en el show", () => {
     await abrir();
     await enMarcha();
     expect(document.getElementById("st-skip")!.hidden).toBe(true);
-    expect(document.querySelector(".st-repeticion")!.textContent).toBe("");
+    expect(document.querySelector(".st-repeticion")!.textContent).toBe("Sorteo de prueba");
     await terminarlo();
   });
 
@@ -506,7 +508,7 @@ describe("quién ganó se descubre en el show", () => {
       motor.pixi.mockImplementationOnce(async () => new Promise<boolean>(() => undefined));
       await abrir({ names: gente, signature, show: "1:race.0", ritmo: "epico" });
       await enMarcha();
-      expect([document.getElementById("st-skip")!.hidden, document.querySelector(".gc-saltar") === null, document.querySelector(".st-repeticion")!.textContent]).toEqual([sigue, sigue, sigue ? "" : "Repetición"]);
+      expect([document.getElementById("st-skip")!.hidden, document.querySelector(".gc-saltar") === null, document.querySelector(".st-repeticion")!.textContent]).toEqual([sigue, sigue, sigue ? "Sorteo de prueba" : "Repetición, sorteo de prueba"]);
       corono = true;
       lienzo().dataset.corona = "1";
       equis();
@@ -524,7 +526,7 @@ describe("quién ganó se descubre en el show", () => {
     expect(document.getElementById("st-skip")!.hidden).toBe(false);
     const { tomarHorario } = await import("./games/en-hora");
     expect(tomarHorario()).toBeNull();
-    expect(document.querySelector(".st-repeticion")!.textContent).toBe("Repetición");
+    expect(document.querySelector(".st-repeticion")!.textContent).toBe("Repetición, sorteo de prueba");
     await terminarlo();
   });
 

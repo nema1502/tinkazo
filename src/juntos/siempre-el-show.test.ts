@@ -34,6 +34,7 @@ import { ordenDeMuestra } from "../ui/orden-de-premios";
 import { abrirJuntos, cerrarJuntos, type Vestido } from "./celular";
 import { vestir } from "./mundo/cara";
 import { abrirVestibulo } from "./mundo/vestibulo";
+import { cadenaDeLaNoche } from "./ayuda-de-pruebas";
 import { huellaDeLaLista, marcaDeQuitado, type Leida, type Pizarra } from "./pizarra";
 
 const PAGINA = readFileSync("vivo.html", "utf8");
@@ -51,8 +52,10 @@ const sellada = (extra: Partial<Pizarra> = {}): Pizarra => ({ x: "s", q: NOMBRES
 const uno = (extra: Partial<Pizarra> = {}): Pizarra => ({ ...sellada(extra), w: 1, z: "Bici", o: undefined as never });
 const unico = NOMBRES[select(randomnessOf(h.firma), listHash(NOMBRES), NOMBRES.length, 1)[0] as number] as string;
 const juega = (n: number, extra: Partial<Pizarra> = {}): Pizarra => sellada({ x: "j", m: n - 1, j: { n, t: Date.now() + 6_500 }, ...extra });
+const cadena = cadenaDeLaNoche((h) => (h === L.h ? NOMBRES.length : undefined));
 const escribe = (p: Pizarra): void => {
   pizarra = p;
+  cadena.escribe(p);
   contador++;
 };
 const leer = async (d: { id: string }): Promise<Leida> => {
@@ -72,7 +75,7 @@ const abrir = (soy?: string): void => {
   if (soy !== undefined) localStorage.setItem("tinkazo.juntos.soy", JSON.stringify({ noche: "Noche001", nombre: soy, t: Date.now() }));
   abrirJuntos({ id: "Noche001", clave: "B".repeat(22) }, "es", {
     leer, azar: () => 0.5, medir: async () => undefined, comprobado: () => true,
-    cadena: async () => { throw new Error("sin cadena"); },
+    cadena: (...a) => cadena.leer(...a),
     traer: async (round) => ({ round, randomness: bytesToHex(randomnessOf(h.firma)), signature: h.firma }),
     vestido: contando(vestir(abrirVestibulo(), { irse: () => undefined })),
     show: async () => {
@@ -123,6 +126,7 @@ beforeEach(() => {
   vi.setSystemTime(NACE + 90_000);
   localStorage.clear();
   ponerLaPagina();
+  cadena.vaciar();
   h.shows.length = 0;
   h.baja = esta = true;
   h.cuelga = false;
@@ -748,6 +752,16 @@ describe("lo que ganó y no vio, con la sala ya en otro sorteo", () => {
   const QUEDAN = NOMBRES.filter((n) => n !== unico), L3 = { ...L, i: "Lista003", h: huellaDeLaLista(QUEDAN) };
   const otro = (i: string, extra: Partial<Pizarra> = {}): Pizarra => uno({ z: "Gorra", q: QUEDAN.length, l: L3, d: { ...D, r: R + Number(i), i }, ...extra });
   const salio = (i: string, quien: string, z = "Termo"): NonNullable<Pizarra["t"]> => ({ ...D, r: R + Number(i), i, m: 1, w: 1, q: NOMBRES.length, z, g: [[0, quien]] });
+
+  it("si ese sorteo no está guardado, la pizarra lo inventó: ni cuenta de tres, ni ventana, ni marca para abrirla", async () => {
+    escribe({ x: "e", q: 0, w: 1, g: "race", p: "normal", t: salio("8", unico) });
+    cadena.vaciar();
+    abrir(unico);
+    for (let n = 0; n < 160; n++) {
+      await pasar(250);
+      expect([cuenta(), ventana(), marca().hidden, $("#vivo").hasAttribute("data-gane")]).toEqual(["", "", true, false]);
+    }
+  });
 
   it("con el resultado de un sorteo viejo a la vista y la sala jugando otro, nada tapa ese show: se entera cuando termina", async () => {
     escribe(uno({ x: "m", m: 1 }));

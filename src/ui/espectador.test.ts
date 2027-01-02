@@ -543,19 +543,25 @@ describe("un sorteo sellado en Stellar", () => {
     expect(h.cancelar).toHaveBeenCalled();
   });
 
-  it("con la cadena sin contestar no se queda colgado: pregunta a los dos servicios y, pasado el tope, juega", async () => {
+  it("con la cadena sin contestar no corona a nadie: pregunta a los dos servicios, lo dice, y juega recién al verlo grabado", async () => {
     const vistos = new Set<string>();
+    let contesta = false;
     abrir(sellado(), {
       leer: async (c) => {
         vistos.add(c.rpcUrl);
+        if (contesta) return registro({ grabado: true });
         throw new Error("rpc caído");
       },
     });
-    await vi.advanceTimersByTimeAsync((30 + MARGEN_DE_LA_CADENA_S) * 1000 + LARGA_IGUAL_TRAS_MS + 5_000);
-    expect(h.jugar).toHaveBeenCalledTimes(1);
-    expect(vistos.size).toBe(2);
+    await vi.advanceTimersByTimeAsync((30 + MARGEN_DE_LA_CADENA_S) * 1000 + 2 * LARGA_IGUAL_TRAS_MS);
+    expect([h.jugar.mock.calls.length, vistos.size, document.querySelector("[data-compartir]")]).toEqual([0, 2, null]);
+    expect(capa().textContent).toContain(T.es.espSinConfirmar);
+    for (const n of ganadores().map((i) => NOMBRES[i] as string)) expect(capa().querySelector(".espera-sigue")?.textContent).not.toContain(n);
     // Una cadena que no contesta no es un enlace equivocado.
     expect(capa().textContent).not.toContain(T.es.espNoCoincide);
+    contesta = true;
+    await vi.advanceTimersByTimeAsync(10_000 + ESPERA_TARDE());
+    expect(h.jugar).toHaveBeenCalledTimes(1);
   });
 
   it("un sello que el servicio todavía no muestra no es un enlace equivocado: sigue mirando", async () => {

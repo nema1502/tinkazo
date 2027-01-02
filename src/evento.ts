@@ -11,7 +11,6 @@ import { prepararFirma, verifyRoundAsync } from "./protocol/firma";
 import { separarShow } from "./ui/separar-show";
 import { listHash } from "./protocol/canonical";
 import { comprobanteDe, type Evento, decodeEvento, type SorteoDelEvento } from "./protocol/evento";
-import { esSinSello } from "./protocol/proof";
 import { bytesToHex, fetchRound } from "./protocol/quicknet";
 import { anclaDe, claveDeNumero, clavesDelSorteo, premioDe, type Registro, revisarComprobante, type Revision } from "./protocol/verificacion";
 import { crearLectorDeHistorial } from "./stellar/historial";
@@ -38,7 +37,7 @@ import {
 } from "./evento-tarjeta";
 import { isSecretSanta } from "./modos/amigo";
 import { modesFlagOn, requestedMode } from "./modos/bandera";
-import { deLosDosModos, eventoEsDePrueba, veredictoConModo } from "./evento-modo";
+import { deLosDosModos, eventoEsDePrueba, rotuloDePrueba, veredictoConModo } from "./evento-modo";
 import { losShowsDelEvento, sobraLaMarca, yaSePuedeDecir } from "./evento-shows";
 import { claveDelShow, loSiguioEnVivo } from "./shows-vistos";
 import { repartir, type Reparto } from "./suplentes";
@@ -48,6 +47,8 @@ import { hayModoOficial, shortAddress } from "./stellar/config";
 import { enlazarCompartir, enlazarCopiar } from "./evento-compartir";
 import { cercanosDe, deOtraCuenta } from "./cercanos";
 import { botonDelOtro, enlaceDelOtro, hastaDondeSeMiro, queSeSorteo } from "./otro-sorteo";
+import { dondeMirarEnLaOtra, losDeAntes } from "./otra-red";
+import { queEsSinGuardar } from "./sin-guardar";
 import type { AnclaDeLaNoche, LaNoche, LineaDeLaNoche, Noche, SorteoDelEnlace } from "./noche-pagina";
 import { decirQueNoHay, pintarVolverAMirar } from "./evento-de-ahora";
 import { nocheALaVista } from "./noche-bandera";
@@ -97,11 +98,16 @@ import { recargarPagina } from "./se-va";
  */
 
 type Estado = "ok" | "bad" | "sin-red";
-/** Lo que dice la cadena de un sorteo. `libre`: no está anclado. */
-type EstadoCadena = "ok" | "mal" | "ajeno" | "falta" | "pendiente" | "sin-red" | "libre";
+/** Lo que dice la cadena de un sorteo. `libre`: no quedó guardado. `ejemplo`: tampoco, y es la lista de ejemplo del sitio. */
+type EstadoCadena = "ok" | "mal" | "ajeno" | "falta" | "pendiente" | "sin-red" | "libre" | "ejemplo";
 
-/** Con lo que dice la cadena, se puede decir quién ganó: lo atestigua, o el sorteo no dice estar guardado en ella. */
-const CON_TESTIGO: ReadonlySet<EstadoCadena> = new Set<EstadoCadena>(["ok", "pendiente", "libre"]);
+/**
+ * Con lo que dice la cadena, se puede decir quién ganó: lo atestigua. De uno sin guardar no, que pudo armarlo cualquiera: su tarjeta lo dice
+ * y no nombra a nadie (`sin-guardar.ts`). El ejemplo del sitio no es un sorteo, y su show lo dice todo el tiempo.
+ */
+const CON_TESTIGO: ReadonlySet<EstadoCadena> = new Set<EstadoCadena>(["ok", "pendiente", "ejemplo"]);
+/** Los que no dicen estar guardados. */
+const SIN_GUARDAR: ReadonlySet<EstadoCadena> = new Set<EstadoCadena>(["libre", "ejemplo"]);
 
 interface Fila {
   lista: Estado;
@@ -123,6 +129,8 @@ interface Fila {
   suEnlace: Map<string, string>;
   /** Otra cuenta, la misma cantidad de gente, casi a la misma hora, fuera del enlace (aviso débil). */
   cercanos: ChainRaffle[];
+  /** El último que se cerró antes con esta misma lista en la otra red, fuera del enlace (`otra-red.ts`). En uno de Prueba le saca el verde. */
+  enLaOtraRed: ChainRaffle | null;
 }
 
 let evento: Evento | null = null;
@@ -243,7 +251,7 @@ async function revisar(s: SorteoDelEvento, leer: (c: ContratoOficial, id: string
   const ganador: Estado = firma !== "ok" ? firma : !tiene("semilla", "ganadores") && mismosNombres ? "ok" : "bad";
   const cadena: EstadoCadena =
     r.ancla.tipo === "libre"
-      ? "libre"
+      ? queEsSinGuardar(s) === "ejemplo" ? "ejemplo" : "libre"
       : r.ancla.tipo !== "oficial" || tiene("codigo-ajeno", "contrato-retirado")
         ? "ajeno"
         : r.falta === "sin-cadena"
@@ -272,6 +280,7 @@ async function revisar(s: SorteoDelEvento, leer: (c: ContratoOficial, id: string
     selladaDespues: false,
     suEnlace: new Map(),
     cercanos: [],
+    enLaOtraRed: null,
   };
 }
 
@@ -286,12 +295,20 @@ function selloDe(r: Revision): (SelloSinNumero & { id?: string }) | null {
   return { organizer, listHash, count, round, sealedAt: closedAt };
 }
 
+type Lector = typeof import("./stellar/seals");
+/** Lo que lee los contratos baja una sola vez, también si se pregunta por las dos redes juntas. Si no bajó, se pide de nuevo. */
+let lector: Promise<Lector> | null = null;
+const elLector = (): Promise<Lector> =>
+  (lector ??= import("./stellar/seals").catch((e: unknown) => {
+    lector = null;
+    throw e;
+  }));
 /** Los sorteos de cada contrato, pedidos una sola vez: el primer show pregunta antes de que se comprueben los demás. Lo que falló se pide de nuevo. */
-const pedidosAlContrato = new Map<string, Promise<Awaited<ReturnType<typeof import("./stellar/seals").escanearContrato>>>>();
+const pedidosAlContrato = new Map<string, Promise<Awaited<ReturnType<Lector["escanearContrato"]>>>>();
 function leerElContrato({ contractId, rpcUrl }: ContratoOficial): NonNullable<ReturnType<typeof pedidosAlContrato.get>> {
   const ya = pedidosAlContrato.get(contractId);
   if (ya) return ya;
-  const pedido = import("./stellar/seals").then((m) => m.escanearContrato(contractId, rpcUrl)).catch(() => null);
+  const pedido = elLector().then((m) => m.escanearContrato(contractId, rpcUrl)).catch(() => null);
   pedidosAlContrato.set(contractId, pedido);
   void pedido.then((e) => void (e ?? pedidosAlContrato.delete(contractId)));
   return pedido;
@@ -303,7 +320,7 @@ const dondeSeBusca = ({ r, cadena }: Fila): ContratoOficial | null => (r.ancla.t
 const seBusca = (f: Fila): boolean => !HUELLAS_DE_EJEMPLO.has(selloDe(f.r)?.listHash ?? "");
 
 /** Si un sello de ese contrato no está en el enlace. De los sorteos que todavía no se comprobaron se sabe solo el número que dice el enlace. */
-function fueraDelEnlace(contrato: ContratoOficial, esElMismoSello: typeof import("./stellar/seals").esElMismoSello): (x: ChainRaffle) => boolean {
+function fueraDelEnlace(contrato: ContratoOficial, esElMismoSello: Lector["esElMismoSello"]): (x: ChainRaffle) => boolean {
   const enElEnlace = new Set(entran.flatMap((s, i) => {
     const f = filas[i], a = anclaDe(s);
     return f ? clavesDelSorteo(s, f.r) : a.tipo === "oficial" ? [claveDeNumero(a.contrato, a.id)] : [];
@@ -318,7 +335,7 @@ function fueraDelEnlace(contrato: ContratoOficial, esElMismoSello: typeof import
 }
 
 /** Los otros sellos de la lista de `sello`, y si además otra cuenta la selló después. */
-function otrosDeLaLista(sello: NonNullable<ReturnType<typeof selloDe>>, todos: readonly ChainRaffle[], fuera: (x: ChainRaffle) => boolean, esElMismoSello: typeof import("./stellar/seals").esElMismoSello): Pick<Fila, "otraVez" | "selladaDespues"> {
+function otrosDeLaLista(sello: NonNullable<ReturnType<typeof selloDe>>, todos: readonly ChainRaffle[], fuera: (x: ChainRaffle) => boolean, esElMismoSello: Lector["esElMismoSello"]): Pick<Fila, "otraVez" | "selladaDespues"> {
   // El número del suyo, también si lo atestigua el historial y el contrato todavía lo guarda.
   const suyo = { ...sello, id: sello.id ?? todos.find((x) => esElMismoSello(x, sello))?.id }, ajenos = deOtraCuenta(suyo, todos.filter(fuera));
   return { otraVez: todos.filter((x) => x.listHash === sello.listHash && x.id !== sello.id && fuera(x) && !ajenos.despues.includes(x)), selladaDespues: ajenos.despues.length > 0 };
@@ -328,11 +345,41 @@ function otrosDeLaLista(sello: NonNullable<ReturnType<typeof selloDe>>, todos: r
 async function otroSorteo(i: number): Promise<(() => string) | null> {
   const f = filas[i], contrato = f && dondeSeBusca(f), sello = f && selloDe(f.r);
   if (!contrato || !sello || !seBusca(f)) return null;
-  const leido = await leerElContrato(contrato), { esElMismoSello } = await import("./stellar/seals");
+  // Las dos redes se preguntan a la vez. Que uno de Oficial se haya probado antes no hace falta saberlo para verlo: lo dice su tarjeta.
+  const enOficial = contrato.red === "testnet" ? enLaOtra(f, sello, contrato) : null;
+  const leido = await leerElContrato(contrato), { esElMismoSello } = await elLector();
   const [otro] = leido ? otrosDeLaLista(sello, leido.todos, fueraDelEnlace(contrato, esElMismoSello), esElMismoSello).otraVez : [];
-  return otro ? () => hayOtro(otro, otro.organizer !== sello.organizer) : null;
+  if (otro) return () => hayOtro(otro, otro.organizer !== sello.organizer);
+  return (await enOficial)?.length ? () => t("otraRedOficial") : null;
+}
+/** Los que se cerraron antes con esa lista en la otra red y no están en el enlace. Vacío si no hacía falta preguntar. `null` si no contestó. */
+async function enLaOtra(f: Fila, sello: NonNullable<ReturnType<typeof selloDe>>, { red }: ContratoOficial): Promise<ChainRaffle[] | null> {
+  const donde = seBusca(f) ? dondeMirarEnLaOtra(red, sello) : null;
+  if (!donde) return [];
+  const leido = await leerElContrato(donde), { esElMismoSello } = await elLector();
+  return leido && losDeAntes(sello, leido.todos.filter(fueraDelEnlace(donde, esElMismoSello)));
 }
 const hayOtro = (x: ChainRaffle, ajeno: boolean): string => t(ajeno ? "evSelloOtraCuenta" : "evSelloOtraVez").replace("{id}", x.id);
+
+/** Cuánto espera el veredicto de un evento de Prueba a Oficial. Si contesta después, la página se pinta de nuevo con lo que dijo. */
+const ESPERA_DE_LA_OTRA_MS = 3_000;
+/** De algún sorteo de Prueba no se pudo saber si su lista ya se había cerrado en Oficial. */
+let laOtraNoContesto = false;
+/** Cuántas de esas preguntas siguen en camino, con el veredicto ya dicho. */
+let sinContestar = 0;
+/** Con la revisión en curso se pinta al terminar. */
+const pintarSiYaEsta = (): void => void (revisando || pintar());
+async function esperarALaOtra(todas: Promise<unknown>): Promise<void> {
+  let reloj = 0;
+  const llego = await Promise.race([todas.then(() => true), new Promise<boolean>((r) => (reloj = window.setTimeout(r, ESPERA_DE_LA_OTRA_MS, false)))]);
+  window.clearTimeout(reloj);
+  if (llego) return;
+  sinContestar++;
+  void todas.then(() => {
+    sinContestar--;
+    pintarSiYaEsta();
+  });
+}
 
 /**
  * Los otros sellos de cada lista del evento, como en verificar (`renderSeals`). También de los que atestigua el historial: el contrato
@@ -351,10 +398,18 @@ async function buscarOtrosSellos(): Promise<void> {
   }
   if (!porContrato.size) return;
   const todas = [...porContrato.values()].flatMap((g) => g.filas.filter(seBusca)).length === filas.length;
-  const { esElMismoSello, SCAN_MAX } = await import("./stellar/seals");
+  const { esElMismoSello, SCAN_MAX } = await elLector();
   for (const { contrato, filas: deEste } of porContrato.values()) {
     const hayQueMirar = deEste.some(seBusca);
+    // La otra red se pregunta a la vez. Si Oficial no contesta por uno de Prueba, se dice. Al revés no hay nada que decir, ni que esperar.
+    const deLaOtra = deEste.map(async (f) => {
+      const sello = selloDe(f.r), antes = sello && (await enLaOtra(f, sello, contrato).catch(() => null));
+      if (antes) f.enLaOtraRed = antes[0] ?? null;
+      else if (contrato.red === "testnet") laOtraNoContesto = true;
+    });
     const e = await leerElContrato(contrato);
+    if (contrato.red === "testnet") await esperarALaOtra(Promise.all(deLaOtra));
+    else void Promise.all(deLaOtra).then(pintarSiYaEsta);
     if (!e) {
       if (hayQueMirar) otrosSinMirar = "fallo";
       continue;
@@ -515,6 +570,7 @@ function filaCadena(c: EstadoCadena, delHistorial = false, sinHistorial = false)
   return fila(t("evChkCadena"), estado, texto);
 }
 
+const esDePrueba = ({ r }: Fila): boolean => r.ancla.tipo === "oficial" && r.ancla.contrato.red === "testnet";
 /** Si se puede decir quién ganó: el sorteo cuadra, se pudo rehacer y nada lo desmiente. */
 const seSabe = (f: Fila): boolean => f.r.veredicto !== "mal" && f.ganador === "ok" && CON_TESTIGO.has(f.cadena);
 
@@ -547,7 +603,7 @@ function tieneShow(i: number): boolean {
 /** Esta persona todavía no vio su show: la página no dice quién ganó en ningún lado. */
 const callado = (i: number): boolean => tieneShow(i) && !seVio(filas[i] as Fila);
 /** Se puede escribir a quién le tocó, también lo que lo cuenta de costado: a quién se le pagó, a quién nombra el enlace o quién salió de la lista. */
-const seDice = (i: number): boolean => !!filas[i] && (seVio(filas[i]) || (seSabe(filas[i]) && !callado(i)));
+const seDice = (i: number): boolean => !!filas[i] && filas[i].cadena !== "libre" && (seVio(filas[i]) || (seSabe(filas[i]) && !callado(i)));
 /** Los que tienen su show por delante. El que está dos veces en el enlace se ve en su primera tarjeta. */
 const porVer = (): number[] => filas.flatMap((f, i) => (!f.repetido && callado(i) ? [i] : []));
 
@@ -559,17 +615,21 @@ function lineaDeTanda(N: LaNoche, x: NonNullable<(typeof tandas)[number]>): stri
   return x.cambios && seDice(x.antes) ? `${tanda}. ${N.textoEntreTandas(x.cambios, t)}` : tanda;
 }
 
+/** Su comprobante no dice estar guardado, y no es la lista de ejemplo. Se sabe antes de comprobar nada. */
+const estaSinGuardar = (s: SorteoDelEvento): boolean => anclaDe(s).tipo === "libre" && queEsSinGuardar(s) !== "ejemplo";
+
 function tarjeta(s: SorteoDelEvento, i: number): string {
   const f = filas[i], cerrado = callado(i);
   const sello = f?.r.registro?.sello ?? null;
   // El sello de la transacción, si es el testigo porque el contrato ya no guarda el sorteo.
   const delHistorial = f?.r.fuente === "historial" && f.r.historial?.ok ? f.r.historial.sello : null;
   // El premio y la fecha, del sello si se leyó: los del enlace se pueden cambiar a mano.
-  const premioCadena = elPremio(f, s);
+  // De uno sin guardar, el premio es un texto que escribió quien armó el enlace, y en un título puede decir que ganó alguien.
+  const premioCadena = estaSinGuardar(s) ? "" : elPremio(f, s);
   const premio = premioCadena.trim() ? premioCadena : t("evSinPremio");
-  // La fecha del enlace solo en uno sin anclar (lo dice su nota) o mientras se revisa: en uno
-  // que dice estar anclado y la cadena no lo atestiguó, sería una fecha que nadie respalda.
-  const fecha = sello?.sealedAt ?? delHistorial?.closedAt ?? (!f || f.cadena === "libre" ? s.sealedAt : undefined);
+  // La fecha del enlace solo mientras se revisa uno que dice estar guardado. Si no lo está, o la cadena no lo atestiguó, sería una fecha que
+  // nadie respalda.
+  const fecha = sello?.sealedAt ?? delHistorial?.closedAt ?? (!f && anclaDe(s).tipo !== "libre" ? s.sealedAt : undefined);
   // El número del sorteo, solo si la cadena lo atestiguó: es el que la sala anotó durante la espera.
   const numero = sello && f && (f.cadena === "ok" || f.cadena === "pendiente") ? `, #${sello.id}` : "";
   // Con el sello del historial el número no se comprueba: el sorteo se reconoce por la fecha en que cerró
@@ -585,13 +645,14 @@ function tarjeta(s: SorteoDelEvento, i: number): string {
   const filasHtml = [
     fila(t("evChkLista"), f?.lista, f ? (f.lista === "ok" ? `${f.r.huella.slice(0, 16)}…` : t("evListaMal")) : "", true),
     fila(t("evChkFirma"), f?.firma, estado(f?.firma)),
-    fila(t(turnos ? "evChkOrden" : "evChkGanador"), f?.ganador, estado(f?.ganador)),
-    ...(f && f.cadena !== "libre" ? [filaCadena(f.cadena, !!delHistorial, f.r.falta === "sin-historial")] : []),
+    // De uno sin guardar no hay un resultado que rehacer: lo que falta es su registro.
+    ...(f?.cadena === "libre" ? [fila(t("evChkCadena"), "sin-red", t("vSinGuardar"))] : [fila(t(turnos ? "evChkOrden" : "evChkGanador"), f?.ganador, estado(f?.ganador))]),
+    ...(f && !SIN_GUARDAR.has(f.cadena) ? [filaCadena(f.cadena, !!delHistorial, f.r.falta === "sin-historial")] : []),
   ];
   const nota = !f
     ? ""
-    : f.cadena === "libre"
-      ? t("evSinAnclar")
+    : f.cadena === "ejemplo"
+      ? t("demoBanner")
       : f.cadena === "ok"
         ? t(delHistorial ? "evAncladoHistorial" : "evAnclado")
         : f.r.falta === "sin-historial"
@@ -610,6 +671,14 @@ function tarjeta(s: SorteoDelEvento, i: number): string {
             );
           },
         ),
+        // De la otra red, cuándo fue y para cuántos: sin su premio ni un botón, que es de otra cuenta. Haberla probado antes es normal.
+        ...(f.enLaOtraRed
+          ? [
+              esDePrueba(f)
+                ? `<p class="note" style="font-weight:800">${esc(t("otraRedOficial"))} ${esc(queSeSorteo(f.enLaOtraRed, t, getLang(), true))}</p>`
+                : `<p class="note">${esc(t("otraRedPrueba"))}</p>`,
+            ]
+          : []),
         ...(f.selladaDespues ? [`<p class="note">${esc(t("otroDespues"))}</p>`] : []),
         ...f.cercanos.map((x) => `<p class="note">${esc(t("evSelloCercano").replace("{id}", x.id))}</p>`),
       ].join("")
@@ -660,7 +729,7 @@ function tarjeta(s: SorteoDelEvento, i: number): string {
     `<div class="head"><h2>${esc(premiosEnElOrdenQueSalen(premio, getLang()))}</h2><span class="kicker">${esc(cuando)}</span></div>` +
     `<div class="body">` +
     // Quién ganó se dice recién con el sorteo rehecho, sin nada que lo desmienta y con la cadena de testigo, como en Comprobar: los datos del
-    // enlace cierran solos, y con un número inventado harían ganar a cualquiera. Uno sin anclar no dice tener testigo, y su nota lo cuenta.
+    // enlace cierran solos, y con un número inventado harían ganar a cualquiera. De uno sin guardar se dice eso, y no se nombra a nadie.
     // Un sorteo repetido en el enlace sí cuadra: lo dice su aviso.
     (cerrado
       ? ""
@@ -668,6 +737,8 @@ function tarjeta(s: SorteoDelEvento, i: number): string {
       ? htmlSinDecirQuien(t("evMirandoQuien"), s.ganadores.length)
       : f.r.veredicto === "mal" || f.ganador === "bad"
         ? htmlSinDecirQuien(t("evSinQuienMal"))
+        : f.cadena === "libre"
+        ? htmlSinDecirQuien(t("evSinAnclar"))
         : f.cadena === "falta"
           ? htmlSinDecirQuien(t("evSinQuienFalta"))
           : f.ganador === "sin-red" || !CON_TESTIGO.has(f.cadena)
@@ -675,8 +746,6 @@ function tarjeta(s: SorteoDelEvento, i: number): string {
             : htmlDeQuienGano(t(turnos ? "turnsResultTitle" : cuantas > 1 ? "evGanaron" : "evGano"), ganadores, porLugar, turnos ? "" : premio, { rotulo: t(deSuplentes.length === 1 ? "vSuplente" : "vSuplentes"), quienes: deSuplentes })) +
     `<p class="note">${esc(cuenta)}</p>` +
     (tandas[i] && laNoche ? `<p class="note ev-tanda">${esc(lineaDeTanda(laNoche, tandas[i]))}</p>` : "") +
-    // Un sorteo que se hizo sin sello (el comprobante lo marca) lo dice con la frase, además de su estado de siempre.
-    (esSinSello(s) ? `<p class="note sin-sello">${esc(t("redSinSelloEtiqueta"))}</p>` : "") +
     // Con sorteos de los dos modos en el evento, cada uno de Prueba lo dice. Si son todos, alcanza con el rótulo de arriba.
     (hayModoOficial && s.net === "testnet" && deLosDosModos(entran) ? `<p><span class="kicker marca-prueba">${esc(t("msgPrueba"))}</span></p>` : "") +
     avisos +
@@ -721,7 +790,7 @@ function veredicto(estado: "ok" | "partial" | "bad" | "working", kicker: string,
   franjaDelLogo();
   $("ev-veredicto").className = `verdict ${estado}`;
   // Un evento de Prueba lo dice arriba y en cualquier color (con los dos modos a la vista, como la verificación de un sorteo).
-  const modo = veredictoConModo({ estado, kicker: t(kicker), detalle, prueba: hayModoOficial && eventoEsDePrueba(entran) }, t);
+  const modo = veredictoConModo({ estado, kicker: t(kicker), detalle, prueba: hayModoOficial && eventoEsDePrueba(entran) ? rotuloDePrueba(entran, t(kicker), t) : "" }, t);
   $("ev-kicker").textContent = modo.kicker;
   $("ev-kicker").classList.toggle("marca-prueba", modo.marca);
   $("ev-veredicto-t").textContent = t(titulo);
@@ -764,14 +833,16 @@ function pintarVeredicto(): void {
   // coincida con su registro. Lo que no se pudo leer o no está en la cadena es
   // amarillo; lo que no coincide, o dice estar anclado donde no es, rojo.
   if (filas.some((f) => f.mal)) return veredicto("bad", "evKickerMal", "evTituloMal", `${t("evDetalleMal")} ${queHacerConElEvento()}`, aviso);
-  if (filas.some((f) => f.firma === "sin-red" || f.ganador === "sin-red" || f.cadena === "sin-red")) {
+  // Uno sin guardar no entra acá: que no se puede comprobar no lo cambia ninguna conexión.
+  if (filas.some((f) => f.cadena !== "libre" && (f.firma === "sin-red" || f.ganador === "sin-red" || f.cadena === "sin-red"))) {
     return veredicto("partial", "evKickerSinRed", "evTituloSinRed", t("evDetalleSinRed"), aviso);
   }
-  if (filas.some((f) => f.cadena === "libre")) return veredicto("partial", "evKickerParcial", "evTituloParcial", t("evDetalleParcial"), aviso);
+  if (filas.some((f) => f.cadena === "libre")) return veredicto("partial", "vSinGuardar", "evTituloParcial", t("evDetalleParcial"), aviso);
+  if (filas.length > 0 && filas.every((f) => f.cadena === "ejemplo")) return veredicto("partial", "etqEjemplo", "demoBanner", "", aviso);
   if (filas.some((f) => f.cadena !== "ok")) return veredicto("partial", "evKickerParcial", "evTituloFalta", t("evDetalleFalta"), aviso);
   // La misma lista sellada otra vez, y ese sello no está acá: es la forma de
   // quedarse con el resultado que conviene. El verde no puede quedar como si nada.
-  if (filas.some((f) => f.otraVez.length)) return veredicto("partial", "evKickerParcial", "evTituloSellos", t("evDetalleSellos"), aviso);
+  if (filas.some((f) => f.otraVez.length || (f.enLaOtraRed && esDePrueba(f)))) return veredicto("partial", "evKickerParcial", "evTituloSellos", t("evDetalleSellos"), aviso);
   // Todo cuadra, pero la noche todavía no se miró: el verde espera un rato, así nadie se queda con un Todo cuadra que
   // enseguida baja. Pasado ese rato sale con lo comprobado, y Esa noche sigue diciendo que mira.
   if (mirandoLaNoche && hayNocheQueMirar && !esperaVencida) return veredicto("working", "evKickerRevisando", "evTituloMirandoNoche", t("nocheMirando"), aviso);
@@ -806,8 +877,8 @@ function pintarVeredicto(): void {
  */
 function hastaDondeSeMiraron(conCodigos: boolean): string {
   const una = entran.length === 1;
-  if (otrosSinMirar === "fallo") return t(una ? "otroSinMirar" : "otroSinMirarVarios");
-  if (!otrosSinMirar || filas.some((f) => f.otraVez.length)) return "";
+  if (otrosSinMirar === "fallo" || laOtraNoContesto || sinContestar) return t(una ? "otroSinMirar" : "otroSinMirarVarios");
+  if (!otrosSinMirar || filas.some((f) => f.otraVez.length || (f.enLaOtraRed && esDePrueba(f)))) return "";
   return hastaDondeSeMiro(!otrosSinMirar.todas || conCodigos || filas.some((f) => f.selladaDespues) ? "otroMiradosAlgunas" : una ? "otroMirados" : "otroMiradosVarios", otrosSinMirar.tope, t, getLang());
 }
 
@@ -823,7 +894,8 @@ function pintarLista(): void {
   const nombre = laNoche ? laNoche.limpiarNombreDelEvento(evento.titulo) : evento.titulo.trim();
   $("ev-titulo").textContent = nombre;
   $("ev-nombre-box").style.display = nombre ? "" : "none";
-  document.title = nombre ? t("evTituloCon").replace("{n}", () => nombre) : "Tinkazo";
+  // Con alguno sin guardar, el título de la pestaña no repite ese nombre: puede decir que ganó alguien.
+  document.title = nombre && !entran.some(estaSinGuardar) ? t("evTituloCon").replace("{n}", () => nombre) : "Tinkazo";
   $("ev-count").textContent = entran.length === 1 ? t("evUnSorteo") : t("evNSorteos").replace("{n}", String(entran.length));
   contarLasListasDelEvento(entran.map((s) => s.names));
   const volverElFoco = shows.guardarElFoco();
@@ -928,7 +1000,7 @@ function ofrecerElVideo(): void {
   if (import.meta.env.VITE_VIDEO_DESCARGA === "0" || revisando || videoOfrecido || volverAVer === undefined || !conVideo() || !yaSePuede() || !entran.every(tieneVideo)) return;
   // El video dice quién ganó cada uno: espera a que se hayan visto todos.
   if (porVer().length) return;
-  if (!filas.length || !filas.every((f) => !f.mal && f.firma === "ok" && f.ganador === "ok" && (f.cadena === "ok" || f.cadena === "libre"))) return;
+  if (!filas.length || !filas.every((f) => !f.mal && f.firma === "ok" && f.ganador === "ok" && f.cadena === "ok")) return;
   videoOfrecido = true;
   const vistos = filas.map(({ r }, i) => ({ s: entran[i] as SorteoDelEvento, r }));
   // Con todos vistos, ese lugar es de Ver el show, que los pasa uno tras otro, y el video va aparte, después de los sorteos.
@@ -1045,6 +1117,6 @@ async function main(): Promise<void> {
 
 onLangChange(pintar);
 $("ev-otra-vez").addEventListener("click", recargarPagina);
-enlazarCompartir($<HTMLButtonElement>("ev-compartir"), () => evento?.titulo ?? "");
+enlazarCompartir($<HTMLButtonElement>("ev-compartir"), () => evento?.titulo ?? "", () => ({ de: entran.length, sin: entran.filter(estaSinGuardar).length }));
 enlazarCopiar($<HTMLButtonElement>("ev-copiar"));
 void main();

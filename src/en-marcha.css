@@ -1,6 +1,21 @@
 /* El show sigue, o no llegó, y la página lo dice (`en-marcha.ts`): una sola cosa a la vista. Nada de abajo nombra a quien ganó porque todavía no se escribió. */
 .s-en-marcha:not(.s-con-salida) main > :not(#s-escena, #verdict, .s-hueco), .s-en-marcha :is(.s-cara, .s-acciones, #sec-result, #logo-franja), .s-en-marcha:not(.s-con-salida) .s-lado { display: none !important; }
-.s-en-marcha .verdict > :not(#verdict-title, #v-volver, #v-ver-quien) { display: none !important; }
+.s-en-marcha .verdict > :not(#verdict-title, #v-volver, #v-ver-quien, .s-que-es) { display: none !important; }
+/* Que no se puede comprobar, que es un ejemplo o que es de prueba. En el telón va donde después lo lleva el show, así no se mueve al abrir. */
+.s-que-es > span, .verdict > .s-que-es { display: inline-block; width: fit-content; max-width: 100%; padding: 8px 13px 9px; border-radius: 12px; background: #ff8b3d; color: #191919; font-size: 17px; font-weight: 800; line-height: 1.2; }
+.s-telon > .s-que-es { position: absolute; z-index: 1; top: max(12px, env(safe-area-inset-top, 0px)); left: max(12px, env(safe-area-inset-left, 0px)); right: 12px; }
+.s-telon > .s-que-es > em { display: block; max-width: 24ch; margin-top: 8px; font-size: 17px; font-style: normal; font-weight: 600; line-height: 1.3; }
+.s-en-marcha .verdict > .s-que-es { margin: 0 auto 10px; }
+/* Un sorteo sin guardar (`sin-guardar.ts`): lo primero que dice es que no se puede comprobar. Hasta que la persona elige verlo igual no hay ninguna
+   lista donde buscarse ni nada que marcar, y después tampoco se ofrece comprobarlo. */
+[data-sin-guardar]:not([data-lo-vio]) main > .block, [data-sin-guardar]:not([data-lo-vio]) :is(.s-lado, .s-busca, #s-tecnico) { display: none !important; }
+[data-sin-guardar] :is(#btn-comprobar, #s-rehacer) { display: none; }
+#v-ver-igual { margin-top: 16px; }
+/* Lo que es un sorteo de Prueba, debajo de lo que dice el cartel. Si algo no cuadra, el cartel habla solo de eso. */
+.verdict > p.v-de-prueba { margin-top: 2px; font-weight: 600; line-height: 1.42; }
+/* El aviso, adentro del cartel con quien ganó. */
+#v-winners > .sin-sello { width: fit-content; margin: 8px 0 4px; padding: 5px 11px 6px; }
+.verdict.bad > .v-de-prueba { display: none; }
 /* Falló dos veces seguidas: además quedan las comprobaciones, que tampoco nombran a nadie. */
 .s-con-salida main > :not(#s-escena, #verdict, .s-hueco, .s-tecnicos, #sec-checks), .s-con-salida #s-avanzado { display: none !important; }
 .s-con-salida .s-lado { max-width: 560px; }

@@ -5,6 +5,24 @@
 .st-telon { position: fixed; inset: 0; z-index: 40; background: #171126; }
 /* Que es una repetición, al lado de la llama. */
 .st-brand > .st-repeticion { padding: 0 8px 1px 0; font-size: 16px; font-weight: 800; letter-spacing: 0; line-height: 1.2; text-transform: none; }
+/* Que no se puede comprobar, que es un ejemplo o que es de prueba: en naranja, y en dos renglones donde no entra en uno. Nunca en tres, que tocaría
+   el sonido y correría la equis. */
+.rep-arriba[data-es] > .st-brand.st-brand { background: #ff8b3d; color: #191919; }
+.rep-arriba[data-es] .st-repeticion { line-height: 1.1; }
+.st-repeticion > span { display: inline-block; }
+@media (max-width: 520px), (max-height: 520px) { .rep-arriba[data-es="sin-guardar"] .st-repeticion { max-width: 6.9em; } }
+@media (max-width: 520px) {
+  .rep-arriba[data-es="prueba"] .st-repeticion { max-width: 9.4em; }
+  .rep-arriba[data-es="prueba"]:has(> .logo-pieza) .st-repeticion { max-width: 5.7em; }
+  .rep-arriba:has(> .logo-pieza) .st-repeticion > span:first-child { display: none; }
+  .rep-arriba:has(> .logo-pieza) .st-repeticion > span:last-child::first-letter { text-transform: uppercase; }
+}
+/* En un celular angosto o acostado, y con el logo de quien organiza al lado, de uno de Prueba queda qué sorteo es. */
+@media (max-width: 374px), (max-height: 520px) {
+  .rep-arriba[data-es="prueba"] .st-repeticion { max-width: 5.7em; }
+  .st-repeticion > span:first-child { display: none; }
+  .st-repeticion > span:last-child::first-letter { text-transform: uppercase; }
+}
 /* El que arranca solo no es una repetición: sin la palabra, queda la llama sola. */
 .st-brand > .st-repeticion:empty { display: none; }
 
@@ -41,4 +59,7 @@ body[data-repitiendo] .stadium .st-actions { align-items: center; }
 @media (max-width: 520px) { body[data-repitiendo] .stadium #st-skip { position: absolute; top: calc(max(12px, env(safe-area-inset-top, 0px)) + var(--rep-lado) + 8px); right: var(--rep-borde); } }
 /* Con varios que ganaron, el título arranca arriba a la izquierda: baja, como con el aviso del ejemplo (`show.css`). Acostado va al lado. */
 html body[data-repitiendo] .sg-todos .sg-titulo { margin-top: calc(var(--rep-lado) - 10px) !important; }
-@media (max-height: 520px) { html body[data-repitiendo] .sg-todos .sg-titulo { margin-top: 0 !important; padding-left: calc(164px - var(--sg-lado, 14px)) !important; } }
+@media (max-height: 520px) {
+  html body[data-repitiendo] .sg-todos .sg-titulo { margin-top: 0 !important; padding-left: calc(164px - var(--sg-lado, 14px)) !important; }
+  html body[data-repitiendo]:has(> .rep-arriba[data-es]) .sg-todos .sg-titulo { padding-left: calc(190px - var(--sg-lado, 14px)) !important; }
+}

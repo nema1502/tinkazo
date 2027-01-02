@@ -193,7 +193,7 @@ describe("recargar vuelve al mismo lugar", () => {
   });
 
   it("con todos, otro sorteo, y al lado verlos y mandarlo", async () => {
-    guardar({ sello: sello(), firma: quicknet.signature, drawn: { revelados: 3 } });
+    guardar({ sello: sello({ raffleId: "7" }), firma: quicknet.signature, drawn: { revelados: 3, guardado: true } });
     await armar();
     await hasta(() => expect(tecla()).toBe("Otro sorteo"));
     expect(salieron()).toEqual([`${TERCERO}: Termo`, `${SEGUNDO}: Polera`, `${PRIMERO}: Bici`]);
@@ -207,11 +207,11 @@ describe("recargar vuelve al mismo lugar", () => {
     if (app.frozen) { delete app.frozen.raffleId; app.frozen.sinSello = true; }
     document.dispatchEvent(new Event("tinkazo:comprobante"));
     await hasta(() => expect(alLado()).toEqual(["Ver a todos", "Mandar"]));
-    expect(document.querySelector(".mu-nota")?.textContent).toBe("Sin sello: no se puede comprobar.");
+    expect(document.querySelector(".mu-nota")?.textContent).toBe("No quedó guardado. No se puede comprobar.");
   });
 
   it("Comprobar, al lado de Otro sorteo, abre el resultado para comprobarlo", async () => {
-    guardar({ sello: sello(), firma: quicknet.signature, drawn: { revelados: 3 } });
+    guardar({ sello: sello({ raffleId: "7" }), firma: quicknet.signature, drawn: { revelados: 3, guardado: true } });
     await armar();
     await hasta(() => expect(document.getElementById("mundo-lado-comprobar")).not.toBeNull());
     const abre = vi.spyOn(window, "open").mockReturnValue(null);
@@ -224,7 +224,7 @@ describe("recargar vuelve al mismo lugar", () => {
   });
 
   it("si todavía no se pudo guardar, Guardar el sorteo queda al lado para probar ya, y la tecla sigue con lo suyo", async () => {
-    guardar({ sello: sello(), firma: quicknet.signature, drawn: { revelados: 3 } });
+    guardar({ sello: sello({ raffleId: "7" }), firma: quicknet.signature, drawn: { revelados: 3, guardado: true } });
     await armar();
     await hasta(() => expect(tecla()).toBe("Otro sorteo"));
     // Como lo deja la página cuando la red no anduvo (`alQuedarPorGuardar`).
@@ -243,7 +243,7 @@ describe("recargar vuelve al mismo lugar", () => {
   });
 
   it.each(["otra-cuenta", "en-la-pagina"])("si guardarlo espera un toque (%s), la tecla es Compartir, como en la página, y Otro sorteo baja al lado", async (como) => {
-    guardar({ sello: sello(), firma: quicknet.signature, drawn: { revelados: 3 } });
+    guardar({ sello: sello({ raffleId: "7" }), firma: quicknet.signature, drawn: { revelados: 3, guardado: true } });
     await armar();
     await hasta(() => expect(tecla()).toBe("Otro sorteo"));
     const comparte = vi.fn();
@@ -266,7 +266,7 @@ describe("recargar vuelve al mismo lugar", () => {
   it("en el sorteo de una campaña la tecla también es Compartir", async () => {
     vi.doMock("../sorteo-de-campana", () => ({ sorteoDeCampana: () => true }));
     try {
-      guardar({ sello: sello(), firma: quicknet.signature, drawn: { revelados: 3 } });
+      guardar({ sello: sello({ raffleId: "7" }), firma: quicknet.signature, drawn: { revelados: 3, guardado: true } });
       await armar();
       await hasta(() => expect(tecla()).toBe("Compartir"));
       await hasta(() => expect(alLado()).toEqual(["Ver a todos", "Comprobar", "Otro sorteo"]));
@@ -789,7 +789,7 @@ describe("lo que no se puede decir", () => {
 
 describe("un orden de turnos", () => {
   it("se puede ver de nuevo: ahí nadie tiene su ventana", async () => {
-    guardar({ sello: sello({ numWinners: LISTA.length, prize: "Turnos" }), firma: quicknet.signature, drawn: {} });
+    guardar({ sello: sello({ raffleId: "7", numWinners: LISTA.length, prize: "Turnos" }), firma: quicknet.signature, drawn: { guardado: true } });
     await armar();
     await hasta(() => expect(alLado()).toEqual(["Ver el orden", "Mandar", "Comprobar", "Verlo de nuevo"]));
     const toco = vi.fn();
@@ -1224,7 +1224,7 @@ describe("si la escena de quien ganó no está", () => {
   }
 
   it("si tarda, el lugar sigue ahí y se abre sola en ese mismo toque", () => tarda(async (llegar, abrio) => {
-    guardar({ sello: sello(), firma: quicknet.signature, drawn: { revelados: 3 } });
+    guardar({ sello: sello({ raffleId: "7" }), firma: quicknet.signature, drawn: { revelados: 3, guardado: true } });
     await armar();
     await hasta(() => expect(tecla()).toBe("Otro sorteo"));
     $("mundo-lado-todos").focus();
@@ -1403,7 +1403,7 @@ describe("desde el toque de sortear hasta el juego", () => {
 
 describe("lo que se ofrece después", () => {
   async function salio(): Promise<void> {
-    guardar({ sello: sello(), firma: quicknet.signature, drawn: { revelados: 3 } });
+    guardar({ sello: sello({ raffleId: "7" }), firma: quicknet.signature, drawn: { revelados: 3, guardado: true } });
     await armar();
     await hasta(() => expect(tecla()).toBe("Otro sorteo"));
   }

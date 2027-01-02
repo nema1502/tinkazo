@@ -26,7 +26,7 @@ import { HUELLAS_DE_EJEMPLO } from "./ejemplo";
 import { empiezaElCodigo, esCodigo, esElCodigo, tieneCodigos } from "./forma-de-codigo";
 import { QUICKNET, fetchRound, roundTime, roundUrl } from "./protocol/quicknet";
 import { prepararFirma, verifyRoundAsync } from "./protocol/firma";
-import { decodeFragment, decodeProof, esSinSello, type Proof } from "./protocol/proof";
+import { decodeFragment, decodeProof, type Proof } from "./protocol/proof";
 import { anclaDe, premioDe, revisarComprobante, type Revision, type Sello } from "./protocol/verificacion";
 import { contratoV3Activo } from "./stellar/v3/bandera";
 import { hayModoOficial, network, shortAddress, txUrl, urlForMode } from "./stellar/config";
@@ -36,7 +36,7 @@ import { crearLectorDeHistorial, type SelloDelHistorial } from "./stellar/histor
 import { leerRegistroConRespaldo } from "./registro-con-respaldo";
 import { PLAZO_DEL_RELAY_MS, conPlazo } from "./pedido-con-plazo";
 import { preguntarYa, todaviaNo } from "./numero-recien";
-import { contarParaAtras, cuidarElTelon, decirAntes, decirQueNoLlego, decirQueSigue, dejarDeDecirlo, elShowLlego, fallaronDosSeguidas, llevarAQuienGano, noHayShow, ofrecerOtraVez, pideElShow, ponerElTelon, prometerElShow, quedoAMedias, sacarElTelon, SE_LEE_MS, soltarElTope, yaDibuja, yaNoLoPide } from "./en-marcha";
+import { alFinalHayShow, contarParaAtras, cuidarElTelon, decirAntes, decirQueEs, decirQueNoLlego, decirQueSigue, dejarDeDecirlo, elShowLlego, fallaronDosSeguidas, llevarAQuienGano, noHayShow, ofrecerOtraVez, pideElShow, ponerElTelon, prometerElShow, quedoAMedias, sacarElTelon, SE_LEE_MS, soltarElTope, yaDibuja, yaNoLoPide } from "./en-marcha";
 import { alGastarse, plazoALaVista, type Plazo } from "./a-la-vista";
 import { ES_CUENTA } from "./equipos/modelo";
 import type { ChainHistory, ChainRaffle } from "./stellar/seals";
@@ -58,6 +58,8 @@ import { htmlDeLosPremios } from "./ui/premios-del-comprobante";
 import { cuantosGanaron } from "./ui/varios-sin-sello";
 import { botonDelOtro, enlaceDelOtro, hastaDondeSeMiro, queSeSorteo } from "./otro-sorteo";
 import { sorteoQueDiceSer } from "./sorteo-que-dice-ser";
+import { queEsSinGuardar, type SinGuardar } from "./sin-guardar";
+import { antesEnLaOtraRed } from "./otra-red";
 import { avisarError } from "./errores/aviso";
 import type { LaNoche, LineaDeLaNoche, Noche } from "./noche-pagina";
 import type { TandaHermana } from "./protocol/noche";
@@ -200,13 +202,21 @@ function repintarDetalles(): void {
  * Tres veredictos, no dos.
  *
  * `ok` solo cuando algo externo atestigua la lista: el contrato guarda su
- * huella, así que cambiar un nombre se detecta. En modo libre el comprobante
- * trae la lista y la firma juntas, de modo que recomputar siempre cierra: lo
- * honesto es decir que la cuenta está bien pero que nadie atestigua que esa
- * fuera la lista original. Eso es `partial`, y es justo lo que compra anclar.
+ * huella, así que cambiar un nombre se detecta. De uno sin guardar no hay nadie
+ * afuera que lo atestigüe: se dice primero, en amarillo, y no nombra a nadie
+ * (`sin-guardar.ts`).
  */
 /** El ancla del comprobante que se está revisando, para decir en el veredicto si es de Prueba. */
 let anclaDelVeredicto: ReturnType<typeof anclaDe> | null = null;
+/** Si el comprobante no dice estar guardado, qué es. `null` en los demás. */
+let sinGuardar: SinGuardar | null = null;
+/** La persona tocó Ver igual: desde ahí uno de antes se ve como cualquiera, con el aviso puesto todo el tiempo. */
+let verIgual = false;
+/**
+ * De uno sin guardar no se nombra a nadie, ni en la lista: pudo armarlo cualquiera. Uno de antes, hasta que la persona elige verlo igual, y uno de
+ * después del corte, nunca. El ejemplo del sitio no es un sorteo y corre su show diciendo que lo es.
+ */
+const noNombra = (): boolean => sinGuardar === "no-es-nuestro" || (sinGuardar === "viejo" && !verIgual);
 
 function verdict(state: "ok" | "partial" | "bad" | "working", titleKey: string, detail: string): void {
   // El logo de quien armó el enlace corto, debajo del veredicto y solo en verde o amarillo: nunca decide nada.
@@ -218,7 +228,7 @@ function verdict(state: "ok" | "partial" | "bad" | "working", titleKey: string, 
     state === "ok"
       ? "vVerdictOkKicker"
       : state === "partial"
-        ? "vVerdictPartialKicker"
+        ? (sinGuardar === null ? "vVerdictPartialKicker" : sinGuardar === "ejemplo" ? "etqEjemplo" : "vSinGuardar")
         : state === "bad"
           ? "vVerdictBadKicker"
           : // Lo que terminó sin poder saberse no sigue en Un segundo.
@@ -438,38 +448,103 @@ async function main(): Promise<void> {
   if (import.meta.env.VITE_VIDEO_DESCARGA !== "0" && hayVideo()) void sePuede();
 
   anclaDelVeredicto = anclaDe(proof);
-  const hayGente = !instantMode && hayGenteParaElShow(proof);
+  if (anclaDelVeredicto.tipo === "libre") sinGuardar = queEsSinGuardar(proof);
+  const hayGente = !instantMode && !noNombra() && hayGenteParaElShow(proof);
   if (!hayGente) noHayShow();
-  verdict("working", "vWorking", "");
-  // El telón no se lee, y mientras se comprueba no hay otra señal: quien no lo ve se entera igual de que algo está pasando.
-  const voz = document.getElementById("s-anuncio");
-  if (voz) voz.textContent = t("vWorking");
-  renderList(proof);
+  // No está guardado: se sabe sin comprobar nada, y es lo primero que se dice.
+  if (noNombra()) {
+    pintarLaEspera = () => decirQueNoSePuede(proof);
+    pintarLaEspera();
+    if (sinGuardar === "no-es-nuestro") return;
+  } else {
+    verdict("working", "vWorking", "");
+    // El telón no se lee, y mientras se comprueba no hay otra señal: quien no lo ve se entera igual de que algo está pasando.
+    const voz = document.getElementById("s-anuncio");
+    if (voz) voz.textContent = t("vWorking");
+    renderList(proof);
+    if (sinGuardar === "ejemplo") decirQueEs("demoBanner");
+    else if (hayModoOficial && anclaDelVeredicto.tipo === "oficial" && anclaDelVeredicto.contrato.red === "testnet") decirQueEsDePrueba();
+  }
   // El show baja a la vez que se comprueba, no después: para cuando la cuenta cierra ya está.
   const parte = instantMode ? Promise.resolve(null) : conSalida(import("./mirar-sorteo"), (m) => m, () => null);
   if (hayGente) void parte.then((m) => m?.adelantarElShow(proof.names, elJuegoQueViene(proof), cuantosGanaron(proof)));
 
   // El orden de la lista de comprobaciones es el orden en que aparecen.
   const anclado = anclaDelVeredicto.tipo !== "libre";
-  set("vCheckList", "working");
-  if (anclado) {
-    set("vCheckOfficial", "working");
-    set("vCheckChain", "working");
+  if (!noNombra()) {
+    set("vCheckList", "working");
+    if (anclado) {
+      set("vCheckOfficial", "working");
+      set("vCheckChain", "working");
+    }
+    set("vCheckRound", "working");
   }
-  set("vCheckRound", "working");
 
   // Cuántos ganaron un sorteo sin sello (protocolo §8). Con sello manda lo sellado y esto no se mira.
   const leido = proof, revisar = (): Promise<Revision> => revisarComprobante(leido, DEPENDENCIAS, { k: cuantosGanaron(leido) });
-  const { revision, seguir, enLaPagina } = await laFuncion(proof, await revisar(), revisar, parte);
-  pintarLaEspera = null;
-  actual = { proof, r: revision };
-  pintarComprobaciones(proof, revision);
-  contar(proof, revision);
-  if (enLaPagina) llevarAQuienGano();
-  seguir?.();
-  preguntarSiConfio(revision);
-  // Después del resultado y de las comprobaciones, la leyenda del juego (si el enlace trae `?juego=`).
-  pintarLaLeyenda();
+  const mostrar = ({ revision, seguir, enLaPagina }: Awaited<ReturnType<typeof laFuncion>>): void => {
+    pintarLaEspera = null;
+    actual = { proof: leido, r: revision };
+    pintarComprobaciones(leido, revision);
+    contar(leido, revision);
+    if (enLaPagina) llevarAQuienGano();
+    seguir?.();
+    preguntarSiConfio(revision);
+    // Después del resultado y de las comprobaciones, la leyenda del juego (si el enlace trae `?juego=`).
+    pintarLaLeyenda();
+  };
+  const revisado = await revisar();
+  if (!noNombra()) return mostrar(await laFuncion(proof, revisado, revisar, parte));
+  // Uno sin guardar que además no cuadra lo dice, y sigue sin nombrar a nadie.
+  if (revisado.veredicto === "mal") {
+    delete document.body.dataset.sinGuardar;
+    renderList(proof);
+    return mostrar({ revision: revisado });
+  }
+  // Sin el número no hay ningún show que mostrar: lo que ya se dijo no cambia, y se puede pedir otra vez.
+  if (revisado.veredicto !== "libre") return void ofrecerOtraVez(() => (laPersonaLoPidio(), recargarPagina()));
+  ofrecerVerIgual((sonido) => {
+    verIgual = true;
+    alFinalHayShow();
+    decirQueEs("vNoSePuede");
+    renderList(leido);
+    if (!instantMode) void parte.then((m) => m?.adelantarElShow(leido.names, elJuegoQueViene(leido), cuantosGanaron(leido)));
+    void laFuncion(leido, revisado, revisar, parte, sonido).then(mostrar);
+  });
+}
+
+/** Uno de Prueba lleva su rótulo desde antes del show y hasta el final, con la línea que dice qué es eso: en el telón, en el show y en el cartel. */
+function decirQueEsDePrueba(): void {
+  decirQueEs("msgPrueba", "pruebaGratis");
+  const linea = document.createElement("p");
+  linea.className = "note v-de-prueba";
+  linea.dataset.i = "pruebaGratis";
+  linea.textContent = t("pruebaGratis");
+  $("verdict-detail").after(linea);
+}
+
+/** No quedó guardado: eso es lo que dice el cartel, antes y después de verlo. De uno de después del corte, que no es de acá. */
+function decirQueNoSePuede(proof: Proof): void {
+  document.body.dataset.sinGuardar = sinGuardar ?? "";
+  verdict("partial", "vVerdictPartial", sinGuardar === "no-es-nuestro" ? t("vSinGuardarNuevo") : t("vVerdictPartialDetail").replace("{f}", fechaLarga(roundTime(proof.round), getLang())));
+}
+
+/** Los enlaces de antes se siguen abriendo: el show queda a un toque, con el aviso puesto. */
+function ofrecerVerIgual(alTocar: (sonido: AudioContext | null) => void): void {
+  const boton = document.createElement("button");
+  boton.type = "button";
+  boton.id = "v-ver-igual";
+  boton.className = conCaraNueva() ? "s-tecla" : "primary cta";
+  boton.dataset.i = "vVerIgual";
+  boton.textContent = t("vVerIgual");
+  boton.addEventListener("click", () => {
+    boton.remove();
+    // El teléfono deja sonar solo lo que se abrió adentro del toque, y el show todavía tiene que bajar.
+    const sonido = instantMode ? null : abrirElSonido();
+    void sonido?.resume().catch(() => undefined);
+    alTocar(sonido);
+  }, { once: true });
+  $("verdict").append(boton);
 }
 
 /** Pasada la hora del número, los segundos que se lo sigue esperando. */
@@ -533,13 +608,16 @@ async function esperarSinEso(ronda: number, parte: Promise<typeof import("./mira
  * Si el show no llega, o se cuelga, quién ganó no se dice: la página ofrece pedirlo de nuevo. Desde la segunda vez seguida muestra además lo que
  * se comprobó, sin nombrar a nadie, y deja saberlo sin el show, con un toque y una cuenta. Sin ningún juego que pueda con ese sorteo, sale con una
  * cuenta y su festejo. Lo que no se festeja sigue de largo: uno que no cuadra o que no se pudo mirar, un orden de turnos y un Amigo secreto.
+ *
+ * Uno de antes sin guardar entra acá recién cuando la persona toca Ver igual. `delToque` es el sonido que abrió ese toque.
  */
-async function laFuncion(proof: Proof, revision: Revision, revisar: () => Promise<Revision>, parte: Promise<typeof import("./mirar-sorteo") | null>): Promise<{ revision: Revision; seguir?: () => void; enLaPagina?: boolean }> {
+async function laFuncion(proof: Proof, revision: Revision, revisar: () => Promise<Revision>, parte: Promise<typeof import("./mirar-sorteo") | null>, delToque: AudioContext | null = null): Promise<{ revision: Revision; seguir?: () => void; enLaPagina?: boolean }> {
   soltarElTope();
   const paso = Date.now() / 1000 - roundTime(revision.ronda), sello = revision.registro?.sello;
   const espera = revision.veredicto === "sin-red" && revision.falta === "sin-ronda" && !!sello && !sello.drawn && (paso < PACIENCIA_S || relojAdelantado);
   if (instantMode || (!espera && !seFesteja(proof, revision))) {
     sacarElTelon();
+    cerrarElSonido(delToque);
     return { revision };
   }
   const decir = (titulo: string, detalle: () => string): void => {
@@ -578,7 +656,7 @@ async function laFuncion(proof: Proof, revision: Revision, revisar: () => Promis
   }
   let m = await plazoALaVista(LLEGADA_MS).dentro(parte, null);
   if (espera) m ??= await esperarSinEso(r.ronda, parte, otraVez);
-  let sonido: AudioContext | null = null;
+  let sonido = delToque;
   if (m && paraTerminar && r.veredicto === "pendiente" && (await puedeTerminarloAca(proof, r))) {
     // Quien organiza ya vio su show y viene a terminar de grabarlo: eso va primero, sin decir quién ganó. Al quedar grabado, su show. Si no
     // toca Finalizar en unos segundos, o lo tocó y no salió, el show va igual, y Finalizar lo espera al terminar. Solo un envío en curso lo
@@ -649,7 +727,9 @@ async function laFuncion(proof: Proof, revision: Revision, revisar: () => Promis
     };
     const elShow = elShowDelEnlace(proof, r);
     if (elShow && !fallaronDos) pideElShow(este);
-    const vio = !!elShow && !!m && !fallaronDos && (await m.verElShow(elShow, { antes, alTapar: ponerElTelon, alAbrir: sacarElTelon, alAchicar: (volver) => ((pintarLaEspera = null), decirQueSigue(volver)), alVolver: () => void dejarDeDecirlo(), alDibujar: yaDibuja, alCoronar: leerOtraVez }, sonido).catch(() => false));
+    // El que ningún show va a tomar.
+    if (!elShow || !m || fallaronDos) cerrarElSonido(sonido);
+    const vio = !!elShow && !!m && !fallaronDos && (await m.verElShow(elShow, { pedida: verIgual, antes, alTapar: ponerElTelon, alAbrir: sacarElTelon, alAchicar: (volver) => ((pintarLaEspera = null), decirQueSigue(volver)), alVolver: () => void dejarDeDecirlo(), alDibujar: yaDibuja, alCoronar: leerOtraVez }, sonido).catch(() => false));
     termino = true;
     pintarLaEspera = null;
     yaNoLoPide();
@@ -676,7 +756,7 @@ let antesDelShow: AntesDelShow | null = null;
 
 /** Lo más que el show espera esa respuesta. Corre mientras baja, así que casi nunca se nota. */
 const ANTES_DEL_SHOW_MS = 5000;
-type Aviso = "vVerdictSealedAgain" | "otroNoEsElPrimero";
+type Aviso = "vVerdictSealedAgain" | "otraRedOficial" | "otroNoEsElPrimero";
 /** El sello del sorteo, del contrato o del historial. En uno sin sello no hay qué avisar. */
 const suSello = (r: Revision): Sello | SelloDelHistorial | null => (r.veredicto === "libre" ? null : (r.registro?.sello ?? (r.fuente === "historial" && r.historial?.ok ? r.historial.sello : null)));
 /** Lo que ya se sabe sin preguntar nada: su propio sello puede decir que no es el primero. */
@@ -688,21 +768,22 @@ function loQueDiceSuSello(r: Revision): Aviso | null {
 async function loQueHayQueSaber(proof: Proof, r: Revision): Promise<Aviso | null> {
   const sello = r.registro?.sello, suyo = suSello(r);
   if (!suyo) return null;
-  const pedido = sello ? sellosDe(proof, sello) : sellosDelHistorial(proof, suyo as SelloDelHistorial);
+  // Las dos redes se preguntan a la vez.
+  const pedido = sello ? sellosDe(proof, sello) : sellosDelHistorial(proof, suyo as SelloDelHistorial), enOficial = esDePrueba(r) ? enLaOtraRed(r) : null;
   const hay = HUELLAS_DE_EJEMPLO.has(suyo.listHash) ? null : await pedido.catch(() => null);
   const suNumero = sello ? sello.id : hay?.suNumero;
   if (hay && (hay.elsewhere?.length || hay.raffles.some((x) => x.id !== suNumero && x.listHash === suyo.listHash))) {
     conOtro = hay;
     return "vVerdictSealedAgain";
   }
-  return loQueDiceSuSello(r);
+  return (await enOficial)?.length ? "otraRedOficial" : loQueDiceSuSello(r);
 }
 
 /** Un orden de turnos muestra a todos y un Amigo secreto no se cuenta: quedan sin show, como en la herramienta. */
 const sinShow = (n: number, k: number, premio: string): boolean => isTurnOrder(n, k, premio) || isSecretSanta(n, k, premio);
-/** Cuadra y hay a quién festejar. */
+/** Cuadra y hay a quién festejar. Uno sin guardar no, salvo el ejemplo del sitio, o uno de antes que la persona eligió ver igual. */
 const seFesteja = (proof: Proof, r: Revision): boolean =>
-  (r.veredicto === "verde" || r.veredicto === "libre" || r.veredicto === "pendiente") && r.semilla !== null && r.ganadores.length > 0 && !sinShow(r.nombres.length, r.ganadores.length, elPremio(proof, r));
+  !noNombra() && (r.veredicto === "verde" || r.veredicto === "libre" || r.veredicto === "pendiente") && r.semilla !== null && r.ganadores.length > 0 && !sinShow(r.nombres.length, r.ganadores.length, elPremio(proof, r));
 /**
  * Si se puede prometer el show e ir bajándolo, sin haber comprobado nada todavía. Un comprobante sellado no dice cuántos ganaron: ahí alcanza
  * con que se llame como un orden de turnos o un Amigo secreto. Si al final no lo era, su show arranca igual.
@@ -770,8 +851,8 @@ function preguntarSiConfio(revision: Revision): void {
   if (ref && preguntaConResultado(revision)) montarConfianza($("confianza"), ref);
 }
 
-/** Con la red cortada, o sin nadie que atestigüe el sorteo, el cartel no dice quién ganó, y nada de lo demás tampoco. */
-const seDiceQuien = ({ veredicto }: Revision): boolean => veredicto !== "sin-red" && veredicto !== "falta";
+/** Con la red cortada, sin nadie que atestigüe el sorteo, o si no cuadra, el cartel no dice quién ganó, y nada de lo demás tampoco. */
+const seDiceQuien = ({ veredicto }: Revision): boolean => veredicto !== "sin-red" && veredicto !== "falta" && veredicto !== "mal" && !noNombra();
 /** Cada comprobación, con lo que se vio. Los nombres de quienes ganaron van solo si el cartel también los muestra. */
 export function pintarComprobaciones(proof: Proof, r: Revision, conNombres = seDiceQuien(r)): void {
   const tiene = (...m: Revision["motivos"]): boolean => m.some((x) => r.motivos.includes(x));
@@ -858,9 +939,9 @@ export function pintarComprobaciones(proof: Proof, r: Revision, conNombres = seD
   // --------------------------------------------- 5. el ganador, recomputado
   if (r.semilla !== null) {
     const bien = r.ganadores.length > 0 && !tiene("ganadores", "lista-deforme", "lista-cambiada", "cantidad");
-    // Anclado y sin el sello leído (ni del contrato ni de su transacción), cuántos ganadores había no se sabe: lo que se
+    // Dice estar guardado y no se leyó su sello (ni del contrato ni de su transacción, o el contrato no es de acá): cuántos ganadores había no se sabe: lo que se
     // rehizo es un solo nombre y no está atestiguado, así que no lleva el visto bueno (queda pendiente, como la lista).
-    const sinSello = r.ancla.tipo === "oficial" && !sello && !delHistorial;
+    const sinSello = r.ancla.tipo !== "libre" && !sello && !delHistorial;
     // Un orden de turnos no tiene ganador: lo que se rehizo es el orden. Solo lo decide lo sellado
     // (`isTurnOrder`): el parámetro del enlace por sí solo no convierte un sorteo común en un orden.
     const conLineas = hayLineasDePersona(r.nombres);
@@ -894,6 +975,33 @@ function decirElVerde(): void {
   if (verdeListo) return;
   verdeListo = true;
   if (actual?.r.veredicto === "verde" && !sellosRepetidos) contar(actual.proof, actual.r);
+}
+
+/** El sello de Prueba es de una red donde sortear no cuesta nada: con esa lista ya cerrada en Oficial, hay que saberlo. */
+const esDePrueba = ({ ancla }: Revision): boolean => ancla.tipo === "oficial" && ancla.contrato.red === "testnet";
+/** El último sorteo que se cerró con esta misma lista en Oficial, antes que este de Prueba: el cartel baja a amarillo. */
+let antesEnOficial: ChainRaffle | null = null;
+/** Con esta lista se practicó antes en Prueba: se dice sin color, que es lo normal. */
+let seProboAntes = false;
+/** Oficial no contestó, y este es de Prueba. */
+let oficialSinMirar = false;
+/** Lo de la otra red, pedido una vez. Solo importa lo que se cerró antes, así que no cambia mientras dura el show. Si no contestó, se pide de nuevo. */
+let pedidoALaOtra: Promise<ChainRaffle[] | null> | null = null;
+function enLaOtraRed(r: Revision): Promise<ChainRaffle[] | null> {
+  const suyo = suSello(r);
+  if (r.ancla.tipo !== "oficial" || !suyo) return Promise.resolve([]);
+  const { organizer, listHash, count, round } = suyo;
+  return (pedidoALaOtra ??= antesEnLaOtraRed(r.ancla.contrato.red, { organizer, listHash, count, round, sealedAt: "closedAt" in suyo ? suyo.closedAt : suyo.sealedAt }).catch(() => null).then((hay) => {
+    if (!hay) pedidoALaOtra = null;
+    return hay;
+  }));
+}
+async function mirarLaOtraRed(r: Revision): Promise<void> {
+  const hay = await enLaOtraRed(r), dePrueba = esDePrueba(r);
+  oficialSinMirar = dePrueba && hay === null;
+  antesEnOficial = (dePrueba && hay?.[0]) || null;
+  seProboAntes = !dePrueba && !!hay?.length;
+  pintarOtros();
 }
 
 /**
@@ -934,18 +1042,6 @@ function pintarIdentidad(proof: Proof, delHistorial: SelloDelHistorial | null): 
   pintarModo(proof, t("vSelloCodigo").replace("{c}", codigoDelSello(delHistorial)));
 }
 
-/**
- * Un sorteo que se siguió sin sello (el comprobante lo marca) muestra el estado de siempre para uno sin
- * anclar (`libre`: la cuenta cierra, sin testigo) y además esta frase. Solo si el comprobante no dice
- * estar anclado: el ancla manda, y la marca de un comprobante anclado no se lee.
- */
-function pintarSinSello(proof: Proof, r: Revision): void {
-  const caja = $("verdict-sin-sello");
-  const marcado = esSinSello(proof) && r.ancla.tipo === "libre";
-  caja.textContent = marcado ? t("redSinSelloEtiqueta") : "";
-  caja.style.display = marcado ? "" : "none";
-}
-
 /** El veredicto, el resultado y lo que se puede hacer. Se vuelve a llamar al cambiar de idioma. */
 function contar(proof: Proof, r: Revision): void {
   const primeraVez = !contado;
@@ -955,7 +1051,6 @@ function contar(proof: Proof, r: Revision): void {
   // El sello de la transacción, si es el testigo porque el contrato ya no guarda el sorteo.
   const delHistorial = r.fuente === "historial" && r.historial?.ok ? r.historial.sello : null;
   pintarTecnico([]);
-  pintarSinSello(proof, r);
   pintarIdentidad(proof, delHistorial);
   pintarPremios(r);
   // La lista se llama "sellada" solo si la cadena atestiguó que lo es.
@@ -1059,8 +1154,11 @@ function contar(proof: Proof, r: Revision): void {
       document.body.dataset.sellos = "mirando";
       setTimeout(decirQueSeBusca, ESPERA_DE_LOS_SELLOS_MS);
     }
-    if (atestiguado) void (delHistorial ? cargarSellosDelHistorial(proof, delHistorial) : cargarSellos(proof, sello)).finally(mirados);
-    else mirados();
+    if (atestiguado) {
+      const enLaOtra = mirarLaOtraRed(r);
+      // Uno de Prueba espera también lo de Oficial, que le saca el verde. Que uno de Oficial se haya probado antes no cambia nada: llega cuando llega.
+      void Promise.allSettled([delHistorial ? cargarSellosDelHistorial(proof, delHistorial) : cargarSellos(proof, sello), ...(esDePrueba(r) ? [enLaOtra] : [])]).then(mirados);
+    } else mirados();
     // Con el sello del historial, la noche sale del historial de la red: el contrato ya no la guarda. Son muchos
     // pedidos, así que solo para un comprobante que dice ser una tanda de un evento (trae sus hermanas).
     if (atestiguado && delHistorial && proof.noche) void cargarNoche(proof, r, null);
@@ -1072,9 +1170,13 @@ function contar(proof: Proof, r: Revision): void {
   if (r.veredicto === "verde") {
     // Lo que se cerró con la lista puede decir que no es el primer sorteo, aunque el otro no se encuentre.
     const numero = sorteoQueDiceSer(sello?.meta ?? delHistorial?.meta ?? "");
-    if (sellosRepetidos) {
-      verdict("partial", "vVerdictSealedAgain", t("vVerdictSealedAgainDetail").replace("{otro}", () => otrosConLaLista()));
-      void ofrecerLosOtros(proof);
+    if (sellosRepetidos || antesEnOficial) {
+      // De lo que se cerró en la otra red se dice cuándo fue y para cuántos, sin su premio ni un botón: es de otra cuenta.
+      const enOficial = antesEnOficial ? queSeSorteo(antesEnOficial, t, getLang(), true) : "";
+      if (sellosRepetidos) {
+        verdict("partial", "vVerdictSealedAgain", [t("vVerdictSealedAgainDetail").replace("{otro}", () => otrosConLaLista()), ...(enOficial ? [t("otraRedOficial"), enOficial] : [])].join(" "));
+        void ofrecerLosOtros(proof);
+      } else verdict("partial", "otraRedOficial", enOficial);
       if (delHistorial) pintarTecnico(detalleDelHistorial(r, proof));
     } else if (!verdeListo) {
       if (document.body.dataset.sellos === "vencidos") verdict("working", "otroBuscando", t("otroBuscandoDetalle"));
@@ -1103,15 +1205,17 @@ function contar(proof: Proof, r: Revision): void {
       verdict("ok", "vVerdictOkChain", t(proof.net === "testnet" ? "vVerdictOkChainDetailTest" : "vVerdictOkChainDetail"));
       ofrecerElEnlaceSinNombres(r, premio);
     }
-    contarFin(sellosRepetidos || numero !== null ? "yellow" : "green");
+    contarFin(sellosRepetidos || antesEnOficial || numero !== null ? "yellow" : "green");
   } else if (r.veredicto === "pendiente") {
     // Un solo texto, se pueda o no terminar en esta página: eso se sabe después, y el veredicto no cambia de idea a la vista
     // (issue 701). Quién lo termina lo dicen el botón o la línea de abajo.
     verdict("partial", "vVerdictPending", t("vVerdictPendingDetailOrganiza"));
     if (primeraVez) contarFin("yellow");
   } else {
-    // Sin registro externo, la cuenta cierra pero la lista no está atestiguada.
-    verdict("partial", "vVerdictPartial", t("vVerdictPartialDetail"));
+    // Ya se vio: lo que se dijo primero sigue siendo lo que dice el cartel. El ejemplo del sitio dice que lo era.
+    if (sinGuardar === "ejemplo") verdict("partial", "ensFinT", "");
+    else decirQueNoSePuede(proof);
+    document.body.dataset.loVio = "";
     if (primeraVez) contarFin("yellow");
   }
   if (primeraVez) ofrecerElVideo(proof, r, premio);
@@ -1175,7 +1279,8 @@ let mandarLoComprobado: ((enVideo: boolean) => void) | null = null;
 function ofrecerElVideo(proof: Proof, r: Revision, premio: string): void {
   const boton = $("btn-compartir"), elShow = elShowDelEnlace(proof, r);
   if (elShow && boton.parentElement) ponerVerElShow(guardarElLugar(boton.parentElement), [elShow]);
-  if (import.meta.env.VITE_VIDEO_DESCARGA === "0" || !hayVideo()) return;
+  // Uno sin guardar no tiene video: ahí no hay dónde dejar el aviso puesto.
+  if (import.meta.env.VITE_VIDEO_DESCARGA === "0" || !hayVideo() || sinGuardar !== null) return;
   const visto = { ...proof, names: r.nombres, ganadores: repartoDe(r).ganan.map((i) => r.nombres[i] ?? ""), prize: premio, signature: r.firma };
   const compartir = $("btn-compartir"), fila = compartir.parentElement;
   if (!fila || !visto.signature || !tieneVideo(visto)) return;
@@ -1233,7 +1338,7 @@ let conCodigos = false;
 /** Lo que se dice de otros sorteos a la vista, afuera de la sección, que en la cara nueva está plegada. */
 function pintarOtros(): void {
   // Que no se pudo mirar vale también con códigos: la misma lista la puede sellar otra vez quien los guardó.
-  const claves = [...(sellosSinMirar && !sellos ? ["otroSinMirar"] : []), ...(conCodigos ? ["otroConCodigos"] : [])];
+  const claves = [...((sellosSinMirar && !sellos) || oficialSinMirar ? ["otroSinMirar"] : []), ...(seProboAntes ? ["otraRedPrueba"] : []), ...(conCodigos ? ["otroConCodigos"] : [])];
   const donde = document.getElementById("v-otros");
   if (!donde) return;
   donde.textContent = claves.map((c) => t(c)).join(" ");
@@ -1954,6 +2059,14 @@ export function renderResult(
   $("v-winners").innerHTML = turnos
     ? htmlDeTurnos(names, winners, { titulo: false, sinSufijos: reparto })
     : htmlDeLosGanadores(names, winners, premio, conCaraNueva() ? null : avatar, reparto);
+  // Con los nombres va el aviso, también en una foto de la pantalla.
+  if (sinGuardar !== null) {
+    const aviso = document.createElement("p");
+    aviso.className = "sin-sello";
+    aviso.dataset.i = sinGuardar === "ejemplo" ? "demoBanner" : "vNoSePuede";
+    aviso.textContent = t(aviso.dataset.i);
+    $("v-winners").prepend(aviso);
+  }
   if (suplentes.length) {
     const renglon = document.createElement("p"), rotulo = document.createElement("b");
     renglon.className = "v-suplentes";
@@ -1998,8 +2111,8 @@ export function renderResult(
       ...(extra.red ? { red: extra.red } : {}),
       // Para el contador, la referencia del sorteo solo si la cadena lo atestiguó (la verificación estricta).
       ...(extra.numero && extra.red ? { ref: refDe(proof) } : {}),
-      // Compartirlo otra vez no lo vuelve verificable: el mensaje y la foto dicen que se hizo sin sello.
-      ...(esSinSello(proof) ? { sinSello: true } : {}),
+      // Mandarlo otra vez no lo vuelve comprobable: el mensaje y la foto dicen que no quedó guardado.
+      ...(r.ancla.tipo === "libre" ? { sinSello: true } : {}),
       ...(logo ? { logo } : {}),
     }, undefined, enVideo ? {
       alAbrir: "video",

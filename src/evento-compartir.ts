@@ -17,10 +17,17 @@ const cad = (lang: Lang, clave: string): string => {
   return typeof v === "string" ? v : clave;
 };
 
-/** El mensaje: los sorteos del evento, con su nombre si lo tiene, y el enlace. */
-export function mensajeDelEvento(titulo: string, enlace: string, lang: Lang = getLang()): string {
+/** Cuántos sorteos tiene el evento, y cuántos no quedaron guardados. */
+export interface CuantosSinGuardar {
+  de: number;
+  sin: number;
+}
+
+/** El mensaje: los sorteos del evento, con su nombre si lo tiene, cuántos van sin guardar si hay alguno, y el enlace. */
+export function mensajeDelEvento(titulo: string, enlace: string, lang: Lang = getLang(), { de, sin }: CuantosSinGuardar = { de: 0, sin: 0 }): string {
   const t = titulo.trim();
-  const base = t ? cad(lang, "evCompartirMsg") : cad(lang, "evCompartirMsgSin");
+  const cuantos = sin === 0 ? "" : sin === de ? cad(lang, "msgEvSinSello") : cad(lang, "msgEvAlgunosSin").replace("{s}", String(sin));
+  const base = cad(lang, t ? "evCompartirMsg" : "evCompartirMsgSin").replace(": {enlace}", `${cuantos && `, ${cuantos}`}: {enlace}`);
   // Las dos marcas en una sola pasada: un título que diga {enlace} no vuelve a reemplazarse.
   return base.replace(/\{(titulo|enlace)\}/g, (_marca, clave: string) => (clave === "titulo" ? t : enlace));
 }
@@ -45,10 +52,10 @@ function loQueSeManda(): string {
 const dejarElCorto = (): void => void acortar(location.href, { callado: true });
 
 /** Engancha el botón: al tocarlo manda el enlace del evento, en el mismo gesto. */
-export function enlazarCompartir(boton: HTMLButtonElement, titulo: () => string): void {
+export function enlazarCompartir(boton: HTMLButtonElement, titulo: () => string, cuantos?: () => CuantosSinGuardar): void {
   avisar(boton, "");
   boton.addEventListener("click", () => {
-    const texto = mensajeDelEvento(titulo(), loQueSeManda());
+    const texto = mensajeDelEvento(titulo(), loQueSeManda(), getLang(), cuantos?.());
     void mandarTexto(texto).then((r) => {
       if (r === "copy") avisar(boton, cad(getLang(), "evCopiado"));
       else if (r === null) aMano(boton, texto);

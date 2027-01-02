@@ -16,6 +16,11 @@ export const TEXTOS_DE_OTRO_SORTEO: Record<"es" | "en", Record<string, string>> 
     otroMiradosAlgunas: "Buscamos listas repetidas solo entre los {n} sorteos más nuevos.",
     otroSinMirar: "No pudimos mirar si con esta lista se hizo otro sorteo.",
     otroSinMirarVarios: "No pudimos mirar si con estas listas se hizo otro sorteo.",
+    // La misma lista en la otra red (`otra-red.ts`). Con lo de Oficial el cartel baja a amarillo. Probarla antes en Prueba es normal.
+    otraRedOficial: "Con esta lista ya se había cerrado un sorteo en Oficial.",
+    otraRedPrueba: "Antes se probó esta lista en Prueba.",
+    // Va con todo sorteo de Prueba, debajo de su rótulo.
+    pruebaGratis: "En Prueba cualquiera sortea gratis las veces que quiera.",
     otroConCodigos: "La lista tiene códigos, y en cada sorteo son otros. Si esta misma gente estuvo en otro sorteo, acá no se ve. Preguntale a quien hizo el sorteo.",
     otroConCodigosVarios: "Hay listas con códigos, y en cada sorteo son otros. Si la misma gente estuvo en otro sorteo, acá no se ve. Preguntale a quien organizó.",
     codigoPh: "Pegá tu código",
@@ -49,6 +54,9 @@ export const TEXTOS_DE_OTRO_SORTEO: Record<"es" | "en", Record<string, string>> 
     otroMiradosAlgunas: "We looked for repeated lists only in the {n} newest draws.",
     otroSinMirar: "Could not check whether this list was used in another draw.",
     otroSinMirarVarios: "Could not check whether these lists were used in another draw.",
+    otraRedOficial: "This list had already been closed for a draw in Live.",
+    otraRedPrueba: "This list was tried in Test before.",
+    pruebaGratis: "In Test anyone can draw for free as many times as they like.",
     otroConCodigos: "The list has codes, and they are new in every draw. If these same people were in another draw, it does not show here. Ask whoever ran the draw.",
     otroConCodigosVarios: "Some lists have codes, and they are new in every draw. If the same people were in another draw, it does not show here. Ask the organizer.",
     codigoPh: "Paste your code",

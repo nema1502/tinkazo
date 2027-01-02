@@ -346,8 +346,8 @@ describe("dónde va cada cosa en la escena de quien ganó", () => {
     expect(con.tarima).toEqual(sin.tarima);
   });
 
-  it("que quedó sin sello se dice en cualquier pantalla, sin pisar el nombre ni salirse de la placa", () => {
-    const pie = "Sin sello: no se puede comprobar.";
+  it("que no quedó guardado se dice en cualquier pantalla, sin pisar el nombre ni salirse de la placa", () => {
+    const pie = "No quedó guardado. No se puede comprobar.";
     for (const [cual, W, H] of [...PANTALLAS, ["celular con el zoom al doble", 195, 422], ["celular acostado con el zoom al doble", 422, 195]] as const) {
       for (const nombre of NOMBRES.slice(0, 4)) for (const enElMundo of [false, true]) {
         const d = disponer({ nombre, conQr: false, pie, sinSello: true, enElMundo }, W, H, medir), dice = `${nombre} en ${cual}`, suyo = d.pie;
@@ -357,7 +357,9 @@ describe("dónde va cada cosa en la escena de quien ganó", () => {
         // Entra entero y sin apretarse: donde no entra en un renglón, baja a otro.
         expect(suyo.renglones.join(" "), dice).toBe(pie);
         for (const r of suyo.renglones) expect(medir(r, suyo.px), dice).toBeLessThanOrEqual(d.anchoLibre + 1);
-        expect(suyo.renglones.length, dice).toBe(W < 300 ? 2 : 1);
+        // En un celular chico, cada frase en el suyo. Con el zoom al doble, en los que haga falta.
+        if (W === 320 || W === 360) expect(suyo.renglones, dice).toEqual(["No quedó guardado.", "No se puede comprobar."]);
+        else if (W > 360) expect(suyo.renglones, dice).toEqual([pie]);
         expect(suyo.y - suyo.px * 0.8, dice).toBeGreaterThan(d.nombreY + (d.renglones.length - 1) * d.g2 * 0.97);
         expect(suyo.y + (suyo.renglones.length - 1) * ENTRE_RENGLONES_DEL_PIE * suyo.px, dice).toBeLessThan(d.placa.y + d.placa.h);
         expect(d.placa.y, dice).toBeGreaterThanOrEqual(0);

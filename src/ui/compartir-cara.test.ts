@@ -8,7 +8,7 @@ import { datosDeComprobante, fotoDeEvento, fotoDeSorteo } from "./compartir";
 
 /** La foto que se comparte desde Mis sorteos dibuja a la misma persona que la tarjeta de ese sorteo: sale de la lista como se leyó en el juego (#542). */
 const LINEAS = [lineaDePrueba(1), lineaDePrueba(2), lineaDePrueba(3)], NOMBRES = ["Nora", "NORA", "Beto"];
-const comprobante = (names: string[]): Proof => ({ v: PROOF_VERSION, names, round: 7, signature: "ab", prize: "Termo" });
+const comprobante = (names: string[]): Proof => ({ v: PROOF_VERSION, names, round: 7, signature: "ab", prize: "Termo", net: "mainnet", contract: "C", id: "1" });
 const deEvento = (names: string[], ganadores: string[]): SorteoDelEvento => ({ ...comprobante(names), ganadores });
 const conNombres = (): void => ponerEtiquetas(new Map(LINEAS.map((l, i) => [l, NOMBRES[i] as string])), "personas");
 /** De qué lista sale cada uno de los dibujados, y el público. */

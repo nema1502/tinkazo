@@ -126,7 +126,7 @@ describe("tarjetas por premio", () => {
     expect(b("mandar").textContent).toBe(T[lang].cmpMandarEnlace);
     expect([b("historia").disabled, b("bajar").disabled]).toEqual([false, false]);
     await tocar("mandar");
-    const texto = lang === "es" ? "Mar, tenés que ver cómo salió el sorteo sin sello" : "Mar, you have to see how the unsealed draw turned out";
+    const texto = lang === "es" ? "Mar, tenés que ver cómo salió el sorteo sin guardar" : "Mar, you have to see how the unsaved draw turned out";
     expect(share).toHaveBeenLastCalledWith({ text: `${texto}\n${ENLACE}` });
     expect(foto.fotoParaMandar).not.toHaveBeenCalled();
     await tocar("bajar");
@@ -134,7 +134,7 @@ describe("tarjetas por premio", () => {
     await elegir(0);
     expect(b("mandar").textContent).toBe(T[lang].cmpMandarEnlace);
     await tocar("mandar");
-    expect(share).toHaveBeenLastCalledWith({ text: `${lang === "es" ? "Mirá cómo salió el sorteo sin sello" : "See how the unsealed draw turned out"}\n${ENLACE}` });
+    expect(share).toHaveBeenLastCalledWith({ text: `${lang === "es" ? "Mirá cómo salió el sorteo sin guardar" : "See how the unsaved draw turned out"}\n${ENLACE}` });
     await tocar("copiar");
     expect(writeText).toHaveBeenLastCalledWith(ENLACE);
     expect(b("mandar").getAttribute("aria-describedby")).toBe("pco-ve");
@@ -707,7 +707,7 @@ describe("al grupo va la invitación con su enlace, y nunca la foto con quien ga
     });
 
     it("un evento, igual", async () => {
-      const s = { v: 2, names: ["Ana Quispe", "Beto Paz"], round: 7, signature: "ab", prize: "Bici", ganadores: ["Ana Quispe"] } as unknown as SorteoDelEvento;
+      const s = { v: 2, names: ["Ana Quispe", "Beto Paz"], round: 7, signature: "ab", prize: "Bici", ganadores: ["Ana Quispe"], net: "mainnet", contract: "C", id: "1" } as unknown as SorteoDelEvento;
       const sale = await loQueSale(() => compartirEvento("Meetup", [s], "es", null, undefined, { enlace: ENLACE }));
       expect(sale?.files).toBeUndefined();
       expect(sale?.text).toMatch(/^Mirá cómo salió\. Meetup: 1 sorteo\nhttps/);

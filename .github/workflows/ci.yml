@@ -345,6 +345,9 @@ jobs:
       # Y la página de un evento, que tiene su propio camino: el show arranca solo, cerrarlo no nombra a nadie y al verlo queda en su tarjeta.
       - name: Un evento abre con el show que falta ver y no dice antes quién ganó
         run: timeout 420s node scripts/check-verificacion.mjs --solo E7,E9 --dist dist-cara-nombres
+      # Uno de antes que no quedó guardado, en las dos páginas: lo primero que dice es que no se puede comprobar, y no nombra a nadie.
+      - name: Un sorteo que no quedó guardado lo dice primero
+        run: timeout 420s node scripts/check-verificacion.mjs --solo V9,E10 --dist dist-cara-nombres
       # Un aviso alto o crítico en una dependencia de producción frena `calidad` y con ella `web` (issue 273). Las de
       # desarrollo no viajan al sitio ni a los servicios y no se miran acá. Va al final para que los tipos, la construcción
       # y las comprobaciones de arriba se vean siempre. La base de avisos cambia sola: un aviso nuevo frena el primer pedido

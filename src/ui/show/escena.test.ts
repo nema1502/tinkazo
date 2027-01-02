@@ -58,12 +58,12 @@ beforeEach(() => {
 
 describe("la escena de quien ganó", () => {
   it("sin sello lo pinta debajo del nombre, también en la pantalla de la sala", () => {
-    const entre = "Sin sello: no se puede comprobar.";
+    const entre = "No quedó guardado. No se puede comprobar.";
     for (const [W, H] of [[1366, 768], [1920, 1080], [844, 390], [390, 844], [195, 422]] as const) {
       const e = armarEscena(datos({ conQr: false, entre, sinSello: true }), W, H, medir), pasos = trazar(e, 3).filter((p) => p.startsWith("fillText("));
-      // Con el zoom al doble va en dos renglones: en uno, apretado a la mitad, no se leía.
-      const suyos = W < 300 ? ["Sin sello: no se", "puede comprobar."] : [entre];
-      expect(pasos.filter((p) => suyos.some((r) => p.startsWith(`fillText(${r},`))), `${W}x${H}`).toHaveLength(suyos.length);
+      // Con el zoom al doble baja de renglón: en uno, apretado a la mitad, no se leía.
+      const suyos = pasos.map((p) => p.slice("fillText(".length, p.indexOf(","))).filter((r) => r.length > 1 && entre.includes(r));
+      expect([suyos.join(" "), suyos.length > 1], `${W}x${H}`).toEqual([entre, W < 300]);
     }
   });
 

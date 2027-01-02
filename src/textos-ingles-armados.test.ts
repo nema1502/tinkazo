@@ -24,7 +24,7 @@ describe("el aviso a quien ganó: premio, sello, personas, equipos y varios", ()
 
   it.each(casos)("premio %j", ({ premio, sinSello, varios, equipos, personas }) => {
     const d = { ganadores: varios ? ["Ana", "Beto"] : ["Ana"], total: 7, premio, sinSello, equipos, ...(personas ? { personas } : {}), enlace: "https://x.example/r", fecha: Date.UTC(2026, 11, 16, 16) / 1000 };
-    const quien = varios ? "Ana and Beto" : "Ana", sorteo = sinSello ? "the unsealed December 16 draw" : "the December 16 draw";
+    const quien = varios ? "Ana and Beto" : "Ana", sorteo = sinSello ? "the unsaved December 16 draw" : "the December 16 draw";
     // Con premio o sin él lo invita a verlo, sin decirle qué ganó. Siempre dice cuál es.
     expect(mensajeParaQuienGano("en", d)).toBe(`${quien}, you have to see how ${sorteo} turned out\nhttps://x.example/r`);
   });

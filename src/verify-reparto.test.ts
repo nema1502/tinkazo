@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { revisionGuardada } from "./revision-de-prueba";
 
 /**
  * La lista de la página de verificación con varias participaciones por persona (`renderList`). Esta
@@ -70,17 +71,7 @@ describe("la lista de la verificación con sufijos", () => {
   it("un comprobante de turnos dice «El orden recomputado», no «El ganador, calculado de nuevo»", async () => {
     const { pintarComprobaciones } = await montar();
     const names = ["Ana", "Beto", "Carla"];
-    pintarComprobaciones({ names, prize: "Turnos de limpieza" } as never, {
-      ancla: { tipo: "libre" },
-      firma: "ab",
-      firmaOk: true,
-      semilla: "cd",
-      ganadores: [2, 0, 1],
-      nombres: names,
-      motivos: [],
-      veredicto: "libre",
-      huella: "00".repeat(32),
-    } as never);
+    pintarComprobaciones({ names, prize: "Turnos de limpieza" } as never, revisionGuardada(names, [2, 0, 1]));
     const texto = document.getElementById("checks")?.textContent ?? "";
     expect(texto).toContain("El orden recomputado");
     expect(texto).not.toContain("El ganador, calculado de nuevo");
@@ -126,17 +117,7 @@ describe("la lista de la verificación con sufijos", () => {
     history.replaceState(null, "", "/verificar.html?lang=es&modo=turnos");
     const { pintarComprobaciones } = await montar();
     const names = ["Ana", "Beto", "Carla"];
-    pintarComprobaciones({ names, prize: "Una pizza" } as never, {
-      ancla: { tipo: "libre" },
-      firma: "ab",
-      firmaOk: true,
-      semilla: "cd",
-      ganadores: [2, 0, 1],
-      nombres: names,
-      motivos: [],
-      veredicto: "libre",
-      huella: "00".repeat(32),
-    } as never);
+    pintarComprobaciones({ names, prize: "Una pizza" } as never, revisionGuardada(names, [2, 0, 1]));
     const texto = document.getElementById("checks")?.textContent ?? "";
     expect(texto).toContain("El ganador, calculado de nuevo");
     expect(texto).not.toContain("El orden recomputado");
@@ -146,17 +127,7 @@ describe("la lista de la verificación con sufijos", () => {
     history.replaceState(null, "", "/verificar.html?lang=es&modo=turnos");
     const { pintarComprobaciones } = await montar();
     const names = Array.from({ length: 12 }, (_, i) => `Persona ${i + 1}`);
-    pintarComprobaciones({ names, prize: "Termo" } as never, {
-      ancla: { tipo: "libre" },
-      firma: "ab",
-      firmaOk: true,
-      semilla: "cd",
-      ganadores: [4],
-      nombres: names,
-      motivos: [],
-      veredicto: "libre",
-      huella: "00".repeat(32),
-    } as never);
+    pintarComprobaciones({ names, prize: "Termo" } as never, revisionGuardada(names, [4]));
     const texto = document.getElementById("checks")?.textContent ?? "";
     expect(texto).toContain("El ganador, calculado de nuevo");
     expect(texto).not.toContain("El orden recomputado");
@@ -167,17 +138,7 @@ describe("la lista de la verificación con sufijos", () => {
     // este comprobante común, sin ningún modo pedido, se muestra como un orden a propósito.
     const { pintarComprobaciones } = await montar();
     const names = ["Ana", "Beto", "Carla"];
-    pintarComprobaciones({ names, prize: "Turnos de la oficina" } as never, {
-      ancla: { tipo: "libre" },
-      firma: "ab",
-      firmaOk: true,
-      semilla: "cd",
-      ganadores: [2, 0, 1],
-      nombres: names,
-      motivos: [],
-      veredicto: "libre",
-      huella: "00".repeat(32),
-    } as never);
+    pintarComprobaciones({ names, prize: "Turnos de la oficina" } as never, revisionGuardada(names, [2, 0, 1]));
     const texto = document.getElementById("checks")?.textContent ?? "";
     expect(texto).toContain("El orden recomputado");
     expect(texto).not.toContain("El ganador, calculado de nuevo");
@@ -190,7 +151,7 @@ describe("la lista de la verificación con sufijos", () => {
     const names = ["Ana Quispe (1/2)", "Ana Quispe (2/2)", "Beto Rojas", "Carla Suarez (1/2)", "Carla Suarez (2/2)"];
     renderList({ names } as never);
     expect(cuenta().textContent).toBe("3 personas, 5 participaciones");
-    renderResult({ names, prize: "Turnos" } as never, { ronda: 1, firma: "ab", semilla: "cd", ganadores: [1, 2, 0, 3, 4], nombres: names, ancla: { tipo: "libre" } } as never, "Turnos", {
+    renderResult({ names, prize: "Turnos" } as never, revisionGuardada(names, [1, 2, 0, 3, 4]), "Turnos", {
       fromChain: false,
     });
     const turnos = [...document.querySelectorAll<HTMLElement>("#v-winners .winner-name")].map((n) => n.textContent);
@@ -204,7 +165,7 @@ describe("la lista de la verificación con sufijos", () => {
     const names = ["Grupo 4 (1/2)", "Grupo 4 (2/2)", "Otro"];
     renderList({ names } as never);
     expect(cuenta().textContent).toBe("3 participantes");
-    renderResult({ names, prize: "Turnos" } as never, { ronda: 1, firma: "ab", semilla: "cd", ganadores: [2, 0, 1], nombres: names, ancla: { tipo: "libre" } } as never, "Turnos", {
+    renderResult({ names, prize: "Turnos" } as never, revisionGuardada(names, [2, 0, 1]), "Turnos", {
       fromChain: false,
     });
     const turnos = [...document.querySelectorAll<HTMLElement>("#v-winners .winner-name")].map((n) => n.textContent);
@@ -223,7 +184,7 @@ describe("la lista de la verificación con sufijos", () => {
     const { renderList, renderResult } = await montar();
     renderList({ names } as never);
     expect(cuenta().textContent).toBe("3 participantes");
-    renderResult({ names, prize: "Turnos de exposición" } as never, { ronda: 1, firma: "ab", semilla: "cd", ganadores: [2, 0, 1], nombres: names, ancla: { tipo: "libre" } } as never, "Turnos de exposición", {
+    renderResult({ names, prize: "Turnos de exposición" } as never, revisionGuardada(names, [2, 0, 1]), "Turnos de exposición", {
       fromChain: false,
     });
     const turnos = [...document.querySelectorAll<HTMLElement>("#v-winners .winner-name")].map((n) => n.textContent);
@@ -233,17 +194,7 @@ describe("la lista de la verificación con sufijos", () => {
   it("un sorteo común sigue diciendo «El ganador, calculado de nuevo»", async () => {
     const { pintarComprobaciones } = await montar();
     const names = ["Ana", "Beto", "Carla"];
-    pintarComprobaciones({ names, prize: "Una pizza" } as never, {
-      ancla: { tipo: "libre" },
-      firma: "ab",
-      firmaOk: true,
-      semilla: "cd",
-      ganadores: [1],
-      nombres: names,
-      motivos: [],
-      veredicto: "libre",
-      huella: "00".repeat(32),
-    } as never);
+    pintarComprobaciones({ names, prize: "Una pizza" } as never, revisionGuardada(names, [1]));
     expect(document.getElementById("checks")?.textContent).toContain("El ganador, calculado de nuevo");
   });
 });

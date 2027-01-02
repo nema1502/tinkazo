@@ -44,7 +44,8 @@ import { despiertaPedida } from "../ui/despierta";
 import { crearCaras } from "./caras";
 import { abrirJuntos, cerrarJuntos, type Opciones, type Vestido } from "./celular";
 import { marcaDe } from "./marca";
-import { segundosDelJuego } from "../ui/espectador-regla";
+import { LARGA_IGUAL_TRAS_MS, segundosDelJuego } from "../ui/espectador-regla";
+import { cadenaDeLaNoche } from "./ayuda-de-pruebas";
 import { dondeDelFragmento, huellaDeLaLista, marcaDeQuitado, type Donde, type Leida, type Pizarra } from "./pizarra";
 import { DETRAS_DE_LA_SALA_MS } from "./ritmo";
 import { anotarQueVi } from "../lo-que-vi";
@@ -65,8 +66,10 @@ let red: boolean;
 let otras: Record<string, unknown>;
 const base = (): Pizarra => ({ x: "e", q: 6, w: 1, g: "race", p: "normal", z: "Un termo", l: L });
 const sellada = (extra: Partial<Pizarra> = {}): Pizarra => ({ ...base(), x: "s", d: { r: R, net: "testnet", k: CONTRATO, i: "7" }, ...extra });
+const cadena = cadenaDeLaNoche((h) => (h === L.h ? NOMBRES.length : undefined));
 const escribe = (p: Pizarra): void => {
   pizarra = p;
+  cadena.escribe(p);
   contador++;
 };
 const leer = async (d: { id: string }): Promise<Leida> => {
@@ -104,9 +107,7 @@ const abrir = (op: Opciones = {}): boolean =>
     azar: () => 0.5,
     medir: async () => undefined,
     comprobado: () => h.comprobado,
-    cadena: async () => {
-      throw new Error("sin cadena");
-    },
+    cadena: (...a) => cadena.leer(...a),
     show: async () => showDeMentira,
     traer: async (round) => ({ round, randomness: semilla, signature: h.firma }),
     ...op,
@@ -154,6 +155,7 @@ beforeEach(() => {
   contador = 1;
   red = true;
   otras = {};
+  cadena.vaciar();
   pizarra = base();
   app.frozen = null;
   app.drawn = null;
@@ -169,7 +171,7 @@ afterEach(() => {
 describe("entrar por el nombre del enlace", () => {
   it("no muestra los nombres de la lista, ni en la espera ni en la cuenta: la persona escribe el suyo", async () => {
     const porNombre = { ...DONDE, porNombre: true as const };
-    const op: Opciones = { leer, azar: () => 0.5, medir: async () => undefined, comprobado: () => true, cadena: async () => Promise.reject(new Error("sin cadena")), show: async () => showDeMentira, traer: async (round) => ({ round, randomness: semilla, signature: h.firma }) };
+    const op: Opciones = { leer, azar: () => 0.5, medir: async () => undefined, comprobado: () => true, cadena: (...a) => cadena.leer(...a), show: async () => showDeMentira, traer: async (round) => ({ round, randomness: semilla, signature: h.firma }) };
     abrirJuntos(porNombre, "es", op);
     await pasar(500);
     expect(texto()).toContain("6 en la lista");
@@ -199,7 +201,7 @@ describe("entrar por el nombre del enlace", () => {
   });
 
   it("con el resultado a la vista puede comprobarlo y compartirlo como cualquiera, se haya encontrado o no, y su saludo queda", async () => {
-    const op: Opciones = { leer, azar: () => 0.5, medir: async () => undefined, comprobado: () => true, cadena: async () => Promise.reject(new Error("sin cadena")), show: async () => showDeMentira, traer: async (round) => ({ round, randomness: semilla, signature: h.firma }) };
+    const op: Opciones = { leer, azar: () => 0.5, medir: async () => undefined, comprobado: () => true, cadena: (...a) => cadena.leer(...a), show: async () => showDeMentira, traer: async (round) => ({ round, randomness: semilla, signature: h.firma }) };
     despues();
     escribe(sellada({ x: "m", m: 1 }));
     abrirJuntos({ ...DONDE, porNombre: true }, "es", op);
@@ -917,6 +919,7 @@ describe("entrar una vez y quedarse", () => {
     abrir();
     await pasar(1_000);
     otras["Noche002"] = sellada({ x: "m", m: 1 });
+    cadena.escribe(sellada());
     escribe({ ...base(), n: { i: "Noche002", k: DONDE.clave } });
     await pasar(7_000);
     expect(ganadores()).toEqual(salen(1));
@@ -2298,7 +2301,7 @@ describe("un sorteo que la sala mostró y este celular no vio (#593)", () => {
   it("si acá no llegó el número de ese sorteo, lo que dice la sala entre un sorteo y otro alcanza para enterarse", async () => {
     // Lo venía siguiendo, y su internet no llega a la fuente del número.
     vi.setSystemTime(NACE - 20_000);
-    escribe({ ...armando(), x: "s", q: NOMBRES.length, l: L, d: { r: T.r, net: T.net, k: T.k, i: T.i } });
+    escribe({ ...armando(), x: "s", q: NOMBRES.length, z: "Un termo", l: L, d: { r: T.r, net: T.net, k: T.k, i: T.i } });
     abrir({ traer: () => new Promise(() => undefined) });
     await pasar(40_000);
     escribe(armando());
@@ -2392,6 +2395,186 @@ describe("un sorteo que la sala mostró y este celular no vio (#593)", () => {
     escribe(armando());
     await pasar(8_000);
     expect([mio(), guardado().salio]).toEqual(["", undefined]);
+  });
+});
+
+describe("una pizarra inventada no corona a nadie", () => {
+  const [gano = ""] = salen(1), quedan = NOMBRES.filter((n) => n !== gano);
+  const T: NonNullable<Pizarra["t"]> = { r: R, net: "testnet", k: CONTRATO, i: "7", m: 1, w: 1, q: NOMBRES.length, z: "Un termo", g: [[0, gano]] };
+  const conElDeAntes = (t: Partial<typeof T> = {}): Pizarra => ({ ...base(), q: quedan.length, z: "Gorra", l: { i: "Lista002", k: L.k, h: huellaDeLaLista(quedan) }, t: { ...T, ...t } });
+  const NO_ESTA = { wasm: "w", siguiente: 9, sello: null, resultado: null } as never;
+  const COLGADA: Opciones["cadena"] = async () => { throw new Error("sin red"); };
+  /** Todo lo que festeja: la cuenta de tres, su premio a la vista, y que quede anotado que ganó. */
+  const fiesta = (): unknown[] => [document.querySelector(".jv-tres"), document.querySelector(".jv-mio")?.textContent ?? "", (JSON.parse(localStorage.getItem("tinkazo.juntos.soy") ?? "{}") as { salio?: true }).salio, document.querySelector("dialog")];
+  const NADA_QUE_FESTEJAR = [null, "", undefined, null];
+  beforeEach(() => {
+    localStorage.setItem("tinkazo.juntos.soy", JSON.stringify({ noche: DONDE.id, nombre: gano, t: NACE - 30_000 }));
+    otras["Lista002"] = { n: quedan };
+    despues();
+  });
+
+  it.each<[string, Partial<typeof T>, Opciones["cadena"]]>([
+    ["no existe", {}, async () => NO_ESTA],
+    ["salió con otro número", { r: R + 5 }, undefined],
+    ["tenía otra cantidad de premios", { w: 2, m: 2 }, undefined],
+    ["tenía otro premio", { z: "Un auto 0 km" }, undefined],
+    ["tenía menos gente", { q: NOMBRES.length + 1 }, undefined],
+    ["tiene un lugar con dos personas", { g: [[0, gano], [0, "Nora"]] }, undefined],
+  ])("el sorteo de antes que %s no le dice a nadie que ganó", async (_, mas, leerla) => {
+    escribe(conElDeAntes());
+    // Lo que dice la pizarra cambia, y lo guardado no.
+    pizarra = conElDeAntes(mas);
+    abrir(leerla ? { cadena: leerla } : {});
+    await pasar(40_000);
+    expect(fiesta()).toEqual(NADA_QUE_FESTEJAR);
+  });
+
+  it("el sorteo de antes que está guardado y todavía no se sorteó tampoco, hasta que se sortea", async () => {
+    escribe(conElDeAntes());
+    let salio = false;
+    abrir({ cadena: async (...a) => { const r = await cadena.leer(...a); return salio ? r : { ...r, resultado: null }; } });
+    await pasar(30_000);
+    expect(fiesta()).toEqual(NADA_QUE_FESTEJAR);
+    salio = true;
+    await pasar(20_000);
+    expect(document.querySelector(".jv-mio")?.textContent).toContain("Un termo");
+  });
+
+  it("si la red no contesta por el de antes, lo manda a mirar la sala, sin fiesta. Cuando contesta, tiene su momento", async () => {
+    escribe(conElDeAntes());
+    let contesta = false;
+    abrir({ cadena: async (...a) => (contesta ? cadena.leer(...a) : COLGADA(...a)) });
+    await pasar(12_000);
+    expect([fiesta(), texto()]).toEqual([NADA_QUE_FESTEJAR, expect.stringContaining("Mirá la pantalla de la sala")]);
+    contesta = true;
+    await pasar(20_000);
+    expect(document.querySelector(".jv-mio")?.textContent).toContain("Un termo");
+  });
+
+  it("a quien no nombra no le cambia nada que la red no conteste: sigue en la espera", async () => {
+    localStorage.setItem("tinkazo.juntos.soy", JSON.stringify({ noche: DONDE.id, nombre: quedan[0], t: NACE - 30_000 }));
+    escribe(conElDeAntes());
+    abrir({ cadena: COLGADA });
+    await pasar(12_000);
+    expect([cara(), texto().includes("Mirá la pantalla de la sala")]).toEqual(["espera", false]);
+  });
+
+  it("el sorteo de ahora con un número que no existe no corre su show: lo dice, sin nombrar a nadie ni dejar mandar nada", async () => {
+    escribe(sellada({ x: "m", m: 1 }));
+    abrir({ cadena: async () => NO_ESTA });
+    await pasar(3_000);
+    expect([h.repasos, ganadores()]).toEqual([[], []]);
+    // Puede ser un servidor que va atrás: mientras se le da su tiempo, manda a mirar la sala.
+    await pasar(40_000);
+    expect([h.repasos, ganadores(), texto().includes("Mirá la pantalla de la sala mientras")]).toEqual([[], [], true]);
+    await pasar(LARGA_IGUAL_TRAS_MS);
+    expect(texto()).toContain("no es del sorteo que quedó grabado");
+    expect([h.repasos, ganadores(), document.querySelector("[data-compartir]"), ...fiesta()]).toEqual([[], [], null, ...NADA_QUE_FESTEJAR]);
+  });
+
+  it("tampoco si dice que se está jugando ahora, con un número que ya había salido", async () => {
+    escribe(sellada({ x: "j", m: 0, j: { n: 1, t: Date.now() + 2_000 } }));
+    abrir({ cadena: async () => NO_ESTA });
+    await pasar(25_000 + LARGA_IGUAL_TRAS_MS);
+    expect(h.shows).toHaveLength(0);
+    expect(texto()).toContain("no es del sorteo que quedó grabado");
+  });
+
+  it("un servidor que va atrás no lo da por inventado: cuando aparece, sale su show", async () => {
+    escribe(sellada({ x: "m", m: 1 }));
+    let vueltas = 0;
+    abrir({ cadena: async (...a) => (++vueltas < 3 ? NO_ESTA : cadena.leer(...a)) });
+    await pasar(20_000);
+    expect([h.repasos.length, ganadores()]).toEqual([1, [gano]]);
+  });
+
+  it("un servidor atrasado un buen rato no corta el show de quien ya tenía la lista, y al ponerse al día se puede mandar", async () => {
+    vi.setSystemTime(NACE - 40_000);
+    escribe(sellada({ u: 1 }));
+    let atrasado = true;
+    abrir({ cadena: async (...a) => (atrasado ? NO_ESTA : cadena.leer(...a)) });
+    await hasta(arranqueDelShow(R, true).juego * 1000 + 1_000);
+    expect([h.shows.length, show(0).cancelado, texto().includes("no es del sorteo")]).toEqual([1, false, false]);
+    atrasado = false;
+    show(0).jugar?.avisos.alCoronar?.();
+    show(0).fin?.(true);
+    escribe(sellada({ x: "m", m: 1 }));
+    await pasar(12_000);
+    expect([ganadores(), document.querySelector(".juntos")?.hasAttribute("data-sin-saber")]).toEqual([[gano], false]);
+  });
+
+  it("si pasado el tope la red sigue diciendo que no está, el show que ya corre termina, y ahí se dice", async () => {
+    vi.setSystemTime(NACE - 40_000);
+    escribe(sellada({ u: 1 }));
+    abrir({ cadena: async () => NO_ESTA });
+    await hasta(arranqueDelShow(R, true).juego * 1000 + 1_000);
+    await pasar(LARGA_IGUAL_TRAS_MS);
+    expect([h.shows.length, show(0).cancelado]).toEqual([1, false]);
+    show(0).fin?.(true);
+    await pasar(1_000);
+    expect([ganadores(), texto().includes("no es del sorteo que quedó grabado")]).toEqual([[], true]);
+  });
+
+  it("con un solo servidor que dice que no está, y el otro callado, no se lo da por inventado: manda a mirar la sala", async () => {
+    escribe(sellada({ x: "m", m: 1 }));
+    let primero = "";
+    abrir({ cadena: async (c) => { primero ||= c.rpcUrl; if (c.rpcUrl !== primero) throw new Error("sin red"); return NO_ESTA; } });
+    await pasar(3 * LARGA_IGUAL_TRAS_MS);
+    expect([h.repasos, texto().includes("Mirá la pantalla de la sala mientras")]).toEqual([[], true]);
+  });
+
+  // La pizarra repite el número de un sorteo ajeno como el de antes y como el de ahora, con otra lista. Lo de antes no mira la lista.
+  it.each([["llega enseguida", 0], ["llega con ese número ya visto", 8_000]])("otra lista con el número de un sorteo que existe no corre su show, aunque sea también el de antes: %s", async (_, tarda) => {
+    const ajena = cadenaDeLaNoche();
+    ajena.escribe(sellada({ q: NOMBRES.length, l: { ...L, h: "ab".repeat(32) } }));
+    escribe(sellada({ x: "m", m: 1, t: { ...T, q: 1, g: [] } }));
+    abrir({ cadena: (...a) => ajena.leer(...a), leer: async (d) => { if (d.id === L.i) await new Promise((r) => setTimeout(r, tarda)); return leer(d); } });
+    await pasar(30_000);
+    expect(texto()).toContain("no es del sorteo que quedó grabado");
+    expect([h.repasos, ganadores(), document.querySelector("[data-compartir]"), ...fiesta()]).toEqual([[], [], null, ...NADA_QUE_FESTEJAR]);
+  });
+
+  it("si la red no contesta por el de ahora, no corona: manda a mirar la sala, y el show sale cuando contesta", async () => {
+    escribe(sellada({ x: "m", m: 1 }));
+    let contesta = false;
+    abrir({ cadena: async (...a) => (contesta ? cadena.leer(...a) : COLGADA(...a)) });
+    await pasar(12_000);
+    expect([h.repasos, ganadores(), texto().includes("Mirá la pantalla de la sala")]).toEqual([[], [], true]);
+    contesta = true;
+    await pasar(20_000);
+    expect([h.repasos.length, ganadores()]).toEqual([1, [gano]]);
+  });
+
+  it("quien ya estaba con su lista antes de que naciera el número ve el show a la hora de la sala aunque la red no conteste, y manda recién al verlo guardado", async () => {
+    vi.setSystemTime(NACE - 40_000);
+    escribe(sellada({ u: 1 }));
+    let contesta = false;
+    abrir({ cadena: async (...a) => (contesta ? cadena.leer(...a) : COLGADA(...a)) });
+    await hasta(arranqueDelShow(R, true).juego * 1000 + 1_000);
+    expect(h.shows).toHaveLength(1);
+    show(0).jugar?.avisos.alCoronar?.();
+    show(0).fin?.(true);
+    escribe(sellada({ x: "m", m: 1 }));
+    await pasar(6_000);
+    const capa = document.querySelector<HTMLElement>(".juntos") as HTMLElement;
+    expect([ganadores(), capa.hasAttribute("data-sin-saber")]).toEqual([[gano], true]);
+    contesta = true;
+    await pasar(90_000);
+    expect(capa.hasAttribute("data-sin-saber")).toBe(false);
+  });
+
+  it("el que se siguió acá no se vuelve a preguntar cuando la sala pasa al que sigue", async () => {
+    vi.setSystemTime(NACE - 40_000);
+    escribe(sellada());
+    const leidas: string[] = [];
+    abrir({ cadena: async (c, id) => (leidas.push(id), cadena.leer(c, id)) });
+    await pasar(40_000 + 20_000);
+    escribe(sellada({ x: "m", m: 1 }));
+    await pasar(8_000);
+    escribe(conElDeAntes());
+    await pasar(12_000);
+    expect(leidas).toEqual(["7"]);
+    expect(document.querySelector(".jv-mio")?.textContent).toContain("Un termo");
   });
 });
 

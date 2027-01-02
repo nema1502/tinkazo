@@ -269,7 +269,7 @@ const SIN_SELLO = {
     ["share", { channel: "copy" }, null],
     ["share", { channel: "qr_big" }, null],
   ],
-  clipboard: [[`Mirá cómo salió el sorteo sin sello del ${SU_DIA}\n${ENLACE}`]],
+  clipboard: [[`Mirá cómo salió el sorteo sin guardar del ${SU_DIA}\n${ENLACE}`]],
   abrirSorteo: [[{ ...COMPARTE, sinSello: true }, "es", { corto: true }]],
   mostrarResultado: [[ENLACE]],
 };

@@ -7,6 +7,7 @@ import { esLineaDePersona } from "../campana/forma-persona";
 import { ES_CUENTA } from "../equipos/modelo";
 import { isSecretSanta } from "../modos/amigo";
 import { isTurnOrder } from "../modos/turnos";
+import { queEsEsteSorteo } from "../sin-guardar";
 import { abrirElSonido, cerrarElSonido } from "../video-camino";
 import type { SorteoAVer } from "./reproducir-show";
 import { DE_LA_CASA, escenas } from "./repeticion-enlace";
@@ -14,15 +15,17 @@ import { DE_LA_CASA, escenas } from "./repeticion-enlace";
 /**
  * El show de un sorteo comprobado, si su enlace dice con qué juego se vio y se puede volver a ver igual. Si no, null. Con `sinGrabar` vale
  * también recién salido el número: la lista ya está sellada y con él quién ganó no cambia, aunque falte grabarlo.
+ *
+ * Uno sin guardar lleva el aviso puesto, y el de Prueba su rótulo: salen de acá, así ninguna página muestra un show sin ellos.
  */
 export function elShowDe(r: Revision, show: unknown, premio: string, sinGrabar = false): SorteoAVer | null {
   if (!show || !r.firmaOk || !r.firma || !r.semilla || (r.veredicto !== "verde" && r.veredicto !== "libre" && !(sinGrabar && r.veredicto === "pendiente"))) return null;
-  const n = r.nombres.length, k = r.ganadores.length;
+  const n = r.nombres.length, k = r.ganadores.length, es = queEsEsteSorteo(r);
   const plan = escenas(show, k, n);
-  if (!plan.length || isSecretSanta(n, k, premio) || isTurnOrder(n, k, premio) ||
+  if (es === undefined || !plan.length || isSecretSanta(n, k, premio) || isTurnOrder(n, k, premio) ||
       r.nombres.some(x => esLineaDePersona(x) || ES_CUENTA.test(x))) return null;
   // No empezar la primera escena si una posterior pediría sustituir el juego.
-  return plan.every(({ juego, puestos }) => playableGame(juego, n, undefined, puestos) === juego) ? { r, plan, premio } : null;
+  return plan.every(({ juego, puestos }) => playableGame(juego, n, undefined, puestos) === juego) ? { r, plan, premio, ...(es ? { es } : {}) } : null;
 }
 
 /**

@@ -121,11 +121,11 @@ describe("un orden de turnos sin sello no ofrece verificación", () => {
 
   it("lo que se pega en el grupo y el aviso a cada persona no llevan enlace de verificación", async () => {
     await resultado(orden);
-    expect(mensaje()).toMatch(/^Orden de los turnos, sin sello: 1\. /);
+    expect(mensaje()).toMatch(/^Orden de los turnos, sin guardar: 1\. /);
     expect(mensaje()).not.toContain("verificar.html");
     expect(mensaje()).not.toContain("wa.me");
     // Dice de qué sorteo es, como el aviso a quien ganó, y que no tiene sello.
-    expect(aviso(0)).toMatch(/^Te toca el turno 1 de 12 en el sorteo sin sello del \d+ de \p{L}+$/u);
+    expect(aviso(0)).toMatch(/^Te toca el turno 1 de 12 en el sorteo sin guardar del \d+ de \p{L}+$/u);
     expect(aviso(0)).not.toContain("verificar.html");
     expect(($("btn-email") as HTMLAnchorElement).href).not.toContain("verificar.html");
   });
@@ -223,6 +223,29 @@ describe("lo demás sigue ofreciendo su enlace", () => {
     // Y Mis sorteos lo guarda con su enlace de verificación, como siempre.
     await vi.waitFor(() => expect(h.remember).toHaveBeenCalled());
     expect((h.remember.mock.calls[0]?.[0] as { proof: string }).proof).toContain("verificar.html");
+  });
+});
+
+describe("un sorteo hecho sin cuenta, que no dice por qué no quedó guardado", () => {
+  it("se manda como lo que es: la foto y el mensaje dicen sin guardar, sin QR, sin video y sin Comprobar", async () => {
+    await resultado({ names: nombres(12), winners: [3], prize: "Termo" });
+    const { shareProof, hayVideoDeAhora, comprobanteDeAhora } = await import("./draw");
+    expect([$("sin-sello-nota").style.display, $("qr-box").style.display, h.pintarQr.mock.calls.length]).toEqual(["block", "none", 0]);
+    expect([hayVideoDeAhora(), comprobanteDeAhora(), mensaje().includes("sin guardar")]).toEqual([false, "", true]);
+    expect(h.comprobante.mock.calls[0]?.[0]).toMatchObject({ sinSello: true });
+    shareProof();
+    await vi.waitFor(() => expect(h.abrirSorteo).toHaveBeenCalled());
+    expect(h.abrirSorteo.mock.calls[0]?.[0]).toMatchObject({ sinSello: true });
+    // El corto que llega después tampoco trae el QR de vuelta.
+    h.llegaElCorto("", { corto: "https://tinkazo.app/c/prueba" });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(h.pintarQr).not.toHaveBeenCalled();
+  });
+
+  it("el ensayo no es un sorteo: no lleva esa marca", async () => {
+    sessionStorage.setItem("tinkazo.ensayo", "1");
+    await resultado({ names: nombres(12), winners: [3], prize: "Termo" });
+    expect([$("sin-sello-nota").style.display, mensaje().includes("sin guardar")]).toEqual(["none", false]);
   });
 });
 

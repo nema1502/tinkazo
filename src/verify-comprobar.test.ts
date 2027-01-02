@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { revisionGuardada } from "./revision-de-prueba";
 
 /**
  * El botón Quiero comprobarlo de la verificación era un enlace a `#sec-checks`. El cambio de fragmento recargaba la
@@ -57,7 +58,7 @@ describe("el detalle del resultado", () => {
 
     const { renderResult } = await montar();
     const names = ["Ana", "Beto", "Carla"];
-    renderResult({ names, prize: "Un libro" } as never, { ronda: 7, firma: "ab", semilla: "cd", ganadores: [1], nombres: names, ancla: { tipo: "libre" } } as never, "Un libro", {
+    renderResult({ names, prize: "Un libro" } as never, revisionGuardada(names, [1]), "Un libro", {
       fromChain: false,
     });
     expect(document.getElementById("v-proof")?.textContent).toBe("round=7, signature=ab…, randomness=cd…, winners=[1]");

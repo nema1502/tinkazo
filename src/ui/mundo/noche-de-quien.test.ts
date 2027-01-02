@@ -156,7 +156,7 @@ describe("un sorteo retomado desde Mis sorteos es del evento que había al sella
     const p = await cargar();
     await vivo();
     const hist = await import("../history"), { nombreDelEvento } = await import("../../evento-ahora/cual");
-    hist.remember({ organizer: ANA, listHash: HUELLA, count: LISTA.length, numWinners: 1, round: quicknet.round, sealedAt: Math.floor(Date.now() / 1000) - 60, prize: "Bici", names: LISTA, sinSello: true, ...(evento ? { evento } : {}) });
+    hist.remember({ organizer: ANA, listHash: HUELLA, count: LISTA.length, numWinners: 1, round: quicknet.round, sealedAt: Math.floor(Date.now() / 1000) - 60, prize: "Bici", names: LISTA, id: "7", ...(evento ? { evento } : {}) });
     hist.renderHistory(ANA);
     await hasta(() => expect(document.querySelector("[data-retomar-pendiente]")).not.toBeNull());
     document.querySelector<HTMLElement>("[data-retomar-pendiente]")?.click();

@@ -126,7 +126,7 @@ describe("el comprobante", () => {
     // Quien mira los sellos lo avisa al terminar, encuentre otros o no, y si no hacía falta mirarlos, en el acto.
     const comprueba = readFileSync(resolve("src/verify.ts"), "utf8");
     expect(comprueba).toContain('document.body.dataset.sellos = "mirados"');
-    expect(comprueba).toMatch(/if \(atestiguado\) void .*cargarSellos\(proof, sello\)\)\.finally\(mirados\);\s+else mirados\(\);/);
+    expect(comprueba).toMatch(/if \(atestiguado\) \{[^}]*Promise\.allSettled\(\[.*cargarSellos\(proof, sello\).*\]\)\.then\(mirados\);\s+\} else mirados\(\);/);
     expect(comprueba).toContain("if (primeraVez) delete document.body.dataset.sellos;");
   });
 
@@ -214,10 +214,10 @@ describe("el comprobante", () => {
     delete document.body.dataset.sellos;
   });
 
-  it("sin sello, el ganador se ve sin oro y la lista queda en duda", async () => {
+  it("uno que no quedó guardado se ve sin oro, y ni la lista ni quién ganó se dan por comprobados", async () => {
     escribir("partial", [["vCheckList", "ok"], ["vCheckRound", "ok"], ["vCheckSeed", "ok"], ["vCheckWinner", "ok"], ["vCheckWitness", "pending"]], ["Beto Rojas", "Ana Vargas"], "Termo");
     await vi.waitFor(() => expect(escena()).toBe("partial"));
-    expect(pruebas()).toEqual(["pending", "ok", "ok"]);
+    expect([pruebas(), dice("s-p3")]).toEqual([["pending", "ok", "pending"], tx("sP3Mal")]);
     await vi.waitFor(() => expect(document.querySelectorAll("#s-ganadores .s-alza")).toHaveLength(2));
     expect(document.querySelector("#s-ganadores .s-oro")).toBeNull();
     // La lista sí se comprobó: lo que falta es quién la atestigüe, y no parece lo mismo que no haber podido mirar.

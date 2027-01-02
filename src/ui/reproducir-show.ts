@@ -4,6 +4,7 @@ import { cargaOpcional } from "../carga-opcional";
 import type { Logo } from "../logo";
 import type { Revision } from "../protocol/verificacion";
 import { anotarQueVioElShow, claveDelShow } from "../shows-vistos";
+import type { QueEs } from "../sin-guardar";
 import { app, CUENTA_SECONDS, conCuenta, forceMotion, forzarRitmo, hayCadenaEnElShow, motionReduced, setCardSeconds, setLugarDelShow, setNumerosDelShow, setShowGate, setShowJunto, setYaContaron, skipMotion, type Beacon, type Frozen, type Game, type Pace } from "../state";
 import { aLaVista, plazoALaVista } from "../a-la-vista";
 import { getLang } from "../idioma";
@@ -47,6 +48,8 @@ export interface SorteoAVer {
   readonly logo?: Logo | null;
   /** El enlace no dice con qué juego se vio: es uno que se eligió acá, y no se dice que sea una repetición. */
   readonly elegido?: boolean;
+  /** Que no se puede comprobar, que es un ejemplo o que es de prueba: queda escrito al lado de la llama del primer cuadro al último. */
+  readonly es?: QueEs;
   /** Cuánto dura el show de la sala, si el enlace lo dice. */
   readonly ritmo?: Pace;
 }
@@ -168,8 +171,24 @@ function loDeArriba(cerrar: () => void): HTMLElement {
   return caja;
 }
 
-/** Dice que es una repetición, o no dice nada. */
-const rotular = (caja: HTMLElement, repite: boolean): void => void ((caja.querySelector(".st-repeticion") as HTMLElement).textContent = !repite ? "" : getLang() === "es" ? "Repetición" : "Replay");
+const QUE_ES: Readonly<Record<NonNullable<QueEs>, readonly [string, string]>> = {
+  "sin-guardar": ["No se puede comprobar", "Can't be checked"],
+  ejemplo: ["Es un ejemplo", "Just an example"],
+  prueba: ["Sorteo de prueba", "Test draw"],
+};
+/**
+ * Lo que dice al lado de la llama: que es una repetición, qué sorteo es, o nada. Uno que no se puede comprobar o un ejemplo dicen solo eso: ya no
+ * se confunden con un sorteo en vivo. De uno de Prueba van las dos cosas, y donde no entran (`reproducir-show.css`) queda qué sorteo es.
+ */
+function rotular(caja: HTMLElement, repite: boolean, es: QueEs = null): void {
+  const l = getLang() === "es" ? 0 : 1, suyo = es ? QUE_ES[es][l] : "", repeticion = l === 0 ? "Repetición" : "Replay", dice = caja.querySelector(".st-repeticion") as HTMLElement;
+  if (repite && es === "prueba") {
+    const partes = [`${repeticion},`, suyo.toLowerCase()].map((x) => Object.assign(document.createElement("span"), { textContent: x })) as [HTMLElement, HTMLElement];
+    dice.replaceChildren(partes[0], " ", partes[1]);
+  } else dice.textContent = repite && !es ? repeticion : suyo;
+  if (es) caja.dataset.es = es;
+  else delete caja.dataset.es;
+}
 
 /**
  * Si la persona ya cerró la repetición, y el aviso. `ultimo`: es el juego que cierra el show. `vio`: se cerró con quien ganó ahí ya a la vista.
@@ -548,7 +567,8 @@ export async function reproducir(sorteos: readonly SorteoAVer[], sonido: AudioCo
         empezo = dondeVa(primero, hora())?.inicio;
       }
     }
-    rotular(arriba, !enVivo && !sorteos.every((s) => s.elegido));
+    const repite = !enVivo && !sorteos.every((s) => s.elegido);
+    rotular(arriba, repite, primero?.es);
     // Con la sala jugando no se salta: se sabría quién ganó antes que ella.
     aLaPar = funcion !== null && enVivo;
     if (aLaPar) noSeSalta(true);
@@ -570,6 +590,8 @@ export async function reproducir(sorteos: readonly SorteoAVer[], sonido: AudioCo
       if (salida.cerrada) break;
       const { r, plan, premio } = s;
       if (!r.firma || !r.semilla) continue;
+      // Con varios sorteos seguidos, cada uno lleva el suyo.
+      rotular(arriba, repite, s.es);
       const beacon: Beacon = { round: r.ronda, signature: r.firma, randomness: r.semilla }, vistos: number[] = [];
       // Lo que el show lee del sorteo que está puesto. No lleva sello: no se graba, no se comparte y no ofrece nada.
       app.frozen = { names: r.nombres, listHash: "", ts: 0, at: "", prize: premio, round: r.ronda, numWinners: r.ganadores.length } satisfies Frozen;

@@ -3826,7 +3826,7 @@ export interface LoQueSeDeja {
 }
 
 /** El comprobante del resultado a la vista, corto si ya lo hay. Vacío mientras se arma, en duda, o si queda algún premio por ver: nombra a todos. */
-export const comprobanteDeAhora = (): string => (!app.drawn || enDuda() || faltanLugaresPorVer() || esDeAmigo() || sinSelloAhora(app.frozen) ? "" : cortoLink || proofLink);
+export const comprobanteDeAhora = (): string => (!app.drawn || enDuda() || faltanLugaresPorVer() || esDeAmigo() || vaSinGuardar(app.frozen) ? "" : cortoLink || proofLink);
 
 /** Lo que la pantalla del mundo le pide a la del show para volver a mostrar lo que ya salió. Devuelve si quedó en la escena. */
 function volverALaEscena(lugar: number | null): boolean {
@@ -4744,7 +4744,7 @@ export function newDraw(modo: "sinGanadores" | "otraLista" | "ausente" | "rechaz
   seVaAReemplazar(faltaron, { frozen, drawn, lugares: lugaresDeNuevo });
   pantallaDelShow()?.noEstaba(ausentes.length ? { nombres: faltaron, premio: frozen.prize, lugares: lugaresDeNuevo } : null);
   // La pantalla del mundo recuerda qué salió y quién no estaba, por si vuelve (`mundo/noche.ts`). Sin ella nadie escucha.
-  document.dispatchEvent(new CustomEvent<LoQueSeDeja>("tinkazo:se-deja", { detail: { frozen, drawn, faltaron, lugares: lugaresDeNuevo, enlace: sinSelloAhora(frozen) ? "" : cortoLink || proofLink } }));
+  document.dispatchEvent(new CustomEvent<LoQueSeDeja>("tinkazo:se-deja", { detail: { frozen, drawn, faltaron, lugares: lugaresDeNuevo, enlace: vaSinGuardar(frozen) ? "" : cortoLink || proofLink } }));
   const premio = frozen.prize;
   // Cómo se dice quien salió, con la lista sellada y antes de reponer el cuadro: una línea de persona sin nombre dice su lugar
   // en esa lista, y cuando la nota se arma el cuadro ya no la tiene.
@@ -5258,7 +5258,7 @@ async function paintQr(link: string): Promise<void> {
   // En un Amigo secreto no hay QR de comprobar: el comprobante muestra el reparto entero, y un QR en la pantalla de
   // quien organiza lo deja a un escaneo de cualquiera en la sala. Cubre la llamada de `buildProof` y la de `alAcortar`.
   // Sin sello tampoco: no hay nada que comprobar, y el enlace corto que llegaba después lo volvía a poner.
-  if (esDeAmigo() || sinSelloAhora(app.frozen)) {
+  if (esDeAmigo() || vaSinGuardar(app.frozen)) {
     mostrarPieza(box, false);
     return;
   }
@@ -5291,6 +5291,12 @@ async function paintQr(link: string): Promise<void> {
 }
 
 /**
+ * El sorteo de la pantalla no quedó guardado: no tiene su número, haya o no quedado anotado por qué (`sinSello`). Es lo que dice su comprobante a
+ * quien lo abre (`sin-guardar.ts`), así que la foto, el mensaje, el QR y el video dicen lo mismo. La demo, el ensayo y el stand no son sorteos.
+ */
+const vaSinGuardar = (f: typeof app.frozen): boolean => (esDeUnEvento(f) ? sinSelloAhora(f) : !!f && f.raffleId === undefined && (!!f.sinSello || !sinGrabar()));
+
+/**
  * Arma el comprobante y apunta el QR y los avisos a la página de verificación,
  * que es donde el participante puede rehacer el sorteo por su cuenta. Devuelve
  * el enlace, para el QR del resultado en grande.
@@ -5307,9 +5313,9 @@ async function buildProof(names: string[], winners: number[], roundLink: string)
     (await bajarLaTanda()).esconderElComprobante();
     return "";
   }
-  // Se siguió sin sello y el sello no llegó a entrar: el comprobante lo lleva marcado, para que el
+  // Se siguió sin sello y el sello no llegó a entrar, o se sorteó sin cuenta: el comprobante lo lleva marcado, para que el
   // mensaje, la foto, el enlace del evento y la página de verificación lo digan (protocolo §8).
-  const sinSello = !!f.sinSello && f.raffleId === undefined;
+  const sinSello = vaSinGuardar(f);
   // Un orden de turnos o un Amigo secreto sin sello no tienen comprobante: la verificación de un sorteo sin sello no
   // lleva la cantidad de ganadores y mostraría un solo ganador, o la lista entera como si fuera un sorteo común.
   const sinComprobante =
@@ -5481,7 +5487,7 @@ function loQueSeComparte(enlace: string): DatosSorteo | null {
     ...(f.raffleId !== undefined && hayModoOficial ? { red: network.name } : {}),
     ref: refDelSorteo(),
     // Sin sello: que lo diga también lo que se pega en el grupo.
-    ...(f.sinSello && f.raffleId === undefined ? { sinSello: true } : {}),
+    ...(vaSinGuardar(f) ? { sinSello: true } : {}),
     // El logo con el que se selló, no el de ahora (src/logo.ts).
     ...(logo ? { logo } : {}),
     ...(evento ? { evento } : {}),
@@ -5555,7 +5561,7 @@ export function shareProof(enVideo?: unknown): void {
   const d = app.drawn;
   if (!f || !d) return;
   // Un orden de turnos sin sello no tiene comprobante: se comparte sin enlace (`buildProof`).
-  const sinEnlace = ordenSinComprobante(f.names.length, d.winners.length, f.prize, !!f.sinSello && f.raffleId === undefined);
+  const sinEnlace = ordenSinComprobante(f.names.length, d.winners.length, f.prize, vaSinGuardar(f));
   const datos = loQueSeComparte(sinEnlace ? "" : proofLink || roundUrl(d.beacon.round));
   if (!datos) return;
   // El sorteo de una campaña lleva la marca de la empresa: si la sala todavía no contestó, se espera ahí mismo.
@@ -5577,7 +5583,7 @@ export function shareProof(enVideo?: unknown): void {
 function loDelVideo(): Omit<SorteoVisto, "jugado"> | null {
   const { frozen: f, drawn: d } = app;
   // Lo que no se comparte tampoco tiene video: una tanda de un evento de la v3 espera su recibo.
-  if (!f || !d || f.sinSello || enStand() || enDuda() || esDeAmigo() || esDeUnEvento(f)) return null;
+  if (!f || !d || f.sinSello || vaSinGuardar(f) || enStand() || enDuda() || esDeAmigo() || esDeUnEvento(f)) return null;
   const datos = loQueSeComparte("");
   if (!datos?.gente || !hayAQuienFestejar(datos.gente.length, d.winners.length, f.prize)) return null;
   return {
@@ -5615,7 +5621,7 @@ function setNotifyLinks(names: string[], winners: number[], url: string): void {
   }
   if (sinAvisos) return;
   const prize = app.frozen?.prize ?? "";
-  const sinSello = !!app.frozen?.sinSello && app.frozen.raffleId === undefined;
+  const sinSello = vaSinGuardar(app.frozen);
   // Un orden de turnos: los botones de abajo mandan el orden entero, y cada renglón de la lista tiene su «Avisarle» con
   // «Te tocó el turno 3 de 12». Nadie «ganó» nada: las frases de ganar no se usan (src/modos/mensajes.ts).
   const turnos = isTurnOrder(names.length, winners.length, prize);

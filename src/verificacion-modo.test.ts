@@ -8,7 +8,7 @@ import { detalleDeLaRed, rotuloDelModo, rotuloDelVeredicto } from "./verificacio
  * lista oficial, nunca el `net` que trae un enlace armado a mano. Y sin modo Oficial, el rótulo es el de siempre.
  */
 
-const nombres: Record<string, string> = { netTest: "Prueba", netMain: "Oficial" };
+const nombres: Record<string, string> = { netTest: "Prueba", netMain: "Oficial", msgPrueba: "Sorteo de prueba" };
 const t = (k: string): string => nombres[k] ?? k;
 
 const contrato = (red: "testnet" | "mainnet") =>
@@ -57,11 +57,11 @@ describe("rotuloDelModo", () => {
 describe("rotuloDelVeredicto", () => {
   it("un sorteo de Prueba lo dice arriba del titular, en cualquier color, con la marca naranja", () => {
     for (const rotulo of ["Cuadra todo", "La cuenta cierra", "Algo no cuadra"]) {
-      expect(rotuloDelVeredicto(oficial("testnet"), rotulo, true, t)).toEqual({ texto: `Prueba, ${rotulo}`, marca: true });
+      expect(rotuloDelVeredicto(oficial("testnet"), rotulo, true, t)).toEqual({ texto: "Sorteo de prueba", marca: true });
     }
   });
 
-  it("uno Oficial, uno de un contrato ajeno, uno sin sello y el que todavía no se leyó quedan como vienen", () => {
+  it("uno Oficial, uno de un contrato ajeno, uno sin guardar y el que todavía no se leyó quedan como vienen", () => {
     for (const a of [oficial("mainnet"), ajeno, { tipo: "libre" } as Ancla, null]) expect(rotuloDelVeredicto(a, "Cuadra todo", true, t)).toEqual({ texto: "Cuadra todo", marca: false });
   });
 

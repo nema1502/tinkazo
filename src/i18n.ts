@@ -1965,6 +1965,8 @@ export const T: Record<Lang, Dict> = {
     histBuscando: "Buscando tus sorteos…",
     histDraw: "Sorteo",
     histResume: "Sortear ahora",
+    // Una lista que no quedó guardada no se termina: vuelve al cuadro y se sortea de nuevo.
+    histSinGuardar: "Esta lista no se llegó a guardar.", histDeNuevo: "Sortear de nuevo",
     // Quién ganó se descubre en el show (#955): la fila de un sorteo que no se terminó de ver, y volver al que sigue corriendo.
     histVerShow: "Ver el show", histPorVer: "Show por ver", showVolver: "Volver al show", histVerQuien: "Ver quién ganó",
     evFaltaShow: "Falta ver el show de {que}. Después se suma.", histPrimeroEste: "Primero terminá este sorteo. El otro te espera en Mis sorteos.",
@@ -2901,8 +2903,11 @@ export const T: Record<Lang, Dict> = {
     errMandarCorta: "En el correo entra solo una parte. Con Copiar va entero.",
     errAsunto: "Un error en Tinkazo",
     vVerdictPartialKicker: "La cuenta cierra",
-    vVerdictPartial: "El cálculo está bien, pero falta un testigo",
-    vVerdictPartialDetail: "Con esta lista y este número, el ganador es el que dice. Pero este sorteo no quedó registrado en Stellar, así que nadie más que el organizador puede confirmar que esta era la lista original. Anclarlo cuesta unos centavos y cierra ese hueco.",
+    // Un sorteo sin guardar (src/sin-guardar.ts) dice primero que no se puede comprobar. La fecha es la de su número.
+    vVerdictPartial: "Este sorteo no se puede comprobar",
+    vVerdictPartialDetail: "Este enlace dice que es del {f}. No quedó guardado, así que pudo armarlo cualquiera. Un sorteo que se puede comprobar guarda la lista primero.",
+    vSinGuardarNuevo: "Tinkazo guarda la lista antes de cada sorteo, y esta no está guardada. Pedile el enlace de nuevo a quien te lo mandó.",
+    vSinGuardar: "Sin guardar", vVerIgual: "Ver igual", vNoSePuede: "No se puede comprobar",
     vFinish: "Finalizar el sorteo",
     vFinishDone: "¡Listo! Quedó registrado en la cadena.",
     vFinishOrganiza: "Quien organizó este sorteo lo termina desde su Tinkazo, en Mis sorteos.",
@@ -3060,8 +3065,8 @@ export const T: Record<Lang, Dict> = {
     evKickerRevisando: "Revisando", evTituloRevisando: "Revisando los sorteos", evProgreso: "Van {i} de {n}.",
     evKickerOk: "Todo cuadra", evTituloOk: "Los sorteos cuadran",
     evDetalleOk: "Todos cuadran con lo que quedó sellado en Stellar: la lista, el número público y el ganador.",
-    evKickerParcial: "Cuadra, con un pero", evTituloParcial: "Cuadran, pero no todos están guardados en Stellar",
-    evDetalleParcial: "Los que no están guardados en Stellar no tienen testigo en la cadena: rehacerlos prueba que las cuentas cierran, no que la lista sea la que se selló.",
+    evKickerParcial: "Cuadra, con un pero", evTituloParcial: "Hay sorteos que no quedaron guardados",
+    evDetalleParcial: "Esos no se pueden comprobar, porque pudo armarlos cualquiera. Un sorteo que se puede comprobar guarda la lista primero.",
     evKickerMal: "No cuadra", evTituloMal: "Hay sorteos que no cuadran",
     evDetalleMal: "Alguno cambió después de sellarse o se armó mal. Mirá cuál falla en la lista de abajo.",
     evOtraVez: "Comprobar de nuevo",
@@ -3081,7 +3086,7 @@ export const T: Record<Lang, Dict> = {
     evChkLista: "La lista del enlace", evChkFirma: "La prueba de la ronda", evChkGanador: "El ganador, rehecho", evChkOrden: "El orden, rehecho",
     evOk: "Cuadra", evMalo: "No cuadra", evSinRedCorto: "Sin conexión", evListaMal: "La lista llegó deformada",
     evAnclado: "Comparado con lo que quedó sellado en Stellar.",
-    evSinAnclar: "Sin anclar: no hay testigo en la cadena para su lista.",
+    evSinAnclar: "No quedó guardado. No se puede comprobar.",
     evVerificar: "Ver su comprobante",
     evLead: "Tu celular rehace cada sorteo de este enlace y lo compara con lo que quedó sellado en Stellar: la lista, el número público y el ganador.",
     evListT: "Los sorteos",
@@ -3172,11 +3177,11 @@ export const T: Record<Lang, Dict> = {
     msgMira: "Mirá cómo salió {sorteo}", msgMiraEvento: "Mirá cómo salió. {titulo}",
     // Adelante de un orden de turnos de Prueba. Prueba sola se lee como prueba de que ganó: de prueba dice que es un ensayo.
     msgPrueba: "Sorteo de prueba",
-    msgEvSinSello: "sin sello", msgEvAlgunosSin: "{s} sin sello",
+    msgEvSinSello: "sin guardar", msgEvAlgunosSin: "{s} sin guardar",
     // Un evento que junta sorteos de Prueba y de Oficial: el mensaje dice cuántos, y la página lo marca en cada uno.
     msgEvUnoDePrueba: "1 de prueba", msgEvAlgunosDePrueba: "{k} de prueba", evDetalleOkMezcla: "Los que dicen Sorteo de prueba se hicieron para practicar y se borran cada tanto.",
     // Cada mensaje dice siempre de qué sorteo es: de la empresa, o del día.
-    msgDeEmpresa: "de {e}", msgDelDia: "del {f}", msgElSorteo: "el sorteo {de}", msgElSorteoSin: "el sorteo sin sello {de}",
+    msgDeEmpresa: "de {e}", msgDelDia: "del {f}", msgElSorteo: "el sorteo {de}", msgElSorteoSin: "el sorteo sin guardar {de}",
     msgElSorteoPrueba: "el sorteo de prueba {de}",
     msgTell: "{w}, tenés que ver cómo salió {sorteo}", msgTellVarios: "{w}, tienen que ver cómo salió {sorteo}",
     // La foto que manda quien ganó, desde su celular.
@@ -3211,7 +3216,7 @@ export const T: Record<Lang, Dict> = {
     fotoEntreUnoEquipos: "Salió entre {n} equipos", fotoEntreVariosEquipos: "Salieron entre {n} equipos",
     fotoEntreUnoPart: "Salió entre {n} participaciones de {k} personas", fotoEntreVariosPart: "Salieron entre {n} participaciones de {k} personas",
     // De prueba y no Prueba: al lado de Ganó, Prueba sola se lee como la prueba de que ganó.
-    fotoPrueba: "De prueba", fotoSinSello: "Sin sello",
+    fotoPrueba: "De prueba", fotoSinSello: "No se puede comprobar", fotoSinGuardar: "Sin guardar",
     fotoMas: "y {n} más",
     // Lo dice la lista (participants.ts) cuando nombra a las primeras de varias: 1, 2, 3 y 6 más.
     fotoMasNombres: "{n} más",
@@ -3709,8 +3714,8 @@ export const T: Record<Lang, Dict> = {
     redSinSelloIntentando: "Intentando…",
     redSinSelloEntro: "Entró el sello: este sorteo sí se puede comprobar.",
     redSinSelloNoEntro: "El sello no entró a tiempo. Este sorteo queda sin sello: no se puede comprobar.",
-    redSinSelloEtiqueta: "Sin sello: no se puede comprobar.",
-    redSinSelloBoton: "Lista cerrada, sin sello",
+    redSinSelloEtiqueta: "No quedó guardado. No se puede comprobar.",
+    redSinSelloBoton: "Lista cerrada, sin guardar",
     // Bloque pantalla
     vibOn: "Vibración: sí",
     vibOff: "Vibración: no",
@@ -4063,9 +4068,9 @@ export const T: Record<Lang, Dict> = {
     // El mensaje para el grupo y el aviso a cada persona (src/modos/mensajes.ts).
     turnsMsgCab: "Orden de los turnos",
     // Sin sello no hay enlace que muestre el orden: va entero en el mensaje.
-    turnsMsgSin: "Orden de los turnos, sin sello: {orden}",
+    turnsMsgSin: "Orden de los turnos, sin guardar: {orden}",
     turnsTell: "Te toca el turno {k} de {n}",
-    turnsTellSin: "Te toca el turno {k} de {n}, sin sello",
+    turnsTellSin: "Te toca el turno {k} de {n}, sin guardar",
     // Con de qué sorteo es: el sorteo de prueba del 16 de diciembre (src/modos/mensajes.ts).
     turnsTellEn: "Te toca el turno {k} de {n} en {sorteo}",
     // Un orden de turnos sin sello no tiene comprobante: la verificación mostraría un solo turno. No se ofrece enlace.
@@ -4151,7 +4156,7 @@ export const T: Record<Lang, Dict> = {
     // propio, `amigoMsgNombre`; sin él, `amigoMsgCab`.
     amigoMsgCab: "Ya salió el amigo secreto: cada quien recibe su enlace y no se lo muestra a nadie",
     amigoMsgNombre: "Ya salió {nombre}: cada quien recibe su enlace y no se lo muestra a nadie",
-    amigoSinComprobante: "Sin sello: este amigo secreto no se puede comprobar.",
+    amigoSinComprobante: "No quedó guardado: este amigo secreto no se puede comprobar.",
     // La espera en grande de un Amigo secreto (espera.ts, sin QR ni juegos) y el celular con un enlace viejo (espectador.ts).
     espStickerAmigo: "Todavía nadie sabe a quién le toca",
     espAmigoT: "Este amigo secreto no se ve en vivo",
@@ -5578,6 +5583,7 @@ export const T: Record<Lang, Dict> = {
     histBuscando: "Looking for your draws...",
     histDraw: "Draw",
     histResume: "Draw now",
+    histSinGuardar: "This list was never saved.", histDeNuevo: "Draw it again",
     histVerShow: "Watch the show", histPorVer: "Show to watch", showVolver: "Back to the show", histVerQuien: "See who won",
     evFaltaShow: "Still to watch: the show for {que}. Then it joins.", histPrimeroEste: "Finish this draw first. The other one is waiting in My draws.",
     histSeeProof: "See the receipt",
@@ -6489,8 +6495,10 @@ export const T: Record<Lang, Dict> = {
     errMandarCorta: "Only part of it fits in the email. Copy takes all of it.",
     errAsunto: "An error in Tinkazo",
     vVerdictPartialKicker: "The math adds up",
-    vVerdictPartial: "The math is right, but there's no witness",
-    vVerdictPartialDetail: "With this list and this number, the winner is the one shown. But this draw was not recorded on Stellar, so nobody other than the organizer can confirm this was the original list. Anchoring it costs a few cents and closes that gap.",
+    vVerdictPartial: "This draw can't be checked",
+    vVerdictPartialDetail: "This link says it is from {f}. It was not saved, so anyone could have made it. A draw that can be checked saves its list first.",
+    vSinGuardarNuevo: "Tinkazo saves the list before every draw, and this one isn't saved. Ask whoever sent it for the link again.",
+    vSinGuardar: "Not saved", vVerIgual: "Watch anyway", vNoSePuede: "Can't be checked",
     vFinish: "Finish the draw",
     vFinishDone: "Done! It is recorded on chain.",
     vFinishOrganiza: "Whoever organized this draw finishes it from their Tinkazo, in My draws.",
@@ -6646,8 +6654,8 @@ export const T: Record<Lang, Dict> = {
     evKickerRevisando: "Checking", evTituloRevisando: "Checking the draws", evProgreso: "{i} of {n} done.",
     evKickerOk: "It all adds up", evTituloOk: "The draws add up",
     evDetalleOk: "All of them match what was sealed on Stellar: the list, the public number and the winner.",
-    evKickerParcial: "Adds up, with a caveat", evTituloParcial: "They add up, but not all are anchored",
-    evDetalleParcial: "The ones that aren't anchored have no witness on the chain: redoing them proves the numbers add up, not that the list is the one that was sealed.",
+    evKickerParcial: "Adds up, with a caveat", evTituloParcial: "Some draws were not saved",
+    evDetalleParcial: "Those can't be checked, because anyone could have made them. A draw that can be checked saves its list first.",
     evKickerMal: "Doesn't add up", evTituloMal: "Some draws don't add up",
     evDetalleMal: "One of them changed after it was sealed or was built wrong. See which one fails in the list below.",
     evOtraVez: "Check again",
@@ -6666,7 +6674,7 @@ export const T: Record<Lang, Dict> = {
     evChkLista: "The list in the link", evChkFirma: "The round's proof", evChkGanador: "The winner, redone", evChkOrden: "The order, redone",
     evOk: "Adds up", evMalo: "Doesn't add up", evSinRedCorto: "No connection", evListaMal: "The list arrived damaged",
     evAnclado: "Checked against what was sealed on Stellar.",
-    evSinAnclar: "Not anchored: there's no witness on the chain for its list.",
+    evSinAnclar: "Not saved. It can't be checked.",
     evVerificar: "See its receipt",
     evLead: "Your phone redoes each draw in this link and checks it against what was sealed on Stellar: the list, the public number and the winner.",
     evListT: "The draws",
@@ -6751,11 +6759,11 @@ export const T: Record<Lang, Dict> = {
     // They invite people to watch and never say who won: the show does.
     msgMira: "See how {sorteo} turned out", msgMiraEvento: "See how it turned out. {titulo}",
     msgPrueba: "Test draw",
-    msgEvSinSello: "unsealed", msgEvAlgunosSin: "{s} unsealed",
+    msgEvSinSello: "unsaved", msgEvAlgunosSin: "{s} unsaved",
     // An event with both Test and Official draws: the message says how many, and the page marks each one.
     msgEvUnoDePrueba: "1 of them a test", msgEvAlgunosDePrueba: "{k} of them tests", evDetalleOkMezcla: "The ones marked Test draw were made for practice and get wiped from time to time.",
     // Every message says which draw it was: the company's, or the date's.
-    msgDeEmpresa: "{e}", msgDelDia: "{f}", msgElSorteo: "the {de} draw", msgElSorteoSin: "the unsealed {de} draw",
+    msgDeEmpresa: "{e}", msgDelDia: "{f}", msgElSorteo: "the {de} draw", msgElSorteoSin: "the unsaved {de} draw",
     msgElSorteoPrueba: "the {de} test draw",
     msgTell: "{w}, you have to see how {sorteo} turned out", msgTellVarios: "{w}, you have to see how {sorteo} turned out",
     msgMiFoto: "My photo from {sorteo}",
@@ -6787,7 +6795,7 @@ export const T: Record<Lang, Dict> = {
     fotoEntreUno: "Drawn from {n} people", fotoEntreVarios: "Drawn from {n} people",
     fotoEntreUnoEquipos: "Drawn from {n} teams", fotoEntreVariosEquipos: "Drawn from {n} teams",
     fotoEntreUnoPart: "Drawn from {n} entries from {k} people", fotoEntreVariosPart: "Drawn from {n} entries from {k} people",
-    fotoPrueba: "Test", fotoSinSello: "No seal",
+    fotoPrueba: "Test", fotoSinSello: "Can't be checked", fotoSinGuardar: "Not saved",
     fotoMas: "and {n} more",
     // The list says it (participants.ts) when it names the first few: 1, 2, 3 and 6 more.
     fotoMasNombres: "{n} more",
@@ -7275,8 +7283,8 @@ export const T: Record<Lang, Dict> = {
     redSinSelloIntentando: "Trying…",
     redSinSelloEntro: "The seal went through: this draw can be checked.",
     redSinSelloNoEntro: "The seal didn't go through in time. This draw stays without a seal: it can't be checked.",
-    redSinSelloEtiqueta: "No seal: it can't be checked.",
-    redSinSelloBoton: "List closed, no seal",
+    redSinSelloEtiqueta: "Not saved. It can't be checked.",
+    redSinSelloBoton: "List closed, not saved",
     // Bloque pantalla
     vibOn: "Vibration: on",
     vibOff: "Vibration: off",
@@ -7619,9 +7627,9 @@ export const T: Record<Lang, Dict> = {
     // The message for the group and the notice to each person (src/modos/mensajes.ts).
     turnsMsgCab: "Turn order",
     // Without a seal there is no link to show the order: the message carries it whole.
-    turnsMsgSin: "Turn order, unsealed draw: {orden}",
+    turnsMsgSin: "Turn order, unsaved draw: {orden}",
     turnsTell: "Your turn is {k} of {n}",
-    turnsTellSin: "Your turn is {k} of {n}, unsealed draw",
+    turnsTellSin: "Your turn is {k} of {n}, unsaved draw",
     turnsTellEn: "Your turn is {k} of {n} in {sorteo}",
     // A turn order with no seal has no proof: the check would show a single turn. No link is offered.
     turnsSinComprobante: "This order was not sealed before the draw, so it can't be checked.",
@@ -7699,7 +7707,7 @@ export const T: Record<Lang, Dict> = {
     // With a custom name, `amigoMsgNombre`; without one, `amigoMsgCab`.
     amigoMsgCab: "The Secret Santa is drawn: everyone gets their own link and keeps it secret",
     amigoMsgNombre: "{nombre} is drawn: everyone gets their own link and keeps it secret",
-    amigoSinComprobante: "No seal: this Secret Santa can't be checked.",
+    amigoSinComprobante: "Not saved: this Secret Santa can't be checked.",
     // The big wait of a Secret Santa (espera.ts, no QR or games) and the phone with an old link (espectador.ts).
     espStickerAmigo: "Nobody knows who gets whom yet",
     espAmigoT: "This Secret Santa isn't shown live",

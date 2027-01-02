@@ -857,8 +857,8 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
         linea(t("cortinaGraba"));
         // La cadena, recién cuando acepta el sorteo grabado (en el reloj del teléfono, con su desfase).
         const mirarDesde = (horaDeMirarLaCadena(datos.r) - desfase) * 1000;
-        // Termina cuando lo ve grabado o, pasado el tope de la regla, sin verlo: en los dos casos se juega.
-        const visto = await esperarElGrabado(espera, { randomness: beacon.randomness, winners }, {
+        // Termina cuando lo ve grabado. Si la cadena no contesta lo dice y sigue mirando: sin verla no se corona a nadie.
+        await esperarElGrabado(espera, { randomness: beacon.randomness, winners }, {
           ...(op.leer ? { leer: op.leer } : {}),
           ...(op.azar ? { azar: op.azar } : {}),
           noAntesDe: mirarDesde,
@@ -866,10 +866,13 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
           alTardar: () => {
             if (este === intento && fase === "grabando") linea(t("espTarda"));
           },
+          alNoContestar: () => {
+            if (este === intento && fase === "grabando") linea(t("espSinConfirmar"));
+          },
         });
-        // Visto grabado, todavía un momento. Si la sala lo lanzó tarde, además lo que ella tarda en leer su tarjeta
+        // Todavía un momento. Si la sala lo lanzó tarde, además lo que ella tarda en leer su tarjeta
         // después de lanzar y una parte del show: la del celular ya está leída (`esperaTrasLoGrabadoMs`).
-        if (visto === "grabado") await new Promise((r) => window.setTimeout(r, esperaTrasLoGrabadoMs(Date.now() - mirarDesde, paceSeconds(datos.p))));
+        await new Promise((r) => window.setTimeout(r, esperaTrasLoGrabadoMs(Date.now() - mirarDesde, paceSeconds(datos.p))));
         llego();
       }
       if (este !== intento) return;

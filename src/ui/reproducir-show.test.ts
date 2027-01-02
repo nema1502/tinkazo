@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
 import { beforeEach, expect, it, vi } from "vitest";
 import type { Revision } from "../protocol/verificacion";
 import { app, lugarDelShow } from "../state";
@@ -65,6 +66,21 @@ it("repite por premio con la semilla comprobada, las medallas de la rueda y las 
   expect(motor.empieza.mock.calls.every(([s]) => s.sinResultado === true && s.nombres === nombres)).toBe(true);
   expect(motor.termina).toHaveBeenCalledTimes(3);
   expect(motor.viene).toHaveBeenCalledWith(nombres);
+});
+
+it("dice qué sorteo es al lado de la llama, de punta a punta. Uno de Prueba dice además que es una repetición, donde entran las dos cosas", async () => {
+  const dice: unknown[] = [];
+  motor.pixi.mockImplementation((_g, _n, _w, _b, fin) => {
+    dice.push([document.querySelector<HTMLElement>(".rep-arriba")?.dataset.es, document.querySelector(".rep-arriba .st-repeticion")?.textContent]);
+    fin();
+    return true;
+  });
+  const de = (es?: "prueba" | "ejemplo" | "sin-guardar") => ({ ...sorteo, plan: [{ juego: "race" as const, puestos: [0, 1, 2] }], ...(es ? { es } : {}) });
+  // En un evento se ven uno tras otro, y cada uno lleva el suyo.
+  await reproducir([de("prueba"), de(), de("sin-guardar"), de("ejemplo")]);
+  expect(dice).toEqual([["prueba", "Repetición, sorteo de prueba"], [undefined, "Repetición"], ["sin-guardar", "No se puede comprobar"], ["ejemplo", "Es un ejemplo"]]);
+  // En un celular angosto o acostado queda qué sorteo es: con las dos cosas el rótulo tocaba el botón del sonido.
+  expect(readFileSync("src/ui/reproducir-show.css", "utf8")).toMatch(/@media \(max-width: 374px\), \(max-height: 520px\) \{[^@]*\.st-repeticion > span:first-child \{ display: none; \}/);
 });
 
 it("es el estadio de la herramienta y, al cerrar, la página queda como estaba", async () => {

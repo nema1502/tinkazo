@@ -18,22 +18,28 @@ export const deLosDosModos = (sorteos: readonly { net?: string | undefined }[]):
 /** Cuántos sorteos son de Prueba. */
 export const cuantosDePrueba = (sorteos: readonly { net?: string | undefined }[]): number => sorteos.filter((s) => s.net === "testnet").length;
 
+/**
+ * El rótulo de arriba de un evento de Prueba: Sorteo de prueba, o 3 sorteos de prueba. Si junta los dos modos, el nombre del modo adelante del
+ * rótulo de siempre, y cuál es de prueba lo dice cada tarjeta.
+ */
+export const rotuloDePrueba = (sorteos: readonly { net?: string | undefined }[], kicker: string, t: (clave: string) => string): string =>
+  deLosDosModos(sorteos) ? `${t("netTest")}, ${kicker}` : sorteos.length === 1 ? t("msgPrueba") : t("evNSorteosPrueba").replace("{n}", String(sorteos.length));
+
 export type EstadoDelVeredicto = "ok" | "partial" | "bad" | "working";
 
 /**
- * El rótulo y el detalle del veredicto del evento con el modo de sus sorteos. Si es de Prueba, el rótulo empieza con
- * el nombre del modo (y la página le pone la marca naranja de siempre) y, en amarillo, el
- * detalle suma que esos sorteos se borran, porque ahí no aparecía en ningún lado. En verde ya lo dice su texto. En rojo no va: la frase
- * dice que en Prueba sale igual de justo, y al lado de que algo no cuadra es mentira. Si no es de Prueba, queda como vino.
+ * El rótulo y el detalle del veredicto del evento con el modo de sus sorteos. Si es de Prueba, el rótulo lo dice (`prueba`, de
+ * `rotuloDePrueba`, y la página le pone la marca de siempre) y, en amarillo, el detalle suma que ahí se sortea gratis las veces que uno
+ * quiera. En verde ya lo dice su texto. En rojo no va: ahí se habla de lo que no cuadra. Vacío, no es de Prueba y queda como vino.
  */
 export function veredictoConModo(
-  o: { estado: EstadoDelVeredicto; kicker: string; detalle: string; prueba: boolean },
+  o: { estado: EstadoDelVeredicto; kicker: string; detalle: string; prueba: string },
   t: (clave: string) => string,
 ): { kicker: string; detalle: string; marca: boolean } {
   if (!o.prueba) return { kicker: o.kicker, detalle: o.detalle, marca: false };
   return {
-    kicker: `${t("netTest")}, ${o.kicker}`,
-    detalle: o.estado === "partial" ? `${o.detalle} ${t("netTestHint")}` : o.detalle,
+    kicker: o.prueba,
+    detalle: o.estado === "partial" ? `${o.detalle} ${t("pruebaGratis")}`.trim() : o.detalle,
     marca: true,
   };
 }

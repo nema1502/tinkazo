@@ -34,7 +34,17 @@ const bytes = (hex: string): Uint8Array => Uint8Array.from(hex.match(/../g) ?? [
 const quienes = (names: string[], k = 1): string[] => select(bytes(randomness), listHash(names), names.length, k).map((i) => names[i] as string);
 /** Dos sorteos de la misma gente: en el segundo ya no está quien ganó el primero. */
 const [PRIMERA] = quienes(V.list) as [string], OTRA = V.list.filter((n) => n !== PRIMERA), [SEGUNDA] = quienes(OTRA) as [string];
-const sorteo = (names: string[], prize: string, mas: object = {}) => ({ v: 1, names, round, signature, prize, ganadores: quienes(names), ...mas });
+/** Lo que guarda el contrato de Oficial: todos salieron de la herramienta, con su número. De uno sin guardar no hay show (`sin-guardar-pagina.test.ts`). */
+const [OFICIAL] = contratosOficiales("mainnet") as [ReturnType<typeof contratosOficiales>[number]], guardados = new Map<string, { sello: object; resultado: object | null }>();
+const sorteo = (names: string[], prize: string, mas: { ganadores?: string[]; [otro: string]: unknown } = {}) => {
+  const id = String(guardados.size + 1), huella = listHash(names), numWinners = mas.ganadores?.length ?? 1, winners = select(bytes(randomness), huella, names.length, numWinners), sealedAt = roundTime(round) - 600 + guardados.size;
+  const sello = { id, organizer: `G${"B".repeat(55)}`, listHash: Buffer.from(huella).toString("hex"), count: names.length, numWinners, round, sealedAt, meta: prize, prize, drawn: true, contract: OFICIAL.contractId, winners };
+  const registro = { wasm: OFICIAL.wasmSha256, siguiente: 1000, sello, resultado: { raffleId: id, round, signature, randomness, winners, drawnAt: roundTime(round) } };
+  guardados.set(id, registro);
+  return { v: 1, names, round, signature, prize, ganadores: quienes(names), net: "mainnet", contract: OFICIAL.contractId, id, sealedAt, ...mas };
+};
+/** Esa noche se hicieron los del enlace y ninguno más. */
+let esaNoche: object[] = [];
 const DOS = [sorteo(V.list, "Una bici", { show: "1:race.0" }), sorteo(OTRA, "Un termo", { show: "1:trompo.0" })];
 
 /** Todo lo que se puede ver, leer, oír o imprimir. Los textos del armado no cuentan, ni la dirección de un comprobante, que lleva la lista entera. */
@@ -48,6 +58,8 @@ function loDice(): string {
 const seSabe = new Set<string>(), antes: string[] = [];
 let mira: MutationObserver;
 const lienzo = () => document.getElementById("race-canvas") as HTMLElement;
+/** Lo del show se pide dos veces: una mientras se comprueba, para adelantar, y otra al arrancar. */
+const AL_ARRANCAR = 2;
 /** El juego anuncia a quien ganó, como los de verdad. */
 function coronar(gano: string): void {
   seSabe.add(gano);
@@ -75,8 +87,8 @@ beforeEach(async () => {
   vi.resetModules();
   vi.doUnmock("./ui/reproducir-show");
   vi.doUnmock("./ui/ofrecer-repeticion");
-  vi.doUnmock("./stellar/registro");
-  vi.doUnmock("./stellar/seals");
+  vi.doMock("./stellar/registro", () => ({ leerRegistros: async () => guardados }));
+  vi.doMock("./stellar/seals", async (de) => ({ ...(await de<object>()), escanearContrato: async (c: string) => ({ todos: c === OFICIAL.contractId ? esaNoche : [], truncated: false, leerGanadores: async () => undefined }) }));
   localStorage.clear();
   sessionStorage.clear();
   localStorage.setItem("tinkazo.lang", "es");
@@ -109,6 +121,7 @@ afterEach(async () => {
 });
 
 async function abrir(sorteos: object[] = DOS, consulta = "?lang=es"): Promise<void> {
+  esaNoche = [...new Set(sorteos.map((s) => guardados.get((s as { id: string }).id)?.sello))].filter((x) => x !== undefined);
   const hash = await encodeEvento("Fiesta de fin de año", sorteos as Parameters<typeof encodeEvento>[1]);
   history.replaceState(null, "", `/evento.html${consulta}#${hash.replace(/^#/, "")}`);
   const pagina = new DOMParser().parseFromString(paginaNueva("evento.html", readFileSync("evento.html", "utf8"), {}, { ...T.es, ...TEXTOS_SITIO.es }) ?? "", "text/html");
@@ -142,7 +155,7 @@ const enMarcha = (veces = 1) => vi.waitFor(() => expect(motor.pixi).toHaveBeenCa
 const equis = () => (document.querySelector(".rep-x") as HTMLElement).click();
 const tarjetas = () => [...document.querySelectorAll<HTMLElement>(".ev-sorteo")];
 const gano = (i: number) => tarjetas()[i]?.querySelector(".ev-gana b")?.textContent ?? null;
-const comprobados = (n = 2) => vi.waitFor(() => expect([document.getElementById("ev-veredicto")?.className, tarjetas().length]).toEqual(["verdict partial", n]), espera);
+const comprobados = (n = 2) => vi.waitFor(() => expect([/^verdict (ok|partial)$/.test(document.getElementById("ev-veredicto")?.className ?? ""), tarjetas().length]).toEqual([true, n]), espera);
 const tecla = () => document.getElementById("ev-seguir") as HTMLButtonElement;
 const dicho = (b: Element | null | undefined) => b?.textContent?.trim() ?? null;
 const boton = (i: number) => tarjetas()[i]?.querySelector<HTMLButtonElement>(":scope > .row button") ?? null;
@@ -312,10 +325,10 @@ describe("quién ganó cada sorteo de un evento se descubre en su show", () => {
   });
 
   it("uno que no se abrió se puede pedir de nuevo, y si llega queda como cualquier otro", async () => {
-    motor.hoja.mockRejectedValueOnce(new Error("sin red")).mockRejectedValueOnce(new Error("sin red"));
+    for (let van = 0; van <= AL_ARRANCAR; van++) motor.hoja.mockRejectedValueOnce(new Error("sin red"));
     await abrir();
     await comprobados();
-    await vi.waitFor(() => expect([motor.hoja.mock.calls.length, boton(0)?.hasAttribute("aria-busy")]).toEqual([1, false]), espera);
+    await vi.waitFor(() => expect([motor.hoja.mock.calls.length, boton(0)?.hasAttribute("aria-busy")]).toEqual([AL_ARRANCAR, false]), espera);
     boton(0)?.click();
     await vi.waitFor(() => expect(decirlo(0)).not.toBeNull(), espera);
     tecla().click();
@@ -439,11 +452,11 @@ describe("quién ganó cada sorteo de un evento se descubre en su show", () => {
   it("con el show en chico, el juego del premio que sigue no lleva la página a la pantalla completa", async () => {
     const { ahora, pide, sacar } = pantallaCompleta(), ganan = quienes(V.list, 2);
     ganan.forEach((n) => seSabe.add(n));
-    motor.hoja.mockRejectedValueOnce(new Error("sin red"));
+    for (let van = 0; van < AL_ARRANCAR; van++) motor.hoja.mockRejectedValueOnce(new Error("sin red"));
     try {
       await abrir([sorteo(V.list, "Dos premios", { ganadores: ganan, show: "1:race.1:trompo.0" })]);
       await comprobados(1);
-      await vi.waitFor(() => expect([dicho(boton(0)), motor.hoja.mock.calls.length, document.body.dataset.evShow]).toEqual(["Ver el show", 1, undefined]), espera);
+      await vi.waitFor(() => expect([dicho(boton(0)), motor.hoja.mock.calls.length, document.body.dataset.evShow]).toEqual(["Ver el show", AL_ARRANCAR, undefined]), espera);
       boton(0)?.click();
       await enMarcha();
       expect(pide).toHaveBeenCalled();
@@ -486,7 +499,7 @@ describe("quién ganó cada sorteo de un evento se descubre en su show", () => {
     await abrir();
     await comprobados();
     // El show ya abrió el suyo, fuera de todo toque, y espera lo que le falta bajar.
-    await vi.waitFor(() => expect([motor.hoja.mock.calls.length, abiertos.length]).toEqual([1, 1]), espera);
+    await vi.waitFor(() => expect([motor.hoja.mock.calls.length, abiertos.length]).toEqual([AL_ARRANCAR, 1]), espera);
     tecla().click();
     expect(abiertos).toHaveLength(2);
     const { usarElDelToque } = await import("./sound");
@@ -609,10 +622,10 @@ describe("quién ganó cada sorteo de un evento se descubre en su show", () => {
 
   it("tocar mientras el que arranca solo se prepara no se pierde: es uno pedido, y abre sin otro toque", async () => {
     let falla = (_: Error): void => undefined;
-    motor.hoja.mockImplementationOnce(() => new Promise<void>((_, mal) => (falla = mal)));
+    motor.hoja.mockResolvedValueOnce(undefined).mockImplementationOnce(() => new Promise<void>((_, mal) => (falla = mal)));
     await abrir();
     await comprobados();
-    await vi.waitFor(() => expect(motor.hoja).toHaveBeenCalledTimes(1), espera);
+    await vi.waitFor(() => expect(motor.hoja).toHaveBeenCalledTimes(AL_ARRANCAR), espera);
     expect(dicho(tecla())).toBe("Preparando el show");
     tecla().click();
     falla(new Error("se cortó"));
@@ -692,8 +705,10 @@ describe("quién ganó cada sorteo de un evento se descubre en su show", () => {
 
   it("mientras un sorteo se comprueba no ofrece el comprobante, y si la red no dejó, sí: es lo único que queda para saber quién ganó", async () => {
     let suelta = (): void => undefined;
-    const espere = new Promise<void>((ya) => (suelta = ya)), sinFirma: Partial<ReturnType<typeof sorteo>> = { ...DOS[1] };
+    // Cerrado y todavía sin grabar: el número que falta no lo trae ni el enlace ni el contrato.
+    const espere = new Promise<void>((ya) => (suelta = ya)), cerrado = sorteo(OTRA, "Un termo", { show: "1:trompo.0" }), sinFirma: Partial<typeof cerrado> = { ...cerrado }, suyo = guardados.get(cerrado.id)!;
     delete sinFirma.signature;
+    guardados.set(cerrado.id, { ...suyo, sello: { ...suyo.sello, drawn: false }, resultado: null });
     vi.stubGlobal("fetch", vi.fn(async () => (await espere, new Response("{}", { status: 404 }))));
     apuro = 20;
     motor.hoja.mockRejectedValue(new Error("sin red"));
@@ -833,12 +848,12 @@ describe("quién ganó cada sorteo de un evento se descubre en su show", () => {
     const [contrato] = contratosOficiales("testnet") as [ReturnType<typeof contratosOficiales>[number]], organizer = `G${"A".repeat(55)}`;
     const sellos = listas.map((names, i) => ({ id: String(i + 1), organizer, listHash: Buffer.from(listHash(names)).toString("hex"), count: names.length, numWinners: 1, round, sealedAt: roundTime(round) - 600 + i, meta: "Una bici", prize: "Una bici", drawn: true, contract: contrato.contractId, winners: select(bytes(randomness), listHash(names), names.length, 1) }));
     const registros = new Map(sellos.map((sello) => [sello.id, { wasm: contrato.wasmSha256, siguiente: 50, sello, resultado: { raffleId: sello.id, round, signature, randomness, winners: sello.winners, drawnAt: roundTime(round) } }]));
-    const escanearContrato = vi.fn(async () => ({ todos: await lee(sellos), truncated: false, leerGanadores: async () => undefined }));
+    const escanearContrato = vi.fn(async (de: string) => ({ todos: de === contrato.contractId ? await lee(sellos) : [], truncated: false, leerGanadores: async () => undefined }));
     vi.doMock("./stellar/registro", () => ({ leerRegistros: async () => registros }));
     vi.doMock("./stellar/seals", async (de) => ({ ...(await de<object>()), escanearContrato }));
     return { escanearContrato, enlace: listas.map((names, i) => sorteo(names, "Una bici", { show: "1:race.0", net: "testnet", contract: contrato.contractId, id: String(i + 1), sealedAt: sellos[i]?.sealedAt })) };
   };
-  const aviso = () => document.querySelector<HTMLElement>(".ev-sorteo > .ev-antes");
+  const aviso = () => document.querySelector<HTMLElement>(".ev-sorteo > .ev-antes"), leidos = (f: { mock: { calls: string[][] } }) => f.mock.calls.map(([c]) => c);
 
   it("si con esa lista hay otro sorteo, su tarjeta lo dice antes del show, con tiempo de leerlo, y con el show andando ya no está", async () => {
     const { enlace, escanearContrato } = sellados([OTRA, TRES], async (suyos) => [...suyos, { ...suyos[0], id: "9" }]), alArrancar: unknown[] = [], juega = motor.pixi.getMockImplementation();
@@ -858,8 +873,8 @@ describe("quién ganó cada sorteo de un evento se descubre en su show", () => {
     await vi.waitFor(() => expect(dicho(aviso())).toBe(T.en.evSelloOtraVez?.toString().replace("{id}", "9")), espera);
     await enMarcha();
     expect([alArrancar, document.querySelectorAll(".ev-antes").length]).toEqual([[null], 0]);
-    // El contrato se lee una sola vez para toda la página.
-    expect(escanearContrato).toHaveBeenCalledOnce();
+    // Cada contrato se lee una sola vez para toda la página, también el de la otra red.
+    expect(leidos(escanearContrato)).toEqual([...new Set(leidos(escanearContrato))]);
     expect(antes).toEqual([]);
   });
 
@@ -870,7 +885,7 @@ describe("quién ganó cada sorteo de un evento se descubre en su show", () => {
     ojo.observe(document.body, { subtree: true, childList: true });
     await enMarcha();
     ojo.disconnect();
-    expect([escanearContrato.mock.calls.length, vistos]).toEqual([1, []]);
+    expect([leidos(escanearContrato).length, vistos]).toEqual([new Set(leidos(escanearContrato)).size, []]);
   });
 
   it("si eso no contesta a tiempo el show no espera, y cuando contesta ya no aparece nada", async () => {

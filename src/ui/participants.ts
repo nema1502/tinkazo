@@ -1521,6 +1521,15 @@ function sinLosQueSacaron(cuadro: string, seleccion: string): string {
     .join("\n");
 }
 
+/** Pone en el cuadro la lista de un sorteo que no se llegó a guardar (Sortear de nuevo, en Mis sorteos). Si había otra escrita, queda a la vista Recuperar la lista anterior. */
+export function volverALaLista(text: string): void {
+  const antes = $<HTMLTextAreaElement>("ta").value;
+  setList(text);
+  if (listaCerrada() || !antes.trim() || antes === text) return;
+  pisada = antes;
+  $("btn-recuperar").style.display = "";
+}
+
 /** Vuelve a la lista que pisó un archivo. Devuelve si había una: si no, el botón es el de la lista del sorteo anterior (`draw.ts`). */
 export function recuperarLaPisada(): boolean {
   if (pisada === null || listaCerrada()) return false;

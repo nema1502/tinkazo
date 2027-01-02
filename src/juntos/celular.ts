@@ -27,7 +27,8 @@ import type { ParaComprobar } from "../campana/comprobar-panel";
 import type { ShowALaPar } from "../ui/draw";
 import { fijarVersionDelEnlace, precargarEsperaViva, puntosDeEspera } from "../ui/espera-viva/index";
 import { avisarEnlaceRoto, compartirElSorteo, enlaceDelComprobante, nombresDeGanadores, traerBeacon } from "../ui/espectador";
-import { EsAmigoSecreto, NoCoincide, mirarUnaVez, type Leer } from "../ui/espectador-cadena";
+import { EsAmigoSecreto, NoCoincide, NoEsta, buscarGuardado, revisarElDeAntes, revisarSello, type Leer, type SorteoDelEnlace } from "../ui/espectador-cadena";
+import type { Registro, Sello } from "../protocol/verificacion";
 import type { DatosEspectador } from "../ui/espectador-enlace";
 import { conTarjeta, segundosDelJuego } from "../ui/espectador-regla";
 import { loQueSeLleva, mirarElDeOtro, premioDeLugarEn } from "../ui/lugares-de-meta";
@@ -76,8 +77,12 @@ export { dondeDelFragmento } from "./pizarra";
  * - **No manda nada.** Ni quién es, ni que está mirando, ni nada que la sala tenga que esperar.
  *
  * El número lo trae él mismo y comprueba su firma. El que viene en la pizarra es para cuando no lo puede traer, y se comprueba
- * igual. Quién ganó lo calcula con el protocolo. Que el sorteo sea el que quedó sellado lo mira una vez en la cadena. De uno que ya pasó y
- * no siguió dice lo que dice la sala: para comprobarlo está su comprobante.
+ * igual. Quién ganó lo calcula con el protocolo.
+ *
+ * Que el sorteo esté guardado, y sea ese, lo mira en la cadena (`buscarEste` y `quedoGuardado`). Quien tenía la lista antes de que naciera el
+ * número ve su show sin esperar eso. Lo que la sala ya mostró, el sorteo de antes y Compartir salen recién con el sorteo visto en la cadena. Si
+ * la red contesta un buen rato que no está, se dice, sin cortar un show que ya corre. Mientras tanto, o si no contesta, se manda a mirar la
+ * pantalla de la sala. Del sorteo de antes, quién ganó lo dice la sala: acá se comprueba que ese sorteo existe (`revisarElDeAntes`).
  */
 
 /** Para las pruebas: las lecturas, el azar, el reloj y la cadena sin red. */
@@ -220,6 +225,8 @@ type Numero = { beacon: Beacon; winners: number[] };
 interface Sorteo {
   clave: string;
   round: number;
+  /** Desde cuándo está acá la lista con la que se sortea (reloj monótono). */
+  desde: number;
   lista: Lista;
   huella: string;
   /** Lo mismo que dice el enlace de un sorteo suelto: con eso se arma el comprobante y se comparte. */
@@ -260,6 +267,8 @@ interface Sorteo {
   marcado?: boolean;
   /** La sala lo soltó o se cortó con él a medias: si lo retoma, el juego sale con su aviso y no por las suyas. */
   seCorto: boolean;
+  /** Se vio guardado, y lo sellado es lo que se sigue acá, con su lista (`compararEste`). */
+  visto: boolean;
   /** Lo sellado no es lo que dice la pizarra. */
   noCoincide: boolean;
 }
@@ -532,7 +541,110 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
   const elDeAntes = (): Salio | null => {
     const d = pizarra?.t;
     // Sin el número de ese sorteo acá no se puede decir quién ganó, y la sala lo dice.
-    return d && (cualEs(d) !== sorteo?.clave || !sorteo.resultado) && !noCoinciden.has(cualEs(d)) ? d : null;
+    return d && (cualEs(d) !== sorteo?.clave || !sorteo.resultado) && quedoGuardado(d) ? d : null;
+  };
+
+  /** Lo que se vio guardado de cada sorteo, y quiénes ganaron, si ya se sabe. Que sea el que se sigue acá se compara aparte (`Sorteo.visto`). */
+  const guardados = new Map<string, { sello: Sello; ganadores: readonly number[] | null }>();
+  /** Por los que se está preguntando, con lo que hace salir ya a la pregunta que esperaba su turno. */
+  const buscando = new Map<string, () => void>();
+  /** Aquellos por los que se preguntó y la red no contesta. */
+  const mudos = new Set<string>();
+  /** Pregunta por un sorteo hasta saber si está guardado, mientras haga falta. `tras`: cuánto espera antes de empezar. */
+  const buscar = (d: NonNullable<Pizarra["d"]>, sirve: (r: Registro) => boolean, tras = 0): void => {
+    const clave = cualEs(d), contrato = contratoOficial(d.net, d.k), ya = buscando.get(clave);
+    if (ya || !contrato || cerrada) return tras ? undefined : ya?.();
+    let empezar: () => void = () => undefined;
+    const turno = new Promise<void>((r) => (empezar = r));
+    buscando.set(clave, empezar);
+    if (tras) window.setTimeout(empezar, tras);
+    else empezar();
+    const sigue = (): boolean => !cerrada && (sorteo?.clave === clave || (!!pizarra?.t && cualEs(pizarra.t) === clave));
+    void turno
+      .then(() => buscarGuardado(contrato, d.i, sirve, { leer: op.cadena, azar, sigue, alNoContestar: () => (mudos.add(clave), decidir()) }))
+      .then(
+        (r) => {
+          const suyo = sorteo?.clave === clave ? sorteo.resultado : null;
+          if (r?.sello) guardados.set(clave, { sello: r.sello, ganadores: r.resultado?.winners ?? suyo?.winners ?? null });
+          if (!cerrada && sorteo?.clave === clave) compararEste(sorteo);
+        },
+        (e: unknown) => {
+          if (!(e instanceof NoCoincide || e instanceof EsAmigoSecreto)) return;
+          noCoinciden.add(clave);
+          if (!cerrada && sorteo?.clave === clave) noEsEste(sorteo, e instanceof NoEsta);
+        },
+      )
+      .finally(() => {
+        buscando.delete(clave);
+        mudos.delete(clave);
+        if (cerrada) return;
+        if (!terminada) decidir();
+        else if (sorteo?.clave === clave && !corriendo && !seCuenta()) alFinalDeLaNoche();
+      });
+  };
+  /** El sorteo de antes que dice la pizarra está guardado, y es ese. Si no se sabe todavía, se pregunta. */
+  const quedoGuardado = (d: Salio): boolean => {
+    const clave = cualEs(d), g = guardados.get(clave);
+    if (noCoinciden.has(clave)) return false;
+    if (g?.ganadores) {
+      try {
+        revisarElDeAntes(g.sello, g.ganadores, d);
+        return true;
+      } catch {
+        noCoinciden.add(clave);
+        return false;
+      }
+    }
+    buscar(d, ({ sello, resultado }) => {
+      if (sello) revisarElDeAntes(sello, resultado?.winners ?? null, d);
+      return !!sello && !!resultado;
+    });
+    return false;
+  };
+  /** Lo que se sigue acá, para compararlo con lo sellado. */
+  const loDeEste = (s: Sorteo): SorteoDelEnlace | null => {
+    const contrato = contratoOficial(s.datos.net, s.datos.k);
+    return contrato && { contrato, id: s.datos.i, listHash: s.huella, count: s.lista.n.length, numWinners: s.datos.w, round: s.round, ...(s.datos.z ? { premio: s.datos.z } : {}) };
+  };
+  /** Lo que se sigue no es lo guardado. `noEsta`: la red dice que no está, y el show que ya corre termina igual. */
+  const noEsEste = (s: Sorteo, noEsta = false): void => {
+    s.noCoincide = true;
+    if (sorteo === s && !(noEsta && corriendo)) cortarElShow();
+  };
+  /** Lo que se vio guardado con ese número es lo que se sigue acá. Quien preguntó pudo ser el sorteo de antes, que no mira la lista. */
+  const compararEste = (s: Sorteo): void => {
+    const g = guardados.get(s.clave), suyo = loDeEste(s);
+    if (!g || !suyo || s.visto || s.noCoincide) return;
+    try {
+      revisarSello(g.sello, suyo);
+      s.visto = true;
+    } catch {
+      noCoinciden.add(s.clave);
+      noEsEste(s);
+    }
+  };
+  /** Pregunta por el sorteo que se sigue. */
+  const buscarEste = (s: Sorteo, tras = 0): void => {
+    compararEste(s);
+    const suyo = loDeEste(s);
+    if (!suyo || s.visto || s.noCoincide) return;
+    buscar({ r: s.round, net: s.datos.net, k: s.datos.k, i: s.datos.i }, ({ sello }) => {
+      if (sello) revisarSello(sello, suyo);
+      return !!sello;
+    }, tras);
+  };
+  /** La lista ya estaba acá cuando nació el número. */
+  const estabaAntes = (s: Sorteo): boolean => s.desde < enMonotono(roundTime(s.round) * 1000);
+  /** Mientras no se sabe si está guardado, de él no se muestra nada. */
+  const esperarLaCadena = (s: Sorteo): void => {
+    buscarEste(s);
+    if (mudos.has(s.clave)) linea("espSinConfirmar");
+    else entrando();
+  };
+  /** La pizarra dice que quien mira ganó en el sorteo de antes, y la red no contesta si es cierto: se lo manda a mirar la sala. */
+  const faltaSaberLoSuyo = (): boolean => {
+    const d = pizarra?.t;
+    return !!d && yo !== null && mudos.has(cualEs(d)) && d.g.some(([k, n]) => nombreDePersona(n) === nombreDePersona(yo as string) && !loQueVi(d).has(k));
   };
   /** Los lugares de ese sorteo que acá no se vieron ganar. */
   const sinVerDe = (d: Salio): number[] => {
@@ -661,6 +773,8 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
   const mostrados = (s: Sorteo): number[][] => (s.vistos < 1 ? [] : showsVistos(s.datos.w, s.deAUno ? s.vistos : undefined, s.datos.z ?? "", s.juntosDesde ?? undefined));
   /** Los que acá no se vieron. De quién ganó en ellos no se dice nada. */
   const porVer = (s: Sorteo): number[][] => mostrados(s).filter((show) => !show.every((k) => s.vi.has(k)));
+  /** Lo que se está mirando se puede mandar recién con el sorteo visto en la cadena (juntos.css). */
+  const ponerSiSeManda = (): void => void capa.toggleAttribute("data-sin-saber", !!mirando && !mirando.visto);
   /** Lo que salió: lo que la sala ya mostró de este sorteo y acá se vio, y qué sigue. */
   const verLoQueSalio = (s: Sorteo): void => {
     const r = s.resultado;
@@ -677,6 +791,7 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
     const loPidieron = !!pizarra?.r && pizarra.x !== "m";
     const nombres = nombresDeGanadores(s.datos, r.winners), enElJuego = paraMostrar(s.datos.n);
     const premioDe = (k: number): string => (s.orden ? "" : (premioDeLugarEn(s.datos.z ?? "", k + 1) ?? ""));
+    ponerSiSeManda();
     const nueva = caras.salio({
       clave: `${s.clave}:${vistos}${cerrados.length ? `:${cerrados.join()}` : ""}`,
       cerrados: cerrados.map((k) => ({ lugar: k, premio: premioDe(k) })),
@@ -726,7 +841,7 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
         });
       },
       compartir(b) {
-        if (!app.drawn) return;
+        if (!app.drawn || !s.visto) return;
         const aviso = caras.el.querySelector<HTMLElement>(".espectador-aviso");
         if (aviso) aviso.textContent = "";
         const ventana = (): Promise<typeof import("../ui/compartir")> => conSusEstilos(import("../ui/compartir")).then((m) => (sigueAca() ? m : new Promise<never>(() => undefined)));
@@ -917,7 +1032,7 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
     return Promise.race([propio(), deLaSala]);
   };
 
-  /** Un sorteo que este celular todavía no tenía: pide su número, y mira una vez que sea el sellado. */
+  /** Un sorteo que este celular todavía no tenía: pide su número, y mira que esté guardado y sea ese. */
   const empezarSorteo = (p: Pizarra, l: { h: string; lista: Lista }): Sorteo => {
     // Quien estaba viendo de nuevo el anterior pasa a este.
     if (!corriendo && estadio?.style.display === "block") skipGame();
@@ -931,6 +1046,7 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
     const s: Sorteo = {
       clave: cualEs(d),
       round: d.r,
+      desde: performance.now(),
       lista: l.lista,
       huella: l.h,
       datos: { r: d.r, g: p.g, p: p.p, w: p.w, n: l.lista.n, net: d.net, k: d.k, i: d.i, h: 1, ...(p.z ? { z: p.z } : {}), ...(l.lista.e ? { e: l.lista.e, q: l.lista.q ?? 0 } : {}) },
@@ -938,6 +1054,8 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
       deAUno: p.o === 1 && p.w > 1 && !orden,
       numero: pedirElNumero(d.r, () => !cerrada && sorteo === s, deLaPizarra).then((beacon) => {
         s.resultado = { beacon, winners: select(hexToBytes(beacon.randomness), hexToBytes(s.huella), s.lista.n.length, s.datos.w) };
+        const g = guardados.get(s.clave);
+        if (g && s.visto) g.ganadores ??= s.resultado.winners;
         return s.resultado;
       }),
       resultado: null,
@@ -950,6 +1068,7 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
       jugado: 0,
       festejado: 0,
       seCorto: false,
+      visto: false,
       noCoincide: false,
     };
     ponerEtiquetas(new Map(l.lista.e ?? []), l.lista.q ? "personas" : "equipos");
@@ -964,20 +1083,7 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
       },
       () => undefined,
     );
-    const contrato = contratoOficial(d.net, d.k);
-    if (contrato) {
-      const sellado = { contrato, id: d.i, listHash: s.huella, count: s.lista.n.length, numWinners: p.w, round: d.r, ...(p.z ? { premio: p.z } : {}) };
-      window.setTimeout(() => {
-        if (cerrada || sorteo !== s) return;
-        void mirarUnaVez(sellado, op.cadena).catch((e: unknown) => {
-          if (cerrada || sorteo !== s || !(e instanceof NoCoincide || e instanceof EsAmigoSecreto)) return;
-          s.noCoincide = true;
-          noCoinciden.add(s.clave);
-          cortarElShow();
-          decidir();
-        });
-      }, azar() * CADENA_EN_MS);
-    }
+    buscarEste(s, azar() * CADENA_EN_MS);
     return s;
   };
 
@@ -1107,7 +1213,7 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
   /** Queda un show que acá sale solo: lo último que mostró la sala, lo que ganó quien mira, o lo que sigue del repaso. */
   const quedaRepaso = (s: Sorteo): boolean => {
     const faltan = porVer(s), ultimo = mostrados(s).at(-1);
-    return faltan.length > 0 && !!s.resultado && !s.noCoincide && (s.repasando === true || (s.vioLoSuyo !== s.vistos && faltan.some((x) => x[0] === ultimo?.[0])) || ganoAlgoEn(s, faltan.flat()));
+    return faltan.length > 0 && !!s.resultado && !s.noCoincide && s.visto && (s.repasando === true || (s.vioLoSuyo !== s.vistos && faltan.some((x) => x[0] === ultimo?.[0])) || ganoAlgoEn(s, faltan.flat()));
   };
   /**
    * El repaso espera un momento a quien todavía puede decir quién es: a quien escribe, y a quien recién entra con la pregunta a la vista. Si lo
@@ -1129,6 +1235,7 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
     if (seCuenta() || corriendo) return;
     const faltan = porVer(s), ultimo = mostrados(s).at(-1), ahora = performance.now();
     if (faltan.length && ultimo) {
+      if (!s.visto) return esperarLaCadena(s);
       const sinVerElUltimo = faltan.includes(ultimo) || faltan.some((x) => x[0] === ultimo[0]);
       // Acá el juego de la sala corrió y no se pudo ver: no se lo prueba otra vez.
       if (sinVerElUltimo && s.sinShow?.lugares.includes(ultimo[0] as number)) return conSuMomento(s, s.sinShow.lugares);
@@ -1444,6 +1551,7 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
       s.vistos = Math.max(s.vistos, hasta);
       if (s.vistos > 0 && s.resultado) return contarLoQueSalio(s);
     }
+    if (faltaSaberLoSuyo()) return linea("espSinConfirmar");
     verLaEspera(p, p.x === "c");
   };
 
@@ -1477,7 +1585,7 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
    */
   function dejarAnotado(s: Sorteo, p: Pizarra): void {
     s.vistos = Math.max(s.vistos, s.mostro);
-    if (!vestido || s.vistos < 1 || (p.t && cualEs(p.t) === s.clave)) return;
+    if (!vestido || s.vistos < 1 || !s.visto || (p.t && cualEs(p.t) === s.clave)) return;
     const d = comoSalio(s), sinVer = porVer(s).flat();
     if (d?.g.length && (sinVer.length || ganoAlgoEn(s, d.g.map(([k]) => k)))) vestido.salioAntes(d, { eligioAntes: eligioAntes(d.r), tranquila: false, sinVer });
   }
@@ -1486,6 +1594,7 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
   function decidir(): void {
     if (!pizarra || cerrada || terminada) return;
     seguirLaPizarra();
+    ponerSiSeManda();
     // Después: con la lista de ahora ya a la vista se sabe si el nombre de quien ganó también está en ella.
     contarLoDeAntes();
   }
@@ -1539,7 +1648,7 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
     if (p.y !== undefined) s.juntosDesde = p.y;
     if (p.x !== "s") s.salaEmpezo = true;
     if (p.b) s.llego(p.b);
-    if (s.noCoincide) {
+    if (s.noCoincide && !corriendo) {
       caras.aviso(t("espNoCoincide"));
       return;
     }
@@ -1547,7 +1656,9 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
     if (corriendo?.repaso && p.x === "j" && p.j && p.j.n > s.vistos) cortarElShow();
     if (corriendo) return;
     // Un show que la sala ya empezó y este celular todavía no.
+    const sePuede = s.visto || estabaAntes(s);
     if (p.x === "j" && p.j && p.j.n > s.jugado && p.j.n > s.vistos) {
+      if (!sePuede) return esperarLaCadena(s);
       if (!hayHora) {
         linea("cortinaNumero");
         return;
@@ -1561,6 +1672,7 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
     if (p.x === "s" && p.u === 1 && s.jugado === 0 && relojMedido && !s.seCorto) {
       const a = arranqueDelShow(s.round, conCuenta(p.p));
       if (ahoraMs() >= a.tarjeta * 1000 + DETRAS_DE_LA_SALA_MS) {
+        if (!sePuede) return esperarLaCadena(s);
         void largar(s, 1, a.juego * 1000);
         return;
       }
@@ -1815,6 +1927,7 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
   };
   /** Por dónde seguir cuando la noche terminó. */
   const ponerLaSalida = (): void => {
+    caras.el.querySelector(".espera-accion")?.remove();
     const ir = document.createElement("button");
     ir.type = "button";
     ir.className = "primary espera-accion";
@@ -1847,7 +1960,9 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
   function alFinalDeLaNoche(): void {
     if (cerrada) return;
     faltaElFinal = false;
-    if (sorteo && !sorteo.noCoincide && sorteo.vistos > 0 && sorteo.resultado) {
+    const sinSaber = !!sorteo && !sorteo.visto && porVer(sorteo).length > 0;
+    if (sorteo && sinSaber) buscarEste(sorteo);
+    if (sorteo && !sinSaber && !sorteo.noCoincide && sorteo.vistos > 0 && sorteo.resultado) {
       // Con lo que salió a la vista la música sigue: su botón también, que es lo único que la apaga.
       sonido.hidden = isMuted();
       contarLoQueSalio(sorteo);

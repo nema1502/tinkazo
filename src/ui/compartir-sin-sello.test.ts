@@ -7,8 +7,8 @@ import { mensajeDeEvento, mensajeDeSorteo, mensajeParaQuienGano } from "../modos
 import { datosDeComprobante, fotoDeEvento, fotoDeSorteo, paqueteDeEvento, prepararEvento } from "./compartir";
 
 /**
- * Un sorteo hecho sin sello queda marcado en todo lo que sale de la app: el mensaje, la foto, el mensaje al
- * ganador, el evento (mensaje, foto, enlace). Dice sin sello (es y en) y nunca nada que prometa que se puede
+ * Un sorteo que no quedó guardado queda marcado en todo lo que sale de la app: el mensaje, la foto, el mensaje al
+ * ganador, el evento (mensaje, foto, enlace). Lo dice en los dos idiomas y nunca promete que se pueda
  * comprobar. Sin red: solo texto y enlaces.
  */
 
@@ -17,7 +17,7 @@ const enlaceEvento = "https://tinkazo.app/evento.html#rEJEMPLO";
 const BASE = "https://tinkazo.app";
 const PIDE_VERIFICAR = /verific|verif|nadie eligi|nobody picked|hand-picked|a dedo/i;
 /** Cómo lo dice cada idioma en un mensaje. */
-const MARCA = { es: /sin sello/, en: /unsealed/ } as const;
+const MARCA = { es: /sin guardar/, en: /unsaved/ } as const;
 
 const R = vectors.quicknet.round;
 const base: Proof = { v: PROOF_VERSION, names: [...vectors.list], round: R, signature: vectors.quicknet.signature };
@@ -51,29 +51,28 @@ describe("el mensaje de un sorteo sin sello", () => {
   }
 
   it("la forma exacta", () => {
-    expect(mensajeDeSorteo("es", { ganadores: ["Ana"], total: 12, premio: "", enlace, sinSello: true })).toBe(`Mirá cómo salió el sorteo sin sello\n${enlace}`);
+    expect(mensajeDeSorteo("es", { ganadores: ["Ana"], total: 12, premio: "", enlace, sinSello: true })).toBe(`Mirá cómo salió el sorteo sin guardar\n${enlace}`);
   });
 });
 
 describe("la foto de un sorteo sin sello", () => {
   for (const lang of ["es", "en"] as const) {
-    it(`${lang}: lleva la etiqueta y ninguna palabra que prometa comprobar`, () => {
+    it(`${lang}: lleva la etiqueta, que dice que no se puede comprobar, y nada más habla de eso`, () => {
       const f = fotoDeSorteo(lang, { ganadores: ["Ana"], total: 12, premio: "", enlace, sinSello: true });
-      expect(f.etiqueta).toBe(lang === "es" ? "Sin sello" : "No seal");
-      expect(JSON.stringify(f)).not.toMatch(/comprob|check|verif/i);
+      expect(f.etiqueta).toBe(lang === "es" ? "No se puede comprobar" : "Can't be checked");
+      expect(JSON.stringify({ ...f, etiqueta: "" })).not.toMatch(/comprob|check|verif/i);
       expect(fotoDeSorteo(lang, { ganadores: ["Ana"], total: 12, premio: "", enlace })).not.toHaveProperty("etiqueta");
     });
   }
 });
 
 describe("desde Mis sorteos: los datos salen del comprobante", () => {
-  it("con la marca y sin ancla: sin sello", () => {
-    const d = datosDeComprobante({ ...base, sinSello: true }, enlace, ["Ana"]);
+  it.each([["con la marca", { ...base, sinSello: true }], ["sin la marca", base]])("sin ancla no quedó guardado, %s", (_, p) => {
+    const d = datosDeComprobante(p, enlace, ["Ana"]);
     expect(d.sinSello).toBe(true);
-    expect(mensajeDeSorteo("es", d)).toContain("sin sello");
+    expect(mensajeDeSorteo("es", d)).toContain("sin guardar");
   });
-  it("sin la marca, o con un ancla (el ancla manda): el de siempre", () => {
-    expect(datosDeComprobante(base, enlace, ["Ana"])).not.toHaveProperty("sinSello");
+  it("con un ancla, el ancla manda: el de siempre", () => {
     expect(datosDeComprobante({ ...sellado, sinSello: true }, enlace, ["Ana"])).not.toHaveProperty("sinSello");
     expect(datosDeComprobante({ ...sellado, sinSello: true }, enlace, ["Ana"]).numero).toBe("4");
   });
@@ -118,22 +117,25 @@ describe("evento con un sorteo sellado y uno sin sello", () => {
 
   it("el mensaje cuenta cuántos van sin sello y no promete que se pueda comprobar", () => {
     const d = { titulo: "Meetup", sorteos: 2, enlaces: enlaceEvento };
-    expect(mensajeDeEvento("es", { ...d, sinSello: 1 })).toBe(`Mirá cómo salió. Meetup: 2 sorteos, 1 sin sello\n${enlaceEvento}`);
-    expect(mensajeDeEvento("en", { ...d, sinSello: 1 })).toBe(`See how it turned out. Meetup: 2 draws, 1 unsealed\n${enlaceEvento}`);
-    expect(mensajeDeEvento("es", { ...d, sorteos: 1, sinSello: 1 })).toBe(`Mirá cómo salió. Meetup: 1 sorteo, sin sello\n${enlaceEvento}`);
-    expect(mensajeDeEvento("en", { ...d, sorteos: 1, sinSello: 1 })).toBe(`See how it turned out. Meetup: 1 draw, unsealed\n${enlaceEvento}`);
+    expect(mensajeDeEvento("es", { ...d, sinSello: 1 })).toBe(`Mirá cómo salió. Meetup: 2 sorteos, 1 sin guardar\n${enlaceEvento}`);
+    expect(mensajeDeEvento("en", { ...d, sinSello: 1 })).toBe(`See how it turned out. Meetup: 2 draws, 1 unsaved\n${enlaceEvento}`);
+    expect(mensajeDeEvento("es", { ...d, sorteos: 1, sinSello: 1 })).toBe(`Mirá cómo salió. Meetup: 1 sorteo, sin guardar\n${enlaceEvento}`);
+    expect(mensajeDeEvento("en", { ...d, sorteos: 1, sinSello: 1 })).toBe(`See how it turned out. Meetup: 1 draw, unsaved\n${enlaceEvento}`);
     for (const lang of ["es", "en"] as const) expect(mensajeDeEvento(lang, { ...d, sinSello: 0 })).not.toMatch(MARCA[lang]);
   });
 
-  it("la foto: el renglón del sin sello lleva la etiqueta adelante de su premio y el otro no. Con todos sin sello, la lleva el título", () => {
-    for (const [lang, chica] of [["es", "Sin sello"], ["en", "No seal"]] as const) {
+  it("la foto: el que no quedó guardado lleva la etiqueta adelante de su premio y no nombra a nadie. Si son todos, arriba dice que no se puede comprobar", () => {
+    for (const [lang, chica, arriba, gente] of [["es", "Sin guardar", "No se puede comprobar", "18 personas"], ["en", "Not saved", "Can't be checked", "18 people"]] as const) {
       const f = fotoDeEvento(lang, "Meetup", sorteos);
+      expect(f.filas.map((x) => x.nombre)).toEqual(["Gabriela Flores", gente]);
       expect(f.filas.map((x) => x.premio)).toEqual(["Polera", "Libro"]);
       expect(f.filas.map((x) => x.etiqueta)).toEqual([undefined, chica]);
       expect(f).not.toHaveProperty("etiqueta");
       const ninguno = fotoDeEvento(lang, "Meetup", [sinSello]);
-      expect(ninguno.etiqueta).toBe(chica);
-      expect(ninguno.filas.map((x) => x.premio)).toEqual(["Libro"]);
+      expect([ninguno.etiqueta, ninguno.rotulo]).toEqual([arriba, undefined]);
+      // Saluda gente de la lista, sin ningún premio en la mano: la foto no queda vacía, y no parece que alguien haya ganado.
+      expect(ninguno.filas).toEqual([{ nombre: gente, breves: [], premio: "Libro", quienes: base.names.slice(0, 3).map((nombre) => ({ nombre, gente: base.names })) }]);
+      for (const x of [f.filas[1], ninguno]) expect(JSON.stringify(x)).not.toContain("Ana\"");
     }
   });
 
@@ -141,7 +143,7 @@ describe("evento con un sorteo sellado y uno sin sello", () => {
     const r = await paqueteDeEvento("Meetup", sorteos, "es", BASE);
     expect(r).not.toBeNull();
     // Uno es de Prueba y el otro sin sello: no se puede decir que los dos son de prueba.
-    expect(r?.mensaje.split("\n")[0]).toMatch(/Meetup: 2 sorteos, 1 de prueba, 1 sin sello$/);
+    expect(r?.mensaje.split("\n")[0]).toMatch(/Meetup: 2 sorteos, 1 de prueba, 1 sin guardar$/);
     const enlaceDelEvento = r?.partes[0]?.enlace ?? "";
     const ev = await decodeEvento(enlaceDelEvento.slice(enlaceDelEvento.indexOf("#")));
     expect(ev.sorteos.map((s) => s.sinSello === true)).toEqual([false, true]);
@@ -152,7 +154,7 @@ describe("evento con un sorteo sellado y uno sin sello", () => {
       const l = await prepararEvento("Meetup", sorteos, lang, { corto: false, base: BASE });
       expect(l.mensaje).toMatch(MARCA[lang]);
       expect(l.mensaje).not.toMatch(/verific|verif/i);
-      expect(l.foto.filas[1]?.etiqueta).toMatch(/^(Sin sello|No seal)$/);
+      expect(l.foto.filas[1]?.etiqueta).toMatch(/^(Sin guardar|Not saved)$/);
       // Con alguno sellado el QR sirve para ver el evento. Sin ninguno, la foto va sin QR.
       expect(l.conQr).toBe(true);
       expect((await prepararEvento("Meetup", [sinSello], lang, { corto: false, base: BASE })).conQr).toBe(false);

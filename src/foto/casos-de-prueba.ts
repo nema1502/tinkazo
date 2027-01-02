@@ -77,8 +77,8 @@ export function casosDeResultado(lang: Lang, x: Extras): Record<string, Caso> {
   const para = (n: number): string => lugares(...Array.from({ length: n }, () => "Una mochila"));
   const evento = (n: number, cambios: (i: number) => Partial<SorteoDelEvento> = () => ({})): SorteoDelEvento[] =>
     Array.from({ length: n }, (_, i) => ({ v: 2, names: DIEZ, round: 1000 + i, signature: "", prize: ["Polera", "Libro", "Mochila", "Taza", PREMIO_DE_60][i % 5] ?? "", sealedAt: FECHA + i, net: "mainnet", contract: "C", id: String(i + 1), ganadores: [DIEZ[i % 10] ?? ""], ...cambios(i) }) as SorteoDelEvento);
-  // Un sorteo hecho sin sello no tiene red, contrato ni número (`esSinSello`).
-  const SIN_SELLO = { sinSello: true, net: undefined, contract: undefined, id: undefined } as unknown as Partial<SorteoDelEvento>;
+  // Un sorteo que no quedó guardado no tiene red, contrato ni número (`noDiceEstarGuardado`). De esos no se nombra a nadie.
+  const SIN_GUARDAR = { sinSello: true, net: undefined, contract: undefined, id: undefined } as unknown as Partial<SorteoDelEvento>;
   const deEvento = (titulo: string, s: SorteoDelEvento[], nombres: string[], prueba = false): Caso => ({ foto: fotoDeEvento(lang, titulo, s, null, prueba), nombres });
   const deEmpresa = { total: 148, fecha: FECHA + 3 * 86_400, premio: es ? "40 dólares digitales" : "40 digital dollars" };
   return {
@@ -129,11 +129,12 @@ export function casosDeResultado(lang: Lang, x: Extras): Record<string, Caso> {
     evento: deEvento("Meetup de diciembre", evento(3), TRES),
     "evento-de-uno": deEvento("Meetup de diciembre", evento(1), ["Gabriela Flores"]),
     "evento-con-uno-de-mas": deEvento("Meetup de diciembre", evento(7, (i) => (i === 0 ? { ganadores: TRES } : {})), TRES.slice(1)),
-    "evento-largo": deEvento("Encuentro anual de comunidades tecnológicas de Bolivia", evento(9, (i) => (i === 1 ? { ganadores: DIEZ } : i === 2 ? SIN_SELLO : {})), ["Gabriela Flores"], true),
+    "evento-largo": deEvento("Encuentro anual de comunidades tecnológicas de Bolivia", evento(9, (i) => (i === 1 ? { ganadores: DIEZ } : i === 2 ? SIN_GUARDAR : {})), ["Gabriela Flores"], true),
     // Un solo sorteo con un premio por lugar: con tres se ve a cada quien con lo suyo, y con ocho no entran todos.
     "evento-de-tres-premios": deEvento("Meetup de diciembre", evento(1, () => ({ ganadores: TRES, prize: lugares("Bici", "Termo", "Libro") })), [...TRES].reverse()),
     "evento-de-ocho-premios": deEvento("Meetup de diciembre", evento(1, () => ({ ganadores: DIEZ.slice(0, 8), prize: lugares("Bici", "Termo", "Libro", "Polera", "Taza", "Gorra", "Mochila", "Cuaderno") })), []),
     "evento-de-diez-premios-largos": deEvento("Meetup de diciembre", evento(1, () => ({ ganadores: DIEZ, prize: `10 en orden: ${DOCE_PREMIOS.slice(0, 10).map((p) => p.split(",").join("")).join(", ")}.` })), []),
+    "evento-sin-guardar": { ...deEvento("Encuentro anual de comunidades tecnológicas de Bolivia", evento(3, () => SIN_GUARDAR), []), sinQr: true },
     "evento-de-los-dos-modos": deEvento("Meetup de diciembre", evento(3, (i) => (i === 1 ? { net: "testnet" } : {})), TRES, true),
     prueba: uno({ red: "testnet" }),
     "prueba-de-tres": varios(TRES, { premio: lugares("Televisor", "Termo", "Libro"), red: "testnet" }),
