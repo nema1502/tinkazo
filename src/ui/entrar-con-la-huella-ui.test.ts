@@ -339,6 +339,21 @@ describe("con internet lento", () => {
   });
 });
 
+describe("lo que pidió la portada", () => {
+  it("esa llave ya no abre sola y no queda ninguna para ofrecer: la herramienta que llega después igual lo dice", async () => {
+    localStorage.clear();
+    await cargar(false);
+    const { deLaEntrada } = await import("../entrar-con-la-huella/enganche");
+    deLaEntrada.pidioLaPortada = true;
+    chip().click();
+    await vi.waitFor(() => expect(h.pedidas).toBe(1));
+    deLaEntrada.pidioLaPortada = false;
+    await contesta({ tipo: "no", cartel: "huellaFaltaGoogle" });
+    await ventanas(1);
+    expect(h.ventanas[0]?.cartel).toBe("huellaFaltaGoogle");
+  });
+});
+
 describe("cuándo no se pide", () => {
   it("la ventana que se abre sin un toque en esta página, quien pidió otra cuenta y quien ya eligió con qué entra", async () => {
     const ui = await cargar();

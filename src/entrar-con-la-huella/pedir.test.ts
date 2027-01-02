@@ -10,6 +10,7 @@ import { aBase64url, deBase64url, loQueSeFirma } from "./contrato";
 import { CON_ALGO_ABIERTO_MS, DESAFIO_VIEJO_MS, RP, SIN_ABRIRSE_MS, TOPE_CON_LLAVE_MS, TOPE_DEL_PEDIDO_MS, TOPE_DEL_SERVICIO_MS, TOPE_SIN_LLAVE_MS, contarCon, empezarDeNuevo, pedirEnLaPortada, pedirLaHuella, preparar, type QuienEspera } from "./pedir";
 import { seVaAPedir } from "./bandera";
 import { confirmarConLaSesion } from "./confirmar";
+import { deLaEntrada } from "./enganche";
 import { anotarLlaves, estaAnotada, queOfrecer, saltarLaProxima, seDijoQueNo, sumarLlaves, tomarLoFirmado } from "./recuerdo";
 
 /**
@@ -667,6 +668,23 @@ describe("un pedido por vez", () => {
     expect(sistema).toHaveLength(1);
   });
 
+  it("la portada pidió y esa llave ya no abre sola: la herramienta que llega después sabe que falta decirlo, una sola vez", async () => {
+    anotarLlaves("testnet", [LLAVE]);
+    await preparar();
+    await calma();
+    contesta = () => json({ motivo: "siempre-google" }, 409);
+    expect(deLaEntrada.pidioLaPortada).toBe(false);
+    pedirEnLaPortada();
+    sistema[0]!.si();
+    await calma();
+    // En este navegador ya no queda ninguna para ofrecer, y hay una respuesta sin decir.
+    expect(seVaAPedir("testnet")).toBe(false);
+    expect(deLaEntrada.pidioLaPortada).toBe(true);
+    expect(await pedirLaHuella(nadie())).toEqual({ tipo: "no", cartel: "huellaFaltaGoogle" });
+    expect(deLaEntrada.pidioLaPortada).toBe(false);
+    expect(sistema).toHaveLength(1);
+  });
+
   it("la herramienta que llega con el servicio todavía sin contestar puede cancelar", async () => {
     anotarLlaves("testnet", [LLAVE]);
     contesta = nunca;
@@ -747,6 +765,21 @@ describe("un aparato que no contesta", () => {
     await calma();
     expect(otra.fue).toMatchObject({ tipo: "entro" });
     expect(contado).toEqual(["none list con-tiempo", "in list"]);
+  });
+
+  it("con los tres botones a la vista, abrir la ventana de Google y arrepentirse no es decirle que no a la huella", async () => {
+    const { d } = await pedida();
+    await calma(SIN_ABRIRSE_MS);
+    expect(d.fue).toEqual({ tipo: "no" });
+    salioLaVentana();
+    foco = true;
+    await preparar();
+    await calma();
+    void pedirLaHuella(nadie());
+    await calma();
+    expect(seDijoQueNo()).toBe(false);
+    expect(sistema).toHaveLength(2);
+    expect(contado).toEqual(["none list con-tiempo"]);
   });
 
   it("entró con Google, su correo o su billetera: lo que quedó pedido se corta en el acto, y no cuenta como un no", async () => {

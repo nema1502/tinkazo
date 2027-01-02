@@ -262,6 +262,16 @@ describe("salir y volver a entrar", () => {
     expect(queOfrecer(RED, T)).toEqual(["BETO"]);
   });
 
+  it("la que ya no se ofrece no cuenta: con una sola para ofrecer, el próximo Entrar tampoco la ofrece", () => {
+    anotarLlaves(RED, ["VIEJA"]);
+    anotarQueSiemprePide(RED, "VIEJA");
+    anotarLlaves(RED, ["NUEVA"]);
+    expect(queOfrecer(RED, T)).toEqual(["NUEVA"]);
+    anotarLaEntrada(RED, "key", T);
+    alSalir(T + 1);
+    expect(hayQueSaltar()).toBe(true);
+  });
+
   it("no salta si pasó el rato, si entró con Google o si hay más de una para elegir", () => {
     anotarLlaves(RED, ["AA"]);
     anotarLaEntrada(RED, "key", T);

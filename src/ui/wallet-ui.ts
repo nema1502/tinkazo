@@ -1392,7 +1392,7 @@ const entraPorTinkazo = (): boolean => ingresoPropioAca() && !alPremioPorElProve
  * anotada en este navegador no hay nada que pedir, y no se espera nada.
  */
 async function primeroLaHuella(pedido: Pedido): Promise<Pedido | null> {
-  if (session || conectando || retomando || pedido.sinHuella || pedido.paso || !huellaALaVista() || !hayQuePedir(network.name) || momentoDelSorteo() === "show" || document.querySelector(".ent-velo, .in-ventana")) return pedido;
+  if (session || conectando || retomando || pedido.sinHuella || pedido.paso || !huellaALaVista() || (!hayQuePedir(network.name) && !deLaEntrada.pidioLaPortada) || momentoDelSorteo() === "show" || document.querySelector(".ent-velo, .in-ventana")) return pedido;
   const alTocar = momentoDelSorteo();
   const boton = pedido.volverA ?? (document.activeElement instanceof HTMLButtonElement || document.activeElement instanceof HTMLAnchorElement ? document.activeElement : null);
   marcarQueVaASortear();

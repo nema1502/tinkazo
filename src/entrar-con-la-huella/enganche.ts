@@ -19,6 +19,8 @@ export const deLaEntrada: {
   confirmar?: (para: "dolares" | "comprar") => Promise<boolean>;
   /** La huella no abrió, con la ventana de entrar ya abierta: lo dice ahí. */
   decir?: (cartel: CartelDeLaHuella) => void;
+  /** La portada pidió la huella en esta carga, y la herramienta todavía no tomó lo que contestó: puede haber algo para decir. */
+  pidioLaPortada?: boolean;
 } = {};
 
 /**

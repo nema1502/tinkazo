@@ -16,6 +16,7 @@ import { network } from "../stellar/config";
 import { configDelPortero } from "../stellar/patrocinio-config";
 import { ingresoPropioEnLaPagina } from "../ui/ingreso-guardado";
 import { huellaALaVista, redDeLaHuella, seDejaPedirCallada } from "./bandera";
+import { deLaEntrada } from "./enganche";
 import { CAMINO_DE_LA_HUELLA, type EntradaConHuella, type PedidoDeHuella, aBase64url, deBase64url, leerDesafioDeHuella, leerEntradaConHuella, leerMotivoDeHuella, loQueSeFirma } from "./contrato";
 import { TOPE_DE_BAJARLA_MS } from "./quieta";
 import { anotarElNo, anotarLlaves, anotarQueFaltaGoogle, anotarQueSiemprePide, anotarSiAtiende, estaAnotada, guardarLoFirmado, hayQueSaltar, olvidarLaLlave, queOfrecer, seDijoQueNo, yaSeSalto } from "./recuerdo";
@@ -238,6 +239,7 @@ let pedido: Pedido | null = null;
 /** Solo para las pruebas: como una página que se abre. */
 export function empezarDeNuevo(): void {
   pedido = listo = trayendo = preguntando = callado = null;
+  deLaEntrada.pidioLaPortada = false;
 }
 
 /** Un toque en Entrar antes de que llegue la herramienta: se pide ahí, y ella lo termina (`pedirLaHuella`). `toque`: cuándo fue. */
@@ -246,6 +248,7 @@ export function pedirEnLaPortada(toque = ahora()): void {
   // Esta pieza llegó cuando ya no le toca: la herramienta abre la ventana de siempre.
   if (ahora() - toque > TOPE_CON_LLAVE_MS) return;
   pedido = empezar(null, toque);
+  deLaEntrada.pidioLaPortada = true;
 }
 
 /**
@@ -253,6 +256,7 @@ export function pedirEnLaPortada(toque = ahora()): void {
  * portada se toma acá: no se pide dos veces por un mismo toque.
  */
 export async function pedirLaHuella(quien: QuienEspera, toque = ahora()): Promise<Desenlace | { tipo: "espera" }> {
+  deLaEntrada.pidioLaPortada = false;
   const p = pedido;
   if (p && !p.tomado && (p.fin === null || ahora() - p.fin < VIDA_DE_LO_PEDIDO_MS)) {
     p.tomado = true;
@@ -341,6 +345,8 @@ function empezar(quien: QuienEspera | null, toque: number): Pedido {
     relojes.push(
       setTimeout(() => {
         if (salioAlgo || !document.hasFocus()) return;
+        // Desde acá están los tres botones: si se va el foco es otra ventana, la de Google, y no la de la huella.
+        removeEventListener("blur", seFue);
         p.soltar = cortar;
         if (!p.contestado) dar(NO);
       }, SIN_ABRIRSE_MS),

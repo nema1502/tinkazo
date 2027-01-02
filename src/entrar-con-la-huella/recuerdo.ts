@@ -193,12 +193,12 @@ export function anotarLaEntrada(red: RedDeLaHuella, con: "key" | "google" | "ema
 /** Si la sesión de ahora pasó por Google desde que existe esto: recién ahí su llave abre. */
 export const pasoPorGoogle = (red: RedDeLaHuella): boolean => leer(red).google;
 
-/** Salió. Si acababa de entrar con la única llave anotada, pudo ser la de otra persona: el próximo Entrar de esta pestaña no la ofrece. */
+/** Salió. Si acababa de entrar con la única llave que se le puede ofrecer, pudo ser la de otra persona: el próximo Entrar de esta pestaña no la ofrece. */
 export function alSalir(ahora: number): void {
   const entro = Number(sacar(deLaPestana(), CLAVE_DE_CUANDO) ?? Number.NaN);
   for (const red of ["mainnet", "testnet"] as const) {
     const r = leer(red);
-    if (r.llaves.length === 1 && ahora - entro < SIN_QUERER_MS && ahora >= entro) saltarLaProxima();
+    if (r.llaves.filter((l) => !l.pide).length === 1 && ahora - entro < SIN_QUERER_MS && ahora >= entro) saltarLaProxima();
     if (r.google) escribir(red, { ...r, google: false });
   }
   poner(deLaPestana(), CLAVE_DE_CUANDO, null);
