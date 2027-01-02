@@ -120,7 +120,9 @@ El `fetch` agrega a cada respuesta las cabeceras de [los demás servicios](../ca
 | `AVISAR_A` | secreto | La dirección (o varias, separadas por comas) a la que llega el aviso. Tiene que estar verificada en la cuenta de Cloudflare |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | secretos, opcionales | Un bot de Telegram propio y el chat al que escribe. Sin los dos, Telegram está apagado |
 | `ERRORES_TOKEN` | secreto | La clave con que se leen los errores de la gente: el mismo valor que tiene el servicio de enlaces (`workers/enlaces`). Sin ella, ese paso no hace nada |
+| `PUENTE_CLAVE_LEER` | secreto, opcional | La clave de leer del puente a Stellar: el mismo valor que tiene el puente (`workers/puente`). Sin ella, ese paso no hace nada |
 | `PORTERO_URL` | variable | `https://pm.tinkazo.app` |
+| `PUENTE_URL` | variable | `https://puente.tinkazo.app` |
 | `CORREO_USUARIO`, `CORREO_DOMINIO` | variables | Desde qué dirección sale el correo (`avisos` en `tinkazo.app`). La dirección entera no se escribe en el repositorio |
 | `RESUMEN_CADA_HORAS` | variable | `24` por defecto |
 | `CUENTAS_UMBRAL` | variable | El umbral por hora del aviso de cuentas nuevas y activaciones (issue 177). `200` por defecto |
@@ -161,6 +163,14 @@ Ya desplegado, se prueba que anda con `GET /` (la hora de la última vuelta) y `
 ## Qué hacer con cada aviso
 
 La tabla de los avisos, con qué quiere decir cada uno y qué hacer, está en [`docs/operacion.md`](../../docs/operacion.md), sección "El vigilante". Cada correo trae además el "Qué hacer" de su problema.
+
+## El puente a Stellar (issue 486)
+
+Con `PUENTE_URL` y el secreto `PUENTE_CLAVE_LEER`, cada vuelta lee también `GET /v1/estado` del [puente](../puente/README.md) y avisa con el mismo criterio que los problemas del portero: una vez, un recordatorio a las 23 horas y uno corto cuando se arregla. Sin cualquiera de las dos no pide nada y el vigilante queda como estaba.
+
+Qué necesita atención lo dice el puente: un pase que lleva más de una hora, uno que quedó a mano, comisión para menos de cinco pases en cualquiera de las dos redes, dinero que lleva horas quieto, o dinero que salió de la cuenta de paso y no sacó él. El vigilante suma lo que el puente no puede decir de sí mismo: que no contesta dos vueltas seguidas, que contesta pero hace media hora que no trabaja, que no acepta la clave, que tiene una variable mal escrita, o que salió dinero y alguien lo dio por visto antes de que se pudiera avisar: para eso recuerda cuántas salidas contó. Apagado y bien escrito no es un problema, salvo que se junte dinero. En pausa, cortado o apagado, lo que trababa al puente no se da por arreglado: se sabe al seguir.
+
+El paso vive en `src/vuelta-puente.ts` y los textos en `src/puente-mensaje.ts`. Lo avisado va en su propia entrada del KV, `puente`, que con todo en orden no se escribe. La clave viaja solo a un servicio de `tinkazo.app` y sin seguir redirecciones. Una falla de este paso queda en el registro y no tumba a los demás.
 
 ## La red de Stellar, además del portero (issue 220)
 

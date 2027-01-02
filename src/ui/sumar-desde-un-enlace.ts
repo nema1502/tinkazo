@@ -94,6 +94,12 @@ const deLaPagina = (enElMomento: () => boolean): LoQueAbre => ({
     if (!(import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) return;
     // Lo que abre la acción ya está bajado cuando se la llama: entre mirar que no hay un sorteo y la ventana no pasa nada.
     await Promise.all([import("./llave-sello"), cargarLlave(), import.meta.env.VITE_COMPRA_CON_DOLARES === "1" ? import("./comprar-flujo").catch(() => null) : null]);
+    // Un pack (#486) se pregunta acá, que sabe si en el medio cambió la lista o se abrió otra ventana. Si no corresponde, lo de siempre.
+    if (import.meta.env.VITE_PACKS_QR === "1" || import.meta.env.VITE_PACKS_QR === "piloto") {
+      const packs = await import("../packs/arranque").catch(() => null);
+      if (packs && (await packs.comprarUnPack(undefined, sigue)) !== null) return;
+      packs?.yaSePregunto();
+    }
     if (sigue()) hacerDeLaTecla("abrir-sumar");
   },
   elegirElModo: () => import("./modo-ui").then((m) => {

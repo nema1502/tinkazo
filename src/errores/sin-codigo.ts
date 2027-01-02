@@ -45,7 +45,11 @@ export const SIN_CODIGO: Readonly<Record<string, string>> = {
   ...con(ESPERA, `txRetrying drawTryRed cpErrMucha cpErrCreando cpoNoAvisamos cpoNoComprobo cpoDepSinLectura cpoCmSinMirarL`),
   ...con(REGISTRO, `redSinRpc`),
   ...con(MISMO_BOTON, `noAbrio escuchaNoArmo`),
-  ...con(APARATO, `noGuarda registroNoSalio histRebuildFileBad llEnlaceNoCopiado espCompartirFallo maError crNoCopio eqNoSeCopio canjeCamara cmpSinFoto maCopiado cpNoSeCopio noCopio pagoSinQrAviso noSeMando llPmNoSeQuito llUsarNoSalio`),
+  // La compra de un pack con el QR del banco: no se cobró nada o la persona no puso su huella, y el servicio anota lo suyo. Lo que alguien se
+  // mandó y no salió lo cuenta el servicio, y le avisa a quien opera.
+  ...con(OTRO_SERVICIO, "sinQrT noSalieron"),
+  ...con(PERSONA, "noSalioLaHuella"),
+  ...con(APARATO, `noSeGuardo noGuarda registroNoSalio histRebuildFileBad llEnlaceNoCopiado espCompartirFallo maError crNoCopio eqNoSeCopio canjeCamara cmpSinFoto maCopiado cpNoSeCopio noCopio pagoSinQrAviso noSeMando llPmNoSeQuito llUsarNoSalio`),
   ...con(VERIFICACION, `vTechSelloFallo nocheSinSaber histRebuildNoSe grabAnteriorVer sP1Mal sP2Mal sP3Mal cpoPremioFallo cpoPremioNoSalio`),
   ...con(EXPLICA, `tmMore2 tmErrores tmCortoB tmCompraDevolver sgLimit4 cosSinClasificar1`),
   ...con(PRUEBA_INTERNA, `noApareceLinea noSeComproboTitulo sinFondosLinea noSeArmoTitulo noSeSelloTitulo enviadoLineaNotaSinDato noRecibeTitulo saldoSinLeerTitulo`),

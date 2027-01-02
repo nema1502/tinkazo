@@ -128,16 +128,20 @@ describe("solo la herramienta alcanza la llave", () => {
     expect([...carga.matchAll(/(?<!typeof\s+)\bimport\s*\(\s*"([^"]+)"/g)].map((m) => m[1])).toEqual(["./modulo-principal", "./modulo-de-prueba"]);
   });
 
+  /** Comprar un pack con el QR pide la misma huella para pagar: usa estas piezas sueltas. Bajan con la ventana de comprar (`src/packs/`, #486). */
+  const DE_LA_COMPRA = ["src/packs/huella.ts src/llave/ceremonia.ts", "src/packs/huella.ts src/llave/contrato-portero.ts", "src/packs/huella.ts src/llave/firma.ts", "src/packs/huella-de-prueba.ts src/llave/contrato-portero.ts", "src/packs/quien.ts src/llave/estado.ts"];
   it("de afuera de la carpeta solo se importa la puerta, nunca el módulo", () => {
     const delSitio = archivosTs(join(raiz, "src")).filter((f) => !f.startsWith(carpeta + sep) && !f.endsWith(".test.ts"));
     const malos: string[] = [];
     for (const f of delSitio) {
       for (const i of importsDeCodigo(leer(f))) {
         const r = resolver(f, i);
-        if (r && r.startsWith(carpeta + sep) && !PUERTA_DE_LA_LLAVE.some((p) => r.endsWith(`${sep}${p}`))) malos.push(`${rel(f)}: ${i}`);
+        if (r && r.startsWith(carpeta + sep) && !PUERTA_DE_LA_LLAVE.some((p) => r.endsWith(`${sep}${p}`)) && !DE_LA_COMPRA.includes(`${rel(f)} ${rel(r)}`)) malos.push(`${rel(f)}: ${i}`);
       }
     }
     expect(malos).toEqual([]);
+    // Esas piezas no traen el módulo ni el código de la cuenta de sellar: solo piden la huella y escriben lo que firmó.
+    for (const x of DE_LA_COMPRA) for (const f of alcanzados([join(raiz, x.split(" ")[1] as string)], estaticos)) expect(importsDeCodigo(leer(f)).filter((i) => /smart-account|\/modulo/.test(i)), rel(f)).toEqual([]);
     // Y la herramienta entra por la puerta.
     expect(leer(join(raiz, "src", "main.ts"))).toContain('import { precargarLlave } from "./llave/carga";');
   });

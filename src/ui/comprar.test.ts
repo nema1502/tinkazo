@@ -90,6 +90,10 @@ describe("comprar", () => {
     expect(d.comprar).toHaveBeenCalledWith("AAAA", { cuenta: G, destino: G, monto: "2.45", nota: "tk:o:7KQ2M9XA" });
     expect(dice()).toBe("Listo, tenés 7 sorteos. Lo que sumaste vale hasta el 24 de diciembre de 2027.");
     expect(d.alListo).toHaveBeenCalledTimes(1);
+    // Lo que se compra con 0 días no vence, y no dice ninguna fecha.
+    document.body.innerHTML = "";
+    await abrir(deps(), { ...COMPRA, dias: 0 });
+    expect(dice()).toBe("Listo, tenés 7 sorteos. Lo que sumaste no vence.");
     expect(localStorage.length).toBe(0);
     boton()?.click();
     await pasa();

@@ -839,6 +839,35 @@ Solo en mainnet con `ALTAS = "1"` (`src/admin.ts`); en testnet `/v1/admin/` no e
 - `GET /v1/patrocinio/estado` suma `altas24h` (altas de las últimas 24 horas), `cuponesHoy` (canjes del día UTC), `cuponesCreadosHoy` (usos creados hoy, contra el techo), `pagosSueltos` (los que faltan resolver) y `ventaPausada`. `GET /v1/patrocinio/exportar` suma, en mainnet, las tablas de las altas: huellas de cupones, canjes, altas, derechos, las inscripciones de campaña devueltas (`campanas_devueltas`), consumos, sellos, los sorteos cuyo `draw` pagó el portero (`sorteos_conocidos`), órdenes y pagos.
 - **La bitácora** suma `alta-canje` (con el lote, los sorteos y si fue un alta nueva), `alta-pausa` (con el motivo: `piso`, `creditos` o `a-mano`), `alta-reanudar`, `error-pollar` (con la llamada y el código), `admin-cupones`, `admin-anular` y `admin-alta`; con los pagos, `alta-orden` (con el producto), `alta-pago` (con el producto), `orden-honrada` (con el producto: el pago que dio el paquete llegó a una orden reemplazada y ya estaba en camino), `pago-suelto` (con el motivo), `error-horizon`, `admin-derechos`, `admin-campana-devuelta` (con los sorteos dados y usados), `admin-pagada`, `admin-cerrada` (con el producto), `admin-suelto` y `venta-pausa`. Nunca el id de la orden ni su nota. Toda línea pasa por `src/registrador.ts`, que saca los campos que nombran a una persona y tapa cuentas y llaves de Stellar, correos, tokens, llaves de Pollar y códigos de cupón aunque vengan adentro de un texto: nunca va el id de Pollar, el token, el correo, el código ni la cuenta.
 
+### Los packs de eventos, y pagarlos con el QR del banco (nacen apagados)
+
+`PACKS` pone a la venta packs de eventos con un tope de sorteos entre todos (`src/packs.ts`, #486), y `PACKS_QR` deja pagarlos con el QR del banco (`src/qr-pack/`): la compra va a nombre de quien compra, los dólares entran a una cuenta suya que abre solo su huella, y de ahí este servicio cobra lo que autorizó y da el pack. Las variables, cómo se prende, cómo se cierra en un minuto y qué se resuelve a mano están en `docs/operacion.md`, Los packs de eventos.
+
+| Pedido | Quién | Respuesta |
+| --- | --- | --- |
+| `GET /v1/alta/precios` | Abierta, o con sesión | Con `PACKS`, suma `packs:[{id, eventos, sorteos, dias, usdc, bs?}]` y `qr:{abierto, motivo?}`. Con la sesión dice lo de esa persona y suma `tuyos:[{eventos, sorteos, vence}]` |
+| `GET /v1/alta/precios?pagar=1` | Igual | Suma `formas` (qué formas de pagar hay y cuál atiende) y `desde` (el país de la conexión, que no se guarda). Nunca queda en la memoria del camino |
+| `POST /v1/packs/qr/preparar` `{producto, con?, correo?, visto?}` | Con la sesión de la huella | Lo que hay que firmar, o la compra si no hace falta. `409 precio` si `visto` ya no es el precio. Cerrado, `503` con su motivo |
+| `POST /v1/packs/qr/firmar` | La misma | La huella puesta. Se comprueba acá y en la red, y recién ahí se pide el QR |
+| `GET /v1/packs/qr/estado?orden=` | Quien hizo la compra | `ninguna`, `preparando`, `esperando` (con `qr` y `vence`), `visto`, `toque` (falta su huella), `listo`, `menos`, `vencida` o `mirando`. Sin `orden`, la última |
+| `GET /v1/packs/cuenta`, `POST /v1/packs/sacar/preparar` y `/firmar` | La misma | Lo que le quedó en su cuenta, y mandárselo a otra suya. Anda también con la venta cerrada |
+| `POST /v1/packs/qr/aviso` | El proveedor, con su firma | `200`, `401 firma` o `503 sin-confirmar` |
+| `GET /v1/admin/packs-qr`, `POST …/dar` y `…/devolver` `{orden, ref}`, `POST …/entregar-pagados`, `POST …/cambiar-cuenta` `{orden o correo, ref, dejar?}` | Clave de cupones | Lo que hay que resolver a mano, quién pagó y no recibió, quién pagó y no confirmó, y la cuenta de alguien que perdió su aparato |
+| `POST /v1/admin/packs/quitar` `{orden, ref}` | Clave de cupones | Quita un pack sin usar dentro de los 7 días y dice cuánto se devuelve |
+
+Las formas están en `src/packs/contrato.ts`, que comparten el servicio y el sitio. Lo que se firma y la dirección de cada cuenta, en `src/cuenta-para-pagar/`, también de los dos. Las pruebas corren contra un proveedor (`src/qr-pack/falso.ts`) y una red de mentira (`src/qr-pack/mundo-polygon.ts`) que comprueba cada huella de verdad.
+
+| En `src/qr-pack/` | Qué hace |
+|---|---|
+| `venta.ts` | Lleva cada compra de punta a punta |
+| `proveedor.ts` | Le habla al proveedor. Es el único lugar que enlaza una cuenta, y nunca una nuestra |
+| `polygon.ts` | Lee la red. Lo que da o quita algo lo tienen que decir dos servidores |
+| `cobrador.ts`, `firma-cobro.ts`, `lector-cobro.ts` | Cobra lo autorizado. Lo firmado se vuelve a leer contra la base antes de salir |
+| `productos.ts` | Qué se vende, aparte de cómo se cobra |
+| `salida.ts`, `sin-proveedor.ts`, `guardado.ts`, `frenos.ts` | Mandarse lo que quedó, el proveedor cortado, el XLM de lo vendido y todos los números |
+
+En la bitácora: `qr-pack`, `error-qr-pack`, `admin-qr-pack` y `admin-pack`, con resultados fijos.
+
 ### El cobro con el QR de un banco (nace apagado)
 
 Una compra se paga en bolivianos con el QR de cualquier banco de Bolivia y se confirma sola (`src/qr-banco/`, #775). La plata va del banco de quien paga al de quien cobra: el portero solo se entera de que llegó. Lo prende `QR_BANCO = "1"`, solo en mainnet con `ALTAS = "1"`, y pide todo esto. Si falta algo, sus rutas contestan como una que no existe y la bitácora dice qué falta (`error-config` con `faltaQrBanco`, sin valores).
