@@ -633,6 +633,29 @@ describe("participar.html: la demostración", () => {
     expect(llamadas).toHaveLength(0);
   });
 
+  it.each(["./sin-sala", "./demostracion"])("si %s no baja lo dice, y Probar de nuevo la abre", async (parte) => {
+    let baja = false;
+    vi.doMock(parte, async (deVerdad) => {
+      if (!baja) throw new Error("no bajó");
+      return await deVerdad();
+    });
+    const boton = (): HTMLButtonElement | null => document.querySelector<HTMLButtonElement>("#cmp-estado button");
+    try {
+      await abrir("?demo=campana");
+      await hasta(() => boton() !== null);
+      expect(texto("#cmp-estado")).toContain("No hay conexión");
+      expect(boton()?.textContent).toBe("Probar de nuevo");
+      baja = true;
+      boton()?.click();
+      await hasta(() => document.querySelector("#cmp-saber h1") !== null);
+      expect(texto("#cmp-saber h1")).toBe("Sorteo de Alcancía Andina");
+      expect(document.querySelector<HTMLElement>("header #cmp-ejemplo")?.hidden).toBe(false);
+      expect(llamadas).toHaveLength(0);
+    } finally {
+      vi.doUnmock(parte);
+    }
+  });
+
   it("prepara la pantalla pedida por la dirección", async () => {
     await abrir("?demo=campana&estado=ganaste");
     await hasta(() => texto("#cmp-estado h1") !== undefined);

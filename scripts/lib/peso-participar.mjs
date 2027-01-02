@@ -105,6 +105,16 @@ const KB = 1024;
  *
  * El de los muñecos nació con sus 207 KB medidos y un 3 % de margen. Hasta ese día no lo contaba nadie: 133 son de three.js, 29 de la foto de la
  * gente de atrás y el resto, los moldes. No frenan nada de lo que se toca, pero una pieza nueva de ropa la paga cada celular.
+ *
+ * El issue 1153 le hizo lugar a la entrada, que estaba a 3 bytes de su tope, sin subir ninguno. Lo que más pesaba sin que nadie lo
+ * viera era la lista de nombres que el armado escribe para precargar lo que baja con cada import(): 59 nombres, y cada uno, por su huella
+ * de ocho letras, son hasta 24 bytes que no se comprimen. Quedaron 16. La mitad eran de trozos que el HTML ya pidió al abrir, y
+ * nombrarlos otra vez no hacía nada (`scripts/lib/lo-que-ya-baja.mjs`). Los del proveedor de cuentas estaban dos veces: los lleva
+ * `src/campana/sesion.ts`, que baja con la página, y ahora la precarga de antes del toque sale de ahí, en el mismo momento que antes. Y la
+ * demostración con la vista para armar campañas se piden desde `src/campana/sin-sala.ts`, que es el único lugar donde se sumó un paso: no los
+ * usa quien escanea un QR. Medido sobre el sitio construido y ya con el botón Entrar de nuevo, la entrada pasó de 16.177 a 15.432 bytes con
+ * la cara de siempre y de 15.969 a 15.248 con la cara nueva entera: quedan libres 747 y 931. `TOPE_DE_NOMBRES` y el aviso de los repetidos
+ * frenan a esa lista si vuelve a crecer.
  */
 export const TOPES = {
   entrada: 15.8 * KB,
@@ -116,6 +126,9 @@ export const TOPES = {
   cara: 23 * KB,
   munecos: 213 * KB,
 };
+
+/** Cuántos nombres de trozos puede llevar escritos la entrada, para precargar lo que baja con cada import() (ver el final de la nota de arriba). */
+export const TOPE_DE_NOMBRES = 18;
 
 /** El módulo de las pantallas de después del sorteo, que baja en su propio trozo (ver `despues` arriba). */
 export const MODULO_DE_DESPUES = "src/campana/despues.ts";
@@ -214,6 +227,9 @@ function trozoDeDespues(dist, delHtml) {
   return { ruta, peso: comprimido(readFileSync(join(dist, ruta.replace(/^\//u, "")))), problemas: [] };
 }
 
+/** Los nombres que un trozo lleva escritos para precargar lo que baja con cada import(), como los deja el armado. */
+export const nombresDeLaEntrada = (codigo) => JSON.parse(/m\.f=(\[[^\]]*\])/u.exec(codigo)?.[1] ?? "[]");
+
 /** Los archivos que el navegador baja con un import() del trozo `codigo`, como los deja escritos el armado, o null si no está. */
 export function loQueBajaCon(codigo, ruta) {
   const pedido = codigo.indexOf(`./${ruta.split("/").pop()}`);
@@ -288,6 +304,10 @@ export function medir(dist, { conLaCara = false } = {}) {
     detalle.push({ ruta, crudo: contenido.length, comprimido: comprimido(contenido), delCelular });
   }
   const propios = detalle.filter((d) => d.delCelular);
+  const nombres = nombresDeLaEntrada(readFileSync(join(dist, entrada.replace(/^\//u, "")), "utf8"));
+  const deMas = nombres.filter((n) => js.includes(`/${n}`)), problemasDeNombres = [];
+  if (nombres.length > TOPE_DE_NOMBRES) problemasDeNombres.push(`la entrada lleva ${nombres.length} nombres de trozos y el tope es ${TOPE_DE_NOMBRES}. Cada uno pesa hasta 24 bytes que no se comprimen: lo que usa poca gente se pide desde un módulo chico, que lleva su propia lista (src/campana/sin-sala.ts). Son: ${nombres.join(", ")}.`);
+  if (deMas.length) problemasDeNombres.push(`la entrada nombra trozos que participar.html ya pidió al abrir: ${deMas.join(", ")}. Los saca loQueYaBajoElCelular, en vite.config.ts.`);
   const despues = trozoDeDespues(dist, js);
   const conCara = tieneLaCaraNueva(html.toString("utf8"));
   // La hoja de la campaña es la que trae `.cmp-hero` (el bloque de color de sus pantallas): las demás son de todo el sitio.
@@ -307,6 +327,7 @@ export function medir(dist, { conLaCara = false } = {}) {
     entrada: propios.find((d) => d.ruta === entrada)?.comprimido ?? 0,
     celular: propios.reduce((suma, d) => suma + d.comprimido, 0),
     despues: despues.peso,
+    nombres: nombres.length,
     html: comprimido(html),
     hoja,
     comun,
@@ -317,7 +338,7 @@ export function medir(dist, { conLaCara = false } = {}) {
     trozosDeLaCara: laCara.trozosDeLaCara,
     munecos: deLosMunecos.munecos,
     trozosDeLosMunecos: deLosMunecos.trozosDeLosMunecos,
-    problemas: [...despues.problemas, ...laCara.problemas, ...deLosMunecos.problemas, ...sdkAlAbrir(dist)],
+    problemas: [...despues.problemas, ...problemasDeNombres, ...laCara.problemas, ...deLosMunecos.problemas, ...sdkAlAbrir(dist)],
   };
 }
 
@@ -340,6 +361,7 @@ export function informe(medida, topes = TOPES) {
     `Hoja de estilos de la campaña: ${enKb(medida.hoja)} de ${enKb(topes.hoja)}`,
     ...(medida.conCara ? [`Las demás hojas que pide el HTML: ${enKb(medida.comun)} de ${enKb(topes.comun)}`] : []),
     ...(medida.conCara ? [`La gente y los premios dibujados, que bajan después de pintar: ${enKb(medida.cara)} de ${enKb(topes.cara)}`, `Los muñecos, que bajan al final: ${enKb(medida.munecos)} de ${enKb(topes.munecos)}`] : []),
+    `Nombres de trozos que la entrada lleva escritos: ${medida.nombres} de ${TOPE_DE_NOMBRES}`,
     "",
     "Trozos del celular:",
     ...medida.detalle.map((d) => `  ${d.ruta}  ${enKb(d.comprimido)}  (${enKb(d.crudo)} sin comprimir)`),

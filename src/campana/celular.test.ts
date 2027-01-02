@@ -337,9 +337,9 @@ describe("anotarse y esperar", () => {
     expect(principalesVisibles(mundo.raiz).map((b) => b.getAttribute("href"))).toEqual(motivo === "pase" ? [] : ["/como-funciona.html"]);
   });
 
-  it.each(["solo-google", "sesion"] as const)(
-    "tras el error %s el botón principal sale de la sesión y vuelve a la primera pantalla",
-    async (motivo: MotivoDeAlta) => {
+  it.each([["solo-google", "Usar otra cuenta"], ["sesion", "Entrar de nuevo"]] as const)(
+    "tras el error %s el botón principal, %s, sale de la sesión y vuelve a la primera pantalla",
+    async (motivo: MotivoDeAlta, dice) => {
       const salir = vi.fn(async () => undefined);
       const mundo = await preparar({
         sesion: async () => SESION,
@@ -349,7 +349,7 @@ describe("anotarse y esperar", () => {
       mundo.raiz.querySelector<HTMLButtonElement>("#cmp-hola .primary")?.click();
       await asentar();
       const principal = mundo.raiz.querySelector<HTMLButtonElement>("#cmp-hola .cmp-accion .primary");
-      expect(principal?.textContent).toBe("Usar otra cuenta");
+      expect(principal?.textContent).toBe(dice);
       principal?.click();
       await asentar();
       expect(salir).toHaveBeenCalledOnce();

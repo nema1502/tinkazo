@@ -19,6 +19,7 @@ import { leerVercel, problemasDeLaPagina, variablesQueLaPoliticaNoDeja } from ".
 import { PruebasParejas } from "./scripts/lib/pruebas-parejas.mjs";
 import { sinSangria } from "./scripts/lib/sin-sangria.mjs";
 import { trozosEnCirculo } from "./scripts/lib/trozos-en-circulo.mjs";
+import { loQueTrae, sinLoQueYaBajo } from "./scripts/lib/lo-que-ya-baja.mjs";
 import { conVigia } from "./scripts/lib/vigia-de-carga.mjs";
 import {
   aplicarGratisMes,
@@ -1373,6 +1374,23 @@ function sinTrozosEnCirculo(): Plugin {
   };
 }
 
+/** Lo que la entrada de la página del celular ya bajó cuando corre: se anota antes de que el armado escriba qué baja con cada `import()`. */
+const YA_BAJO = new Map<string, Set<string>>();
+function loQueYaBajoElCelular(): Plugin {
+  return {
+    name: "tinkazo:lo-que-ya-bajo-el-celular",
+    apply: "build",
+    generateBundle: {
+      order: "pre",
+      handler(_opciones, bundle) {
+        const trozos = Object.values(bundle).flatMap((t) => (t.type === "chunk" ? [t] : []));
+        const imports = Object.fromEntries(trozos.map((t) => [t.fileName, t.imports]));
+        for (const t of trozos) if (t.isEntry && t.name === "participar") YA_BAJO.set(t.fileName, loQueTrae(imports, t.fileName));
+      },
+    },
+  };
+}
+
 export default defineConfig({
   plugins: [
     pruebaDeLlave(),
@@ -1408,6 +1426,7 @@ export default defineConfig({
     paginasSinSangria(),
     politicaDeGuiones(),
     sinTrozosEnCirculo(),
+    loQueYaBajoElCelular(),
   ],
   // Los trabajadores se arman aparte, con sus propios complementos: el video dibuja los juegos en uno.
   worker: { plugins: () => [fotosEnElCodigo(__dirname)] },
@@ -1416,6 +1435,7 @@ export default defineConfig({
     sourcemap: true,
     // El de 500 kB lo da `avisoDeTrozosGrandes`, que sabe cuál es el SDK de Stellar.
     chunkSizeWarningLimit: 1000,
+    modulePreload: { resolveDependencies: sinLoQueYaBajo(YA_BAJO) },
     rollupOptions: {
       output: { manualChunks: trozoConNombre },
       input: {
