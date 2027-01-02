@@ -47,13 +47,18 @@ import { renovarLaMarcaDelPiloto } from "./bandera";
 import { contarQueAbrio, contarQueEntro } from "./contar-la-entrada";
 import { anotarLeida, anotarSinRespuesta, buscandoLoDe, olvidarLoDeAntes, sinLeerTodavia } from "./las-de-antes";
 import { pasoDespuesDeGoogle, ofertaAlAbrir, type AparatoDelMomento } from "./momento";
-import { MARGEN_PARA_USARLA_MS, clavePersona, guardarSesionPropia, hastaCuandoCreaConLaSesion, olvidarSesionPropia, olvidarSesionesPropias, porVencer, sesionPropia, type RedDelIngreso, type SesionPropia } from "./sesion-propia";
+import { MARGEN_PARA_USARLA_MS, VENTANA_PARA_CREAR_MS, clavePersona, guardarSesionPropia, hastaCuandoCreaConLaSesion, olvidarSesionPropia, olvidarSesionesPropias, porVencer, sesionPropia, type RedDelIngreso, type SesionPropia } from "./sesion-propia";
 import { olvidarPorElProveedor } from "./por-el-proveedor";
 import { anotarPorUnir } from "./por-unir";
 import { AVISO_QUIETA, anotarDelMomento, decirJuntoALaTecla, decirLaPerdida, enElMomento, estadoDe, fotoDeLaLista, loQueLeQueda, mirarLaListaCon, olvidarLecturas, olvidarQueSeDijoLaPerdida, ponerAcciones, seDijoLaPerdida, seEstaArmandoLaLista, seTocoLaListaDesde, teclaDe, tipoDelAparato } from "./tecla";
 import { clave, type Clave } from "../personajes/clave";
+import { SIN_ACEPTAR, deLaEntrada } from "../entrar-con-la-huella/enganche";
+import type { CartelDeLaHuella, RespuestaDeLaLlave } from "../entrar-con-la-huella/pedir";
+import { alSalir, anotarLaEntrada, pasoPorGoogle, sumarLlaves, tomarLoFirmado } from "../entrar-con-la-huella/recuerdo";
+import { adoptarLaQueEntro } from "./adoptar-la-que-entro";
 import { tx as textoDeLaEntrada } from "./escena/textos";
 import type { FormasDeEntrar, Salio } from "./escena/ventana";
+import { guardarElPase } from "../ui/premio-esperando-guardado";
 import { mientrasSeOfrece } from "../ui/ya-se-ofrecio";
 import { textoDelIngreso, type ClaveDelIngreso } from "./textos";
 import { avisarError } from "../errores/aviso";
@@ -84,6 +89,8 @@ export interface PuenteDelSitio {
   enApp(): boolean;
   /** Si el proveedor está en este armado: con su correo, y con su cuenta para sellar de otra forma. */
   hayCorreo?(): boolean;
+  /** Entrar, desde la tecla: la página decide si pide la huella o abre la ventana (#557). Solo con esa bandera. */
+  entrar?(para: { motivo: string; volverA?: HTMLElement }): void;
 }
 
 // La lista sellada en la página también es el momento del sorteo, para la tecla y la cabecera (`tecla.ts`).
@@ -108,6 +115,8 @@ const almacenDeLaPestana = (): Storage | null => {
 
 /** Lo más que se espera la lectura del estado antes de decidir qué ofrecer al entrar o al abrir la herramienta. */
 export const TOPE_DE_LA_LECTURA_MS = 5_000;
+/** Lo más que la tecla espera a que un aparato nuevo quede listo solo, con la llave que abrió la puerta (#557). Después ofrece prepararlo. */
+export const TOPE_DE_QUEDAR_LISTO_MS = 20_000;
 /** Lo menos que pasa entre dos lecturas que no se pidieron a propósito. */
 export const ENTRE_LECTURAS_MS = 5_000;
 
@@ -257,6 +266,13 @@ async function leerLoQueQueda(p: PuenteDelSitio, s: SesionPropia): Promise<void>
   sacarLaLinea("inRetomandoLinea");
   sacarLaLinea("inNoLeimos");
   if (cambio || primera || deOtroAparato) pintarMisSorteos(p, persona);
+  // La llave de este aparato, si la persona pasó por Google y el servicio la tiene activa, abre también la puerta la próxima vez (#557). Y la
+  // que pidió ese Google, si es suya. Esto corre muchas veces por visita: no toca a las que se les dijo que no.
+  if ((import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") && pasoPorGoogle(red)) {
+    const activas = r.estado.llaves.filter((x) => x.estado === "activa");
+    const deAca = l.m.estado.cuentasDe(red, persona, almacen()).filter((c) => activas.some((x) => x.cuenta === c.cuenta)).map((c) => c.credentialId);
+    sumarLlaves(red, deAca, activas.map((x) => x.credentialId));
+  }
   // Lo mismo con lo que sabe la llave de la página, si ya bajó.
   void llaveDelSello().then((ls) => ls.laLlave()?.refrescarMisCuentas()).catch(() => undefined);
   p.repintar();
@@ -662,10 +678,15 @@ async function sumarOFallo(p: PuenteDelSitio): Promise<void> {
   await conLaLlave((ls, lp) => mostrarSumar(p, ls, lp));
 }
 
+const conElFocoEnLaTecla = (): { volverA?: HTMLElement } => {
+  const volverA = document.getElementById("btn-freeze");
+  return volverA ? { volverA } : {};
+};
+
 /** Las acciones de la tecla cuando dice otra cosa que Sellar (`tecla.ts`). */
 function ponerLasAcciones(p: PuenteDelSitio): void {
   ponerAcciones({
-    "abrir-entrar": () => abrirLaVentana(p, "entrar", undefined, { motivo: textoDeLaEntrada("tMotivo"), volverA: document.getElementById("btn-freeze") ?? undefined, enLaTecla: true }),
+    "abrir-entrar": () => ((import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") && p.entrar ? p.entrar({ motivo: textoDeLaEntrada("tMotivo"), ...conElFocoEnLaTecla() }) : abrirLaVentana(p, "entrar", undefined, { motivo: textoDeLaEntrada("tMotivo"), volverA: document.getElementById("btn-freeze") ?? undefined, enLaTecla: true })),
     "abrir-navegador": () => abrirLaVentana(p, "app"),
     // Nunca en el momento del sorteo, tampoco desde Tu cuenta abierta antes (#694): se mira al tocar y otra vez cuando bajó la llave.
     "abrir-preparar": () => void (enElMomento() ? undefined : conLaLlave((ls, lp) => (enElMomento() ? undefined : lp.abrirAparato(accionesDeLaTecla(ls, p))))),
@@ -795,9 +816,30 @@ async function despuesDeEntrar(p: PuenteDelSitio, s: SesionPropia, recien: boole
   const red = p.red();
   ponerLasAcciones(p);
   vigilar(p);
+  const conLaHuella = (import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") ? loQueContestoLaLlave : null;
+  if (import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") {
+    loQueContestoLaLlave = null;
+    deLaEntrada.confirmar = (para) => confirmarConGoogle(p, para);
+  }
   await sembrarLaSesionDeLaLlave(s, red);
   const aparato = await mirarElAparato();
   const persona = clavePersona(s);
+  /** Este aparato todavía se está dejando listo solo: la red tarda. */
+  let quedandoListo = false;
+  // Entró con una llave que su sistema copió a este aparato: queda listo solo, sin otra huella, antes de decidir qué ofrecerle (#557).
+  if ((import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") && conLaHuella && !hayCuentaGuardada(red, almacen(), persona)) {
+    quedandoListo = true;
+    // La tecla dice Retomando tu cuenta, y no Preparar, hasta que termine. Con su tope: nadie queda esperando a una red que no contesta.
+    anotarDelMomento({ quedandoListo: persona });
+    const suelta = (): void => {
+      clearTimeout(reloj);
+      if (p.persona() !== persona || !estadoDe({ red, sesion: { label: "Tinkazo", address: persona }, retomando: false, llave: false, ganadores: 1 }).quedandoListo) return;
+      anotarDelMomento({ quedandoListo: null });
+      p.repintar();
+    };
+    const reloj = setTimeout(suelta, TOPE_DE_QUEDAR_LISTO_MS);
+    await conTope(dejarloListo(p, s, conLaHuella).finally(() => (quedandoListo = false, suelta())), TOPE_DE_LA_LECTURA_MS);
+  }
   // Sin ninguna cuenta de sellar en este aparato no hay nada de antes que reconocer: la tecla y Preparar no esperan al estado, que se
   // lee de fondo. Así, al volver de Google, Preparar sale enseguida también con datos móviles flojos.
   const nadaQueReconocer = sinCuentasEnElAparato(red);
@@ -840,6 +882,8 @@ async function despuesDeEntrar(p: PuenteDelSitio, s: SesionPropia, recien: boole
     // Un aparato sin bloqueo, o quien ya eligió Ahora no: la cuenta del proveedor no se abre sola (el navegador la bloquearía sin un
     // toque). Se ofrece ahora, al entrar, en su ventana y con su botón. Si dice Ahora no, la tecla dice Dejá tu cuenta lista.
     else if (paso === "proveedor" || (paso === "preparar" && ahoraNo)) ofrecerElProveedor(p, true);
+    // Recién puso la huella y su aparato todavía se está dejando listo: preparar le pediría Google encima. Si no queda, lo ofrece la tecla.
+    else if ((import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") && quedandoListo) return;
     else if (paso === "preparar" && leida) {
       const ls = await llaveDelSello().catch(() => null);
       const lp = ls?.laLlave();
@@ -850,6 +894,31 @@ async function despuesDeEntrar(p: PuenteDelSitio, s: SesionPropia, recien: boole
   }
   if (sinOfrecer) return;
   await ofrecerAlAbrir(p, persona);
+}
+
+/** Lo que contestó la llave de quien acaba de entrar con la huella, hasta que se decide qué ofrecerle. */
+let loQueContestoLaLlave: RespuestaDeLaLlave | null = null;
+
+/** Deja listo este aparato con la llave que abrió la puerta. Si termina después de lo que se la espera, la tecla se entera igual. */
+async function dejarloListo(p: PuenteDelSitio, s: SesionPropia, r: RespuestaDeLaLlave): Promise<void> {
+  const l = await laLlaveDelArmado();
+  const persona = clavePersona(s);
+  if (l && (await adoptarLaQueEntro(l, s, persona, r)) && p.persona() === persona) p.repintar();
+}
+
+/**
+ * Quien entró con la huella no trae su correo. Lo que lo necesita (sus dólares y comprar) lo pide con la ventana de renovar, que dice para qué.
+ * La pide un toque, así que se abre en el acto, también con el resultado del sorteo ya cerrado y la lista sellada en la página. Devuelve si
+ * confirmó.
+ */
+function confirmarConGoogle(p: PuenteDelSitio, para: "dolares" | "comprar"): Promise<boolean> {
+  const hayUna = (): boolean => document.querySelector(".in-ventana") !== null;
+  if (hayUna()) return Promise.resolve(false);
+  return new Promise((listo) => {
+    abrirLaVentana(p, "renovar", undefined, { alTerminar: listo, detalle: textoDeLaEntrada(para === "dolares" ? "huellaDolares" : "huellaComprar") });
+    // No se abrió (ya salió), o adentro de una app, donde Google no deja confirmar: nadie queda esperando.
+    if (!hayUna() || p.enApp()) listo(false);
+  });
 }
 
 /**
@@ -902,15 +971,33 @@ async function ofrecerAlAbrir(p: PuenteDelSitio, persona: string): Promise<void>
 function alEntrar(p: PuenteDelSitio, e: Entrada, renovando: SesionPropia | null = null): void {
   if (renovando && e.sujeto !== renovando.sujeto) return;
   const ahora = Date.now();
-  const s: SesionPropia = { sesion: e.sesion, vence: e.vence, sujeto: e.sujeto, google: ahora, acepto: ahora, nombre: e.perfil.nombre, foto: e.perfil.foto, correo: e.perfil.correo };
+  // Con la huella no hubo ninguna línea de los términos a la vista, y al confirmar después con Google tampoco.
+  const sinAceptar = (import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") && (e.con === "key" || renovando?.acepto === SIN_ACEPTAR);
+  const s: SesionPropia = { sesion: e.sesion, vence: e.vence, sujeto: e.sujeto, google: ahora, acepto: sinAceptar ? SIN_ACEPTAR : ahora, nombre: e.perfil.nombre, foto: e.perfil.foto, correo: e.perfil.correo };
+  if (import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") {
+    // Con la huella no se confirmó con Google: con esa sesión el servicio no deja sumar otra llave, y la pantalla no lo ofrece.
+    if (e.con === "key") s.google = ahora - VENTANA_PARA_CREAR_MS - 1;
+    anotarLaEntrada(p.red(), e.con ?? "google", ahora);
+    loQueContestoLaLlave = e.respuesta ?? null;
+    // La huella había pedido este Google: con la sesión nueva, desde la próxima vez abre sola.
+    const firmado = e.con === "key" ? null : tomarLoFirmado(p.red());
+    if (firmado) void import("../entrar-con-la-huella/confirmar").then((m) => m.confirmarConLaSesion(firmado, e.sesion)).catch(() => undefined);
+    // Su Google abre la cuenta de un correo: este aparato lo anota, como al entrar con ese Google, y al confirmar con él sabe que es suya.
+    const { deGoogle } = e;
+    if (deGoogle) void laLlaveDelArmado().then((l) => l?.m.estado.anotarUnida(p.red(), deGoogle, e.sujeto, almacen()));
+    if (e.con === "key") void import("../entrar-con-la-huella/contar-la-huella").then((m) => m.contarQueEntro(p.red())).catch(() => undefined);
+  }
   // Si el navegador no deja guardar, vale para esta página.
   deEstaPagina = guardarSesionPropia(p.red(), s) ? null : { red: p.red(), s };
+  // Con la huella no hay un token de Google con que preguntarle a la sala por sus premios: queda el pase que firmó el servicio, donde va el de la
+  // sala, y al ponerse la sesión la página pregunta con él (`src/ui/premio-esperando.ts`).
+  if ((import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") && import.meta.env.VITE_CUENTA_DEL_PREMIO === "1" && e.premio) guardarElPase(clavePersona(s), e.premio);
   // Entró con el Google de Tinkazo: lo que eligió antes de seguir por el proveedor ya no manda al cargar.
   olvidarPorElProveedor(p.red());
   // En el piloto, la marca vale lo mismo que la sesión que se acaba de abrir: la sesión no queda guardada sin uso cuando la marca vence.
   renovarLaMarcaDelPiloto();
   // Siguió con la línea de los términos y la de que el sorteo cuenta a la vista: quedan aceptados y no se preguntan al sellar.
-  p.anotarTerminos();
+  if (!sinAceptar) p.anotarTerminos();
   if (renovando) {
     p.ponerSesion(s);
     const ofrecido = despuesDeEntrar(p, s, false);
@@ -938,6 +1025,16 @@ function alEntrar(p: PuenteDelSitio, e: Entrada, renovando: SesionPropia | null 
   if (import.meta.env.VITE_PRECIO_EMPRESA === "1") mientrasSeOfrece(ofrecido);
 }
 
+if (import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") {
+  deLaEntrada.entrar = (p, { tipo: _, nombre, ...e }) => {
+    // Mientras se pedía pudo entrar alguien por otro lado: manda esa.
+    if (p.persona() !== null) return;
+    cerrarLaVentanaDeEntrar();
+    alEntrar(p, { ...e, con: "key", perfil: { nombre, foto: "", correo: "" } });
+  };
+  deLaEntrada.decir = (cartel) => decirEnLaDeEntrar?.(cartel);
+}
+
 /** Lo de la llave para la ventana de renovar está bajando: un toque de entrar no abre otra. */
 let abriendo = false;
 
@@ -946,6 +1043,8 @@ let pedidas = 0;
 
 /** Cómo cerrar la ventana de entrar abierta, si hay una. */
 let cerrarLaDeEntrar: ((entro?: boolean) => void) | null = null;
+/** Y cómo decir en ella que la huella no abrió (#557). */
+let decirEnLaDeEntrar: ((cartel: CartelDeLaHuella) => void) | undefined;
 
 /**
  * Cierra la ventana de entrar, si quedó abierta: entró alguien sin pasar por ella (otra pestaña, una retoma que llegó tarde o la cuenta
@@ -981,12 +1080,14 @@ export const TOPE_DE_LA_VENTANA_MS = 8_000;
  * - La de la app y la del proveedor no usan lo de la llave: se abren sin esperarlo.
  * - Renovar no la pidió un toque y usa lo de la llave: se espera, con tope, y antes de abrir se vuelve a mirar que siga la misma
  *   persona, que no haya empezado un sorteo ni otra ventana, y `aTiempo` (que no esté armando la lista).
+ * - Renovar para otra cosa (`alTerminar`, #557) sí la pidió un toque: se abre en el acto, como entrar. Quien llama miró que no sea el momento.
  * - La del proveedor se abre también mientras baja lo de renovar: ese toque no queda mudo, y renovar se ofrece la próxima vez.
  */
-export function abrirLaVentana(p: PuenteDelSitio, modo: ModoDeLaVentana = "entrar", aTiempo: () => boolean = () => true, extra: { conPreparar?: boolean; motivo?: string | undefined; detalle?: string | undefined; paso?: "correo" | "billetera" | undefined; cupon?: boolean | undefined; volverA?: HTMLElement | undefined; enLaTecla?: boolean } = {}): void {
+export function abrirLaVentana(p: PuenteDelSitio, modo: ModoDeLaVentana = "entrar", aTiempo: () => boolean = () => true, extra: { conPreparar?: boolean; motivo?: string | undefined; detalle?: string | undefined; paso?: "correo" | "billetera" | undefined; cupon?: boolean | undefined; volverA?: HTMLElement | undefined; cartel?: CartelDeLaHuella | undefined; alTerminar?: (confirmo: boolean) => void; enLaTecla?: boolean } = {}): void {
+  const aPedido = (import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") && extra.alTerminar !== undefined;
   // Con alguien ya adentro, entrar no tiene nada que abrir: la retoma de su sesión llegó antes que la ventana. Renovar y la de la app
   // no las pidió un toque de entrar: nunca en el momento del sorteo.
-  if ((abriendo && modo !== "proveedor") || document.querySelector(".in-ventana") || (modo === "entrar" && p.persona() !== null) || (modo !== "entrar" && enElMomento())) return;
+  if ((abriendo && modo !== "proveedor" && !aPedido) || document.querySelector(".in-ventana") || (modo === "entrar" && p.persona() !== null) || (modo !== "entrar" && !aPedido && enElMomento())) return;
   if (modo === "entrar") contarQueAbrio(extra.enLaTecla === true);
   const real: ModoDeLaVentana = modo !== "app" && p.enApp() ? "app" : modo;
   const llaveDeLaVentana = (): Promise<LlaveParaLaVentana | null> =>
@@ -1006,16 +1107,27 @@ export function abrirLaVentana(p: PuenteDelSitio, modo: ModoDeLaVentana = "entra
       ...(extra.paso ? { paso: extra.paso } : {}),
       ...(extra.cupon ? { cupon: true } : {}),
       ...(extra.volverA ? { volverA: extra.volverA } : {}),
+      ...((import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") && extra.cartel ? { cartel: extra.cartel } : {}),
       ...(real === "renovar" && s ? quienRenueva(s) : {}),
       // Ahora no a renovar no se vuelve a ofrecer por esa misma sesión hasta mañana.
       ...(real === "renovar" ? { alSaltear: () => void (s && anotarRenovarSaltado(s)) } : {}),
+      // Se la pidió para saber el correo de quien entró con la huella (#557): quien espera se entera de las dos salidas.
+      ...((import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") && extra.alTerminar ? { alSaltear: () => extra.alTerminar?.(false), alEntrar: (e: Entrada) => (alEntrar(p, e, s), extra.alTerminar?.(true)) } : {}),
       // La cuenta para sellar de otra forma, con el gesto de su botón.
       ...(real === "proveedor" ? { alProveedor: () => p.entrarConElProveedor() } : {}),
       // Y, en un aparato que puede guardar la llave, prepararlo (#694): Ahora no tiene vuelta.
       ...(real === "proveedor" && extra.conPreparar ? prepararEnLaVentana(p) : {}),
     });
     if (real === "entrar") cerrarLaDeEntrar = v.cerrar;
+    if ((import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") && real === "entrar") decirEnLaDeEntrar = v.decir;
   };
+  if (aPedido && real === "renovar") {
+    const s = laSesion(p.red(), Date.now());
+    if (!s || p.persona() !== clavePersona(s)) return;
+    pedidas++;
+    abrir(llaveDeLaVentana(), s);
+    return;
+  }
   if (real !== "renovar") {
     pedidas++;
     abrir(real === "entrar" ? llaveDeLaVentana() : null, null);
@@ -1101,6 +1213,7 @@ export function retomar(p: PuenteDelSitio, opciones: { sinOfrecer?: boolean } = 
  */
 export function salir(soloEstaPagina = false): void {
   if (!soloEstaPagina) olvidarSesionesPropias();
+  if ((import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") && !soloEstaPagina) alSalir(Date.now());
   deEstaPagina = null;
   olvidarLecturas();
   olvidarLoDeAntes();

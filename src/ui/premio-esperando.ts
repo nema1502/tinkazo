@@ -3,8 +3,8 @@
  * línea debajo de la cabecera con el botón que lleva derecho a recibirlo. No hace falta el enlace del evento ni acordarse de su nombre.
  *
  * La sala contesta solo los premios de quien pregunta, y hay tres formas de probar quién es: el token que Google entrega en el momento de
- * entrar (`preguntarConGoogle`, desde la ventana de entrar), el pase que la sala dio esa vez, para quien vuelve con su sesión abierta, o la
- * sesión del proveedor de cuentas. Las dos últimas, una vez por cuenta y por página. Nunca se manda un correo escrito.
+ * entrar (`preguntarConGoogle`, desde la ventana de entrar), el pase que la sala dio esa vez, para quien vuelve con su sesión abierta, o el que
+ * da el portero a quien entra con la huella, o la sesión del proveedor de cuentas. Las dos últimas, una vez por cuenta y por página. Nunca se manda un correo escrito.
  *
  * Es una línea y no una ventana, y en el momento del sorteo no está (`linea-fuera-del-sorteo.ts`): ni se pone, ni se queda, ni su botón hace
  * nada. Si la sala no contesta no se dice nada.
@@ -137,6 +137,8 @@ function alCambiarLaSesion(): void {
     preguntadas.add(cuenta);
   }
   if (cuenta === null) olvidarElPaseSiSalio();
+  // Salió: si vuelve a entrar en esta misma página, con la huella, se le pregunta otra vez. Con Google ya lo hace la ventana de entrar.
+  if ((import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") && cuenta === null) for (const c of preguntadas) if (esPropia(c)) preguntadas.delete(c);
   pintar();
   if (cuenta !== null) void preguntarConLaSesion(cuenta);
 }

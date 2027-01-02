@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ponerPorEvento } from "../evento-cuenta";
 import { olvidarLoDeAntes, ponerLoDeAntes, anotarLeida } from "../ingreso/las-de-antes";
 import { anotarDelMomento, hacerDeLaTecla, ponerAcciones } from "../ingreso/tecla";
+import { deLaEntrada } from "../entrar-con-la-huella/enganche";
 import { olvidarOferta } from "../stellar/alta-oferta";
 import { USDC_MAINNET } from "../stellar/pagos";
 import type { ResultadoDeLaCompra } from "../stellar/wallet-pollar";
@@ -26,7 +27,7 @@ vi.hoisted(() => {
   globalThis.Uint8Array = Object.getPrototypeOf(Buffer) as Uint8ArrayConstructor;
 });
 const h = vi.hoisted(() => ({
-  sesion: null as null | { label: string; address: string; mail: string },
+  sesion: null as null | { label: string; address: string; mail?: string },
   guardada: null as string | null,
   entra: null as string | Error | null,
   correoDelProveedor: "ana@example.org",
@@ -221,6 +222,91 @@ describe("quien nunca unió una cuenta de dólares", () => {
     tecla().click();
     await diceQue("Listo");
     expect(h.ventanas).toBe(1);
+  });
+});
+
+describe("quien entró con la huella, sin su correo (#557)", () => {
+  /** Lo que contesta la ventana de confirmar, y para qué se la pidió. */
+  const confirma = (si: boolean): string[] => {
+    const para: string[] = [];
+    deLaEntrada.confirmar = async (x) => {
+      para.push(x);
+      if (si) h.sesion = { label: "Tinkazo", address: ANA, mail: "ana@example.org" };
+      return si;
+    };
+    return para;
+  };
+  beforeEach(() => {
+    vi.stubEnv("VITE_HUELLA_ENTRA", "1");
+    h.sesion = { label: "Tinkazo", address: ANA };
+  });
+  afterEach(() => void delete deLaEntrada.confirmar);
+
+  it("la hoja se abre en el acto, y el cupón no le pide nada", async () => {
+    const para = confirma(false);
+    const r = sumarConLaPropia();
+    await lista();
+    expect(tecla().textContent).toBe("Pagar US$ 2,45 con Google");
+    // Sin su correo no se nombra ninguno, ni queda el hueco.
+    expect(hoja("sumar")?.textContent).not.toMatch(/Elegí|\{correo\}/);
+    hoja("sumar")?.querySelector<HTMLElement>('[data-accion="cupon"]')?.click();
+    expect(await r).toBe(true);
+    expect(h.cupones).toBe(1);
+    expect(para).toEqual([]);
+  });
+
+  it("confirma recién al elegir pagar. La otra ventana de Google pide su propio toque, con lo elegido", async () => {
+    const para = confirma(true);
+    void sumarConLaPropia(7);
+    await lista();
+    expect(hoja("sumar")?.textContent).toContain("7 eventos");
+    tecla().click();
+    await vi.waitFor(() => expect(hoja("sumar")?.textContent).toContain("ana@example.org"), { timeout: 10_000 });
+    await lista();
+    expect(para).toEqual(["comprar"]);
+    expect(h.ventanas).toBe(0);
+    expect(hoja("sumar")?.textContent).toContain("7 eventos");
+    tecla().click();
+    await diceQue("Listo");
+    expect(para).toEqual(["comprar"]);
+    expect(h.vendidos).toEqual([["sorteo", 7]]);
+  });
+
+  it("con su cuenta de los dólares abierta en este navegador, confirma y paga sin otro toque", async () => {
+    guardar(G);
+    confirma(true);
+    void sumarConLaPropia();
+    await lista();
+    tecla().click();
+    await diceQue("Listo");
+    expect(h.ventanas).toBe(0);
+    expect(h.compras[0]?.pedido.cuenta).toBe(G);
+  });
+
+  it("si dijo Ahora no, vuelve la hoja con lo elegido y el cupón a mano, y no se cobra nada", async () => {
+    const para = confirma(false);
+    const r = sumarConLaPropia(7);
+    await lista();
+    tecla().click();
+    await vi.waitFor(() => expect(para).toEqual(["comprar"]));
+    await lista();
+    expect(hoja("sumar")?.textContent).toContain("7 eventos");
+    expect(h.vendidos).toEqual([]);
+    hoja("sumar")?.querySelector<HTMLElement>('[data-accion="cupon"]')?.click();
+    expect(await r).toBe(true);
+  });
+
+  it("si mientras confirmaba salió o empezó un sorteo, no se abre nada", async () => {
+    for (const pasa of [() => (h.sesion = null), () => (h.momento = true)]) {
+      Object.assign(h, { sesion: { label: "Tinkazo", address: ANA }, momento: false });
+      deLaEntrada.confirmar = async () => (pasa(), false);
+      const r = sumarConLaPropia();
+      await lista();
+      tecla().click();
+      expect(await r).toBe(false);
+      expect(hoja("sumar")).toBeNull();
+      expect(hoja("comprar")).toBeNull();
+    }
   });
 });
 

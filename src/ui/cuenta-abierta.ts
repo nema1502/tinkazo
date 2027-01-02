@@ -44,7 +44,7 @@ export function estadoCuenta(e: { sesion: SesionVista | null; retomando: boolean
       inicial: via === "google" || via === "email" ? inicialDe(nombre, s.mail) : "",
       foto: s.avatar ?? "",
       direccion: s.address,
-      ...(via === "freighter" && !/^(?:Varial|Freighter)$/.test(s.label) ? { marca: s.label } : {}),
+      ...(via === "freighter" && !/^(?:Varial|Freighter)$/.test(s.label) ? { marca: s.label } : s.entro ? { marca: s.entro } : {}),
     };
   }
   if (e.conectando) return e.terminando ? { estado: "conectando", terminando: true } : { estado: "conectando" };

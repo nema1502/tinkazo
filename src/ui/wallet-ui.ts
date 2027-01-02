@@ -84,6 +84,11 @@ import { anotarLaOferta } from "./oferta-de-entrada";
 import type { ResultadoDeRecarga } from "./saldo-de-prueba";
 import { alSalirDeLaCuenta } from "./noche-guardada";
 import { olvidarSesionesDeLaLlave } from "./salir-de-la-llave";
+import { SIN_ACEPTAR, deLaEntrada } from "../entrar-con-la-huella/enganche";
+import { hayLlaveAnotada, hayQuePedir, huellaALaVista } from "../entrar-con-la-huella/bandera";
+import { TOPE_DE_BAJARLA_MS, aTiempo, conLaPaginaQuieta, latir } from "../entrar-con-la-huella/quieta";
+import { tomarElCartel, tomarElPaso } from "../entrar-con-la-huella/paso";
+import type { CartelDeLaHuella, Desenlace, EntroConHuella, QuienEspera } from "../entrar-con-la-huella/pedir";
 import { type AdondeSeSigue, anotarLasQueCambian, prepararLaPreguntaDeLaCampana, preguntarPorLaCampana, tomarLasQueCambiaron } from "./salir-campana-carga";
 import { loDeAntes } from "../ingreso/las-de-antes";
 import { enfocarLaTecla } from "./momentos/foco";
@@ -440,8 +445,8 @@ function puenteDelIngreso(): import("../ingreso/entrada").PuenteDelSitio {
             recienEntro = false;
           }, 1800);
         }
-        // Los términos se aceptaron en la ventana de entrar (`acepto`): la línea junto a la tecla no vuelve.
-        if (network.name === "mainnet") anotarTerminos();
+        // Los términos se aceptaron en la ventana de entrar (`acepto`): la línea junto a la tecla no vuelve. Con la huella no hubo ventana.
+        if (network.name === "mainnet" && !((import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") && s.acepto === SIN_ACEPTAR)) anotarTerminos();
       } else if (sesionPropiaAdentro()) session = null;
       render();
       refreshFreezeLabel();
@@ -458,6 +463,7 @@ function puenteDelIngreso(): import("../ingreso/entrada").PuenteDelSitio {
     enApp: () => enNavegadorDeApp(),
     // El correo es del proveedor: va donde está su llave.
     hayCorreo: () => hasPollarKey(network.name),
+    ...((import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") ? { entrar: (para: Pedido) => void openPicker(para) } : {}),
   };
 }
 /**
@@ -1371,6 +1377,95 @@ let retomaTerminada: Promise<void> = Promise.resolve();
 async function esperarLaRetoma(): Promise<void> {
   if (retomando) await retomaTerminada;
 }
+/** La pieza que pide la huella para entrar (#557), ya bajada. */
+let laHuella: typeof import("../entrar-con-la-huella/pedir") | null = null;
+
+/** Desde que puso la huella, cuánto tarda el servicio antes de que la página diga Terminando de entrar. */
+const TARDA_LA_HUELLA_MS = 2_000;
+
+/** Se entra con la cuenta de Tinkazo, y no con la del proveedor: la que abre la huella. */
+const entraPorTinkazo = (): boolean => ingresoPropioAca() && !alPremioPorElProveedor();
+
+/**
+ * El toque en Entrar con la huella a la vista (#557): se pide ahí mismo, antes de cualquier espera. Devuelve con qué seguir hasta la ventana de
+ * siempre, con su cartel si hace falta decir algo, o null si no hay nada que abrir: ya entró, u otro toque la está pidiendo. Sin ninguna llave
+ * anotada en este navegador no hay nada que pedir, y no se espera nada.
+ */
+async function primeroLaHuella(pedido: Pedido): Promise<Pedido | null> {
+  if (session || conectando || retomando || pedido.sinHuella || pedido.paso || !huellaALaVista() || !hayQuePedir(network.name) || momentoDelSorteo() === "show" || document.querySelector(".ent-velo, .in-ventana")) return pedido;
+  const alTocar = momentoDelSorteo();
+  const boton = pedido.volverA ?? (document.activeElement instanceof HTMLButtonElement || document.activeElement instanceof HTMLAnchorElement ? document.activeElement : null);
+  marcarQueVaASortear();
+  guardarBorrador();
+  let termina: ReturnType<typeof setTimeout> | null = null;
+  const quien: QuienEspera = {
+    // Casi siempre es un instante: el botón ya dice que está ocupado, y Terminando de entrar, con Cancelar, sale recién si tarda.
+    terminando: (cancelar) => {
+      conectando = true;
+      termina = setTimeout(() => alTerminar(cancelar), TARDA_LA_HUELLA_MS);
+    },
+    alTarde: (e) => void tomarLaHuella(e, alTocar),
+    noTarde: (cartel) => deLaEntrada.decir?.(cartel),
+  };
+  const toque = performance.now();
+  // Si la pieza todavía no bajó, se la espera un momento. Con internet lento se sigue con la ventana de siempre, y la que llega tarde no pide nada.
+  const pedida = laHuella
+    ? laHuella.pedirLaHuella(quien, toque)
+    : aTiempo(bajarLaHuella(), hayLlaveAnotada(network.name) ? TOPE_DE_BAJARLA_MS.conLlave : TOPE_DE_BAJARLA_MS.sinLlave).then((m): Promise<Desenlace | { tipo: "espera" }> | Desenlace => m?.pedirLaHuella(quien, toque) ?? { tipo: "no" });
+  // En el mismo toque empieza a bajar la ventana, que es también la que hace entrar. Quien la espera es quien la abre.
+  void import("../ingreso/entrada").catch(() => undefined);
+  document.dispatchEvent(new Event("tinkazo:va-a-entrar"));
+  // Otro botón tocado mientras se pide no queda girando: el que se sabe cuándo termina es el primero.
+  const yaGiraba = boton?.getAttribute("aria-busy") === "true";
+  boton?.setAttribute("aria-busy", "true");
+  // La cabecera y la portada ya tienen su ruedita. La tecla de sellar, no.
+  const soltar = latir(!yaGiraba && boton?.id === "btn-freeze" ? boton : null);
+  const d = await pedida;
+  soltar();
+  if (d.tipo === "espera") {
+    if (!yaGiraba) boton?.removeAttribute("aria-busy");
+    return null;
+  }
+  boton?.removeAttribute("aria-busy");
+  if (termina !== null) {
+    clearTimeout(termina);
+    conectando = false;
+  }
+  if (termina !== null && cancelarEntrada !== null) {
+    cancelarEntrada = null;
+    if (d.tipo !== "entro") pintarCuenta();
+    applyGate();
+    callarTerminando();
+  }
+  if (d.tipo === "entro") {
+    await tomarLaHuella(d, alTocar);
+    return null;
+  }
+  // Mientras tanto empezó el sorteo: la ventana no se le abre encima.
+  if (!sePuedeAbrir(alTocar)) {
+    dejarEntrarParaElFinal(false);
+    return null;
+  }
+  return d.cartel ? { ...pedido, cartel: d.cartel } : pedido;
+}
+const bajarLaHuella = (): Promise<typeof laHuella> =>
+  conSalida(
+    import("../entrar-con-la-huella/pedir"),
+    (m) => (laHuella = m),
+    () => null,
+  );
+/** La huella abrió la sesión: la página la toma. */
+async function tomarLaHuella(e: EntroConHuella, alTocar: MomentoDelSorteo): Promise<void> {
+  try {
+    ingresoPropio ??= await import("../ingreso/entrada");
+    if (!session && !conectando) deLaEntrada.entrar?.(puenteDelIngreso(), e);
+  } catch (error) {
+    entrarNoBajo = true;
+    noBajoLaUltima = "propia";
+    decirQueNoBajo(error, alTocar);
+  }
+}
+
 /** Para quien tiene que saber si había una sesión guardada antes de pedir que se entre (la noticia del premio). */
 export const trasLaRetoma = (): Promise<void> => retomaTerminada;
 /** La cuenta se acaba de abrir: la cabecera aparece con un pulso corto. */
@@ -1415,13 +1510,18 @@ function marcarQueVaASortear(): void {
  * Si la sesión guardada todavía está volviendo, se espera a que termine la primera mirada de la retoma (ocho segundos como mucho), con cuenta
  * o sin ella: quien tiene una sesión válida entra solo, sin una ventana de ingreso nueva.
  */
-export async function entrar(opciones: { soloGoogle?: boolean; conTerminos?: boolean; cupon?: boolean } = {}): Promise<void> {
+export async function entrar(opciones: { soloGoogle?: boolean; conTerminos?: boolean; cupon?: boolean; sinHuella?: boolean } = {}): Promise<void> {
   // Con la sesión propia adentro, entrar con Google (el panel de una campaña) es entrar con la cuenta del proveedor, que es la que
   // tiene dirección: se sigue por ella con la sesión propia guardada, y no queda un botón que no hace nada.
   if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && sesionPropiaAdentro() && opciones.soloGoogle === true && !conectando) return seguirPorElProveedor(true);
   if (session || conectando) return;
   // Quien entra va a sortear: al terminar, o si vuelve su sesión guardada, la página abre la herramienta (main.ts).
   marcarQueVaASortear();
+  // Con la huella a la vista (#557), antes que nada se pide, en este mismo toque.
+  if ((import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") && !entrarPorElProveedor && opciones.soloGoogle !== true && entraPorTinkazo()) {
+    const sigue = await primeroLaHuella({ ...(opciones.cupon ? { cupon: true } : {}), ...(opciones.sinHuella ? { sinHuella: true } : {}) });
+    return sigue ? esperarLaRetoma().then(() => (!session && !conectando ? abrirLaVentanaPropia(sigue) : undefined)) : undefined;
+  }
   // Con el ingreso propio, la ventana de entrar de Tinkazo. Por el proveedor solo si lo pidió el ingreso propio.
   if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && ingresoPropioAca() && !entrarPorElProveedor && opciones.soloGoogle !== true && !alPremioPorElProveedor()) {
     // Quien tiene su sesión guardada no ve la ventana de entrar mientras se retoma.
@@ -1476,10 +1576,17 @@ export async function entrar(opciones: { soloGoogle?: boolean; conTerminos?: boo
 /**
  * Se llegó con ganas de entrar: el final de la demo o del ensayo ("Entrar y sortear" / "Sortear con mi lista") abre la herramienta en otra
  * carga, y ahí se abre la ventana de entrar. Quien tiene su sesión guardada no la ve mientras se retoma. `sigue`: volvió de instalar su
- * billetera, y la ventana se abre donde estaba, también con una cuenta adentro: la había pedido así.
+ * billetera, y la ventana se abre donde estaba, también con una cuenta adentro: la había pedido así. Se abre sin un toque en esta página, así
+ * que nunca pide la huella (#557).
  */
 export function pedirEntrar(sigue?: Pedido): void {
-  void esperarLaRetoma().then(() => (session && !sigue ? undefined : openPicker(sigue)));
+  void esperarLaRetoma().then(() => (session && !sigue ? undefined : openPicker((import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") ? { ...sigue, sinHuella: true, ...deLaPagina() } : sigue)));
+}
+
+/** Viene de Precios o de una guía, puso la huella ahí y no abrió: la ventana dice qué tocar. */
+function deLaPagina(): Pick<Pedido, "cartel"> {
+  const cartel = tomarElCartel();
+  return cartel ? { cartel } : {};
 }
 
 /** Esta pestaña es la ventana de Google que abrió la página de una campaña: la herramienta no es para usarla acá. */
@@ -1517,6 +1624,9 @@ export function initWalletUI(): void {
   // Con el ingreso propio y su sesión guardada, se retoma esa, sin esperar al proveedor.
   const conPropia = (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && ingresoPropioAca() && !ventanaDeGoogle && hayPropiaGuardada() && !conElProveedor;
   if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && conPropia) retomando = true;
+  // Entró con la huella en otra página, recién (#557): se toma antes de retomar nada.
+  const recienConHuella = (import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") && ingresoPropioAca() && !ventanaDeGoogle && !conPropia && !conElProveedor ? tomarElPaso() : null;
+  if ((import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") && recienConHuella) retomando = true;
   // Sin la sesión propia, la del proveedor con Google que quedó en el navegador no se retoma: la cabecera no dice que retoma.
   const sinElGoogleDelProveedor = (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && ingresoPropioAca() && !conPropia && !conElProveedor && quedoElGoogleDelProveedor();
   if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && sinElGoogleDelProveedor) retomando = anchoringAvailable && !ventanaDeGoogle && ["guest", "freighter", "billetera"].includes(loadSessionKind(network.name) ?? "");
@@ -1545,7 +1655,8 @@ export function initWalletUI(): void {
   };
   // La retoma de Google suelta la cabecera sola cuando su primera mirada vence (8 s): sigue por detrás, con paciencia, y si
   // la cuenta llega abre la sesión sin que nadie toque nada (`restorePollar`).
-  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && conPropia) {
+  if ((import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") && recienConHuella) void tomarLaHuella(recienConHuella, "libre").finally(fin);
+  else if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && conPropia) {
     // Si la sesión propia no se retoma (no sirve, o su módulo no baja), sigue la retoma de siempre de las otras cuentas.
     const deSiempre = (): void => void Promise.allSettled([restorePollar(fin), restoreSession()]).then(fin);
     // Desde ya, lo que se abre solo en la herramienta espera a lo que el ingreso tenga que ofrecer (`oferta-de-entrada.ts`).
@@ -1578,6 +1689,8 @@ export function initWalletUI(): void {
     const fondos = document.getElementById("fund-box");
     if (fondos && laCuentaEstaTapada()) esconderFondos(fondos);
   });
+  // Entrar con la huella (#557): con la página quieta queda todo a mano, así en el toque la ventana del sistema es lo primero.
+  if ((import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") && ingresoPropioAca() && !ventanaDeGoogle && huellaALaVista()) conLaPaginaQuieta(() => void bajarLaHuella().then((m) => m?.vigilar(() => !session && !retomando && !conectando)));
   // La ventana de ingreso, lista antes del clic: con la página quieta se baja
   // lo poco que necesita y se le pregunta a Freighter si está. Así abre sin
   // esperar a la red ni a los dos segundos de Freighter.
@@ -2010,6 +2123,8 @@ const vistaDeLaSesion = (): Parameters<typeof estadoCuenta>[0]["sesion"] =>
         ...(session.name ? { name: session.name } : {}),
         ...(session.avatar ? { avatar: session.avatar } : {}),
         ...(session.mail ? { mail: session.mail } : {}),
+        // La que abrió la huella no trae el correo: dice que entró, sin decir con qué. Ahí nadie tocó Google (#557).
+        ...((import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") && sesionPropiaAdentro() && !session.mail ? { entro: t("cuentaViaPropia", document.getElementById("wallet-box") ?? undefined) } : {}),
       }
     : null;
 
@@ -2068,7 +2183,7 @@ function pintarCuenta(): void {
   if (cerrada && historialPedido) void conSalida(import("./history"), (h) => h.renderHistory(null), () => undefined);
   if (!cerrada && e.estado === "dentro" && session) {
     // Tocar la cuenta abre el panel, con todo lo tuyo junto. El `title` termina en la dirección: lo leen los auditores.
-    chip.title = (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && sesionPropiaAdentro() ? (session.name ?? "Google") : `${session.label}: ${session.address}`;
+    chip.title = (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && sesionPropiaAdentro() ? (session.name ?? vistaDeLaSesion()?.entro ?? "Google") : `${session.label}: ${session.address}`;
     chip.addEventListener("click", () => void showAccount());
   } else if (e.estado === "fuera") {
     // La ventana de ingreso de siempre (Google primero), con el foco de vuelta en el chip al cerrarla. También con la
@@ -2592,6 +2707,10 @@ export interface Pedido {
   conDireccion?: boolean;
   /** Entra para usar el cupón que trajo un enlace. Con una billetera propia no se puede, así que no se ofrece. */
   cupon?: boolean;
+  /** Sin pedir la huella antes (#557): se abre sin un toque en esta página, o la persona pidió otra cuenta. */
+  sinHuella?: boolean;
+  /** La huella se pidió y no salió: lo que se dice en la ventana. */
+  cartel?: CartelDeLaHuella;
 }
 
 /** Abre la ventana de entrar. Es la única: la usan todas las puertas. */
@@ -2601,6 +2720,12 @@ let laVentana: VentanaDeEntrar | null = null;
 export async function openPicker(pedido: Pedido = {}): Promise<void> {
   // Con un motivo propio (sellar la lista), quien entre no entra para guardar el sorteo de antes.
   if (pedido.motivo) olvidarQueEntraParaElAviso();
+  // Con la huella a la vista (#557), antes que nada se pide, en este mismo toque.
+  if ((import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") && !session && pedido.cuenta !== "proveedor" && !pedido.conDireccion && entraPorTinkazo()) {
+    const sigue = await primeroLaHuella(pedido);
+    if (!sigue) return;
+    pedido = sigue;
+  }
   // Con el ingreso propio, Google es el de Tinkazo.
   if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && ingresoPropioAca() && pedido.cuenta !== "proveedor" && !pedido.conDireccion && !session && !alPremioPorElProveedor()) {
     // Quien tiene su sesión guardada no ve la ventana de entrar mientras se retoma.

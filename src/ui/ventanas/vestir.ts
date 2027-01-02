@@ -410,6 +410,12 @@ function empezar(op: OpcionesDeVestir): () => void {
   };
   for (const de of ["pointerdown", "pointerover"]) document.addEventListener(de, adelantar, { capture: true, passive: true, signal });
   document.addEventListener("tinkazo:entro", () => recibirAQuienEntro(op), { signal });
+  // Con la huella (#557) se entra sin que la ventana de entrar se abra nunca: lo mismo que al abrirse, en ese toque.
+  if (import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto")
+    document.addEventListener("tinkazo:va-a-entrar", () => {
+      desdeLaTecla = vieneDeLaTecla();
+      if (!desdeLaTecla) void elSaludo();
+    }, { signal });
   oirElIdioma();
   alEntrarALaHerramienta(signal, () => void traerLaCaraDeMisSorteos(signal, op.enElMomento));
   ponerElTema();

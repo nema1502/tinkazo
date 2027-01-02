@@ -20,6 +20,7 @@ import { MAX_PERMISOS_ABIERTOS, VIDA_DEL_PERMISO_LEDGERS, leerLlamadaDePermiso, 
 import { guardaDelPermiso } from "./permiso-aparato";
 import { PAUSA_PARA_PREGUNTAR_MS, PAUSA_TRAS_UN_RECHAZO_MS, TOPE_PARA_SABERLO_MS, TOPE_PARA_VERLO_MS, VOLVER_A_MIRAR_MS } from "./permiso-pagina";
 import { textoDelPermiso } from "./permiso-textos";
+import { PARA_ENTRAR_SIN_GOOGLE } from "./textos";
 import { crearClientePortero } from "./portero-llave";
 import { REDES_DE_LLAVE } from "./redes";
 import type { RpDeLaLlave } from "./rp";
@@ -3241,6 +3242,46 @@ describe("la segunda compu te reconoce (#792)", () => {
       expect(JSON.parse(m.pedidos.find((p) => p.ruta === "crear")?.cuerpo ?? "{}")).toMatchObject({ etiqueta: "compu" });
     } finally {
       delete nav.userAgent;
+    }
+  });
+
+  it("si la llave de este aparato ya no abre sola, Tus aparatos dice cómo entrar otra vez sin Google, solo si alcanza con sacarlo (#557)", async () => {
+    vi.stubEnv("VITE_HUELLA_ENTRA", "1");
+    vi.stubEnv("VITE_LLAVE", "prueba");
+    let guardado = "";
+    vi.stubGlobal("localStorage", { getItem: (k: string) => (k === "tinkazo.ingreso.huella.testnet" ? guardado : null) });
+    const lugar = dom.window.document.createElement("div");
+    dom.window.document.getElementById("pagina")?.append(lugar);
+    try {
+      const m = mundo();
+      await hastaP3(m);
+      pantallaAbierta()?.cerrar();
+      const mia = m.lp.cuentaDeEsteAparato()?.credentialId ?? "";
+      const dice = async (o: Parameters<typeof m.lp.pintarAparatos>[2] = {}): Promise<string> => {
+        m.lp.pintarAparatos(lugar, m.acciones, o);
+        await calma();
+        return lugar.querySelector(".ll-panel-aviso")?.textContent ?? "";
+      };
+      const anotar = (pide: object): void => void (guardado = JSON.stringify({ llaves: [{ id: mia, no: 0, desde: 0, ...pide }] }));
+      anotar({});
+      expect(await dice()).toBe("");
+      anotar({ pide: true });
+      expect(await dice()).toBe(PARA_ENTRAR_SIN_GOOGLE.es.celular);
+      // En pleno sorteo no se ofrece, ni con la huella apagada.
+      expect(await dice({ enElMomento: () => true })).toBe("Cuando termine el sorteo podés sacar uno.");
+      vi.stubEnv("VITE_HUELLA_ENTRA", "");
+      expect(await dice()).toBe("");
+      vi.stubEnv("VITE_HUELLA_ENTRA", "1");
+      // Hoy ya preparó dos: sacar este lo dejaría sin sortear hasta mañana, y no se dice.
+      const otra = m.llaves.get(otraLlave(m, "compu")) as LlaveDeEstado;
+      m.llaves.set(otra.credentialId, { ...otra, creada: T0 });
+      expect(await dice()).toBe("");
+      expect(lugar.querySelectorAll(".ll-aparato-fila")).toHaveLength(2);
+    } finally {
+      pantallaAbierta()?.cerrar();
+      lugar.remove();
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
     }
   });
 

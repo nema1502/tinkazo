@@ -3737,6 +3737,8 @@ export const T: Record<Lang, Dict> = {
     cuentaViaCorreoC: "Correo",
     cuentaViaFreighter: "Varial",
     cuentaViaPrueba: "Cuenta de prueba",
+    // Entró con la huella, su cara o su PIN: se dice que entró, sin decir con qué (#557).
+    cuentaViaPropia: "Entraste",
     cuentaTuya: "Tu cuenta",
     cuentaCorreo: "Correo",
     cuentaAria: "Tu cuenta: {n}. {v}. Abrir el panel de la cuenta.",
@@ -7300,6 +7302,7 @@ export const T: Record<Lang, Dict> = {
     cuentaViaCorreoC: "Email",
     cuentaViaFreighter: "Varial",
     cuentaViaPrueba: "Test account",
+    cuentaViaPropia: "Signed in",
     cuentaTuya: "Your account",
     cuentaCorreo: "Email",
     cuentaAria: "Your account: {n}. {v}. Open the account panel.",

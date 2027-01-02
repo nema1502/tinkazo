@@ -335,6 +335,10 @@ LLAVE_AVISO_CORREO = "0"
 # desplegar con la palabra de quien mantiene el proyecto, en el orden de docs/operacion.md. En caliente: llave_permiso en 1 lo
 # apaga sin desplegar, y los sorteos siguen con la huella.
 LLAVE_PERMISO = "0"
+# Entrar con la huella (#557, /v1/llave/huella): quien ya tiene su cuenta de sellar abre su sesión con esa misma llave, sin Google. Nace
+# apagado. Prendido guarda, cifrado, el nombre y el código de cada persona que entra con Google: los términos que lo dicen se publican
+# antes. En caliente: llave_huella en 1 lo apaga sin desplegar y se entra con Google, como siempre.
+HUELLA_ENTRA = "0"
 # Lo que sigue en la entrada, cada cosa con su variable. Nacen apagadas, y todavía ningún código las lee. SELLA_TINKAZO es que Tinkazo selle
 # por quien entró y no prepara su aparato, con CUENTA_ORGANIZA (una cuenta propia, con solo su reserva) como quien organiza. UNA_CUENTA es
 # que todos los aparatos de una persona abran la misma cuenta. PUERTAS es entrar a esa cuenta también con una billetera.

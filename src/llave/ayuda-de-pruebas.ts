@@ -81,6 +81,8 @@ export interface OpcionesDelAutenticador {
   demoraMs?: number;
   /** Las banderas de los datos del autenticador al registrar (por defecto UP, UV y los datos de la credencial). */
   banderasDelRegistro?: number;
+  /** Las banderas al desbloquear (por defecto UP y UV). Con 0x0d o 0x1d, una llave que se copia a otros aparatos. */
+  banderas?: number;
 }
 
 export function autenticadorDePrograma(o: OpcionesDelAutenticador): Autenticador {
@@ -118,7 +120,7 @@ export function autenticadorDePrograma(o: OpcionesDelAutenticador): Autenticador
       const pk = opciones.publicKey;
       if (!pk) return Promise.reject(fallaDe("NotSupportedError"));
       const desafio = new Uint8Array(pk.challenge as ArrayBuffer);
-      const datos = concatenar(rpIdHash, Uint8Array.of(0x05), Uint8Array.of(0, 0, 0, 1));
+      const datos = concatenar(rpIdHash, Uint8Array.of(o.banderas ?? 0x05), Uint8Array.of(0, 0, 0, 1));
       const cliente = texto(JSON.stringify({ type: "webauthn.get", challenge: aBase64url(desafio), origin: o.origen, crossOrigin: false }));
       const mensaje = o.firmaMala ? texto("otra-cosa") : concatenar(datos, hash(cliente));
       const der = firmaDer(Uint8Array.from(p256.sign(mensaje, secreta, { prehash: true, lowS: true })));

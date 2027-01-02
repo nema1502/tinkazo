@@ -21,6 +21,8 @@ export const TARDA_MS = 8_000;
 export const CALLA_MS = 60_000;
 /** Cuánto puede tardar el botón de Google sin decirle nada a un lector de pantalla. */
 export const DICE_QUE_CARGA_MS = 500;
+/** Cuánto después de ponerse la ventana se dice el cartel con que nace. */
+export const DICE_AL_NACER_MS = 200;
 /** Cuántos códigos mal puestos antes de pedir otro. */
 const INTENTOS = 5;
 
@@ -109,7 +111,7 @@ export interface VentanaDeEntrar {
   /** Google contestó: solo Entrando, y si tarda, Cancelar. */
   entrando(cancelar?: () => void): void;
   /** Un cartel claro en el lugar de los dibujitos. Google sigue abajo. Con `null`, se va. */
-  nota(clave: ClaveDeLaEntrada | null): void;
+  nota(clave: ClaveDeLaEntrada | null, recien?: boolean): void;
   /** No se pudo. `avisar` recibe la línea, para poner su código. `probar` es el botón. */
   fallo(probar: () => void, avisar?: (linea: HTMLElement) => void): void;
   /** Al primer paso. */
@@ -304,6 +306,11 @@ export function abrirEntrada(o: OpcionesDeLaEntrada): VentanaDeEntrar {
       linea.dataset.dice = "detalle";
     }
     if (p === "app" || p === "sinred" || p === "fallo" || p === "acepta" || p === "renovar" || p === "cupon") decir(p);
+    // Confirmar para otra cosa que seguir adentro (#557): la línea dice para qué.
+    if ((import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") && p === "renovar" && o.detalle) {
+      linea.textContent = o.detalle;
+      linea.dataset.dice = "detalle";
+    }
     if (p === "correo") mirarElCorreo();
     if (p === "codigo") aDonde();
     if (p === "billetera") decir("firma");
@@ -409,13 +416,16 @@ export function abrirEntrada(o: OpcionesDeLaEntrada): VentanaDeEntrar {
     });
   }
 
-  function nota(clave: ClaveDeLaEntrada | null): void {
+  function nota(clave: ClaveDeLaEntrada | null, recien = false): void {
     if (paso !== base && paso !== "correo") return;
     if (clave === null) {
       if (linea.dataset.dice === "noAbre" || linea.dataset.dice === "noSalio") ver(paso, false);
+      if ((import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") && linea.dataset.dice?.startsWith("huella")) ver(paso, false);
       return;
     }
-    if (linea.hidden) decirAparte(tx(clave));
+    // Con la ventana recién puesta, un instante después: una región que nace con su texto ya escrito un lector de pantalla no la dice (#557).
+    if ((import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") && recien) enUnRato(DICE_AL_NACER_MS, () => decirAparte(tx(clave)));
+    else if (linea.hidden) decirAparte(tx(clave));
     decir(clave, clave !== "renovarOtra");
     mostrar("linea", true);
     mostrar("trio", false);

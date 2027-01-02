@@ -39,7 +39,8 @@ export async function deQuienEs(o: { cuenta: string; cuentas: () => readonly str
   for (let espera = 0; ; espera += 250) {
     if (o.cuentas().includes(o.cuenta)) return "suya";
     const suyo = o.suCorreo();
-    if (suyo !== null) return mismoCorreo(suyo, o.correo) ? "suya" : "de-otra";
+    // Quien entró con la huella no trae su correo (#557): sin con qué comparar no se dice que es de otra persona.
+    if (suyo !== null && !((import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") && o.correo.trim() === "")) return mismoCorreo(suyo, o.correo) ? "suya" : "de-otra";
     if (espera >= TOPE_DEL_CORREO_MS) return "no-se-sabe";
     await o.pausa(250);
   }

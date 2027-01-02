@@ -43,6 +43,10 @@ describe("los tres estados de la cabecera", () => {
     });
   });
 
+  it("quien entró con la huella: se lee que entró en lugar de la vía, con su letra", () => {
+    expect(estadoCuenta({ sesion: { label: "Google", address: "tk:ana", name: "Ana Flores", entro: "Entraste" }, retomando: false, conectando: false })).toEqual({ estado: "dentro", via: "google", nombre: "Ana", inicial: "A", foto: "", direccion: "tk:ana", marca: "Entraste" });
+  });
+
   it("dentro con la cuenta de prueba y con Varial: sin nombre y sin letra, la cara es el dibujo de la casa", () => {
     const prueba = estadoCuenta({ sesion: { label: "Cuenta de prueba", address: DIR }, retomando: false, conectando: false });
     expect(prueba).toMatchObject({ estado: "dentro", via: "prueba", nombre: "", inicial: "", foto: "" });

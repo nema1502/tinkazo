@@ -137,6 +137,7 @@ import { desplazamiento } from "./desplazamiento";
 import { papelPicado } from "./papel-picado";
 import { conSalida } from "../carga-con-salida";
 import { bajarLaTanda } from "./bajar-la-tanda";
+import { saltarLaProxima } from "../entrar-con-la-huella/recuerdo";
 
 /**
  * Obtiene la ronda objetivo, verifica su firma y selecciona (protocolo §2, §5). `pedidos`: cuántas veces se le pide a los
@@ -2071,6 +2072,8 @@ function cerrarElAviso(g: PorGrabar): void {
 function entrarConLaCuentaQueSorteo(boton: HTMLElement): void {
   // Quien entra ahora entra para guardar este sorteo: la línea de recién entrado espera a que el aviso se vaya (`main.ts`).
   marcarQueEntraParaElAviso();
+  // Quiere entrar con otra cuenta: al próximo Entrar no se le ofrece la huella de la que está (#557).
+  if (import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") saltarLaProxima();
   const chip = document.querySelector<HTMLElement>("#wallet-box .cuenta-chip");
   // Conectando y Retomando no son un botón, solo dicen que algo está pasando: ahí, la ventana de entrar, que espera a la retoma.
   if ((chip instanceof HTMLButtonElement || chip instanceof HTMLAnchorElement) && !chip.classList.contains("ocupado")) {

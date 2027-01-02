@@ -16,7 +16,8 @@
 #     Lo mismo vale para `paginas` y `celular`.
 #   - `calidad`: tipos (los del sitio, los de cada servicio de `workers/` y los paquetes), construcción,
 #     peso, fuentes de las tarjetas, español neutral y que ninguna dirección se quede dando vueltas.
-#   - `paginas`: las páginas de lectura en Chrome, repartidas (`check-paginas.mjs --parte i/n`).
+#   - `paginas`: las páginas de lectura en Chrome, repartidas (`check-paginas.mjs --parte i/n`). Dos partes miran además algo suyo:
+#     la primera, que todo se lea y se toque, y la segunda, entrar con la huella.
 #   - `celular`: los topes de cada juego en un celular, repartidos por juego (`probar-celular.mjs --parte i/n`).
 #   - `sala`: la prueba local del servicio de la sala, solo si el cambio toca `workers/sala`.
 #     Si no lo toca, termina en verde sin correrla.
@@ -305,11 +306,20 @@ jobs:
         run: VITE_LLAVE=1 VITE_INGRESO_PROPIO=1 VITE_GOOGLE_CLIENT_ID=integracion.apps.example.org VITE_PERMISO=1 pnpm exec vite build --outDir dist-con-permiso
       - name: El armado con el permiso trae la llave y nada de la red de prueba
         run: node scripts/check-sin-prueba-de-llave.mjs dist-con-permiso --con-llave
+      # Entrar con la huella (issue 557) también está apagado. En piloto viaja a todos, aunque lo vea un solo navegador: este armado lo
+      # lleva con todo lo que se publica, para que lo que lo rompa o lo suba a la página del celular frene acá.
+      - name: Armado con entrar con la huella en piloto
+        run: |
+          VITE_LLAVE=1 VITE_INGRESO_PROPIO=1 VITE_GOOGLE_CLIENT_ID=integracion.apps.example.org VITE_HUELLA_ENTRA=piloto VITE_NOMBRES=1 VITE_SITIO_NUEVO=1 VITE_MUNDO=1 VITE_ANOTARSE_NUEVO=1 pnpm exec vite build --outDir dist-con-huella
+          node scripts/check-sin-prueba-de-llave.mjs dist-con-huella --con-llave
+          node scripts/peso-participar.mjs --dist dist-con-huella --cara-nueva
+          node scripts/check-politica-de-guiones.mjs dist-con-huella
+          node scripts/check-armado.mjs dist-con-huella
       # Ningún método que falte en los navegadores que decimos soportar (docs/architecture.md, issue 1006), tampoco en lo que cada
       # página baja después ni adentro de una librería. En los armados que juntan todo lo que se publica: la cara nueva con los nombres
       # y la llave con el ingreso propio.
       - name: Compatibilidad de cada página y de lo que baja después
-        run: timeout 60s node scripts/check-compatibilidad.mjs dist dist-cara-nombres dist-con-permiso --ci
+        run: timeout 90s node scripts/check-compatibilidad.mjs dist dist-cara-nombres dist-con-permiso dist-con-huella --ci
       # La página de costos entra al sitio solo con la llave prendida: se mira en ese armado, y las demás más abajo.
       - name: La página de costos, en el armado con la llave
         run: |
@@ -426,6 +436,22 @@ jobs:
       - name: Todo se lee y cada botón contesta al primer toque
         if: matrix.parte == 1
         run: timeout 600s node scripts/probar-se-toca.mjs
+      # Entrar con la huella (issue 557, apagado en el sitio) de punta a punta: el servicio de verdad, armado acá, y Chrome con un aparato de
+      # mentira, sin salir a ninguna red. Arma su propio sitio, con la huella prendida, así que una sola parte alcanza.
+      - name: Entrar con la huella, de punta a punta
+        if: matrix.parte == 2
+        env:
+          VITE_LLAVE: prueba
+          VITE_LLAVE_RP_ID: localhost
+          VITE_GOOGLE_CLIENT_ID: prueba.tinkazo.invalid
+          VITE_INGRESO_PROPIO: "1"
+          VITE_HUELLA_ENTRA: "1"
+          VITE_GRATIS_MES: "1"
+          VITE_GRATIS_MES_SORTEOS: "5"
+          VITE_PATROCINIO_URL_TESTNET: http://127.0.0.1:8799
+        run: |
+          VITE_LLAVE_DESPLEGADOR=$(node scripts/audit-huella.mjs --desplegador) pnpm exec vite build --outDir dist-huella
+          timeout 420s node scripts/audit-huella.mjs --servir dist-huella
 
   # Lo que cada juego le pide a la placa de un celular de gama media y lo que cuesta la espera del sorteo, contra sus topes
   # (docs/motores.md, "Lo que aguanta un celular"). Cuenta trabajo por cuadro y no cuadros por segundo: da lo mismo en cualquier

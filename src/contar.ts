@@ -71,7 +71,7 @@ let destino = CONTADOR;
  * Los conteos que el servicio publicado antes de la novedad no conoce y que no tienen una forma anterior: las etapas del
  * paso de la cuenta. Si el servicio ya rechazó algo de lo nuevo, no se manda más de esto.
  */
-const SIN_FORMA_ANTERIOR: ReadonlySet<Evento> = new Set<Evento>(["oficial_step", "cupon_llegada"]);
+const SIN_FORMA_ANTERIOR: ReadonlySet<Evento> = new Set<Evento>((import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") ? ["oficial_step", "cupon_llegada", "entry_key"] : ["oficial_step", "cupon_llegada"]);
 
 /**
  * El servicio contestó 400 a lo nuevo: es el de antes de la novedad. Desde ahí, lo que no tiene forma anterior se descarta

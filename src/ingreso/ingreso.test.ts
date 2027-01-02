@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CLAVE_DEL_PILOTO_DEL_INGRESO, VIDA_DEL_PILOTO_DEL_INGRESO_MS, ingresoPropioALaVista, marcaDelPilotoDelIngreso, valorDelIngreso, type PestanaDelIngreso } from "./bandera";
-import { BANDERAS_DE_LA_ENTRADA, esModuloDelIngreso, ingresoEnElArmado, problemasDelIngreso } from "./en-el-build";
+import { BANDERAS_DE_LA_ENTRADA, esModuloDeLaHuella, esModuloDelIngreso, huellaEnElArmado, ingresoEnElArmado, problemasDeLaHuella, problemasDelIngreso } from "./en-el-build";
 import { ofertaAlAbrir, ofertaEnElResultado, pasoDespuesDeGoogle, teclaAntesDelToque, toqueDe, type AparatoDelMomento, type EstadoDelMomento, type SesionDelMomento } from "./momento";
 import {
   MARGEN_PARA_USARLA_MS,
@@ -373,5 +373,32 @@ describe("los toques", () => {
     expect(contar(delMes ?? [])).toEqual({ toques: 3, desbloqueos: 1 });
     expect(despuesDeSellar(delMes ?? [])).toEqual([{ tipo: "desbloqueo" }]);
     expect(delMes?.findIndex((p) => p.tipo === "toque" && p.que === "Recibir mis sorteos del mes")).toBeLessThan(delMes?.findIndex((p) => p.tipo === "toque" && p.que === toques.TOQUE_DE_SELLAR) ?? -1);
+  });
+});
+
+describe("VITE_HUELLA_ENTRA en el armado", () => {
+  const CON_TODO = { VITE_LLAVE: "1", VITE_INGRESO_PROPIO: "1" };
+
+  it("apagada no pide nada, y un valor mal escrito frena", () => {
+    for (const v of [undefined, "", "0", "false"]) {
+      expect(problemasDeLaHuella({ VITE_HUELLA_ENTRA: v })).toEqual([]);
+      expect(huellaEnElArmado({ VITE_HUELLA_ENTRA: v })).toBe(false);
+    }
+    expect(problemasDeLaHuella({ ...CON_TODO, VITE_HUELLA_ENTRA: "si" })).toHaveLength(1);
+  });
+
+  it("prendida pide la llave y el ingreso propio", () => {
+    for (const v of ["1", "piloto"]) {
+      expect(huellaEnElArmado({ VITE_HUELLA_ENTRA: v })).toBe(true);
+      expect(problemasDeLaHuella({ ...CON_TODO, VITE_HUELLA_ENTRA: v })).toEqual([]);
+      expect(problemasDeLaHuella({ VITE_LLAVE: "prueba", VITE_INGRESO_PROPIO: "piloto", VITE_HUELLA_ENTRA: v })).toEqual([]);
+      expect(problemasDeLaHuella({ VITE_HUELLA_ENTRA: v })).toHaveLength(2);
+      expect(problemasDeLaHuella({ VITE_LLAVE: "1", VITE_HUELLA_ENTRA: v })).toHaveLength(1);
+    }
+  });
+
+  it("reconoce sus archivos, y solo los suyos", () => {
+    expect(esModuloDeLaHuella("C:\\x\\src\\entrar-con-la-huella\\pedir.ts")).toBe(true);
+    expect(esModuloDeLaHuella("/x/src/ingreso/entrada.ts?v=1")).toBe(false);
   });
 });

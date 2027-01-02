@@ -41,6 +41,7 @@ export const PT: Readonly<Record<string, string>> = {
   cuentaViaCorreoC: "E-mail",
   cuentaViaPrueba: "Conta de teste",
   cuentaViaPruebaC: "Visitante",
+  cuentaViaPropia: "Você entrou",
   cuentaTuya: "Sua conta",
   cuentaCorreo: "E-mail",
   cuentaAria: "Sua conta: {n}. {v}. Abrir o painel da conta.",

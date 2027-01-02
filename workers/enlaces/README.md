@@ -212,7 +212,7 @@ Para medir el recorrido del organizador sin datos personales: sin nombres y sin 
 | --- | --- | --- |
 | `tutorial_open` | Se abre "¿Cómo se usa?" | `step` (1 a 4); `from`, opcional: `offer`, `button`, `menu`, `end` |
 | `practice_done` | El ensayo o la demo llegaron al ganador | `kind`: `practice`, `demo` |
-| `account_connected` | La primera cuenta conectada de la pestaña (retomar una sesión no cuenta) | `kind`: `google`, `email`, `freighter`, `test`; `from`, opcional: el origen (abajo) |
+| `account_connected` | La primera cuenta conectada de la pestaña (retomar una sesión no cuenta) | `kind`: `google`, `email`, `freighter`, `test`, `key` (con la huella); `from`, opcional: el origen (abajo) |
 | `oficial_step` | Una etapa del paso para dejar la cuenta lista de una cuenta de Google o de correo, solo en la red principal, una vez por pestaña y por etapa | `paso`: `abrio` (se abrió), `cupon` (se canjeó un cupón nuevo, el mismo cupón otra vez no cuenta), `activada`, `protegida`, `lista`, `prueba` (el cambio a Prueba se pidió y salió) |
 | `cupon_llegada` | Se abrió un enlace con un cupón con la forma correcta (`#cupon=`), en Oficial y una vez por pestaña. Cuenta la forma del código, no si el cupón sirve, y nunca manda el código | `donde`: `app` (dentro del navegador de otra aplicación) u `oficial` (cualquier otro navegador). Quien lo abre en una app y después lo copia afuera suma las dos |
 | `list_ready` | La primera lista de dos o más de la pestaña, puesta por la persona | `source`: `paste`, `typed`, `csv`, `luma`; `size`: `2-9`, `10-49`, `50-199`, `200+` |
@@ -233,6 +233,7 @@ Para medir el recorrido del organizador sin datos personales: sin nombres y sin 
 | `proof_cta` | Quien miró un comprobante o un video toca "Hacer mi sorteo" | `from`: `proof`, `video` |
 | `entry_open` | Alguien toca Entrar, una vez por pestaña. Contra `account_connected`, dice cuánta gente se va con la ventana de entrar abierta | `from`: `portada`, `tecla` (la de sortear), `otra` |
 | `google_window` | Entrar con Google con la ventana ya cerrada: sale el aviso de que se cerró antes de entrar, se entra igual con la ventana cerrada hace más de 6 segundos, vence el plazo largo de 50 segundos sin cuenta, o el SDK no deja mirar sus pedidos y vuelve la regla de los 6 segundos | `what`: `closed`, `late`, `timeout`, `no_api` |
+| `entry_key` | Se pidió la huella para entrar, y cómo terminó | `end`: `in` (entró), `none` (no había ninguna llave), `no` (la persona dijo que no), `closed` (esa llave no abre), `google` (falta pasar por Google), `error`; `way`: `list` (con las llaves que ese navegador recuerda) o `silent` (preguntándole al navegador); `took`, opcional, con `none`: cuánto tardó en decirlo, `0-150`, `150-300`, `300-500`, `500-700` o `700+` milisegundos |
 
 **Los límites del conteo una vez por pestaña** (`contarUnaVez` en `src/contar.ts`): la marca de lo ya contado vive en
 `sessionStorage`. Sin ese almacenamiento (modo privado o datos bloqueados), `cupon_llegada` y cada etapa de `oficial_step`

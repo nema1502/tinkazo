@@ -542,6 +542,9 @@ export const crear: ManejadorLlave = async (p, c) => {
     anotar(c, "llave-crear", { resultado: conSesion ? "repetida" : "repetida-sin-sesion" });
     return respuestaDeFila(c, personas, antes.fila, conSesion, id);
   }
+  // Una sesión que ya creó, o que abrió la huella (#557), se contesta acá, sin tomar el cerrojo ni ir a la red. En el tramo que escribe se
+  // vuelve a mirar.
+  if (id.sesion && !personas.desafioSinUsar(id.desafio, c.reloj())) return error("sesion", { razon: "vieja" });
   // 4. El cerrojo del desplegador.
   const copia = c.cfg.llave.permiso ? { copiada: copiaDe(authenticatorData), guardadaEn: guardadaEn(authenticatorData) } : null;
   const trabajo = d.desplegador.tomar(c.reloj(), (retener) => crearConElCerrojo({ c, d, personas, id, creacion, cuenta, par, etiqueta: pedido.etiqueta, copia, grupo, retener }));
