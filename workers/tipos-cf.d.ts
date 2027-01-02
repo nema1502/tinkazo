@@ -81,6 +81,8 @@ interface DurableObjectStorage {
   setAlarm(time: number | Date): Promise<void>;
   getAlarm(): Promise<number | null>;
   deleteAlarm(): Promise<void>;
+  /** Todo o nada: si la función lanza, no queda nada escrito. No puede devolver una promesa. */
+  transactionSync<T>(fn: () => T): T;
   sql: {
     exec<T = Record<string, unknown>>(
       query: string,

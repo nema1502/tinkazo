@@ -1,0 +1,94 @@
+# El puente a Stellar: lleva los dólares de una cuenta de paso a la cuenta de cobros por el puente oficial de Circle (ver README.md).
+# Un Worker aparte de los demás: un error acá no puede tumbarlos, y ninguno tiene sus llaves.
+# NO se despliega sin la palabra de quien mantiene el proyecto. El orden para prenderlo está en docs/operacion.md
+# ("El puente a Stellar").
+#
+# Sin --env es el de prueba: de Arc de prueba a Stellar de prueba. El de la red principal es [env.mainnet], de Polygon a Stellar,
+# con su nombre, su dominio, su objeto y sus variables: Cloudflare no hereda ni los objetos ni las variables de arriba.
+#
+# Los secretos van por `wrangler secret put`, nunca acá: PUENTE_LLAVE_ORIGEN (la llave de la cuenta de paso), PUENTE_LLAVE_LLEGADA
+# (la semilla de la cuenta que paga la llegada), PUENTE_CLAVE_LEER y PUENTE_CLAVE_OPERAR (dos claves distintas, de 32 caracteres
+# o más). Cada llave tiene que ser la de la cuenta escrita abajo, o el puente no mueve nada y dice cuál no coincide.
+# Una variable vacía que hace falta también lo deja apagado.
+name = "tinkazo-puente"
+account_id = "d97c3f7acada21d5ec280704fb34ff17"
+main = "src/index.ts"
+compatibility_date = "2026-09-01"
+workers_dev = false
+routes = [{ pattern = "puente-prueba.tinkazo.app", custom_domain = true }]
+
+# El reloj solo cuida a la alarma del objeto, que es la que trabaja: si se perdió, la vuelve a prender.
+[triggers]
+crons = ["*/10 * * * *"]
+
+[observability]
+enabled = true
+
+[[durable_objects.bindings]]
+name = "PUENTE_OBJETO"
+class_name = "Puente"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Puente"]
+
+[vars]
+RED = "testnet"
+# "1" empieza pases. "0": no empieza ninguno y termina el que esté a la mitad.
+PUENTE = "0"
+# "1": hace todo menos mandar y anota lo que haría.
+PUENTE_ENSAYO = "0"
+# "1": el corte total. No manda nada, tampoco lo que está a la mitad.
+PUENTE_CORTE = "0"
+# A dónde llegan (G...), de dónde salen (0x...) y quién paga la llegada (G...). En la de prueba las pone quien la use.
+PUENTE_DESTINO = ""
+PUENTE_CUENTA = ""
+PUENTE_PAGADORA = ""
+# En dólares: con cuánto junto sale un pase, cuántas horas espera lo que no llega a eso, con menos de cuánto no sale nunca, lo
+# más que lleva un pase y lo más que sale en 24 horas.
+PUENTE_JUNTA = "50"
+PUENTE_HORAS = "24"
+PUENTE_MINIMO = "1"
+PUENTE_TOPE = "300"
+PUENTE_TOPE_DIA = "600"
+# Lo más que se ofrece por unidad de gas, en gwei. Vacía: el de la red, en src/redes.ts.
+PUENTE_TOPE_GWEI = ""
+
+[env.mainnet]
+name = "tinkazo-puente-mainnet"
+workers_dev = false
+# Con dominio propio y no con una ruta de la zona: así el vigilante y el portero, que son de la misma cuenta, le pueden preguntar.
+routes = [{ pattern = "puente.tinkazo.app", custom_domain = true }]
+
+[env.mainnet.triggers]
+crons = ["*/10 * * * *"]
+
+[env.mainnet.observability]
+enabled = true
+
+[[env.mainnet.durable_objects.bindings]]
+name = "PUENTE_OBJETO"
+class_name = "Puente"
+
+[[env.mainnet.migrations]]
+tag = "v1"
+new_sqlite_classes = ["Puente"]
+
+[env.mainnet.vars]
+RED = "mainnet"
+PUENTE = "0"
+PUENTE_ENSAYO = "0"
+PUENTE_CORTE = "0"
+# La cuenta de cobros, la misma que CUENTA_COBROS en workers/patrocinio/wrangler.toml. Está escrita además en src/redes.ts: con
+# otra, el puente no arranca.
+PUENTE_DESTINO = "GDMIGGM2J7GL24JL3UB5DLSTMMWFP5XTE3SDTTDZSPUFH7VMKFINKAO6"
+PUENTE_CUENTA = "0xe83e9edf290084a2ecc6b84e34bcc749465de31e"
+# Una cuenta chica y aparte, que solo paga comisiones. No tiene permiso sobre ningún dólar.
+PUENTE_PAGADORA = "GBZB5FELERBBLGVLZIQLZ6NEZ4CN5UEIEWDMIHKHOLIITJ6QOSG5SWW3"
+PUENTE_JUNTA = "50"
+PUENTE_HORAS = "24"
+PUENTE_MINIMO = "1"
+# Los topes del arranque. Se suben a "300" y "600" después de diez pases sin ningún aviso.
+PUENTE_TOPE = "100"
+PUENTE_TOPE_DIA = "300"
+PUENTE_TOPE_GWEI = ""

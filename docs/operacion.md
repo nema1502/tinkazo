@@ -1642,7 +1642,7 @@ La venta abre en dos despliegues, primero el portero y después el sitio, cada u
 
 1. `node scripts/cupones.mjs sueltos`. Lee antes los pagos nuevos y lista los pagos sueltos sin resolver y las órdenes pagadas a medias. Si dice que Horizon no contestó, lo que muestra es lo que ya se sabía.
 2. `estado` (arriba): `pagosSueltos` (los que faltan resolver), `ventaPausada`, `creditos`, `piso` y `margen`. Un paquete pagado sube el piso `CREDITOS_POR_SORTEO` créditos por cada sorteo, y `CREDITOS_POR_ALTA` más mientras la cuenta no se active. Desde el 28 de noviembre de 2026 los dos están en `"0"` y el piso queda en la base de 300. Si los créditos no pasan el piso, lo reservado por las compras con QR cargadas y `RESERVA_CARGA_CREDITOS`, la orden nueva da `503 altas-pausadas` y el sitio dice que ese paquete no se vende ahora (con la venta por unidad, que no hay paquetes, dice que ahora no vendemos sorteos oficiales). Las órdenes que ya existen se siguen pagando.
-3. La cuenta de cobros en un explorador (por ejemplo stellar.expert): su saldo de USDC tiene que ser lo cobrado menos lo devuelto.
+3. La cuenta de cobros en un explorador (por ejemplo stellar.expert): su saldo de USDC tiene que ser lo cobrado, más lo que trajo el puente a Stellar, menos lo devuelto y lo que se haya sacado. Cuánto trajo el puente: "Conciliar la cuenta de cobros", en El puente a Stellar. Mientras esté apagado y no haya llevado nada, es cero.
 
 ### Los pagos sueltos
 
@@ -1690,7 +1690,7 @@ curl -fsS -X POST -H "Authorization: Bearer $T" $P/v1/admin/ventas/pausar      #
 curl -fsS -X POST -H "Authorization: Bearer $T" $P/v1/admin/ventas/reanudar    # {"ventaPausada":false}
 ```
 
-Frena las órdenes nuevas (`503 venta-pausada`), sin desplegar. Las órdenes abiertas se siguen pagando y los pagos se siguen reconociendo. Se pausa si algo no cierra en los números, si `margen` se acerca a cero y, la primera semana, al llegar a 30 paquetes vendidos, para mirar los números reales (firmas por sorteo y créditos gastados contra lo cobrado) antes de reanudar.
+Frena las órdenes nuevas (`503 venta-pausada`), sin desplegar. Las órdenes abiertas se siguen pagando y los pagos se siguen reconociendo. Se pausa si algo no cierra en los números (con lo que trajo el puente ya sumado: "Conciliar la cuenta de cobros"), si `margen` se acerca a cero y, la primera semana, al llegar a 30 paquetes vendidos, para mirar los números reales (firmas por sorteo y créditos gastados contra lo cobrado) antes de reanudar.
 
 ### La prueba con plata de verdad
 
@@ -1712,7 +1712,7 @@ Hace falta una vista previa del sitio con `VITE_ALTA=1`, `VITE_ALTA_PAGO=1` y `V
 12. **La plata.** En el explorador, a `CUENTA_COBROS` entraron 5,90 USDC (con 4 de precio) y salieron 2,10. Quedan 3,80, lo cobrado por el paquete.
 13. **El exporte.** `GET /v1/patrocinio/exportar`, guardado fuera del repositorio: la orden pagada con `metodo` `usdc`, la cerrada con `devuelta` y los dos sueltos con `estado` `devuelto`.
 
-Se da por buena si cada paso dio lo dicho y el saldo de la cuenta de cobros coincide con lo cobrado. Si algo falla, se pausa la venta y se mira. Para apagarlo del todo, `ALTAS_PAGO = "0"` y desplegar: las órdenes que ya existen se siguen leyendo y pagando.
+Se da por buena si cada paso dio lo dicho y el saldo de la cuenta de cobros subió justo lo cobrado, sin contar lo que haya traído el puente en el medio ("Conciliar la cuenta de cobros"). Si algo falla, se pausa la venta y se mira. Para apagarlo del todo, `ALTAS_PAGO = "0"` y desplegar: las órdenes que ya existen se siguen leyendo y pagando.
 
 **Pagar con el saldo**, solo con `VITE_PAGO_CON_SALDO=1` en la vista previa. Con una cuenta de Google ya activada que tenga dólares digitales, Sumar sorteos dice cuánto hay en la cuenta y ofrece Pagar con mi saldo, y la confirmación dice el precio de la orden y a quién se paga. Después de pagar, en la consola del navegador no tiene que aparecer `[tinkazo] pago con saldo no aprobado` ni `no enviado`. En el explorador, la transacción va envuelta y la paga la cuenta del proveedor de la billetera, con una sola operación de pago desde la cuenta de la persona a `CUENTA_COBROS`, por el monto y con la nota de la orden. La pantalla pasa sola a Recibimos tu pago. Anotar cuántos créditos bajaron por ese pago. Si algo de esto falla, se vacía `VITE_PAGO_CON_SALDO` y se sube el sitio: el pago desde otra app sigue igual.
 
@@ -2164,6 +2164,229 @@ Quedan pegadas en páginas de otros, impresas o adentro de un archivo que alguie
 - `/sorteo-en-clase.html?lang=en`
 - `/blog/amigo-secreto` y `/en/blog/secret-santa`: están impresas en los papelitos
 
+## El puente a Stellar
+
+El servicio `tinkazo-puente-mainnet` lleva los dólares de la cuenta de paso de Polygon a la cuenta de cobros en Stellar. Qué es y cómo funciona, desde cero: [`workers/puente/README.md`](../workers/puente/README.md). **Nace apagado y desplegarlo pide la palabra de quien mantiene el proyecto.**
+
+**`main` dice lo que está vivo.** Cada cambio de una variable de acá abajo se une a `main`: antes de desplegar o, si es una urgencia, apenas se desplegó. Si no, el despliegue que sigue, por cualquier otra cosa, apaga el puente, baja los topes o saca un corte sin avisar. Y antes de **cualquier** despliegue se compara lo que se va a subir con lo que está andando:
+
+```bash
+curl -fsS -H "Authorization: Bearer $LEER" https://puente.tinkazo.app/v1/estado | jq .variables    # lo que está vivo
+sed -n '/^\[env.mainnet.vars\]/,$p' workers/puente/wrangler.toml                                    # lo que se va a subir
+```
+
+Si no dicen lo mismo y nadie lo cambió a propósito, no se despliega: primero se corrige `main`.
+
+**El servicio o un guion a mano, nunca los dos.** Dos programas que mandan desde la misma cuenta se pisan. Mientras el servicio esté prendido, nadie manda nada desde la cuenta de paso. Si hay que hacerlo, primero se pausa.
+
+### Sus variables
+
+Van en `workers/puente/wrangler.toml`, en `[env.mainnet.vars]`. Con una sola mal escrita, o vacía si hace falta, el puente no mueve nada y el estado dice cuál es.
+
+| Variable | Para arrancar | Qué es |
+|---|---|---|
+| `PUENTE` | `"0"` | `"1"` empieza pases. En `"0"` no empieza ninguno y termina el que esté a la mitad |
+| `PUENTE_ENSAYO` | `"0"` | `"1"` hace todo menos mandar y deja dicho lo que haría. Tampoco manda lo que esté a la mitad |
+| `PUENTE_CORTE` | `"0"` | `"1"` es el corte total: no manda nada |
+| `RED` | `"mainnet"` | De Polygon a Stellar |
+| `PUENTE_DESTINO` | La cuenta de cobros | La misma que `CUENTA_COBROS` del portero. Con otra no arranca |
+| `PUENTE_CUENTA` | La cuenta de paso | Tiene que ser la de `PUENTE_LLAVE_ORIGEN` |
+| `PUENTE_PAGADORA` | La cuenta que paga las llegadas | Tiene que ser la de `PUENTE_LLAVE_LLEGADA`. Una cuenta chica, solo para eso |
+| `PUENTE_JUNTA` | `"50"` | Con cuántos dólares juntos sale un pase |
+| `PUENTE_HORAS` | `"24"` | Cuántas horas espera lo que no llega a la junta |
+| `PUENTE_MINIMO` | `"1"` | Con menos de esto no sale nunca |
+| `PUENTE_TOPE` | `"100"` | Lo más que lleva un pase, y el permiso que se le da a Circle. Nunca más de 1.000 |
+| `PUENTE_TOPE_DIA` | `"300"` | Lo más que sale en 24 horas, salvo al vaciar la cuenta por un robo |
+| `PUENTE_TOPE_GWEI` | `""` | Lo más que se ofrece de comisión en Polygon. Vacía: el de `src/redes.ts`. Bajarla vale para lo que se firme después: un envío ya firmado sigue con la suya |
+
+Los cuatro secretos, desde `workers/puente`. Cada comando pide el valor en la terminal y nunca se escribe en el comando:
+
+| Secreto | Qué es |
+|---|---|
+| `PUENTE_LLAVE_ORIGEN` | La llave de la cuenta de paso. `npx wrangler@4.160.0 secret put PUENTE_LLAVE_ORIGEN --env mainnet` |
+| `PUENTE_LLAVE_LLEGADA` | La semilla de la cuenta que paga las llegadas. `npx wrangler@4.160.0 secret put PUENTE_LLAVE_LLEGADA --env mainnet` |
+| `PUENTE_CLAVE_LEER` | Una clave nueva de 32 caracteres o más (por ejemplo `openssl rand -hex 32`). Solo deja ver el estado. `npx wrangler@4.160.0 secret put PUENTE_CLAVE_LEER --env mainnet` |
+| `PUENTE_CLAVE_OPERAR` | Otra, distinta. Con ella se pausa, se corta y se pasa ahora, pero no se puede mandar dinero a otro lado. Conviene que la tengan dos personas. `npx wrangler@4.160.0 secret put PUENTE_CLAVE_OPERAR --env mainnet` |
+
+Un secreto de Cloudflare no se puede volver a leer. Antes de cargar las dos llaves tiene que haber una copia cifrada de cada una, **abierta y comprobada**: sin esa copia, perder el secreto es perder lo que haya en la cuenta.
+
+### Cómo se prende, en orden
+
+1. **Desplegarlo apagado**, desde una copia limpia de `main`, en `workers/puente`: `npx wrangler@4.160.0 deploy --config wrangler.toml --env mainnet`. Crea el dominio `puente.tinkazo.app`.
+2. **Cargar los cuatro secretos** y mirar el estado. `mal` y `falta` tienen que estar vacíos, `como` tiene que decir `apagado`, y las tres cuentas, el saldo y la comisión tienen que ser los que se ven en la red. En `hay.servidores` está cuántos contestan **desde Cloudflare**, que no es lo mismo que desde una compu: tienen que ser 3 o más de los 4 de Polygon y los 2 de Stellar. Con menos no se prende: primero se cambian en `src/redes.ts` los que no contestan.
+3. **El vigilante, después del puente**: desplegarlo desde la misma copia y cargarle `PUENTE_CLAVE_LEER` con el mismo valor (sección "El vigilante"). Al revés, el primer correo es una falsa alarma. Esperar dos vueltas, veinte minutos, sin que llegue nada.
+4. **Un ensayo con dinero en la cuenta de paso**, más que el mínimo: `PUENTE = "1"` y `PUENTE_ENSAYO = "1"`, unirlo a `main`, desplegar y pedir `pasar`. El estado muestra `ensayo`. Con `que` en `pase`, `monto` tiene que ser todo el saldo (o el tope), `destino` la cuenta de cobros, y `pase` tiene que seguir vacío. Con `que` en `permiso`, falta el permiso: `monto` es el tope, lo que llevaría el pase está en `despues`, y ese pase se armó, se firmó y se releyó, pero **la red todavía no lo simuló**. La primera prueba entera en ese caso es el pase chico que sigue.
+5. **Un pase chico**: `PUENTE_ENSAYO = "0"`, unirlo a `main`, desplegar y pedir `pasar`. En menos de un minuto `ultimos` dice `llegado`. Comprobar en la red que entró justo ese monto en la cuenta de cobros, y en el portero que no aparece como el pago de una orden.
+6. **Dejarlo solo**, con 100 por pase y 300 por día.
+7. **Después de diez pases sin ningún aviso**, subir los topes a `"300"` y `"600"`, unirlo a `main` y desplegar.
+
+### Mirarlo y operarlo
+
+```bash
+curl -fsS https://puente.tinkazo.app/                                                        # vive, última vuelta, cobrar
+curl -fsS -H "Authorization: Bearer $LEER" https://puente.tinkazo.app/v1/estado              # todo lo demás
+curl -sS -X POST -H "Authorization: Bearer $OPERAR" https://puente.tinkazo.app/v1/operar/pasar
+#   y en lugar de pasar: pausar, seguir, cortar, reintentar, cerrar, visto
+```
+
+Cada pedido contesta con una frase que dice qué pasó y qué hacer. Apagado, el puente igual mira la cuenta: un robo no espera a que lo prendan.
+
+### Conciliar la cuenta de cobros
+
+Con el puente prendido, a la cuenta de cobros entra dinero por dos lados: lo que la gente paga ahí y cada pase del puente. El portero no cuenta los pases como cobros ni como pagos sueltos, a propósito. Así que el saldo de USDC ya no es lo cobrado menos lo devuelto. Tiene que ser:
+
+**lo cobrado, más lo que trajo el puente, menos lo devuelto y lo que se haya sacado.**
+
+Lo que trajo el puente, desde el primer pase y con todas las cuentas de paso sumadas:
+
+```bash
+curl -fsS -H "Authorization: Bearer $LEER" https://puente.tinkazo.app/v1/estado | jq .llegaron    # {"pases":12,"dolares":"845.500000"}
+```
+
+Ahí están los pases que el puente vio llegar. Si no cuadra, antes de buscar otra cosa se mira:
+
+- **Uno que está llegando en ese momento** (`pase`, en el estado): en un minuto queda contado.
+- **Uno que se cerró a mano después de llegar**: en `ultimos` o en `anteriores` dice `a-mano`, no se cuenta y se suma aparte.
+- **Un envío que no hizo el puente** y se terminó con `scripts/puente.mjs`: no está en su libro. Se ve en el explorador.
+
+En el explorador, lo que entró por el puente es lo que mandó a la cuenta de cobros el contrato de Circle (`reenviador`, en `workers/puente/src/redes.ts`).
+
+Que el saldo tenga de más justo lo que trajo el puente es lo esperado: **eso solo no es motivo para pausar la venta**. Se pausa si sigue sin cuadrar después de sumarlo.
+
+### Cómo se corta en un minuto
+
+| Cómo | Qué hace |
+|---|---|
+| `POST /v1/operar/pausar` | No empieza pases y termina el que esté a la mitad. Es lo que se usa casi siempre |
+| `POST /v1/operar/cortar` | Para todo, también lo que esté a la mitad. Lo que ya se quemó queda esperando y no se pierde |
+| `PUENTE = "0"` y desplegar | Lo mismo que pausar, sin la clave de operar. Se une a `main` enseguida |
+| `PUENTE_CORTE = "1"` y desplegar | Lo mismo que cortar, sin la clave de operar. Se une a `main` enseguida: si no, otro despliegue lo saca y el pase que estaba a la mitad sale |
+
+`POST /v1/operar/seguir` saca la pausa y el corte a mano, pero no cambia lo que dicen las variables. Para volver a la versión anterior del servicio se despliega esa versión: el libro queda.
+
+En pausa, cortado, apagado o en ensayo los cobros siguen cayendo en la cuenta de paso. Si a las seis horas hay con qué hacer un pase, llega "Hay plata quieta en la cuenta de paso". Mientras tanto el vigilante no da por arreglado lo que trababa al puente: eso se sabe recién al seguir.
+
+Si se pierde o se roba la llave de la cuenta de **cobros**, lo primero es pausar el puente: si no, sigue mandando ahí.
+
+### Recuperar a mano un pase trabado
+
+Lo que se quemó no se pierde nunca: la quema es pública y el comprobante se puede usar cuando sea. Hace falta el número del envío. Está en el estado (`quema`, o el último de `envios`, del pase en `pase` o en `ultimos`, y en `anteriores` si era de otra cuenta de paso), en el correo del vigilante o en la página de la cuenta de paso en un explorador de Polygon.
+
+1. **Mirar dónde está**, sin ninguna llave: `node scripts/puente.mjs ver 0x...`. Lo mismo se ve en la página de Circle: `https://iris-api.circle.com/v2/messages/7?transactionHash=0x...` contesta `complete` cuando el comprobante está listo.
+2. **Terminarlo**, si dice que falta la llegada: `node scripts/puente.mjs terminar 0x...` muestra a quién le va a llegar y cuánto. Con `--si` lo manda. Pide en el entorno `PUENTE_LLAVE_LLEGADA`, la semilla de una cuenta de Stellar cualquiera con 1 XLM libre: solo paga la comisión. Si el comprobante venció, el guion pide otro y espera.
+3. **Avisarle al puente**: si está andando lo nota solo, y queda anotado que lo mandó otro. Si el pase estaba a mano, `reintentar`.
+
+Sirve aunque el servicio no exista más, y con un envío que no hizo el puente. Para uno que salió de otra red se agrega `--dominio`, con el número que le da Circle.
+
+**Cuándo se puede cerrar uno a mano.** Lo cerrado no lo vuelve a mirar nadie, así que `cerrar` comprueba antes que no quede dinero en el camino:
+
+- **Si ya salió de la cuenta y no llegó**, contesta `ya-salio` y no lo cierra. Se termina con el guion, paso 2, y después `reintentar`. Si vuelve a quedar a mano, `cerrar`: con el dinero ya entregado, lo suelta. Uno que llegó hace días y quedó sin leer sí se cierra: Stellar guarda cada transacción unos días, a veces uno solo, pero que el comprobante se usó no lo olvida.
+- **Si su envío todavía puede entrar en Polygon**, contesta `puede-entrar`. Casi siempre alcanza con `reintentar`. Si no, hay que usar ese lugar de la cuenta con otra cosa: en pausa, desde la misma cuenta de paso, mandarle 0 POL a ella misma con el número que el estado dice en `lugar` y más comisión que la del envío. A los pocos minutos, con ese bloque terminado, `cerrar` pasa. Con uno que quedó sin salir de una cuenta de paso anterior es igual, pero desde esa cuenta, y `reintentar` solo vuelve a mirar si ya había salido: el puente no lo puede mandar, porque no tiene su llave. Necesita que contesten 3 de los 4 servidores.
+
+**Si Circle o Polygon rechazan los envíos más de una hora** (`no-simula`), la plata sigue en la cuenta de paso. Mirar, en este orden: si Circle empezó a cobrar (`https://iris-api.circle.com/v2/burn/USDC/fees/7/27` tiene que decir 0 para la firmeza 2000), si puso sus contratos en pausa y si frenó la cuenta de paso.
+
+### Si salió plata y no fue el puente
+
+El correo "Salió plata de la cuenta de paso y no la sacó el puente" quiere decir que alguien usó la llave. En la ruta pública `cobrar` pasa a `false`. **Es solo un dato: nadie lo lee y ningún cobro se cierra solo.**
+
+1. **¿Fuiste vos, o alguien del equipo?** Si sí, `POST /v1/operar/visto` y nada más. Si después sale otra cosa, avisa de nuevo.
+2. **Si no: cerrar el cobro que cae en esa cuenta.** Es lo que corta la pérdida, porque lo que entre se lo pueden llevar. Se cierra donde se crea. La venta del portero, con QR o sin él, se pausa con su clave de operar (`$T`), y lo que ya estaba abierto se puede seguir pagando:
+
+   ```bash
+   curl -fsS -X POST -H "Authorization: Bearer $T" https://pm.tinkazo.app/v1/admin/ventas/pausar      # {"ventaPausada":true}
+   ```
+
+   Hoy nada en este repositorio crea un cobro hacia la cuenta de paso. El día que algo lo haga, la orden que lo cierra se escribe acá **antes** de prenderlo. Si el cobro se creó en el panel de un proveedor, se cierra en ese panel.
+3. **Pedir `pasar`, una sola vez**, para sacar lo que quede. Con una salida sin ver, el puente saca todo: un pase atrás de otro, cada uno hasta `PUENTE_TOPE`, sin esperar la junta y sin el tope del día. El pedido queda anotado aunque conteste que ya hay uno en camino o que la red no responde, y vale también para lo que caiga después, hasta que alguien dé la salida por vista. Mirar el estado hasta que `hay` quede en cero.
+
+   **Si el puente no estaba andando, el pedido no saca nada ni queda anotado.** La respuesta dice qué lo frena. El estado también, en `como` y en `variables`:
+
+   | Cómo está | Qué se hace antes de pedir `pasar` |
+   |---|---|
+   | En pausa o cortado con un pedido | `seguir` |
+   | `PUENTE` en `"0"`, que es como nace, `PUENTE_ENSAYO` en `"1"` o `PUENTE_CORTE` en `"1"` | `seguir` no alcanza. En `[env.mainnet.vars]` van `PUENTE = "1"`, `PUENTE_ENSAYO = "0"` y `PUENTE_CORTE = "0"`, se despliega con el comando del paso 1 de "Cómo se prende, en orden" y se une a `main` enseguida |
+   | Las dos cosas | Primero las variables, después `seguir` |
+   | `mal-configurado` | Lo que digan `mal` y `falta`. Si no se arregla en minutos, directo al paso 4 |
+
+   ```bash
+   curl -sS -X POST -H "Authorization: Bearer $OPERAR" https://puente.tinkazo.app/v1/operar/pasar
+   ```
+
+   Si contesta que otra transacción está usando la cuenta, o que no alcanza la comisión, no insistir.
+4. **Cambiar la cuenta de paso** (abajo), sin esperar al pase que esté a la mitad.
+5. Si quedó un envío que ya había salido de la cuenta vieja, el puente lo termina solo: no necesita esa llave. Se ve en `anteriores`, con su número, y no se puede cerrar hasta que llegue. **Si ahí dice `a-mano`, no sigue solo**: llega un correo con el motivo, y hay que hacer lo que dice y pedir `reintentar`. Si lo traba otra cosa, como la cuenta de cobros sin lugar, también llega el correo de eso, y en `anteriores` está en `freno`. Si tarda más de una hora llega un correo, y `scripts/puente.mjs` lo termina igual. Uno que no había salido se cierra con `cerrar`, cuando ya no puede entrar (abajo de "Recuperar a mano un pase trabado").
+6. Recién con la cuenta nueva andando, volver a abrir el cobro (`ventas/reanudar` en el portero) y dar la salida por vista:
+
+   ```bash
+   curl -sS -X POST -H "Authorization: Bearer $OPERAR" https://puente.tinkazo.app/v1/operar/visto
+   ```
+
+### Cambiar la llave de la cuenta de paso
+
+Una cuenta no puede cambiar de llave: se cambia la cuenta entera.
+
+1. Crear la llave nueva sin escribirla en ningún archivo sin cifrar.
+2. Guardar la copia cifrada, **abrirla y comprobar que da la misma dirección**.
+3. `pausar` y esperar a que termine el pase que esté andando. Si ya había salido de la cuenta, termina igual después del cambio. Si no, la cuenta nueva no arranca y el estado dice `cuenta-anterior`, hasta que ese envío se cierre con `cerrar` (arriba, "Cuándo se puede cerrar uno a mano"). La única excepción es un robo ya anotado: ahí no se espera.
+4. Pasarle a la cuenta nueva el POL de la comisión.
+5. Cargar `PUENTE_LLAVE_ORIGEN` con la llave nueva, poner la dirección en `PUENTE_CUENTA`, unirlo a `main` y desplegar. Entre una cosa y la otra el estado dice `mal-configurado`, no se mueve nada y tampoco se miran las salidas: es lo esperado, y conviene que dure poco. Lo que ya estaba avisado sigue a la vista.
+6. Mirar el estado: la cuenta nueva, `mal` vacío y ningún pase. Recién ahí, hacer que el cobro mande a la cuenta nueva.
+7. `seguir`, mandar a la cuenta nueva un pago chico, de al menos `PUENTE_MINIMO`, y pedir `pasar`: sin pedirlo, uno chico espera hasta `PUENTE_HORAS`. Verlo llegar a la cuenta de cobros.
+8. Mirar la vieja unos días. Lo que caiga en ella no lo mueve nadie.
+
+### Qué hacer con cada aviso del puente
+
+Los manda el vigilante, con las mismas reglas que los del portero: una vez, un recordatorio a las 23 horas y uno corto cuando se arregla. Una salida de plata no se arregla sola: cuando alguien la da por vista llega "Dieron por vista la plata que salió de la cuenta", y si la dieron por vista antes de que saliera el primer correo, llega uno que dice las dos cosas. Lo que se arregla solo casi siempre avisa recién si dura más de una hora.
+
+| Asunto | Qué quiere decir | Qué se hace |
+|---|---|---|
+| **Salió plata de la cuenta de paso y no la sacó el puente** | Alguien sacó plata de la cuenta donde caen los pagos con QR. Si no fuiste vos, tiene la llave. | Si no fuiste vos: primero cerrá el cobro con QR, que es lo que corta la pérdida. Después pedile al puente pasar ahora, una sola vez: saca todo lo que haya y lo que siga cayendo, un pase atrás de otro. Si estaba apagado, en pausa, cortado o en ensayo no sale nada: la respuesta dice qué cambiar antes de pedirlo otra vez. Si no sale por otra cosa, no insistas y cambiá la cuenta de paso. Si fuiste vos, dalo por visto. |
+| **Salió plata de la cuenta de paso y ya la dieron por vista** | La plata no la sacó el puente, y alguien con la clave de operar la dio por vista antes de este aviso. | Si no fue nadie del equipo, alguien tiene la llave y la clave: cerrá el cobro con QR, cambiá la cuenta de paso y cambiá la clave de operar. |
+| **Hay plata quieta en la cuenta de paso** | Hace horas que alcanza para un pase y no sale ninguno. No se pierde, pero ahí no conviene que se junte. | Mirá el estado del puente. En pausa o cortado, pedile seguir. Apagado o en ensayo, se cambia en sus variables. Si está andando, el estado dice qué lo frena. |
+| **La cuenta de paso tiene menos plata que antes** | Falta plata y todavía no se sabe por qué. Puede ser la red que muestra algo viejo. | Esperá el próximo correo, en diez minutos. Si dice que salió plata, seguí esos pasos. |
+| **El puente no puede ver si sale plata por afuera** | Hace más de dos horas que Polygon no le deja leer las salidas de la cuenta de paso. Un robo no se vería. | Mirá vos la cuenta de paso en un explorador de Polygon. Si sigue mañana, hay que cambiar los servidores en workers/puente/src/redes.ts. |
+| **Polygon deshace los pases del puente** | Salieron tres o más seguidos, entraron y la red los deshizo. Cada uno gasta comisión. La plata sigue en la cuenta de paso. | Pausá el puente. Mirá la última transacción de la cuenta de paso en un explorador de Polygon: dice por qué. Si es por Circle, docs/operacion.md dice qué comprobar. Con eso arreglado, pedile seguir y después pasar: sin pedir pasar puede esperar hasta un día para probar de nuevo. |
+| **El puente dio un permiso y Polygon no lo muestra** | El pase no puede salir sin ese permiso. No da otro para no gastar de más. La plata sigue en la cuenta de paso. | Pedile al puente pasar ahora: da un permiso nuevo y sigue. Si vuelve a pasar, hay que cambiar los servidores en workers/puente/src/redes.ts. |
+| **Un pase del puente lleva más de una hora** | Lo normal es menos de un minuto. No se pierde nada. Si el puente no está cortado ni en ensayo, lo sigue intentando. | Mirá dónde está con node scripts/puente.mjs ver y el número del envío. |
+| **Quedó un pase a la mitad con la cuenta de paso anterior** | Se cambió la cuenta de paso antes de que terminara el último pase. Si ya salió de la cuenta, el puente lo termina solo, salvo que haya quedado a mano o que otro aviso diga qué lo traba. | Mirá dónde está con node scripts/puente.mjs ver y el número del envío. Si en el estado, en anteriores, dice a-mano, pedile al puente reintentar: si ya había salido, lo termina. Si no salió, volvé a poner la cuenta anterior y esperá. Si esa cuenta no se usa más, pedile cerrar: lo suelta cuando está probado que ya no puede salir. |
+| **Al puente le queda poca comisión en Polygon** | Alcanza para menos de cinco pases. | Mandá POL a la cuenta de paso. |
+| **Al puente le quedan pocos XLM** | Alcanza para menos de cinco llegadas. | Mandá XLM a la cuenta que paga las llegadas. Si tiene de sobra, un servidor de Stellar dice menos: no hace falta cargarla. |
+| **El puente no tiene comisión en Polygon** | No puede mandar nada. La plata sigue en la cuenta de paso. | Mandá POL a la cuenta de paso. Si no lo gastó el puente, tratalo como un robo: cerrá el cobro con QR y cambiá la cuenta. |
+| **El puente se quedó sin XLM** | No puede pagar la llegada. | Mandá XLM a la cuenta que paga las llegadas. Sigue solo. |
+| **La cuenta que paga las llegadas no existe** | El puente no manda nada hasta que exista. | Creala con 5 XLM. Sigue solo. |
+| **La comisión de Polygon está muy cara** | El puente espera a que baje. La plata sigue en la cuenta de paso. | No hay que hacer nada: sigue solo cuando se pueda. Si mañana sigue igual, mirá el estado del puente. |
+| **La cuenta de cobros no existe en Stellar** | El puente no tiene a dónde mandar. | Pausá el puente y mirá la cuenta de cobros antes de seguir. |
+| **La cuenta de cobros no acepta dólares** | Alguien le sacó el permiso de recibir dólares. | Volvé a agregarle el dólar de Circle. Sigue solo. |
+| **La cuenta de cobros está frenada por Circle** | No puede recibir dólares. | Pausá el puente y escribile a Circle. |
+| **La cuenta de cobros llegó a su tope de dólares** | No entra un pase más. | Subile el tope del dólar o sacá lo que tiene. Sigue solo. |
+| **Circle o Polygon rechazan los envíos del puente** | Hace más de una hora que no se puede armar un pase. La plata sigue en la cuenta de paso. | Mirá en docs/operacion.md qué comprobar: si Circle empezó a cobrar, si está en pausa o si frenó la cuenta. |
+| **Los servidores de Polygon no coinciden** | Hace más de una hora que uno no está al día o dice otra cosa que los demás, y el puente espera. La plata sigue en la cuenta de paso. | Casi siempre se arregla solo. Si mañana sigue igual, hay que cambiar ese servidor en workers/puente/src/redes.ts. |
+| **Contesta un solo servidor de Polygon** | Hace más de una hora. Con uno solo no hay con quién comparar, y el puente no arma pases. La plata sigue en la cuenta de paso. | Casi siempre se arregla solo. Si mañana sigue igual, hay que cambiar los que no contestan en workers/puente/src/redes.ts. El estado dice cuántos contestan. |
+| **Otra transacción está usando la cuenta de paso** | Hace más de una hora que hay una que no es del puente y no termina. | Si no la mandaste vos, tiene la llave otra persona: cerrá el cobro con QR y cambiá la cuenta de paso. |
+| **Circle puso el puente en pausa** | Es de ellos y pasa pocas veces. No se pierde nada. | No hay que hacer nada: sigue solo cuando se pueda. Si mañana sigue igual, mirá el estado del puente. |
+| **El puente llegó al tope del día** | Ya salió lo más que puede salir en 24 horas y queda plata esperando. La plata sigue en la cuenta de paso. | Lo que falta sale solo cuando pase el día. Si se repite, subí PUENTE_TOPE_DIA. Si además salió plata y no fuiste vos, pedile al puente pasar ahora: ahí no cuenta ese tope. |
+| **El puente no puede hablar con la red** | Hace más de una hora que no le contestan. | No hay que hacer nada: sigue solo cuando se pueda. Si mañana sigue igual, mirá el estado del puente. |
+| **Polygon no toma el envío del puente** | Hace más de una hora que lo intenta. La plata sigue en la cuenta de paso. | No hay que hacer nada: sigue solo cuando se pueda. Si mañana sigue igual, mirá el estado del puente. |
+| **Circle tarda en confirmar un pase** | La plata no se pierde: el envío ya está hecho y solo falta la llegada. | No hay que hacer nada: sigue solo cuando se pueda. Si mañana sigue igual, mirá el estado del puente. |
+| **Un pase no puede entrar en Stellar** | La plata no se pierde: el envío ya está hecho y solo falta la llegada. | Mirá qué dice node scripts/puente.mjs ver con el número del envío. |
+| **La llegada a Stellar está muy cara** | La plata no se pierde: el envío ya está hecho y solo falta la llegada. | No hay que hacer nada: sigue solo cuando se pueda. Si mañana sigue igual, mirá el estado del puente. |
+| **Otro usó el lugar de un pase del puente** | La cuenta de paso hizo algo que no pidió el puente, y no se sabe si el pase va a entrar. | Si no fuiste vos, cerrá el cobro con QR y cambiá la cuenta de paso. Mirá el pase con node scripts/puente.mjs ver y su número. Si está bien, pedile al puente reintentar. Si ya lo resolviste por otro lado, cerrar. |
+| **Un pase del puente quedó a mano** | La red no muestra el envío anterior. La plata sigue en la cuenta de paso. | Mirá el pase con node scripts/puente.mjs ver y su número. Si está bien, pedile al puente reintentar. Si ya lo resolviste por otro lado, cerrar. |
+| **Un envío del puente no dice lo que tenía que decir** | La red muestra otra cosa que lo que firmó el puente. Quedó frenado. | Mirá el pase con node scripts/puente.mjs ver y su número. Si está bien, pedile al puente reintentar. Si ya lo resolviste por otro lado, cerrar. |
+| **Un pase del puente quedó a mano** | La red dice que falló y Circle dice que salió. | Mirá el pase con node scripts/puente.mjs ver y su número. Si está bien, pedile al puente reintentar. Si ya lo resolviste por otro lado, cerrar. |
+| **El comprobante de Circle no es el del pase** | Dice otro monto u otra cuenta. El puente no lo usó. | Mirá el pase con node scripts/puente.mjs ver y su número. Si está bien, pedile al puente reintentar. Si ya lo resolviste por otro lado, cerrar. |
+| **Venció el comprobante de un pase** | No se perdió nada. Hay que pedirle otro a Circle, y no tiene fecha límite. | Corré node scripts/puente.mjs terminar con el número del envío y --si, con PUENTE_LLAVE_LLEGADA en el entorno: pide otro y lo trae. Después pedile al puente reintentar, y lo cierra solo. |
+| **Un pase llegó y no se pudo leer cuánto** | Entró en Stellar, pero falta comprobar el monto. | Mirá el pase con node scripts/puente.mjs ver y su número. Si entró recién, pedile al puente reintentar. Si llegó hace más de un día, pedile cerrar: Stellar ya no guarda esa transacción y reintentar no alcanza. |
+| **Un pase llegó con otro monto** | No es lo que salió. | Pausá el puente antes que nada. Mirá el pase con node scripts/puente.mjs ver y su número. Si está bien, pedile al puente reintentar. Si ya lo resolviste por otro lado, cerrar. |
+| **La llegada de un pase falla en Stellar** | Entró varias veces y Stellar la rechazó, y cada una gastó comisión. El puente dejó de probar. La plata no se pierde: el envío ya está hecho y solo falta la llegada. | Terminalo con node scripts/puente.mjs terminar, el número del envío y --si, con PUENTE_LLAVE_LLEGADA en el entorno. Después pedile al puente reintentar, y lo cierra solo. |
+| **Algo cambió un envío guardado del puente** | Lo guardado no es lo que se firmó, y no se mandó. | Pausá el puente y avisale a quien mantiene el proyecto. |
+| **El puente está apagado: algo mal escrito** | Con una sola variable mal escrita no mueve nada. | Corregila en workers/puente/wrangler.toml o con secret put, y volvé a desplegar. |
+| **El puente está prendido y le falta algo** | Sin eso no mueve nada. | Cargalo, o poné PUENTE en 0 hasta tenerlo. |
+| **El puente contesta pero no está trabajando** | Hace más de media hora que no da una vuelta. | Mirá el registro del servicio en Cloudflare. Volver a desplegarlo lo despierta. |
+| **El puente no contesta** | No contestó dos vueltas seguidas. Lo que estaba en camino queda guardado. | Abrí https://puente.tinkazo.app. Si no anda, mirá el servicio en Cloudflare. |
+| **El puente no acepta la clave del vigilante** | No se puede saber cómo está. | Cargá en el vigilante la misma PUENTE_CLAVE_LEER que tiene el puente. |
+| **No se entiende lo que contesta el puente** | Puede ser una versión nueva del puente con el vigilante viejo. | Desplegá los dos desde la misma versión. |
+
 ## El vigilante
 
 El vigilante (`workers/vigilante`, en `vigilante.tinkazo.app`) es un Worker propio y aparte del portero: un error ahí no lo tumba. Cada diez minutos le pide `estado` al portero de mainnet y, si hay algo, avisa por correo, con las cifras (los créditos, el piso, el margen, el saldo de la cuenta que paga) y qué hacer. Usa la misma revisión que el flujo de GitHub (`scripts/lib/revision-portero.mjs`), que queda de respaldo. Todo el detalle de cómo funciona está en [workers/vigilante/README.md](../workers/vigilante/README.md).
@@ -2184,6 +2407,7 @@ Hace falta la palabra de quien mantiene el proyecto. Desplegar el vigilante no t
    | `PORTERO_ADMIN_TOKEN` | La clave de operar del portero de mainnet: el mismo valor que su `ADMIN_TOKEN` (el que el flujo de GitHub guarda como `PORTERO_MAINNET_ADMIN_TOKEN`). `npx wrangler@4.160.0 secret put PORTERO_ADMIN_TOKEN` |
    | `AVISAR_A` | La dirección verificada del paso 1. Si son varias, separadas por comas. `npx wrangler@4.160.0 secret put AVISAR_A` |
    | `ERRORES_TOKEN` | Opcional, y solo después de desplegar el servicio de enlaces con la suya: la clave con que se leen los errores de la gente, el mismo valor en los dos. `npx wrangler@4.160.0 secret put ERRORES_TOKEN` |
+   | `PUENTE_CLAVE_LEER` | Opcional, y solo después de que el puente a Stellar conteste: el mismo valor que tiene el puente. Sin ella no se lo mira y lo demás sigue igual. `npx wrangler@4.160.0 secret put PUENTE_CLAVE_LEER` |
    | `TELEGRAM_BOT_TOKEN` | Opcional. El bot que se crea hablando con BotFather en Telegram. `npx wrangler@4.160.0 secret put TELEGRAM_BOT_TOKEN` |
    | `TELEGRAM_CHAT_ID` | Opcional. El número del chat al que escribe el bot (se le manda un mensaje al bot y se mira en `getUpdates`). `npx wrangler@4.160.0 secret put TELEGRAM_CHAT_ID` |
 
