@@ -2795,9 +2795,9 @@ export const T: Record<Lang, Dict> = {
       "Si te anotás en una campaña de empresa, en la sala queda esto: una huella de la persona, que se calcula con una clave propia de la sala y nunca es su identificador, " +
       "su cuenta, y su nombre cifrado con la clave que va solo en el enlace, en el servicio de la sala, que corre en Cloudflare y no lo puede leer. " +
       "El nombre queda cifrado hasta que se cierran los premios, y se borra con la sala del evento, que vive 24 horas como máximo, o 7 días si te falta recibir dólares digitales, o se cierra antes. " +
-      "También queda cuántas personas se quitaron por cada motivo, sin decir quiénes. " +
-      "También quedan una huella de cada celular donde entraste y, si te quitaron, el motivo. " +
-      "Para el sorteo, en la red queda sellada solo la huella de la lista de cuentas (cada cuenta que se anotó y no fue quitada, sin nombres). La lista misma va en el comprobante del sorteo, que se comparte con un enlace. Si te anotás con tu cuenta de Google, leé también el recuadro de abajo.",
+      "También quedan cuántas personas se quitaron por cada motivo, sin decir quiénes, " +
+      "una huella de cada celular donde entraste y, si te quitaron, el motivo. " +
+      "Para el sorteo, en la red queda sellada solo la huella de la lista de cuentas (las que siguen anotadas, sin nombres). La lista va en el comprobante del sorteo, que se comparte con un enlace. Si te anotás con tu cuenta de Google, leé también el recuadro de abajo.",
     // La sala anota cada envío desde el panel también con esa bandera apagada (workers/sala/src/premios.ts).
     tmCampEnvioB:
       "Si quien organiza te manda desde el panel un premio en dólares digitales, la sala guarda a qué cuenta va, cuál fue ese pago y si ya salió, hasta que se borra la sala. Su registro guarda hasta 7 días tu puesto y el comienzo del código del pago.",
@@ -6390,9 +6390,9 @@ export const T: Record<Lang, Dict> = {
       "If you sign up for a company campaign, here is what the room keeps: a fingerprint of the person, computed with a key unique to the room and never their identifier, " +
       "their account, and their name encrypted with the key that travels only in the link, in the room's service, which runs on Cloudflare and cannot read it. " +
       "The name stays encrypted until the prizes close, and is deleted with the event room, which lives 24 hours at most, or 7 days if you still have digital dollars to receive, or is closed earlier. " +
-      "There is also a count of how many people were removed, by reason, without saying who. " +
-      "It also keeps a fingerprint of each phone you used and, if you were removed, the reason. " +
-      "For the draw, only a fingerprint of the list of accounts is sealed on the network (every account that signed up and was not removed, with no names). The list itself goes in the draw's receipt, which is shared with a link. If you sign up with your Google account, read the box below too.",
+      "It also keeps how many people were removed, by reason, without saying who, " +
+      "a fingerprint of each phone you used and, if you were removed, the reason. " +
+      "For the draw, only a fingerprint of the list of accounts is sealed on the network (the ones still signed up, with no names). The list goes in the draw's receipt, which is shared with a link. If you sign up with your Google account, read the box below too.",
     // The room records every transfer from the panel, with that flag off too (workers/sala/src/premios.ts).
     tmCampEnvioB:
       "If whoever runs the campaign sends you a prize in digital dollars from the panel, the room keeps which account it goes to, which payment it was and whether it was already sent, until the room is deleted. Its log keeps your spot and the start of the payment's code for up to 7 days.",
