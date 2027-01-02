@@ -19,6 +19,7 @@ import { enPlenoMomento } from "./resultado-cerrado";
 import { esSesionPropia, fotoDeLaLista, seTocoLaListaDesde } from "./tecla";
 import { textoDelIngreso } from "./textos";
 import { recargarPagina } from "../se-va";
+import { conSuCorreo } from "../entrar-con-la-huella/enganche";
 
 /** Cuánto vale haber tocado Mis dólares: si entra mucho después, entró para otra cosa. */
 const VALE_MS = 10 * 60_000;
@@ -114,7 +115,7 @@ export const seAbreGoogle = (): boolean => !quedoUnaGuardada();
  * ventana dice qué pasó y lo vuelve a probar. Si lo que falló es una descarga, ofrece volver a cargar la página: el navegador recuerda esa
  * falla, y probar de nuevo no serviría nunca. Devuelve su dirección, o null si la persona cerró la ventana: entonces no cambió nada.
  */
-function abrirSuCuenta(persona: string, correo: string, billetera: Promise<typeof import("../stellar/wallet-pollar")>, loQueBaja: Promise<unknown>, pausa: (ms: number) => Promise<void>): Promise<string | null> {
+function abrirSuCuenta(persona: string, correo: string, billetera: Promise<typeof import("../stellar/wallet-pollar")>, loQueBaja: Promise<unknown>, pausa: (ms: number) => Promise<void>, conToque = false): Promise<string | null> {
   return new Promise((listo) => {
     const idioma = getLang() === "en" ? "en" : "es";
     const tx = (clave: ClaveDeComprar): string => textoDeComprar(clave, idioma, { correo });
@@ -188,7 +189,9 @@ function abrirSuCuenta(persona: string, correo: string, billetera: Promise<typeo
       if (puesta !== null || currentSession()?.address !== persona) return d.cerrar();
       if (abierta) noSalio("sin-red");
     }
-    void probar();
+    // Recién confirmó en otra ventana (#557): el navegador no dejaría abrir esta sin un toque, así que queda su botón, con qué cuenta elegir.
+    if ((import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") && conToque && suya.conVentana()) noSalio("elegir");
+    else void probar();
   });
 }
 
@@ -209,6 +212,8 @@ async function volverALaDeAntes(persona: string, pausa: (ms: number) => Promise<
  * que está haciendo. Nunca en el momento del sorteo, y con la cuenta de los dólares en la página no se sella (`deVisitaEnLosDolares`). Nunca lanza.
  */
 export async function irAMisDolares(o: { falta?: string; alVolver?: () => void } = {}, pausa = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))): Promise<void> {
+  const confirma = (import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") && !yendo && !enPlenoMomento() && modoDeRampa() !== "apagada" && !currentSession()?.mail;
+  if ((import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") && confirma && !(await conSuCorreo(currentSession(), "dolares"))) return;
   const s = currentSession();
   if (yendo || !s || !esSesionPropia(s) || enPlenoMomento() || modoDeRampa() === "apagada") return;
   yendo = true;
@@ -217,7 +222,7 @@ export async function irAMisDolares(o: { falta?: string; alVolver?: () => void }
   try {
     const billetera = import("../stellar/wallet-pollar");
     const loQueBaja = Promise.all([import("../ui/saldo"), import("../ui/mandar-usdc"), billetera]);
-    const cuenta = await abrirSuCuenta(s.address, s.mail ?? "", billetera, loQueBaja, pausa);
+    const cuenta = await abrirSuCuenta(s.address, s.mail ?? "", billetera, loQueBaja, pausa, ...((import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") ? [confirma] : []));
     if (cuenta !== null) {
       const [m] = await loQueBaja;
       // La cuenta puede abrir sola su paso de una vez: el saldo espera a que termine.

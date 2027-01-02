@@ -3,12 +3,13 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { pollarIntentKey } from "./stellar/pollar-config";
 
-const h = vi.hoisted(() => ({ avisarError: vi.fn(), arrancar: vi.fn<(pedir: (l: "es" | "en") => Promise<unknown>) => Promise<void>>(), pintar: [] as (() => void)[] }));
+const h = vi.hoisted(() => ({ vigilar: vi.fn(), avisarError: vi.fn(), arrancar: vi.fn<(pedir: (l: "es" | "en") => Promise<unknown>) => Promise<void>>(), pintar: [] as (() => void)[] }));
 vi.mock("./main", () => ({}));
 // Los textos de la portada no llegan ni fallan: la red quedó colgada.
 vi.mock("virtual:portada-es", () => new Promise(() => {}));
 vi.mock("virtual:portada-en", () => new Promise(() => {}));
 vi.mock("./errores/aviso", () => ({ avisarError: h.avisarError }));
+vi.mock("./entrar-con-la-huella/pedir", () => ({ vigilar: h.vigilar, pedirEnLaPortada: () => undefined }));
 vi.mock("./ingreso/tecla", () => ({ ingresoPropioEn: () => true }));
 vi.mock("./idiomas/portada", () => ({ elegirIdioma: vi.fn(), deEncima: () => null, alPintarLaPortada: (f: () => void) => void h.pintar.push(f), arrancarIdioma: h.arrancar }));
 
@@ -70,4 +71,22 @@ it.each(["es", "en"] as const)("si los textos quedan colgados (%s), a los ocho s
   expect(encargos).toHaveLength(1);
   // Con la herramienta adentro nadie queda esperando a esos textos.
   await expect(pedidos).resolves.toBeUndefined();
+});
+
+it("la pieza que pide la huella baja solo con una llave anotada en este navegador: a quien entra por primera vez no le suma nada (#557)", async () => {
+  vi.stubEnv("VITE_HUELLA_ENTRA", "1");
+  vi.stubEnv("VITE_LLAVE", "prueba");
+  vi.stubGlobal("requestIdleCallback", (f: () => void) => setTimeout(f, 0));
+  try {
+    h.arrancar.mockReturnValue(new Promise(() => {}));
+    await import("./entrada-portada");
+    await new Promise((r) => setTimeout(r, 100));
+    expect(h.vigilar).not.toHaveBeenCalled();
+    vi.resetModules();
+    localStorage.setItem("tinkazo.ingreso.huella.testnet", JSON.stringify({ llaves: [{ id: "AA", no: 0, desde: 0 }] }));
+    await import("./entrada-portada");
+    await vi.waitFor(() => expect(h.vigilar).toHaveBeenCalledTimes(1));
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

@@ -20,9 +20,9 @@ export const ETIQUETA_PROPIA = "Tinkazo";
 /**
  * Lo que se sabe con la página quieta. Lo anota el ingreso. `quedan`, `delMes` y `ahoraNo` son de una persona (`de`, la clave de su
  * sesión): con otra persona adentro no valen, y la tecla no usa lo de nadie más. `fallo` es la persona cuya última lectura volvió
- * sin una respuesta firme. El aparato y la red son de la página.
+ * sin una respuesta firme, y `quedandoListo`, la que entró con la huella mientras este aparato se deja listo solo (#557). El aparato y la red son de la página.
  */
-const lecturas: { aparato: AparatoDelMomento; tipo: TipoDelAparato | null; quedan: number | null; evento: EventoDeHoy | null; delMes: boolean; ahoraNo: boolean; redCaida: boolean; leida: boolean; sinAntes: boolean; de: string | null; fallo: string | null } = {
+const lecturas: { aparato: AparatoDelMomento; tipo: TipoDelAparato | null; quedan: number | null; evento: EventoDeHoy | null; delMes: boolean; ahoraNo: boolean; redCaida: boolean; leida: boolean; sinAntes: boolean; de: string | null; fallo: string | null; quedandoListo: string | null } = {
   aparato: "sin-mirar",
   tipo: null,
   quedan: null,
@@ -36,6 +36,7 @@ const lecturas: { aparato: AparatoDelMomento; tipo: TipoDelAparato | null; queda
   sinAntes: false,
   de: null,
   fallo: null,
+  quedandoListo: null,
 };
 
 /** Si es un celular o una compu: lo dice la mirada del aparato (`revisarAparato`), la misma que elige el texto de la pantalla de preparar. */
@@ -69,7 +70,7 @@ export const eventoLeido = (persona: string): EventoDeHoy | null => (lecturas.de
 
 /** Olvida lo que se supo de quien estaba adentro (Salir, o entra otra persona). Lo de la página queda. */
 export function olvidarLecturas(): void {
-  Object.assign(lecturas, { quedan: null, evento: null, delMes: false, ahoraNo: false, leida: false, sinAntes: false, de: null, fallo: null });
+  Object.assign(lecturas, { quedan: null, evento: null, delMes: false, ahoraNo: false, leida: false, sinAntes: false, de: null, fallo: null, quedandoListo: null });
 }
 
 /** Hay un sello en curso: desde el toque de Sellar hasta que termina, bien o mal. Lo anota `freeze.ts`. */
@@ -253,6 +254,7 @@ export function estadoDe(d: DatosDeLaTecla): EstadoDelMomento {
     redCaida: lecturas.redCaida,
     leida: suyas && (lecturas.leida || lecturas.sinAntes),
     fallo: persona !== null && lecturas.fallo === persona,
+    ...((import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") && persona !== null && lecturas.quedandoListo === persona ? { quedandoListo: true } : {}),
     ganadores: d.ganadores,
     ...(d.sinGrabar ? { sinGrabar: true } : {}),
     ...(d.campana ? { campana: true } : {}),

@@ -70,7 +70,7 @@
  *   POST /v1/admin/llave/unir {correo|huella, usuario, forzar?}   POST /v1/admin/llave/desunir {usuario}   las cuentas de antes a mano
  *   (`llave/uniones-a-mano.ts`)
  *   POST /v1/admin/llave/formas {correo}   POST /v1/admin/llave/soltar {correo, forma}   con qué se entra a la cuenta de un correo
- *   (`llave/formas-a-mano.ts`)
+ *   POST /v1/admin/llave/borrar-nombre {correo}   el nombre guardado de quien entra con la huella (`llave/formas-a-mano.ts`)
  *
  * Solo en mainnet con ALTAS=1 y CORREO_BIENVENIDA=1 (nace en 0): el correo de bienvenida, unos 20 minutos después del regalo,
  * desde la alarma y después de los sellos y los pagos (`correo-envios.ts`). La dirección se lee de la ficha y no se guarda.
@@ -139,6 +139,7 @@ import { desafiosPorHora } from "./llave/topes-llave";
 import { type Aviso, avisoPorCorreo } from "./llave/aviso-correo";
 import type { EnvCorreoPropio } from "./llave/codigo-por-correo";
 import { type AccionDeFormas, formasAMano } from "./llave/formas-a-mano";
+import { type PedidoDeHuellaAlObjeto, atenderHuella, atenderHuellaEnElObjeto } from "./llave/rutas-huella";
 import { type PedidoDeCorreo, atenderCorreo, atenderCorreoEnElObjeto, contextoDeCorreo, estadoDelCorreoPropio, exportarLoDelCorreo } from "./llave/rutas-correo";
 import { type DependenciasDeCrear, creacionEnElAire, hayCreaciones, terminarCreaciones } from "./llave/crear";
 import { Cerrojo, Desplegador } from "./llave/desplegador";
@@ -150,7 +151,7 @@ import { cuentasDelCorreo, marcarPerdidaAMano } from "./llave/perdida-a-mano";
 import { GrupoDeSelladoras, asegurarSelladoras } from "./llave/selladoras";
 import { EVENTO_EN_EL_AIRE_MS, crearTablaDeRenta, eventoEnCurso, proximaEnElAire, proximaRenta, rentaEnElAire, vueltaDeRenta } from "./llave/renta";
 import { estadoDeLaLlave } from "./llave/estado-llave";
-import { AJUSTES_LLAVE, unionEnPausa } from "./llave/topes-llave";
+import { AJUSTES_LLAVE, huellaEnPausa, unionEnPausa } from "./llave/topes-llave";
 import { TurnoDeFichas } from "./fichas-proveedor";
 import { type EnvQrBanco, leerConfigQr } from "./qr-banco/config-qr";
 import { correoDeAviso } from "./qr-banco/correo-qr";
@@ -368,6 +369,17 @@ export class Patrocinio extends DurableObject<EnvPortero> {
     const contexto = contextoDeCorreo(this.env, cfg, () => ({ sql: this.sql, tablas: this.tablasLlave, cfg, reloj: () => Date.now(), cupos: this.cupos, claves, registrar, ...(aviso ? { aviso } : {}) }));
     const unir = contexto && pedido.ruta === "entrar" ? await this.dependenciasDeUnir() : null;
     return atenderCorreoEnElObjeto(pedido, contexto && unir ? { ...contexto, unir } : contexto);
+  }
+
+  /** Entrar con la huella (`llave/rutas-huella.ts`): con `HUELLA_ENTRA` apagada no llega ningún pedido acá. */
+  async huella(pedido: PedidoDeHuellaAlObjeto): Promise<Respuesta> {
+    const claves = { sesion: this.env.SESION_SECRETO ?? "", persona: this.env.PERSONA_SECRETO_V1 ?? "", correo: this.env.CORREO_SECRETO_V1 ?? "" };
+    return atenderHuellaEnElObjeto(pedido, { sql: this.sql, tablas: this.tablasLlave, cfg: leerConfig(this.env), reloj: () => Date.now(), cupos: this.cupos, claves, registrar });
+  }
+
+  /** Si entrar con la huella está apagado en caliente: el Worker lo recuerda un minuto por nodo. Solo lee. */
+  async huellaFrenada(): Promise<boolean> {
+    return huellaEnPausa((clave) => this.cupos.ajuste(clave));
   }
 
   /**
@@ -719,11 +731,12 @@ export class Patrocinio extends DurableObject<EnvPortero> {
   }
 
   /**
-   * `POST /v1/admin/llave/formas` y `/soltar` (solo mainnet y con la llave prendida, la clave ya la miró el Worker): con qué se entra a la
+   * `POST /v1/admin/llave/formas`, `/soltar` y `/borrar-nombre` (solo mainnet y con la llave prendida, la clave ya la miró el Worker): con qué se entra a la
    * cuenta de un correo, y deshacer una unión equivocada (`llave/formas-a-mano.ts`).
    */
   private async formasDeEntrarAMano(accion: AccionDeFormas, datos: unknown): Promise<Respuesta> {
-    if (!leerConfig(this.env).llave.activa) return { estado: 404, cuerpo: { motivo: "no-existe" } };
+    const { llave } = leerConfig(this.env);
+    if (!llave.activa) return { estado: 404, cuerpo: { motivo: "no-existe" } };
     if (this.tablasLlave.sinLlaves) return { estado: 503, cuerpo: { motivo: "apagado", detalle: "tablas-llave" } };
     const claves = { persona: this.env.PERSONA_SECRETO_V1 ?? "", correo: this.env.CORREO_SECRETO_V1 ?? "" };
     return formasAMano(accion, { sql: this.sql, cupos: this.cupos, claves, registrar }, datos);
@@ -1519,7 +1532,7 @@ export class Patrocinio extends DurableObject<EnvPortero> {
       if (accion === "regalos-huellas") return await this.rellenarHuellas(datos);
       if (accion === "libro-huellas") return await this.rellenarLibro(datos);
       if (accion === "llave-unir" || accion === "llave-desunir") return await this.unionesAMano(accion, datos);
-      if (accion === "llave-formas" || accion === "llave-soltar") return await this.formasDeEntrarAMano(accion, datos);
+      if (accion === "llave-formas" || accion === "llave-soltar" || accion === "llave-borrar-nombre") return await this.formasDeEntrarAMano(accion, datos);
       if (accion === "llave-devolver") return this.devolverDeLlave(datos);
       if (accion === "llave-cuentas" || accion === "llave-perdida") return await this.aparatoPerdido(accion, datos);
       return await this.administracion.atender(accion, datos);
@@ -1760,6 +1773,10 @@ const rutas = {
     // Entrar con el correo y un código: apagado, el pedido sigue de largo.
     const correo = await atenderCorreo(request, env, (pedido) => objeto.correoPropio(pedido));
     if (correo) return correo;
+
+    // Entrar con la huella: apagado, también sigue de largo.
+    const huella = await atenderHuella(request, env, { huella: (pedido) => objeto.huella(pedido), freno: () => objeto.huellaFrenada() }, (p) => ctx?.waitUntil(p));
+    if (huella) return huella;
 
     // La llave de quien organiza (`/v1/llave/*`): apagada, no atiende nada y el pedido sigue hasta el 404 de siempre.
     const llave = await atenderLlave(request, env, () => (pedido) => objeto.llave(pedido), undefined, () => objeto.topeDeDesafios(), (p) => ctx?.waitUntil(p));

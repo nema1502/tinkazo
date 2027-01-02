@@ -34,7 +34,8 @@ const NO_HACE_FALTA: Readonly<Record<string, readonly RegExp[]>> = {
   "es de la carga: dice que esta pestaña ya volvió a cargarse sola, y no hay nada que mostrar": [/^tinkazo\.se-curo$/],
   "acompaña a una fila de Mis sorteos: dice que en este aparato ya se pidió quién ganó": [/^tinkazo\.se-quien-gano\.$/],
   "también acompaña a una fila de Mis sorteos: qué shows ya se vieron en este aparato": [/^tinkazo\.shows-vistos$/],
-  "es el principio con que se arman otras": [/^tinkazo\.$/],
+  "es el principio con que se arman otras, o con que se arma lo que firma la llave al entrar": [/^tinkazo\.$/, /^tinkazo\.entrar\.v1$/],
+  "es la marca del piloto de entrar con la huella, que la portada mira sola": [/^tinkazo\.huella\.piloto$/],
 };
 
 const raiz = resolve(import.meta.dirname, "..");

@@ -28,6 +28,8 @@ export interface SesionVista {
   avatar?: string;
   /** El correo de la cuenta de Google o de correo. Nunca se muestra entero. */
   mail?: string;
+  /** Lo que se dice en lugar de la vía: quien entró con la huella entró, sin decir con qué (#557). */
+  entro?: string;
 }
 
 export type EstadoCuenta =
@@ -44,7 +46,7 @@ export type EstadoCuenta =
       inicial: string;
       foto: string;
       direccion: string;
-      /** El nombre de la billetera propia, si no es Varial: la vía es la misma y se lee el suyo. */
+      /** Lo que se lee en lugar de la vía: el nombre de la billetera propia, si no es Varial, o que entró, sin decir con qué (la huella). */
       marca?: string;
     };
 

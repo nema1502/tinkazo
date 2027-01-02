@@ -19,6 +19,15 @@ export function hayIngresoPropioGuardado(red: string, ahora = Date.now()): boole
   }
 }
 
+/** Si la sesión guardada la abrió la huella (#557): es propia y no trae el correo, que solo da Google. Nunca lanza. */
+export function laAbrioLaHuella(red: string): boolean {
+  try {
+    return hayIngresoPropioGuardado(red) && (JSON.parse(localStorage.getItem(`tinkazo.ingreso.sesion.${red}`) ?? "null") as { correo: string }).correo === "";
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Si en esta página el ingreso propio está a la vista en `red`: la red de la llave, con la bandera en 1 o en piloto con su marca.
  * Ahí la herramienta no entra con la sesión de Google del proveedor que haya quedado en el navegador, y la cabecera tampoco la cuenta.
@@ -62,7 +71,7 @@ function tieneLaForma(x: unknown): x is { vence: number } {
     typeof o.sujeto === "string" &&
     /^[0-9a-f]{64}$/.test(o.sujeto) &&
     instante(o.google) &&
-    instante(o.acepto) &&
+    (instante(o.acepto) || ((import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") && o.acepto === 0)) &&
     texto(o.nombre, 200) &&
     texto(o.foto, 2048) &&
     texto(o.correo, 320) &&

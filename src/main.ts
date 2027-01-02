@@ -376,7 +376,7 @@ async function traerLaCuenta(): Promise<typeof import("./confirmado/arranque")> 
     red: network.name,
     guardar: guardarAntesDeIrse,
     entrar: () => void openPicker(),
-    cambiarDeCuenta: (alSalir) => void cambiarDesdeUnaVentana({ frena: otraPestanaFrenaElCambio, cerrarSesion, alSalir, entrar: () => void (currentSession() ? undefined : openPicker()) }),
+    cambiarDeCuenta: (alSalir) => void cambiarDesdeUnaVentana({ frena: otraPestanaFrenaElCambio, cerrarSesion, alSalir, entrar: () => void (currentSession() ? undefined : (import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") ? openPicker({ sinHuella: true }) : openPicker()) }),
     elegirJuego: () => document.getElementById("mundo-juego")?.click(),
     // Sin la pantalla del mundo no hay dónde elegir los que se ganan: no se nombran.
     ...(import.meta.env.VITE_JUEGOS_DE_PREMIO === "1" && elMundo ? { abrirJuego: (id: string) => verUnJuego(id as Game, { elegir: elegirJuegoSinMas, verConOtro: elegirOtroJuegoParaVer }), sePuedeVer: sePuedeVerConOtro } : {}),

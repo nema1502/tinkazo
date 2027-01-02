@@ -50,7 +50,7 @@ import { ponerSalirEnTodos } from "./salir-en-todos";
 import { cierreDeAhora, estadoConSesion, laCortaron, recordarSesion, sesionGuardada, type EstadoConSesion } from "./sesion";
 import { cuandoTermineLaOtraPestana } from "./otra-pestana";
 import { ahoraNoVigente, anotarAhoraNo, anotarDescanso, anotarMisCuentas, anotarUnionHecha, anotarUnionPendiente, anotarUnionSinVuelta, olvidarLasPerdidas, otraPestanaSellaHasta, unidaPorLaBolsa, unionPendiente, unionSinVuelta } from "./sin-resolver";
-import { textoDeLaLlave, type ClaveDeLaLlave } from "./textos";
+import { PARA_ENTRAR_SIN_GOOGLE, textoDeLaLlave, type ClaveDeLaLlave } from "./textos";
 import { siSacaUno } from "./topes";
 import { unionAlPreparar, type ResultadoDeUnir } from "./unir-al-preparar";
 import { CODIGO_DEL_AVISO, TEXTO_DEL_AVISO, lineaDelIncierto, type Accion, type OtraLlave, type Pantalla } from "./vista";
@@ -59,6 +59,7 @@ import { type EventoDeHoy, hablaDeEventos, leerEvento, loDeEstaTanda } from "../
 import { empiezaUnMes } from "../evento-cuando";
 import { hablarDeEventos } from "../evento-textos";
 import { roundTime } from "../protocol/quicknet";
+import { siempreConGoogle } from "../entrar-con-la-huella/bandera";
 import { esLaTandaDeLaPantalla } from "../sorteo-clave";
 import type { ReciboDelRegalo } from "../ui/cuenta-lista-flujo";
 import { abrirAfuera, entornoDelNavegador, recuerdoDeLaPestana, viaParaAbrir, vigilarQueSePaseAlOtro, type ResultadoDeAbrir } from "../ui/abrir-afuera";
@@ -2571,6 +2572,10 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
           if (conFoco) (lista.querySelector("button") ?? lista).focus({ preventScroll: true });
           if (!lista.childElementCount) aviso.textContent = tx("llPanelNinguno");
           else if (enElMomento()) aviso.textContent = tx("llPanelEnSorteo");
+          else if (import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") {
+            // La llave de este aparato ya no abre sola (#557). Se dice solo si, sacándolo, lo puede preparar otra vez en el momento.
+            if (!enPantalla && mia && siempreConGoogle(red, mia.credentialId) && siSacaUno(r.estado.llaves, enLaRed()).alcanza === "si") aviso.textContent = PARA_ENTRAR_SIN_GOOGLE[idioma()][tipo()];
+          }
         });
     }
     if (import.meta.env.VITE_PERMISO === "1" && !enPantalla) permisoEnLosAparatos(lugar, acciones, enElMomento);

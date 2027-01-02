@@ -28,6 +28,8 @@ const RELECTURA = "La tecla pasa a Probar de nuevo, que vuelve a leer: la lectur
 const PAGO_SIN_CONFIRMAR = "La orden se cerró o pasó un día sin respuesta. El texto dice qué mirar y a qué correo escribir.";
 const DIRECCION_DEL_EVENTO = "Los sorteos se juntan igual y la dirección se vuelve a pedir sola unas veces. Al lado está Probar de nuevo.";
 
+const OTRA_FORMA = "La huella es otra manera de entrar, y el texto dice con cuál seguir, a la vista. Cómo terminó se cuenta aparte (`entry_key`).";
+
 const con = (motivo: string, claves: string): Record<string, string> => Object.fromEntries(claves.trim().split(/\s+/).map((k) => [k, motivo]));
 
 export const SIN_CODIGO: Readonly<Record<string, string>> = {
@@ -58,6 +60,7 @@ export const SIN_CODIGO: Readonly<Record<string, string>> = {
   ...con(EVENTO_SIN_LEER, `sinMirarT sinBuscarD faltaLista otraSinSaber otrosMal salaMal`),
   ...con(CON_SU_CAUSA, `tFallo noSalio inNoBajo inNoAbrio inRegaloNoSalio histRebuildFail`),
   ...con(PAGO_SIN_CONFIRMAR, `cdSinSaberT`),
+  ...con(OTRA_FORMA, `huellaNoSalio huellaNoSalioOtra`),
   ...con(RELECTURA, `inNoLeimos inNoVimos llPanelFaltan`),
   // La dirección del evento con su nombre (#854).
   ...con(DIRECCION_DEL_EVENTO, `dirNoSePudo`),

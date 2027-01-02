@@ -2466,7 +2466,7 @@ async function avisarDelPremio(e: unknown, numWinners: number): Promise<void> {
     // Si otra pestaña está usando la cuenta, estos botones quedan para probar de nuevo.
     void cerrarParaCambiar(cerrarSesion).then((seguir) => {
       // Otra cuenta de correo o una billetera propia: la ventana de entrar, con su motivo.
-      if (seguir) return openPicker({ motivo: t("loginParaSellar"), detalle: t(motivo), volverA: $("btn-freeze"), ...(motivo === "premioMotivoBilletera" ? { paso: "billetera" as const } : {}) });
+      if (seguir) return openPicker({ motivo: t("loginParaSellar"), detalle: t(motivo), volverA: $("btn-freeze"), ...(motivo === "premioMotivoBilletera" ? { paso: "billetera" as const } : {}), ...((import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") ? { sinHuella: true } : {}) });
     });
   };
   // Donde no anda ninguna billetera (el celular, por ahora, y el navegador de una app) no se la ofrece: cerraba la sesión para nada.

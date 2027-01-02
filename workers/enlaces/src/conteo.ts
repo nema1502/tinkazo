@@ -108,7 +108,7 @@ export const EVENTOS = {
   /** Prueba: el ensayo (`practice`) o la demo (`demo`) llegaron al ganador. Con `tutorial_open`, lo único que sale de la práctica. */
   practice_done: { p: { kind: ["practice", "demo"] }, o: {}, ref: "no" },
   /** Conecta: la primera cuenta conectada de la pestaña, por la vía y la red. Retomar una sesión no cuenta. La red la lee quien la emite, de `src/stellar/config`. */
-  account_connected: { p: { kind: ["google", "email", "freighter", "test"] }, o: { from: ORIGENES, network: REDES }, ref: "no" },
+  account_connected: { p: { kind: ["google", "email", "freighter", "test", "key"] }, o: { from: ORIGENES, network: REDES }, ref: "no" },
   /**
    * El paso «Dejá tu cuenta lista» de una cuenta de Google o de correo (solo en la red principal), una vez por pestaña
    * y por etapa: `abrio` se abrió, `cupon` canjeó un cupón nuevo (el mismo cupón otra vez no gasta otro uso y no cuenta),
@@ -166,6 +166,13 @@ export const EVENTOS = {
    * arreglo deja de actuar). Nada de la persona.
    */
   google_window: { p: { what: ["closed", "late", "timeout", "no_api"] }, o: {}, ref: "no" },
+  /**
+   * Se pidió la huella para entrar, y cómo terminó (`end`): entró (`in`), no había ninguna llave (`none`), la persona dijo que no (`no`), esa
+   * llave no abre (`closed`), falta pasar por Google (`google`) o no salió (`error`). `way`: con las llaves que ese navegador recuerda
+   * (`list`) o preguntándole al navegador si tiene alguna (`silent`). `took`: con `none`, cuánto tardó en decirlo, en milisegundos por tramos.
+   * Nada de la persona ni de su llave.
+   */
+  entry_key: { p: { end: ["in", "none", "no", "closed", "google", "error"], way: ["list", "silent"] }, o: { took: ["0-150", "150-300", "300-500", "500-700", "700+"] }, ref: "no" },
   /** Alguien tocó Entrar, una vez por pestaña: en la portada, en la tecla de sortear o en otro lugar. Contra `account_connected` dice cuánta gente se va con la ventana abierta. */
   entry_open: { p: { from: ["portada", "tecla", "otra"] }, o: {}, ref: "no" },
 } as const satisfies Readonly<Record<string, Regla>>;

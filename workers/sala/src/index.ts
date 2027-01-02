@@ -100,7 +100,8 @@
  *   POST   /v1/mis-premios                 JSON {"google"}, {"pase"} o {"sesion"}: los premios que esperan a esa persona, y a nadie más. Contesta 200
  *                                           {"premios":[{"sala","empresa","hasta","falta"?}],"pase"?}: "falta" en "codigo" es que ya dejó su cuenta y nadie
  *                                           escribió su código. Con "google" suma "pase", que vale 30 días y sirve solo para volver a preguntar
- *                                           esto (`pase-de-la-persona.ts`). Con PREMIO_DE_LA_PERSONA apagada, y sin ningún premio esperando a nadie, 503 apagada
+ *                                           esto (`pase-de-la-persona.ts`). En "pase" va también el que da el portero al entrar con la huella.
+ *                                           Con PREMIO_DE_LA_PERSONA apagada, y sin ningún premio esperando a nadie, 503 apagada
  *   POST   /v1/sala/<id>/campana/quitar    Authorization: Bearer <token> JSON {"n","motivo"} → 204
  *   GET    /v1/sala/<id>/campana/quitadas  Authorization: Bearer <token>, contesta 200 {"quitadas":[{"cuenta","motivo","n"?,"d"?}]}, la
  *                                           última arriba. "d" es su nombre cifrado. Cache-Control: no-store
@@ -423,6 +424,8 @@ import {
   tusCampanasPrendido,
 } from "./tus-campanas";
 import type { AvisoDeToma, DepsDeTus, ResumenDeSala } from "./tus-campanas";
+import { sujetoDeGoogle } from "../../patrocinio/src/llave/sujeto";
+import { sujetoDelPase } from "../../patrocinio/src/llave/pase-del-premio";
 import { Pollar, correoQueReconoce, formaDeToken, pollarDe, sesionPruebaElCorreo } from "../../patrocinio/src/pollar";
 import { verificarIdentidadDeGoogle } from "./identidad-google";
 import type { AzpDelToken } from "./identidad-google";
@@ -625,8 +628,16 @@ export class Cupos extends DurableObject<Env> {
     return hayPremiosDePersonas(this.sql, Date.now());
   }
 
-  /** Los premios de una persona ya verificada, por su perfil, por su correo comprobado o por el pase que se le dio al entrar. */
-  async premiosDe(quien: { perfil: string } | { correo: string } | { pase: string }): Promise<PremioDePersona[]> {
+  /**
+   * Los premios de una persona ya verificada, por su perfil, por su correo comprobado, por el pase que se le dio al entrar o por el código de
+   * su Google, que el portero firmó (`sujetoDelPase`). Los dos últimos se comparan solo con los perfiles que tienen un premio, que son pocos.
+   */
+  async premiosDe(quien: { perfil: string } | { correo: string } | { pase: string } | { sujeto: string }): Promise<PremioDePersona[]> {
+    if ("sujeto" in quien) {
+      const perfiles = perfilesConPremio(this.sql, Date.now());
+      const perfil = perfiles[(await Promise.all(perfiles.map(sujetoDeGoogle))).indexOf(quien.sujeto)];
+      return perfil === undefined ? [] : premiosDeLaPersona(this.sql, { perfil }, Date.now());
+    }
     if (!("pase" in quien)) return premiosDeLaPersona(this.sql, quien, Date.now());
     const perfil = await perfilDelPase(this.sql, quien.pase, perfilesConPremio(this.sql, Date.now()), Date.now());
     return perfil === null ? [] : premiosDeLaPersona(this.sql, { perfil }, Date.now());
@@ -3010,13 +3021,13 @@ async function correoDeLaSesion(env: Env, sesion: string, ip: string): Promise<{
 
 /**
  * Los premios que esperan a la persona que entró, sin saber de qué evento son: con el token de Google recién entregado, que se verifica
- * acá, con el pase que se le dio esa vez, para cuando vuelve con su sesión abierta, o con su sesión del proveedor de cuentas. Contesta solo
- * los suyos. No recibe nunca un correo escrito: así nadie puede averiguar si otra persona ganó.
+ * acá, con el pase que se le dio esa vez, para cuando vuelve con su sesión abierta (o el que el portero le dio al entrar con la huella,
+ * `pase-del-premio.ts`), o con su sesión del proveedor de cuentas. Contesta solo los suyos. No recibe nunca un correo escrito: así nadie puede averiguar si otra persona ganó.
  */
 async function misPremios(req: Request, env: Env, h: Record<string, string>, ctx: Pick<ExecutionContext, "waitUntil">): Promise<Response> {
   const cuerpo = (await leerJson(req, MAX_CUERPO_TUS_CAMPANAS)) as { google?: unknown; sesion?: unknown; pase?: unknown } | null;
   const cupos = env.CUPOS.get(env.CUPOS.idFromName("cupos"));
-  let quien: { perfil: string } | { correo: string } | { pase: string };
+  let quien: { perfil: string } | { correo: string } | { pase: string } | { sujeto: string };
   let pase: string | undefined;
   if (["google", "sesion", "pase"].filter((k) => cuerpo?.[k as "pase"] !== undefined).length !== 1) return json({ error: "forma" }, 400, h);
   if (cuerpo?.google !== undefined && formaDeToken(cuerpo.google, Date.now())) {
@@ -3027,8 +3038,9 @@ async function misPremios(req: Request, env: Env, h: Record<string, string>, ctx
     pase = await cupos.paseNuevo(r.usuario);
   } else if (typeof cuerpo?.pase === "string") {
     // Uno vencido, o que no es un pase: el navegador lo olvida y pide otro la próxima vez que la persona entre.
-    if (venceElPase(cuerpo.pase, Date.now()) === null) return falla({ motivo: "sesion" }, h);
-    quien = { pase: cuerpo.pase };
+    const sujeto = await sujetoDelPase(cuerpo.pase, Date.now(), env.SALA_SECRETO);
+    if (sujeto === null && venceElPase(cuerpo.pase, Date.now()) === null) return falla({ motivo: "sesion" }, h);
+    quien = sujeto === null ? { pase: cuerpo.pase } : { sujeto };
   } else if (formaDeSesionDeTresPartes(cuerpo?.sesion, Date.now())) {
     // Sin ningún premio esperando a nadie no se le pregunta nada al proveedor.
     if (!(await cupos.hayPremios())) return json({ premios: [] }, 200, h);

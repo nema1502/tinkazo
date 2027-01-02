@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sesionDePrueba } from "./mundo-sala";
 import { roundAt, roundTime } from "../protocol/quicknet";
 import { DOLARES, llaveDe, montarPremios } from "./mundo-premios";
+import { paseDelPremio } from "../../workers/patrocinio/src/llave/pase-del-premio";
+import { sujetoDeGoogle } from "../../workers/patrocinio/src/llave/sujeto";
 import { comprobanteDePrueba } from "./comprobante-de-prueba";
 
 vi.mock("cloudflare:workers", async () => await import("./cloudflare-falso"));
@@ -216,6 +218,29 @@ describe("mis premios", () => {
       expect(r.cuerpo).toEqual({ premios: ganadoras.includes(linea) ? [{ sala: m.sala.id, empresa: expect.any(String), hasta: AHORA + 7 * VIDA }] : [] });
     }
     expect(m.mundo.proveedor.llamadas).toEqual({});
+  });
+
+  it("quien entró con la huella pregunta con el pase que le firmó el portero, también si entró antes del sorteo", async () => {
+    const SECRETO = "z".repeat(32);
+    const m = await montar();
+    m.mundo.env.SALA_SECRETO = SECRETO;
+    const paseDe = async (linea: string, vence = AHORA + 30 * 86_400_000): Promise<string> => (await paseDelPremio(await sujetoDeGoogle(`google:${m.usuarioDe(linea)}`), vence, SECRETO)) as string;
+    const pases = new Map(await Promise.all(m.lineas.map(async (l) => [l, await paseDe(l)] as const)));
+    for (const pase of pases.values()) expect(await m.misPremios({ pase })).toEqual({ estado: 200, cuerpo: { premios: [] } });
+    const ganadoras = await m.sortear();
+    for (const linea of m.lineas)
+      expect(await m.misPremios({ pase: pases.get(linea) })).toEqual({ estado: 200, cuerpo: { premios: ganadoras.includes(linea) ? [{ sala: m.sala.id, empresa: expect.any(String), hasta: AHORA + 7 * VIDA }] : [] } });
+    expect(m.mundo.proveedor.llamadas).toEqual({});
+    const suyo = pases.get(ganadoras[0] as string) as string;
+    // Cambiado, vencido o firmado con otro secreto: el navegador lo olvida. Y no sirve para dejar una cuenta.
+    const otra = m.lineas.find((l) => l !== ganadoras[0]) as string;
+    const malos = [suyo.replace(/.$/, (c) => (c === "A" ? "E" : "A")), suyo.replace(await sujetoDeGoogle(`google:${m.usuarioDe(ganadoras[0] as string)}`), await sujetoDeGoogle(`google:${m.usuarioDe(otra)}`)), await paseDe(ganadoras[0] as string, AHORA)];
+    for (const pase of malos) expect(await m.misPremios({ pase })).toEqual({ estado: 401, cuerpo: { error: "sesion" } });
+    expect((await m.cuenta({ sesion: suyo, cuenta: cuentaNueva() })).estado).toBe(401);
+    for (const s of ["y".repeat(32), undefined]) {
+      m.mundo.env.SALA_SECRETO = s as string;
+      expect((await m.misPremios({ pase: suyo })).estado).toBe(401);
+    }
   });
 
   it("un pase vencido, cambiado o inventado no averigua nada, y no sirve para dejar una cuenta", async () => {

@@ -8,7 +8,8 @@
  *   este aparato (`clavePersona`), que reemplaza a la dirección del proveedor de cuentas.
  * - `google` es cuándo confirmó con Google por última vez. Con menos de 3 minutos, preparar el aparato usa esta misma sesión y no
  *   pide Google otra vez (`hastaCuandoCreaConLaSesion`).
- * - `acepto` es cuándo aceptó los términos y que en Oficial el sorteo cuenta, en la ventana de entrar: así no se pregunta al sellar.
+ * - `acepto` es cuándo aceptó los términos y que en Oficial el sorteo cuenta, en la ventana de entrar: así no se pregunta al sellar. Con
+ *   `VITE_HUELLA_ENTRA` puede ser 0, la que abrió la huella (`SIN_ACEPTAR`): sin esa bandera no vale como sesión, y se entra otra vez.
  *
  * Nada de esto lo decide: lo que vale lo dice el servicio. Sin imports, para probarlo con un almacén de mentira.
  */
@@ -24,7 +25,7 @@ export interface SesionPropia {
   sujeto: string;
   /** Cuándo confirmó con Google por última vez, en milisegundos. */
   google: number;
-  /** Cuándo aceptó, en la ventana de entrar, los términos y que el sorteo cuenta. */
+  /** Cuándo aceptó, en la ventana de entrar, los términos y que el sorteo cuenta. 0: todavía no, entró con la huella. */
   acepto: number;
   nombre: string;
   foto: string;
@@ -65,7 +66,7 @@ export function esSesionPropia(x: unknown): x is SesionPropia {
     esInstante(o.vence) &&
     esSujeto(o.sujeto) &&
     esInstante(o.google) &&
-    esInstante(o.acepto) &&
+    (esInstante(o.acepto) || ((import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") && o.acepto === 0)) &&
     esTexto(o.nombre, 200) &&
     esTexto(o.foto, 2048) &&
     esTexto(o.correo, 320) &&

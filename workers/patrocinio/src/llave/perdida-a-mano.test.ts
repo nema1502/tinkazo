@@ -289,8 +289,9 @@ describe("las rutas, por el Worker", () => {
 
   it("las de con qué se entra a la cuenta de un correo existen con la clave de operar, y solo con ella", async () => {
     const m = await worker(true);
-    for (const ruta of ["/v1/admin/llave/formas", "/v1/admin/llave/soltar"]) for (const clave of [undefined, CUPONES]) expect(await m.pedir(ruta, { ...(clave ? { clave } : {}), cuerpo: { correo: DE_ANA, forma: ANA } }), ruta).toMatchObject({ estado: 401 });
+    for (const ruta of ["/v1/admin/llave/formas", "/v1/admin/llave/soltar", "/v1/admin/llave/borrar-nombre"]) for (const clave of [undefined, CUPONES]) expect(await m.pedir(ruta, { ...(clave ? { clave } : {}), cuerpo: { correo: DE_ANA, forma: ANA } }), ruta).toMatchObject({ estado: 401 });
     expect(await m.pedir("/v1/admin/llave/formas", { clave: OPERAR, cuerpo: { correo: DE_ANA } })).toMatchObject({ estado: 200, cuerpo: { formas: [] } });
+    expect(await m.pedir("/v1/admin/llave/borrar-nombre", { clave: OPERAR, cuerpo: { correo: DE_ANA } })).toMatchObject({ estado: 200, cuerpo: { borrados: 0 } });
     expect(await m.pedir("/v1/admin/llave/soltar", { clave: OPERAR, cuerpo: { correo: DE_ANA, forma: ANA } })).toMatchObject({ estado: 404, cuerpo: { motivo: "forma" } });
   });
 
@@ -300,7 +301,7 @@ describe("las rutas, por el Worker", () => {
       for (const metodo of ["POST", "GET"]) {
         const deHoy = await m.pedir("/v1/admin/no-existe", { metodo, ...(clave ? { clave } : {}) });
         expect(deHoy).toMatchObject({ estado: 404, cuerpo: { motivo: "no-existe" } });
-        for (const [ruta, cuerpo] of [...RUTAS, ["/v1/admin/llave/formas", { correo: DE_ANA }], ["/v1/admin/llave/soltar", { correo: DE_ANA, forma: ANA }]] as typeof RUTAS) expect(await m.pedir(ruta, { metodo, ...(clave ? { clave } : {}), cuerpo }), ruta).toEqual(deHoy);
+        for (const [ruta, cuerpo] of [...RUTAS, ["/v1/admin/llave/formas", { correo: DE_ANA }], ["/v1/admin/llave/soltar", { correo: DE_ANA, forma: ANA }], ["/v1/admin/llave/borrar-nombre", { correo: DE_ANA }]] as typeof RUTAS) expect(await m.pedir(ruta, { metodo, ...(clave ? { clave } : {}), cuerpo }), ruta).toEqual(deHoy);
       }
     }
     expect(m.espia).not.toHaveBeenCalled();

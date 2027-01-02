@@ -54,6 +54,8 @@ export interface EstadoDelMomento {
   leida?: boolean;
   /** La última lectura del estado de quien está adentro volvió sin una respuesta firme (sin conexión, el servicio no contestó). */
   fallo?: boolean;
+  /** Entró con la huella, y este aparato se está dejando listo solo con esa misma llave (#557). */
+  quedandoListo?: boolean;
   /** La demo, el ensayo o el stand: no graban ni gastan nada, y la tecla es la de siempre. */
   sinGrabar?: boolean;
   /** La lista es la de una campaña de empresa, que la llave no sella: se sella con la cuenta del proveedor. */
@@ -114,6 +116,8 @@ export function teclaAntesDelToque(e: EstadoDelMomento): TeclaDelMomento | null 
   if (e.sesion === "propia" && !e.llave) {
     if (e.aparato === "app") return "navegador";
     if (e.aparato === "sin-bloqueo" || e.ahoraNo) return "proveedor";
+    // Entró con la huella y este aparato se está dejando listo solo: preparar le pediría Google para lo que ya se está haciendo (#557).
+    if ((import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") && e.quedandoListo) return "retomando";
     // Sin una respuesta firme del estado no se ofrece preparar: la tecla espera, y si la lectura no contestó, ofrece probar de nuevo.
     if (e.leida === false) return e.fallo ? "reintentar" : "retomando";
     return "preparar";
