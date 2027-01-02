@@ -1,4 +1,5 @@
 import type { RitmoId } from "../ritmos/elegidos";
+import type { Estilo } from "../ritmos/estilo";
 
 /**
  * Lo que dice la página de escucha (`escucha.html`), en su propio diccionario y no en el de
@@ -40,6 +41,10 @@ export const TEXTOS_ESCUCHA = {
     noSeOye: "¿No se oye? Subí el volumen o sacá el silencio.",
     armando: "Armando",
     ritmosPara: "Escuchá los ocho ritmos y votá cuáles van en los juegos.",
+    estiloElegir: "Elegí el estilo",
+    estiloTambores: "Con tambores",
+    estilo8bits: "En 8 bits",
+    estiloMezcla: "Mezcla",
     ritmoEscuchar: "Escuchar",
     ritmoEnJuego: "Escucharlo en un juego",
     ritmoVa: "Sí va",
@@ -48,8 +53,8 @@ export const TEXTOS_ESCUCHA = {
     ritmoDeshacer: "Quitar mi voto",
     ritmoSinVoto: "Sin tu voto todavía",
     ritmoOtraVez: "Lo hicimos de nuevo. Escuchalo y volvé a votar.",
-    ritmoVotoVa: "Tu voto: va.",
-    ritmoVotoNo: "Tu voto: no va.",
+    ritmoVotoVa: "Tu voto, {estilo}: va.",
+    ritmoVotoNo: "Tu voto, {estilo}: no va.",
     ritmoFalta: "Falta mandarlo.",
     ritmoTocar: "Tocá para escuchar",
     ritmoVolver: "Volver a votar",
@@ -99,6 +104,10 @@ export const TEXTOS_ESCUCHA = {
     noSeOye: "No sound? Turn the volume up or silent mode off.",
     armando: "Building",
     ritmosPara: "Listen to the eight rhythms and vote for the ones that belong in the games.",
+    estiloElegir: "Choose the style",
+    estiloTambores: "With drums",
+    estilo8bits: "In 8 bits",
+    estiloMezcla: "Mix",
     ritmoEscuchar: "Listen",
     ritmoEnJuego: "Hear it in a game",
     ritmoVa: "It is good",
@@ -107,8 +116,8 @@ export const TEXTOS_ESCUCHA = {
     ritmoDeshacer: "Remove my vote",
     ritmoSinVoto: "No vote from you yet",
     ritmoOtraVez: "We made it again. Listen and vote once more.",
-    ritmoVotoVa: "Your vote: it is good.",
-    ritmoVotoNo: "Your vote: not this one.",
+    ritmoVotoVa: "Your vote, {estilo}: it is good.",
+    ritmoVotoNo: "Your vote, {estilo}: not this one.",
     ritmoFalta: "Not sent yet.",
     ritmoTocar: "Tap to listen",
     ritmoVolver: "Back to voting",
@@ -134,6 +143,9 @@ export const TEXTOS_ESCUCHA = {
 
 export type ClaveEscucha = keyof typeof TEXTOS_ESCUCHA.es;
 
+/** Cómo se llama cada estilo en la página. */
+export const ESTILOS_ESCUCHA: Readonly<Record<Estilo, ClaveEscucha>> = { tambores: "estiloTambores", "8bits": "estilo8bits", mezcla: "estiloMezcla" };
+
 /**
  * Cada ritmo en la página: su nombre, que es propio y no se traduce, y lo que hay que oír en él para saber si está bien.
  */
@@ -150,6 +162,10 @@ export const RITMOS_ESCUCHA: Readonly<Record<RitmoId, { nombre: string; es: stri
 
 /** Un texto de la página, en el idioma dado. */
 export const texto = (lang: IdiomaEscucha, clave: ClaveEscucha): string => TEXTOS_ESCUCHA[lang][clave];
+
+/** Un estilo adentro de una frase, en minúscula, y un ritmo con el suyo: `Taquirari, en 8 bits`. */
+export const estiloDicho = (lang: IdiomaEscucha, e: Estilo): string => texto(lang, ESTILOS_ESCUCHA[e]).toLowerCase();
+export const ritmoConEstilo = (lang: IdiomaEscucha, r: RitmoId, e: Estilo): string => `${RITMOS_ESCUCHA[r].nombre}, ${estiloDicho(lang, e)}`;
 
 /**
  * El idioma del que escucha: el de `?lang=`, y si no viene, el que ya eligió en el sitio (`tinkazo.lang`). Sin nada, español.

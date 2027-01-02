@@ -1078,8 +1078,9 @@ Caporal, taquirari, morenada, kullawada, cueca, saya, cumbia y marinera, escrito
 - **Dentro de un juego suena a la altura de la música de hoy** (`EN_UN_JUEGO`, en `partitura.ts`): cerca de −29,5 LUFS, unos 11 LU por debajo de la página de escucha, donde va solo. Así no tapa los efectos ni el relato.
 - **Para escuchar uno en un juego de verdad,** `?ritmo=caporal` en la dirección (`/?demo=race&lead=3&ritmo=caporal`). El ejemplo pide un toque antes de empezar, porque un iPhone no deja sonar nada sin eso, y al terminar lleva de vuelta a votar (`en-el-juego.ts`). Ese toque prende el sonido y la música para ese ejemplo, sin cambiar lo que el navegador recuerda. Suena en cualquier juego menos en la Chovena, que sigue con la suya, y también si está en `NO_VAN`: es para escucharlo. Por eso en un aparato lento tampoco lo reemplaza la música ya grabada, como sí pasa en un sorteo.
 - **Para prender uno** se cambia `hoy` por su nombre en `ELEGIDOS` (`elegidos.ts`). Lo decide `perfilDeMusica()` y nadie más. Si una persona dice que uno no va, se suma a `NO_VAN` y no suena en ningún sorteo. Ninguna prueba mira qué se eligió ni qué se sacó. Los ritmos bajan aparte, unos 5 KB comprimidos, y solo si hay uno que tocar.
+- **En otro estilo,** sumando `&estilo=8bits` o `&estilo=mezcla` (`/?demo=sapo&lead=3&ritmo=taquirari&estilo=8bits`). Vale solo en el ejemplo, el de `?demo=`. Sin eso suena el de hoy. Más abajo está cómo se arma uno.
 - **El video del sorteo no los usa.** Lleva su propio arreglo (`src/video/sonido.ts`). Con uno prendido, el evento suena con el ritmo y el video con otra música: conviene resolverlo antes de prenderlo.
-- **Se votan en la página de escucha,** `escucha.html?escucha=1`: cada uno con su botón, y un toque para decir que va o que no va. Hay un voto por ritmo en cada aparato, y vale el último. Si un ritmo se hace de nuevo se sube su número en `VERSIONES` (`escucha-registro.ts`): el voto por la versión anterior deja de contar y la página pide votarlo otra vez. El motivo es opcional. Los votos quedan en ese aparato y no cambian nada por su cuenta: el botón del final los manda por WhatsApp a quien pasó el enlace, y quien los recibe los pasa a `elegidos.ts`. Las candidatas por juego de antes no se muestran ahí: están en `escucha.html?escucha=1&mesa=1`.
+- **Se votan en la página de escucha,** `escucha.html?escucha=1`: cada uno con su botón, y un toque para decir que va o que no va. Arriba se elige el estilo, y cambiarlo mientras suena sigue en el mismo compás. Hay un voto por ritmo y por estilo en cada aparato, y vale el último. El voto guardado sin estilo es de los tambores, y los de los otros dos se guardan aparte, así una versión anterior de la página no los toma por votos de los tambores. El estilo elegido queda en la dirección, y al recargar la página abre en ese. Si un ritmo se hace de nuevo se sube su número en `VERSIONES` (`escucha-registro.ts`): el voto por la versión anterior deja de contar y la página pide votarlo otra vez. El motivo es opcional. Los votos quedan en ese aparato y no cambian nada por su cuenta: el botón del final los manda por WhatsApp a quien pasó el enlace, y quien los recibe los pasa a `elegidos.ts`. Las candidatas por juego de antes no se muestran ahí: están en `escucha.html?escucha=1&mesa=1`.
 
 | Ritmo | Compás y pulso | Suena a | Pico | De dónde sale | Suposiciones que tiene que confirmar alguien que lo baile |
 |---|---|---|---|---|---|
@@ -1114,10 +1115,50 @@ El pulso es el de la negra en dos por cuatro y el de la negra con puntillo en se
 
 ```bash
 # Rehace la tabla: arma cada ritmo sin parlante, a 44.100 y a 48.000, dos veces, y lo mide. Un informe y un WAV por ritmo.
-CDP_PORT=9780 node scripts/audit-ritmos.mjs [ritmo ...] --salida <carpeta> [--mezcla]
+CDP_PORT=9780 node scripts/audit-ritmos.mjs [ritmo ...] --salida <carpeta> [--mezcla] [--estilo tambores|8bits|mezcla]
 ```
 
 Sale con 1 si uno está fuera de −18 LUFS con 2 de margen, si dentro de un juego no queda a la altura de la música de hoy, si el pico pasa de −1 dBTP, si el pulso que se oye no es el de la tabla, si dos corridas no suenan igual o si aparece un archivo de audio en el motor. La huella de la partitura es la misma en cualquier aparato. La del audio vale para una misma frecuencia y un mismo navegador, y mira cuánto suena cada pulso: Chrome suma los instrumentos en un orden que cambia de una corrida a otra, así que las muestras cambian un poco. Casi siempre es cien decibeles por debajo de la música y, en el peor caso medido, 62: no se oye. El tope es 50.
+
+#### Los tres estilos, y cómo se arma uno (1 de enero de 2027)
+
+Los ocho ritmos se escuchan de tres maneras, para elegir la de la casa. La tabla es siempre la misma (`tablas.ts`): los acordes, la melodía que eligió la ronda y dónde cae cada golpe. Un estilo cambia quién la toca y cómo crece.
+
+| Estilo | En la dirección | Quién toca | Archivo |
+|---|---|---|---|
+| Con tambores, el de hoy | nada | La banda, con los tambores calculados | `partitura.ts`, `instrumentos.ts` y `tambores.ts` |
+| En 8 bits | `estilo=8bits` | Una consola: un pulso que canta con su eco, otro que lo acompaña, un arpegio que no para y lleva los acentos del rasgueo, un triángulo de cuatro bits en el bajo y el ruido de un registro en la percusión | `ocho-bits.ts` |
+| Mezcla | `estilo=mezcla` | Las voces de la consola con los tambores de la banda, todos por la misma mesa: el bajo y el arpegio le hacen lugar al bombo | `mezcla.ts` |
+
+El caporal y la morenada salen de las tablas nuevas en los tres.
+
+**Para armar uno nuevo:**
+
+1. Un archivo con una función que recibe un `Ritmo` y devuelve un `PerfilMusica`. El más corto para copiar es `perfilMezcla`, al final de `mezcla.ts`. `...perfilDeRitmo(r)` trae el pulso y el compás. Se reemplazan `deLaRonda` (qué golpes caen en cada paso), `percusion` (cómo suena cada uno) y `mesa` (por dónde sale). `remate` es su golpe de quien gana, y es opcional.
+2. Todo sale de la ronda: ni `Math.random`, ni la hora, ni un archivo de audio. Lo que arma una fuente de sonido la suelta con `alBus`.
+3. Su nombre va en `LOS_ESTILOS` (`estilo.ts`), su función y sus volúmenes en `TOCAN` (`estilos.ts`), y el texto de su botón en `ESTILOS_ESCUCHA` (`src/ui/escucha-textos.ts`), en los dos idiomas. Con eso ya está en la página, en los votos, en la dirección y en el auditor.
+4. El volumen se mide: `node scripts/audit-ritmos.mjs --estilo <nombre>` dice a cuántos LUFS quedó cada ritmo, y su número se sube o se baja hasta que dé −18. El de un juego sale solo, con `EN_UN_JUEGO`.
+
+**Para cambiar cómo suena uno que ya está:** en 8 bits, lo de cada ritmo es un renglón de `ESTILOS` (el dibujo del arpegio, el ancho de su pulso, la segunda voz, qué se le suma a la tabla), cada golpe es una receta de `GOLPES`, y desde qué tensión entra cada capa está en `ENTRA`. En la mezcla, `CUEROS` y `CANTA_CON_CUEROS` (también en `ocho-bits.ts`) dicen cuánto suben los tambores y lo que canta. Después de tocar algo se vuelve a medir.
+
+**Están apagados.** Los dos nuevos bajan en un pedazo aparte (`estilos.ts`, unos 7 KB comprimidos), con la página de escucha o con el ejemplo que los pide. A los demás no les baja nada: lo mira `estilos.test.ts`. **Para que uno sea el de la casa,** `perfiles.ts` arma los ritmos con su función en lugar de `perfilDeRitmo`, y esa prueba se cambia ese día. Es también la manera de medirlo adentro de un juego con `audit-mezcla.mjs`, que mira la escena fija, donde `estilo` no vale.
+
+**El golpe de quien gana.** Cada estilo nuevo trae el suyo (`remate`) y se oye en la página. Adentro de un juego suena el de siempre, porque para tocar otro hay que cambiar `finale`, en `music.ts`.
+
+Medido con ese auditor a 44.100, los ocho en los tres. De cada uno, la sonoridad de la muestra y el pico con el golpe del final:
+
+| Ritmo | Con tambores | En 8 bits | Mezcla |
+|---|---|---|---|
+| Caporal | −18,0 LUFS, −1,4 dBTP | −17,9 LUFS, −1,3 dBTP | −17,9 LUFS, −1,3 dBTP |
+| Taquirari | −18,0 LUFS, −1,4 dBTP | −18,0 LUFS, −1,3 dBTP | −17,8 LUFS, −1,2 dBTP |
+| Morenada | −18,0 LUFS, −1,3 dBTP | −18,0 LUFS, −1,3 dBTP | −17,9 LUFS, −1,3 dBTP |
+| Kullawada | −18,0 LUFS, −1,1 dBTP | −18,0 LUFS, −1,2 dBTP | −17,7 LUFS, −1,1 dBTP |
+| Cueca | −18,0 LUFS, −1,3 dBTP | −17,9 LUFS, −1,3 dBTP | −18,0 LUFS, −1,2 dBTP |
+| Saya | −18,1 LUFS, −1,5 dBTP | −18,0 LUFS, −1,4 dBTP | −17,9 LUFS, −1,3 dBTP |
+| Cumbia | −18,0 LUFS, −1,5 dBTP | −18,0 LUFS, −1,4 dBTP | −18,0 LUFS, −1,2 dBTP |
+| Marinera | −17,9 LUFS, −1,3 dBTP | −17,9 LUFS, −1,4 dBTP | −18,0 LUFS, −1,3 dBTP |
+
+Dentro de un juego los veinticuatro quedan entre −29,7 y −29,4 LUFS. Ninguno recorta.
 
 **Lo que estas medidas no dicen:** si suena lindo y si se reconoce. Eso se contesta escuchando. La altura dentro de un juego se midió con la música sola: falta oírla con los efectos y por un parlante.
 

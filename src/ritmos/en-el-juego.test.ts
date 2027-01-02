@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { musicOn, toggleMusic } from "../music";
 import { isMuted, toggleSound } from "../sound";
@@ -29,6 +29,46 @@ it("no sigue hasta que alguien toca, y entonces el ritmo ya bajó", async () => 
   await espera;
   expect(document.querySelector("dialog")).toBeNull();
   expect(perfilDelRitmo("caporal")).not.toBeNull();
+});
+
+it("con un estilo en la dirección dice cuál es, espera a que baje y vuelve a votar en ese", async () => {
+  vi.resetModules();
+  window.history.replaceState(null, "", "/?demo=race&ritmo=saya&estilo=8bits");
+  try {
+    const m = await import("./en-el-juego"), espera = m.esperarElToque();
+    await vueltas();
+    // Baja mientras la ventana espera el toque, no después.
+    await vi.waitFor(() => expect(document.querySelector("dialog h2")!.textContent).toBe("Saya, en 8 bits"), { timeout: 20_000 });
+    expect(document.querySelector(".demo-fin .cta")!.getAttribute("href")).toBe("/escucha.html?escucha=1&estilo=8bits#ritmo-saya");
+    document.querySelector<HTMLButtonElement>("dialog button")!.click();
+    await espera;
+    const suena = (await import("./eleccion")).perfilDelRitmo("saya")!;
+    expect(suena.trim).toBe((await import("./estilos")).perfilesEn("8bits").saya.trim);
+  } finally {
+    window.history.replaceState(null, "", "/");
+  }
+});
+
+it("si el estilo no baja, el ejemplo sigue con tambores y no dice que suena en otro, ni vuelve a votar en ese", async () => {
+  vi.resetModules();
+  const pedido = vi.fn();
+  vi.doMock("./estilos", () => {
+    pedido();
+    throw new Error("sin red");
+  });
+  window.history.replaceState(null, "", "/?demo=race&ritmo=saya&estilo=8bits");
+  try {
+    const m = await import("./en-el-juego"), espera = m.esperarElToque();
+    await vi.waitFor(() => expect(pedido).toHaveBeenCalled(), { timeout: 20_000 });
+    expect(document.querySelector("dialog h2")!.textContent).toBe("Saya");
+    document.querySelector<HTMLButtonElement>("dialog button")!.click();
+    await espera;
+    expect(document.querySelector(".demo-fin .cta")!.getAttribute("href")).toBe("/escucha.html?escucha=1#ritmo-saya");
+    expect((await import("./eleccion")).perfilDelRitmo("saya")).not.toBeNull();
+  } finally {
+    vi.doUnmock("./estilos");
+    window.history.replaceState(null, "", "/");
+  }
 });
 
 it("al terminar, el botón lleva de vuelta a votar ese ritmo y no a entrar", async () => {

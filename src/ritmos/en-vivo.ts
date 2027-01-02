@@ -1,5 +1,6 @@
 import type { RitmoId } from "./elegidos";
-import { duraLaMuestra, muestraPorPartes } from "./muestra";
+import type { PerfilMusica } from "../sonidos/carrera";
+import { compasEn, duraElCompas, duraLaMuestra, muestraPorPartes } from "./muestra";
 
 /**
  * La muestra de un ritmo, en vivo: suena apenas se toca, igual que en un juego, y lo que sigue se arma mientras suena.
@@ -19,12 +20,22 @@ const CADA_MS = 150, ARRANCA_EN_MS = 5000;
 /** `suena`: el parlante arrancó de verdad. `termino`: se oyó entera. `mudo`: el navegador no la dejó arrancar. */
 export type AvisoEnVivo = "suena" | "termino" | "mudo";
 
+/** Cómo tocarla: qué arreglo, con qué volumen y desde qué compás. Sin decirlo, el de hoy desde el principio. */
+export interface ComoSuena {
+  toca?: PerfilMusica;
+  trim?: number;
+  desde?: number;
+}
+
+/** En qué compás va la que suena, según la hora de su contexto. */
+export const compasQueVa = (id: RitmoId, hora: number, desde = 0): number => compasEn(id, hora - TARDE, desde);
+
 /**
  * Toca la muestra en un contexto recién creado, que empieza en cero, y avisa cómo va. Devuelve cómo cortarla: cierra el contexto y con
  * él calla todo. Al terminar, o si queda muda, se cierra sola.
  */
-export function tocarEnVivo(ctx: AudioContext, id: RitmoId, avisar: (a: AvisoEnVivo) => void): () => void {
-  const sumar = muestraPorPartes(ctx, id, undefined, undefined, undefined, TARDE), dura = TARDE + duraLaMuestra(id);
+export function tocarEnVivo(ctx: AudioContext, id: RitmoId, avisar: (a: AvisoEnVivo) => void, { toca, trim, desde = 0 }: ComoSuena = {}): () => void {
+  const sumar = muestraPorPartes(ctx, id, toca, undefined, trim, TARDE, desde), dura = TARDE + duraLaMuestra(id) - desde * duraElCompas(id);
   let arranco = false, esperado = 0, cortada = false;
   const cortar = (): void => {
     if (cortada) return;
