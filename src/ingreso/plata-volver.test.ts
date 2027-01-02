@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { deLaEntrada } from "../entrar-con-la-huella/enganche";
 import type { ParaLaQuePaga } from "../ui/cuenta-que-paga";
 import { anotarLeida, ponerLoDeAntes } from "./las-de-antes";
 
@@ -340,5 +341,52 @@ describe("si no sale, la página nunca cambió de cuenta, y la misma ventana dic
     }).catch(() => undefined);
     expect(h.puestas).toEqual([G]);
     expect(h.sesion?.address).toBe(ANA);
+  });
+});
+
+describe("recién confirmó con Google porque había entrado con la huella (#557)", () => {
+  beforeEach(() => void vi.stubEnv("VITE_HUELLA_ENTRA", "1"));
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    delete deLaEntrada.confirmar;
+  });
+  /** Sin su correo, y la ventana de confirmar lo trae. */
+  const sinCorreo = (): string[] => {
+    const para: string[] = [];
+    h.sesion = { label: "Tinkazo", address: ANA };
+    deLaEntrada.confirmar = async (x) => {
+      para.push(x);
+      h.sesion = { label: "Tinkazo", address: ANA, mail: "ana@example.org" };
+      return true;
+    };
+    return para;
+  };
+
+  it("la otra ventana de Google no se abre sola, que el navegador la bloquearía: queda su botón, con qué cuenta elegir", async () => {
+    guardar(null);
+    const para = sinCorreo();
+    const va = irAMisDolares({}, pausa());
+    await diceQue("Confirmá que sos vos");
+    expect(para).toEqual(["dolares"]);
+    expect(dice()).toContain("ana@example.org");
+    expect(h.elecciones).toBe(0);
+    otraVez()?.click();
+    await va;
+    expect(h.elecciones).toBe(1);
+    expect(h.puestas).toEqual([G]);
+  });
+
+  it("con su cuenta de los dólares ya abierta en este navegador, no hace falta otro toque", async () => {
+    sinCorreo();
+    await irAMisDolares({}, pausa());
+    expect([h.elecciones, h.saldos.length]).toEqual([0, 1]);
+  });
+
+  it("si dijo Ahora no, no se abre nada", async () => {
+    sinCorreo();
+    deLaEntrada.confirmar = async () => false;
+    await irAMisDolares({}, pausa());
+    expect(hoja()).toBeNull();
+    expect(h.saldos).toEqual([]);
   });
 });

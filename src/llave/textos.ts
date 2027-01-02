@@ -9,6 +9,7 @@
  * vista; en voseo; sin punto y coma, rayas largas, comillas angulares, punto medio ni flechas; el español pasa el glosario
  * de español neutral; y el inglés va solo en ASCII, con tres puntos en vez del carácter de los puntos suspensivos.
  */
+import { seDiceConHuella } from "../entrar-con-la-huella/bandera";
 import { hablaDeEventos } from "../evento-cuenta";
 
 const ES = {
@@ -484,5 +485,36 @@ export const CON_EVENTOS_LLAVE: Readonly<Record<"es" | "en", Partial<Record<Clav
   },
 };
 
+/**
+ * Los que cambian cuando la huella también abre la puerta (#557): que el aparato reconoce a la persona para entrar, que Sacar la cierra, qué
+ * hace Salir en todos, y que en un aparato ajeno no se prepara nada.
+ */
+export const CON_HUELLA_LLAVE: Readonly<Record<"es" | "en", Partial<Record<ClaveDeLaLlave, string>>>> = {
+  es: {
+    llP0LineaCelular: "Con tu huella, tu cara o tu clave. No sale de acá ni mueve tu dinero. Si el celular no es tuyo, tocá Ahora no.",
+    llP0LineaCompu: "Con tu huella, tu cara o tu PIN. No sale de acá ni mueve tu dinero. Si la compu no es tuya, tocá Ahora no.",
+    llP0OtraLineaCelular: "Aceptá el aviso y desbloqueá el celular. Si este celular no es tuyo, tocá Ahora no.",
+    llP0OtraLineaCompu: "Aceptá el aviso con tu PIN, tu huella o tu cara. Si esta compu no es tuya, tocá Ahora no.",
+    llPanelCelular: "Este celular ya te reconoce",
+    llPanelCompu: "Esta compu ya te reconoce",
+    llSalirTodosLinea: "Se cierra tu sesión de {modo}. La próxima vez, con Google. Si perdiste uno o no lo conocés, sacalo. Donde usás la cuenta de Mis dólares, seguís adentro.",
+    llYaNoUsoLinea: "Elegí tu cuenta de Google. Este aparato no te va a reconocer más, ni otro con su misma llave. Tus sorteos no cambian. En tus otros aparatos, entrá de nuevo.",
+    llYaNoUsoLineaOtro: "Elegí tu cuenta de Google. Ese aparato no te va a reconocer más, ni otro con su misma llave. Tus sorteos no cambian. En tus otros aparatos, entrá de nuevo.",
+    llYaNoUsoHecho: "Listo. Ese aparato ya no te reconoce.",
+  },
+  en: {
+    llP0LineaCelular: "Use your fingerprint, face or screen lock. It never leaves here or moves your money. Not your phone? Tap Not now.",
+    llP0LineaCompu: "Use your fingerprint, face or PIN. It never leaves here or moves your money. Not your computer? Tap Not now.",
+    llP0OtraLineaCelular: "Accept the prompt and unlock your phone. If this phone isn't yours, tap Not now.",
+    llP0OtraLineaCompu: "Accept the prompt with your PIN, fingerprint or face. If this computer isn't yours, tap Not now.",
+    llPanelCelular: "This phone recognizes you",
+    llPanelCompu: "This computer recognizes you",
+    llSalirTodosLinea: "Your {modo} session closes. Next time, sign in with Google. If you lost one or don't know it, remove it. Where you use the My dollars account, you stay signed in.",
+    llYaNoUsoLinea: "Choose your Google account. This device won't recognize you anymore, nor will any other with the same key. Your draws don't change. Sign in again on your other devices.",
+    llYaNoUsoLineaOtro: "Choose your Google account. That device won't recognize you anymore, nor will any other with the same key. Your draws don't change. Sign in again on your other devices.",
+    llYaNoUsoHecho: "Done. That device no longer recognizes you.",
+  },
+};
+
 /** El texto de una clave en el idioma de la página. */
-export const textoDeLaLlave = (clave: ClaveDeLaLlave, idioma: "es" | "en"): string => (hablaDeEventos() ? CON_EVENTOS_LLAVE[idioma][clave] : undefined) ?? TEXTOS_LLAVE[idioma][clave];
+export const textoDeLaLlave = (clave: ClaveDeLaLlave, idioma: "es" | "en"): string => ((import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") && seDiceConHuella(clave) ? CON_HUELLA_LLAVE[idioma][clave] : undefined) ?? (hablaDeEventos() ? CON_EVENTOS_LLAVE[idioma][clave] : undefined) ?? TEXTOS_LLAVE[idioma][clave];

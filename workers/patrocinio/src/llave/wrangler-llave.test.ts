@@ -59,6 +59,10 @@ describe("wrangler.toml: la llave en el portero de la red principal", () => {
     for (const [n] of LAS_DIEZ) expect(nombres.filter((x) => x === n), n).toHaveLength(1);
   });
 
+  it("entrar con la huella nace apagado, escrito una sola vez", () => {
+    expect(deMainnet.filter(([n]) => n === "HUELLA_ENTRA")).toEqual([["HUELLA_ENTRA", "0"]]);
+  });
+
   it("con un comentario encima que dice que nace apagada y se prende solo en el Worker al desplegar", () => {
     const lineas = portero.split(/\r?\n/);
     const i = lineas.findIndex((l) => l.trim() === 'LLAVE = "0"');

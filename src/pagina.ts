@@ -16,6 +16,9 @@ import { cargaElCobro } from "./cobro-en-la-pagina";
 import { fijarElTema } from "./tema-forzado";
 import { esconderLaEntradaDeEquipos } from "./equipos/entrada-en-pagina";
 import { hayIngresoPropioGuardado, ingresoPropioEnLaPagina } from "./ui/ingreso-guardado";
+import { irAPagina } from "./se-va";
+import { CLAVE_DEL_NO, CLAVE_DEL_PILOTO_DE_LA_HUELLA, hayLlaveAnotada } from "./entrar-con-la-huella/bandera";
+import { TOPE_DE_BAJARLA_MS, aTiempo, conLaPaginaQuieta, latir } from "./entrar-con-la-huella/quieta";
 
 /**
  * Las páginas de lectura: precios, juegos, historia y seguridad.
@@ -91,8 +94,44 @@ function montarLaCuenta(): void {
         /* sin almacenamiento, la herramienta tiene su propio "Entrar" */
       }
     });
+    if (import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") chip.addEventListener("click", alEntrarConLaHuella);
   }
   lado.appendChild(chip);
+}
+/** Si este navegador sabe ofrecer una llave sin mostrar nada cuando no hay ninguna. Se pregunta con la página quieta, sin bajar nada. */
+let sabeCallado = false;
+if (import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto")
+  conLaPaginaQuieta(() => {
+    if (typeof PublicKeyCredential === "undefined") return;
+    const { getClientCapabilities } = PublicKeyCredential as { getClientCapabilities?: () => Promise<Record<string, boolean>> };
+    void getClientCapabilities?.call(PublicKeyCredential).then((c) => (sabeCallado = c.immediateGet === true)).catch(() => undefined);
+  });
+
+/**
+ * Con la huella a la vista (#557), se pide en este mismo toque, y después se abre la herramienta (`entrar-con-la-huella/desde-una-pagina.ts`).
+ * Si acá no hay ninguna que pedir, o en esta pestaña ya se dijo que no, Entrar es el enlace de siempre.
+ */
+function alEntrarConLaHuella(e: MouseEvent): void {
+  const a = e.currentTarget as HTMLAnchorElement;
+  if (!(import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  // En piloto, solo el navegador que tiene su marca. Si vale todavía lo mira la pieza.
+  if (import.meta.env.VITE_HUELLA_ENTRA === "piloto" && !localStorage.getItem(CLAVE_DEL_PILOTO_DE_LA_HUELLA)) return;
+  const anotada = hayLlaveAnotada(network.name);
+  if ((!anotada && !sabeCallado) || sessionStorage.getItem(CLAVE_DEL_NO)) return;
+  e.preventDefault();
+  if (a.ariaBusy) return;
+  a.ariaBusy = "true";
+  const soltar = latir(a);
+  const toque = performance.now();
+  const sigue = (): void => {
+    a.ariaBusy = null;
+    soltar();
+    irAPagina(a.href);
+  };
+  // Con internet lento no se espera a la pieza: se abre la herramienta, y la que llega tarde no pide nada.
+  void aTiempo(cargaOpcional(import("./entrar-con-la-huella/desde-una-pagina")), anotada ? TOPE_DE_BAJARLA_MS.conLlave : TOPE_DE_BAJARLA_MS.sinLlave)
+    .then((m) => m?.entrarDesdeUnaPagina(toque))
+    .then(sigue, sigue);
 }
 initMenuMas();
 // Con el registro de equipos apagado, Sorteo para eventos no ofrece su botón.
