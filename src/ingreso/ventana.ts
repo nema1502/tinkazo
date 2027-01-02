@@ -44,6 +44,8 @@ export interface Entrada {
   vence: number;
   sujeto: string;
   perfil: PerfilDeGoogle;
+  /** Con qué entró. Sin decirlo, con Google. */
+  con?: "google" | "email";
 }
 
 export interface OpcionesDeLaVentana {

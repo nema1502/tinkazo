@@ -29,7 +29,7 @@ import { cargarLlave } from "../llave/carga";
 import { revisarAparato, type Aparato } from "../llave/dispositivo";
 import type { AccionesDeLaPagina } from "../llave/pagina";
 import { cuandoTermineLaOtraPestana } from "../llave/otra-pestana";
-import { ahoraNoVigente, anotarMisCuentas, borrarLaPerdida, claveDeLasCuentas, enDescanso, hayCuentaGuardada, llavePerdidaEnEsteAparato, misCuentas, olvidarLasPerdidas, otraPestanaSellaHasta, pestanaGuardada } from "../llave/sin-resolver";
+import { ahoraNoVigente, anotarMisCuentas, anotarSesionCortada, anotarSiAtiendeElPermiso, borrarLaPerdida, claveDeLasCuentas, enDescanso, hayCuentaGuardada, llavePerdidaEnEsteAparato, misCuentas, olvidarLasPerdidas, otraPestanaSellaHasta, pestanaGuardada } from "../llave/sin-resolver";
 import { despuesDeSellar, leerEvento } from "../evento-cuenta";
 import { app } from "../state";
 import { cuponGuardado } from "../stellar/cupon-guardado";
@@ -41,8 +41,10 @@ import { esperaALaRed, hayToqueQueEspera } from "../ui/toque-que-espera";
 import { marcarPrimerOficial, practicarEnPrueba } from "../ui/modo-ui";
 import { anotarLaOferta } from "../ui/oferta-de-entrada";
 import { llego, mirarLaLlegada } from "../ui/recien-llegada";
+import { dormirElPermiso } from "../ui/salir-de-la-llave";
 import { adoptarLoDeAntes, recordarLoDeAntes } from "./adoptar";
 import { renovarLaMarcaDelPiloto } from "./bandera";
+import { contarQueAbrio, contarQueEntro } from "./contar-la-entrada";
 import { anotarLeida, anotarSinRespuesta, buscandoLoDe, olvidarLoDeAntes, sinLeerTodavia } from "./las-de-antes";
 import { pasoDespuesDeGoogle, ofertaAlAbrir, type AparatoDelMomento } from "./momento";
 import { MARGEN_PARA_USARLA_MS, clavePersona, guardarSesionPropia, hastaCuandoCreaConLaSesion, olvidarSesionPropia, olvidarSesionesPropias, porVencer, sesionPropia, type RedDelIngreso, type SesionPropia } from "./sesion-propia";
@@ -214,9 +216,13 @@ async function leerLoQueQueda(p: PuenteDelSitio, s: SesionPropia): Promise<void>
   if (r.tipo === "entrar" && esperaASuSorteo(p)) return;
   if (r.tipo === "entrar") {
     // El servicio dijo que la sesión venció o se cortó en otro lado: se sale, con la página quieta.
+    const laDeAhora = sesionPropia(red, Date.now(), undefined, false);
     olvidarSesionPropia(red);
     deEstaPagina = null;
     l.m.olvidarSesion(red);
+    // Cortada desde otro aparato: lo que confirmó para todo el evento se fue con esa sesión, y al volver a entrar confirma otra vez.
+    // Si mientras se leía volvió a entrar en otra pestaña, lo que ya confirmó ahí sigue: se va solo lo de antes de esa sesión.
+    if (r.cortada !== undefined && !(laDeAhora !== null && laDeAhora.vence > s.vence && anotarSesionCortada(red, laDeAhora.vence - 1, almacen()))) dormirElPermiso();
     olvidarLecturas();
     p.ponerSesion(null);
     // Nunca sin decir por qué: la línea junto a la tecla lo dice, también a quien usa un lector de pantalla.
@@ -659,7 +665,7 @@ async function sumarOFallo(p: PuenteDelSitio): Promise<void> {
 /** Las acciones de la tecla cuando dice otra cosa que Sellar (`tecla.ts`). */
 function ponerLasAcciones(p: PuenteDelSitio): void {
   ponerAcciones({
-    "abrir-entrar": () => abrirLaVentana(p, "entrar", undefined, { motivo: textoDeLaEntrada("tMotivo"), volverA: document.getElementById("btn-freeze") ?? undefined }),
+    "abrir-entrar": () => abrirLaVentana(p, "entrar", undefined, { motivo: textoDeLaEntrada("tMotivo"), volverA: document.getElementById("btn-freeze") ?? undefined, enLaTecla: true }),
     "abrir-navegador": () => abrirLaVentana(p, "app"),
     // Nunca en el momento del sorteo, tampoco desde Tu cuenta abierta antes (#694): se mira al tocar y otra vez cuando bajó la llave.
     "abrir-preparar": () => void (enElMomento() ? undefined : conLaLlave((ls, lp) => (enElMomento() ? undefined : lp.abrirAparato(accionesDeLaTecla(ls, p))))),
@@ -911,6 +917,7 @@ function alEntrar(p: PuenteDelSitio, e: Entrada, renovando: SesionPropia | null 
     if (import.meta.env.VITE_PRECIO_EMPRESA === "1") mientrasSeOfrece(ofrecido);
     return;
   }
+  contarQueEntro(e.con ?? "google", p.red());
   marcarPrimerOficial();
   // Lo que se leyó de quien estaba antes no es de esta persona. Lo de antes que este navegador ya sabía de ella, sí.
   if (p.persona() !== clavePersona(s)) olvidarLecturas();
@@ -952,6 +959,17 @@ export function cerrarLaVentanaDeEntrar(): void {
 }
 
 /**
+ * Mientras la persona elige su cuenta, se le pregunta al servicio si atiende el permiso por horas (issue 850): la pantalla de Preparar
+ * sale apenas vuelve, y su línea dice si con eso alcanza para todo el evento. No se espera: sin la respuesta, no promete nada.
+ */
+const preguntarPorElPermiso =
+  (red: RedDelIngreso) =>
+  <L extends Awaited<ReturnType<typeof laLlaveDelArmado>>>(l: L): L => {
+    if (import.meta.env.VITE_PERMISO === "1" && l) void l.ctx.cliente.atiendeElPermiso().then((r) => anotarSiAtiendeElPermiso(red, r, almacen())).catch(() => undefined);
+    return l;
+  };
+
+/**
  * Lo más que se espera lo de la llave. La ventana de entrar se abre en el acto, con Un momento, y el botón de Google se monta cuando
  * llega. Si no llegó a tiempo (datos móviles flojos), la ventana dice No pudimos entrar y deja Correo y Billetera.
  */
@@ -965,13 +983,14 @@ export const TOPE_DE_LA_VENTANA_MS = 8_000;
  *   persona, que no haya empezado un sorteo ni otra ventana, y `aTiempo` (que no esté armando la lista).
  * - La del proveedor se abre también mientras baja lo de renovar: ese toque no queda mudo, y renovar se ofrece la próxima vez.
  */
-export function abrirLaVentana(p: PuenteDelSitio, modo: ModoDeLaVentana = "entrar", aTiempo: () => boolean = () => true, extra: { conPreparar?: boolean; motivo?: string | undefined; detalle?: string | undefined; paso?: "correo" | "billetera" | undefined; cupon?: boolean | undefined; volverA?: HTMLElement | undefined } = {}): void {
+export function abrirLaVentana(p: PuenteDelSitio, modo: ModoDeLaVentana = "entrar", aTiempo: () => boolean = () => true, extra: { conPreparar?: boolean; motivo?: string | undefined; detalle?: string | undefined; paso?: "correo" | "billetera" | undefined; cupon?: boolean | undefined; volverA?: HTMLElement | undefined; enLaTecla?: boolean } = {}): void {
   // Con alguien ya adentro, entrar no tiene nada que abrir: la retoma de su sesión llegó antes que la ventana. Renovar y la de la app
   // no las pidió un toque de entrar: nunca en el momento del sorteo.
   if ((abriendo && modo !== "proveedor") || document.querySelector(".in-ventana") || (modo === "entrar" && p.persona() !== null) || (modo !== "entrar" && enElMomento())) return;
+  if (modo === "entrar") contarQueAbrio(extra.enLaTecla === true);
   const real: ModoDeLaVentana = modo !== "app" && p.enApp() ? "app" : modo;
   const llaveDeLaVentana = (): Promise<LlaveParaLaVentana | null> =>
-    conTope(laLlaveDelArmado(), TOPE_DE_LA_VENTANA_MS).then((l) => (l ? { montarIngreso: l.m.montarIngreso, cliente: l.ctx.cliente, clienteDeGoogle: l.ctx.clienteDeGoogle, red: p.red() } : null));
+    conTope(laLlaveDelArmado().then(preguntarPorElPermiso(p.red())), TOPE_DE_LA_VENTANA_MS).then((l) => (l ? { montarIngreso: l.m.montarIngreso, cliente: l.ctx.cliente, clienteDeGoogle: l.ctx.clienteDeGoogle, red: p.red() } : null));
   const abrir = (llave: LlaveParaLaVentana | null | Promise<LlaveParaLaVentana | null>, s: SesionPropia | null): void => {
     const v = abrirVentanaDeEntrar({
       modo: real,

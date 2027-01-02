@@ -18,6 +18,10 @@
  * (`ocupadas`), las que tienen alguna sin unir (`porUnir`) y los usuarios del libro que el relleno todavía no leyó
  * (`faltanDelLibro`). Sin nombres, cuentas ni personas.
  *
+ * Suma `volvieron`, cuántas personas sellaron otra vez pasadas 12 horas, y `copias`, cuántas llaves se copian a otros equipos y qué
+ * administrador de contraseñas las guarda (`copia-de-la-llave.ts`): con `personas`, dicen cuánta gente entra, cuánta vuelve y cuánta
+ * perdería su cuenta con el aparato.
+ *
  * Con el gratis por mes prendido suma `gratisMes`: el mes, cuántas personas renovaron con la llave y cuántos de esos sorteos se
  * usaron, cuántas entre los dos caminos (lo que cuenta el tope) y el tope.
  *
@@ -25,6 +29,7 @@
  */
 import type { Config } from "../config";
 import type { Cupos, Sql } from "../cupos";
+import { cuantasVolvieron, resumenDeCopias } from "./copia-de-la-llave";
 import { Personas } from "./personas";
 import { resumenDeRenta } from "./renta";
 import { selladorasTomadas } from "./selladoras";
@@ -77,6 +82,8 @@ export function estadoDeLaLlave(o: OpcionesDelEstado): Record<string, unknown> {
   return {
     ...(personas ?? {}),
     ...(topeDelMes === null ? {} : { gratisMes: parte("gratis-mes", () => new Personas(o.sql, o.cupos).resumenDelMes(topeDelMes, o.ahora)) }),
+    volvieron: parte("volvieron", () => cuantasVolvieron(o.sql)),
+    copias: parte("copias", () => resumenDeCopias(o.sql)),
     pausa: parte("pausa", () => llaveEnPausa(ajuste)),
     gasto24h: parte("gasto", () => ({ crear: o.cupos.gastoDeBolsa("crear", o.ahora), sello: o.cupos.gastoDeBolsa("sello", o.ahora), renta: o.cupos.gastoDeBolsa("renta", o.ahora), ...(o.cfg.llave.permiso ? { permiso: o.cupos.gastoDeBolsa("permiso", o.ahora) } : {}) })),
     bolsas: parte("bolsas", () => ({ crear: topeDeBolsa("crear", ajuste), sello: topeDeBolsa("sello", ajuste), renta: topeDeBolsa("renta", ajuste), ...(o.cfg.llave.permiso ? { permiso: topeDeBolsa("permiso", ajuste) } : {}) })),

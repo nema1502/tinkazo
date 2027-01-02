@@ -33,23 +33,30 @@ export function alSalirConElModulo(olvidar: (pestana?: Almacen | null) => void):
 }
 
 /**
- * Olvida la sesión del portero de esta pestaña y duerme la llave del permiso por horas de este navegador, en todas las pestañas: desde acá
- * no sella hasta que la persona vuelva a entrar y confirme. No se borra: la cuenta acepta pocos permisos en toda su vida, y cada llave nueva
- * gasta uno. Lo hace también con el permiso apagado en el armado, así al prenderlo no vuelve a servir una de antes. Si no se pudo anotar, se
- * borra. `pestana` es solo para las pruebas. Nunca lanza.
+ * Duerme la llave del permiso por horas de este navegador, en todas las pestañas: desde acá no sella hasta que la persona vuelva a entrar y
+ * confirme. Al cerrar la sesión, y también cuando el servicio dice que se cortó desde otro aparato. No se borra: la cuenta acepta pocos
+ * permisos en toda su vida, y cada llave nueva gasta uno. Lo hace también con el permiso apagado en el armado, así al prenderlo no vuelve a
+ * servir una de antes. Si no se pudo anotar, se borra. Nunca lanza.
  */
-export function olvidarSesionesDeLaLlave(pestana?: Almacen | null): void {
-  if (import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") {
+export function dormirElPermiso(): void {
+  if (import.meta.env.VITE_LLAVE !== "1" && import.meta.env.VITE_LLAVE !== "prueba") return;
+  try {
+    for (const red of REDES) localStorage.setItem(CLAVE_DEL_PERMISO_CERRADO(red), String(Date.now()));
+  } catch {
     try {
-      for (const red of REDES) localStorage.setItem(CLAVE_DEL_PERMISO_CERRADO(red), String(Date.now()));
+      globalThis.indexedDB?.deleteDatabase(BASE_DEL_PERMISO_AL_SALIR);
     } catch {
-      try {
-        globalThis.indexedDB?.deleteDatabase(BASE_DEL_PERMISO_AL_SALIR);
-      } catch {
-        /* sin IndexedDB no hay ninguna llave que borrar */
-      }
+      /* sin IndexedDB no hay ninguna llave que borrar */
     }
   }
+}
+
+/**
+ * Olvida la sesión del portero de esta pestaña y duerme la llave del permiso por horas (`dormirElPermiso`). `pestana` es solo para las
+ * pruebas. Nunca lanza.
+ */
+export function olvidarSesionesDeLaLlave(pestana?: Almacen | null): void {
+  dormirElPermiso();
   try {
     if (delModulo) {
       delModulo(pestana);

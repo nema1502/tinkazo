@@ -119,6 +119,7 @@ import type { ConsultaLlave, EnvioLlave, LecturaDeEntradas, RedLlave, Simulacion
 import { redDelPortero } from "./redes";
 import { type FirmaDePermisoLeida, comprobarFirmaDePermiso, permisoUsable, reglaDeLaFirma } from "../../../../src/llave/permiso";
 import { CODIGO_DEL_VERIFICADOR_DEL_PERMISO, permisoSeAtiende } from "./permiso-prendido";
+import { frenteAlCorte } from "./permisos-confirmados";
 import { personaVigente, sesionDe } from "./rutas-identidad";
 import { type GrupoDeSelladoras, MARGEN_SELLADORA_S, type Selladora, type TurnosDeSobres, anotarPendiente, soltarPendiente } from "./selladoras";
 import { claveDeLaInstancia, clavesDeLaVentana, juzgarHaciaAtras, juzgarVentana, siguienteDelContrato, sorteoDelSobre, ventanaHaciaAtras } from "./sorteo-sellado";
@@ -1145,7 +1146,7 @@ export const sellar: ManejadorLlave = async (p, c) => {
     // conexión. Con la conexión en su tope y una cuenta que ya había fallado, se contesta que espere. Si no, el motivo de la firma.
     // El tope sale del ajuste en caliente (`llave_sellar_grupo_hora`), no de una constante.
     const ahora = c.reloj();
-    if (firma.razon !== "permiso") pedidosFallidos.toca(huellaDelPedido(pedido, conPermiso), 1, ahora);
+    if (firma.razon !== "permiso" && firma.razon !== "cortado") pedidosFallidos.toca(huellaDelPedido(pedido, conPermiso), 1, ahora);
     const llena = fallosPorIp.lleno(p.ip, topeDeFallos, ahora);
     const cuentaFallo = llena === null ? null : fallosPorCuenta.lleno(s.cuenta, 1, ahora);
     if (llena !== null && cuentaFallo !== null) {
@@ -1247,23 +1248,27 @@ export const sellar: ManejadorLlave = async (p, c) => {
 };
 
 /**
- * La firma de un sello hecha con el permiso por horas, sin red: la sesión de la persona de esa cuenta, viva (cerrar las sesiones en
- * todos los aparatos corta también sus permisos acá), y la firma Ed25519 sobre esta entrada. Que esa llave tenga el permiso en la
- * cuenta se mira en el control en vivo.
+ * La firma de un sello hecha con el permiso por horas, sin red: la sesión de la persona de esa cuenta, viva, la firma Ed25519 sobre esta
+ * entrada, y un permiso de esa misma llave confirmado después del último corte de sus sesiones (cerrarlas en todos los aparatos corta también
+ * sus permisos acá, y confirmar en uno no devuelve los de los otros: `permisos-confirmados.ts`). Que esa llave tenga el permiso en la cuenta se mira en el control en vivo.
  */
 async function firmaConPermiso(
   sesion: string | null,
   c: ContextoLlave,
   s: PedidoDeSelloLeido,
   persona: string,
-): Promise<{ ok: true; permiso: FirmaDePermisoLeida } | { ok: false; razon: "permiso" | "curva"; motivo: string } | { respuesta: Respuesta }> {
+): Promise<{ ok: true; permiso: FirmaDePermisoLeida } | { ok: false; razon: "permiso" | "cortado" | "curva"; motivo: string } | { respuesta: Respuesta }> {
   const leida = await sesionDe(sesion, c);
   if (!leida.ok) return leida;
   const v = personaVigente(leida.carga, new Personas(c.sql, c.cupos), c.reloj());
   if (!v.ok) return v;
   if (v.fila.persona !== persona) return { ok: false, razon: "permiso", motivo: "de-otra-persona" };
   const f = comprobarFirmaDePermiso(s.entrada, { cuenta: s.cuenta, passphrase: c.cfg.passphrase, verificador: redDelPortero(c.cfg.red).verificadorPermiso });
-  return f.ok ? { ok: true, permiso: f.firma } : { ok: false, razon: "curva", motivo: `permiso-${f.motivo}` };
+  if (!f.ok) return { ok: false, razon: "curva", motivo: `permiso-${f.motivo}` };
+  const corte = frenteAlCorte(c.sql, s.cuenta, f.firma.llave, Number(v.fila.sesion_desde));
+  if (corte === "antes") return { ok: false, razon: "cortado", motivo: "antes-del-corte" };
+  if (corte === "sin-saber") return { ok: false, razon: "permiso", motivo: "sin-tabla" };
+  return { ok: true, permiso: f.firma };
 }
 
 /** Los derechos, el cupo del mes y la bolsa de la persona, sin escribir nada: el rechazo, o null si puede seguir. */

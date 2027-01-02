@@ -39,6 +39,7 @@ import {
 import { problemasDeLaPortadaConRetiro } from "./src/costo-del-retiro-portada";
 import { sinLaComisionEnLaPagina } from "./src/comision-en-textos";
 import { CLAVE_DE_LA_CUENTA, conLaCuentaDelPremio } from "./src/cuenta-en-terminos";
+import { conElPermisoEnLaPagina, ponerElPermisoEnLosTextos } from "./src/permiso-en-terminos";
 import { aplicarCobroAlDiccionario, paginaConCobro, paginasConCobro, textosDeLasPaginasConCobro } from "./src/paginas-con-cobro-build";
 import { esModuloDeLaPrueba, esModuloQueTraeElKit, incluirPruebaDeLlave, problemasDePruebaDeLlave, rutaNormal } from "./src/prueba-llave/en-el-build";
 import { esDeLaLlaveFueraDeLaCarpeta, esDelModuloDeLaLlave, esModuloDeLaLlave, llaveEnElArmado, problemasDeLaLlave } from "./src/llave/en-el-build";
@@ -118,6 +119,7 @@ function textosPorPagina(): Plugin[] {
       // Primero la compra y después el gratis por mes, en el mismo orden que `i18n.ts`. Sin la venta abierta, nada.
       aplicarCobroAlDiccionario(module.T, entorno);
       if (gratisMes !== null) aplicarGratisMes(module.T, gratisMes);
+      ponerElPermisoEnLosTextos(entorno, module.T);
       cache = { cuando, T: module.T };
     }
     return cache.T;
@@ -657,7 +659,10 @@ function sinLaComisionEnLasPaginas(): Plugin {
   };
 }
 
-/** Los Términos sin el párrafo de la cuenta de quien gana mientras su bandera esté apagada (`src/cuenta-en-terminos.ts`). */
+/**
+ * Los Términos sin el párrafo de la cuenta de quien gana mientras su bandera esté apagada (`src/cuenta-en-terminos.ts`), y con lo del
+ * permiso para todo el evento cuando la suya está prendida (`src/permiso-en-terminos.ts`).
+ */
 function cuentaDelPremioEnTerminos(): Plugin {
   let entorno: Record<string, string> = {};
   return {
@@ -665,7 +670,7 @@ function cuentaDelPremioEnTerminos(): Plugin {
     configResolved(c) {
       entorno = loadEnv(c.mode, __dirname, ["VITE_"]);
     },
-    transformIndexHtml: { order: "pre", handler: (html) => conLaCuentaDelPremio(entorno, html) },
+    transformIndexHtml: { order: "pre", handler: (html) => conElPermisoEnLaPagina(entorno, conLaCuentaDelPremio(entorno, html)) },
   };
 }
 

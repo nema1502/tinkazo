@@ -110,3 +110,13 @@ describe("la línea de la tecla se lee", () => {
     }
   });
 });
+
+describe("la pantalla que la pide una sola vez", () => {
+  it("en una compu baja toma también el alto de la cabecera: sin eso, a quien vuelve a entrar no le entran la pregunta, sus tres botones y su personaje", () => {
+    const hoja = readFileSync("src/ui/huella.css", "utf8");
+    const regla = /@media \(min-width: (\d+)px\) and \(min-height: (\d+)px\) and \(max-height: (\d+)px\) \{ body\[data-ventanas\] \.ll-aparato\[data-pantalla\^="permiso"\] \{ inset-block: (\d+)px; \} \}/u.exec(hoja);
+    const [ancho, desde, hasta, borde] = (regla?.slice(1) ?? []).map(Number);
+    // Medido en Chrome en 1366 por 600: el personaje no se veía, y así mide 121 px (96 en inglés, que lleva un renglón más).
+    expect([ancho! <= 1366, desde! <= 600, hasta! >= 600, borde! <= 12]).toEqual([true, true, true, true]);
+  });
+});

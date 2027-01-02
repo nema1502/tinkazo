@@ -5,6 +5,7 @@
  */
 import { FeeBumpTransaction, Keypair, StrKey, TransactionBuilder, hash, xdr, type Transaction } from "@stellar/stellar-sdk/base";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { aBase64url } from "../../../../src/llave/contrato-portero";
 import { MAX_PERMISOS_ABIERTOS, VIDA_DEL_PERMISO_LEDGERS, armarPermiso, leerLlamadaDePermiso } from "../../../../src/llave/permiso";
 import { claveDeDato } from "./crear-prueba";
 import { decidirPorLasReglas, reiniciarFrenoDelPermiso } from "./permiso";
@@ -308,6 +309,82 @@ describe("sellar con el permiso", () => {
     expect(await m.mandar(m.pedido())).toMatchObject({ estado: 401, cuerpo: { motivo: "sesion", razon: "cortada" } });
     // Con la huella sella igual, sin sesión, como siempre.
     expect(await m.llamar(m.cuerpo(m.conHuella()))).toMatchObject({ estado: 200, cuerpo: { estado: "enviado" } });
+  });
+
+  it("lo que se dio antes de cerrar todas las sesiones no sella más, tampoco con una sesión nueva: hace falta confirmar otra vez", async () => {
+    const m = await conAna();
+    expect((await m.permiso(m.abrir(), m.sesion)).estado).toBe(200);
+    let nonce = 90n;
+    const sellar = async (lista: string, sesion: string) => m.llamar(m.cuerpo(pedidoConPermiso(NAVEGADOR, 1, m.cuenta, m.datos({ huella: hash(new TextEncoder().encode(lista)) }), nonce++, m.red.ledger + 60)), sesion);
+    expect(await sellar("uno", m.sesion)).toMatchObject({ estado: 200 });
+    await m.libres();
+    m.correr(60_000);
+    m.sql.exec("UPDATE personas SET sesion_desde = ? WHERE persona = ?", m.ahora() + 1, ANA);
+    m.correr(1_000);
+    const nueva = await m.sesionDe(ANA);
+    expect(await sellar("dos", nueva)).toMatchObject({ estado: 400, cuerpo: { motivo: "firma", razon: "cortado" } });
+    // Un pedido que no entró no cuenta como haber confirmado.
+    m.red.desenlace = "falla";
+    expect((await m.permiso(m.renovar(1, m.hasta + 30), nueva)).estado).toBe(502);
+    expect(await sellar("dos", nueva)).toMatchObject({ estado: 400, cuerpo: { motivo: "firma", razon: "cortado" } });
+    m.red.desenlace = "bien";
+    expect((await m.permiso(m.renovar(1, m.hasta + 30), nueva)).estado).toBe(200);
+    expect(await sellar("dos", nueva)).toMatchObject({ estado: 200, cuerpo: { estado: "enviado" } });
+  });
+
+  it("con la llave copiada en dos equipos, el corte vale para cada permiso: confirmar otra vez en uno no le devuelve el suyo al otro", async () => {
+    const m = await conAna();
+    const otro = navegadorDePrueba("el otro equipo");
+    expect((await m.permiso(m.abrir(), m.sesion)).estado).toBe(200);
+    expect((await m.permiso(m.abrir({ k: otro }), m.sesion)).estado).toBe(200);
+    let nonce = 90n;
+    const sellar = async (k: Keypair, regla: number, lista: string, sesion: string) => m.llamar(m.cuerpo(pedidoConPermiso(k, regla, m.cuenta, m.datos({ huella: hash(new TextEncoder().encode(lista)) }), nonce++, m.red.ledger + 60)), sesion);
+    expect(await sellar(otro, 2, "uno", m.sesion)).toMatchObject({ estado: 200 });
+    await m.libres();
+    m.correr(60_000);
+    m.sql.exec("UPDATE personas SET sesion_desde = ? WHERE persona = ?", m.ahora() + 1, ANA);
+    m.correr(1_000);
+    const nueva = await m.sesionDe(ANA);
+    expect((await m.permiso(m.renovar(1, m.hasta + 30), nueva)).estado).toBe(200);
+    expect(await sellar(otro, 2, "dos", nueva)).toMatchObject({ estado: 400, cuerpo: { motivo: "firma", razon: "cortado" } });
+    expect(await sellar(NAVEGADOR, 1, "dos", nueva)).toMatchObject({ estado: 200, cuerpo: { estado: "enviado" } });
+    await m.libres();
+    // El otro equipo también confirma, y vuelve a sellar.
+    expect((await m.permiso(m.renovar(2, m.hasta + 30), nueva)).estado).toBe(200);
+    expect(await sellar(otro, 2, "tres", nueva)).toMatchObject({ estado: 200, cuerpo: { estado: "enviado" } });
+  });
+
+  it("si las sesiones se cortan mientras el permiso se está mandando, queda de antes del corte", async () => {
+    const m = await conAna();
+    const mirar = m.red.ultimoLedger.bind(m.red);
+    m.red.ultimoLedger = async () => {
+      m.correr(1_000);
+      m.sql.exec("UPDATE personas SET sesion_desde = ? WHERE persona = ?", m.ahora(), ANA);
+      m.correr(1_000);
+      m.red.ultimoLedger = mirar;
+      return mirar();
+    };
+    expect((await m.permiso(m.abrir(), m.sesion)).estado).toBe(200);
+    const nueva = await m.sesionDe(ANA);
+    expect(await m.llamar(m.cuerpo(pedidoConPermiso(NAVEGADOR, 1, m.cuenta, m.datos(), 90n, m.red.ledger + 60)), nueva)).toMatchObject({ estado: 400, cuerpo: { motivo: "firma", razon: "cortado" } });
+  });
+
+  it("de los permisos confirmados no quedan los viejos, y sin esa tabla el permiso anda hasta que se corten las sesiones", async () => {
+    const m = await conAna();
+    const anotados = () => m.sql.exec("SELECT cuenta, llave, creado FROM permisos_llave ORDER BY creado").toArray();
+    expect((await m.permiso(m.abrir(), m.sesion)).estado).toBe(200);
+    expect(anotados()).toEqual([{ cuenta: m.cuenta, llave: aBase64url(crudo(NAVEGADOR)), creado: T }]);
+    m.correr(2 * 86_400_000 + 1);
+    expect((await m.permiso(m.renovar(1, m.hasta + 30), await m.sesionDe(ANA))).estado).toBe(200);
+    expect(anotados()).toHaveLength(1);
+    m.sql.exec("DROP TABLE permisos_llave");
+    expect((await m.permiso(m.renovar(1, m.hasta + 60), await m.sesionDe(ANA))).estado).toBe(200);
+    const sellar = async (lista: string, nonce: bigint) => m.llamar(m.cuerpo(pedidoConPermiso(NAVEGADOR, 1, m.cuenta, m.datos({ huella: hash(new TextEncoder().encode(lista)) }), nonce, m.red.ledger + 60)), await m.sesionDe(ANA));
+    expect(await sellar("uno", 90n)).toMatchObject({ estado: 200, cuerpo: { estado: "enviado" } });
+    await m.libres();
+    m.sql.exec("UPDATE personas SET sesion_desde = ? WHERE persona = ?", m.ahora(), ANA);
+    // Sin poder mirarlo no se dice que confirmar otra vez alcanza.
+    expect(await sellar("dos", 91n)).toMatchObject({ estado: 400, cuerpo: { motivo: "firma", razon: "permiso" } });
   });
 
   it("con el tope de firmas que fallan lleno, el mismo pedido que falló por la sesión de otra persona sella con la suya", async () => {

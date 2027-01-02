@@ -615,8 +615,11 @@ export function rutaDeCamino(camino: string): RutaLlave | null {
 export const RAZONES_TOKEN = ["firma", "emisor", "audiencia", "vencido", "correo-sin-verificar", "mal-formado", "viejo", "nonce"] as const;
 /** `vieja` (18-dic): una sesión de más de 180 s, o ya usada, para crear: hace falta confirmar con Google otra vez. */
 export const RAZONES_SESION = ["forma", "vencida", "cortada", "vieja"] as const;
-/** `permiso` (issue 850): la llave con que se firmó no tiene un permiso que valga en la cuenta. */
-export const RAZONES_FIRMA = ["forma", "firmante", "desafio", "origen", "rp", "banderas", "curva", "simulacion", "permiso"] as const;
+/**
+ * `permiso` (issue 850): la llave con que se firmó no tiene un permiso que valga en la cuenta. `cortado`: lo tiene, y se confirmó antes de
+ * que se cortaran las sesiones de la persona: hace falta confirmar otra vez.
+ */
+export const RAZONES_FIRMA = ["forma", "firmante", "desafio", "origen", "rp", "banderas", "curva", "simulacion", "permiso", "cortado"] as const;
 /**
  * `pollar` (18-dic): unir sin el proveedor de cuentas en este portero. `config` (18-dic, #552): al portero le falta lo de los
  * cupones o de los pagos, en las rutas de lo comprado.

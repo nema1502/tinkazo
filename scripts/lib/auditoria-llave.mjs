@@ -24,6 +24,8 @@
  * Con `--toques` (en vez de las pantallas de la llave) recorre el ingreso propio con Google en la pantalla del mundo y cuenta
  * los toques de verdad: clics de confianza de la persona y pedidos de la passkey, desde la portada la primera vez y con la
  * cuenta lista y la lista vacía, en compu, tableta y celular. Los compara con `src/ingreso/toques.ts` y deja `toques.json`.
+ * Armado con `VITE_PERMISO=1`, mide los del permiso por horas: la primera vez con sus dos huellas al entrar, y el sorteo que sigue sin
+ * ninguna. Lo sabe por `banderas.json`, que deja el armado.
  */
 import "./importar-ts.mjs";
 import { createHash, generateKeyPairSync, randomBytes } from "node:crypto";
@@ -39,8 +41,10 @@ const ayuda = await import(new URL("src/llave/ayuda-de-pruebas.ts", raiz).href);
 const { FILA_DE_PRUEBA } = await import(new URL("src/llave/fila-de-prueba.ts", raiz).href);
 const { aBase64url } = await import(new URL("src/llave/contrato-portero.ts", raiz).href);
 const { marcaPara } = await import(new URL("src/llave/dueno.ts", raiz).href);
-const { PRIMERA_VEZ, CON_LA_CUENTA_LISTA, contar, enAngosto } = await import(new URL("src/ingreso/toques.ts", raiz).href);
-const { esAngosto, queRecorrer, resumenDelRecorrido, textoDeToques } = await import(new URL("scripts/lib/toques-contados.mjs", raiz).href);
+const listas = await import(new URL("src/ingreso/toques.ts", raiz).href);
+const { contar, enAngosto } = listas;
+const { leerLlamadaDePermiso, leerReglaDePermiso } = await import(new URL("src/llave/permiso.ts", raiz).href);
+const { esAngosto, queRecorrer, recorridosDelArmado, resumenDelRecorrido, textoDeToques } = await import(new URL("scripts/lib/toques-contados.mjs", raiz).href);
 const { Address, Keypair, xdr } = await import("@stellar/stellar-sdk/base");
 
 /** La base del portero en el armado del auditor: nunca contesta nadie más que este guion. */
@@ -77,8 +81,11 @@ const JERGA = /\b(passkeys?|firmas?|firmar|red|redes|llave de acceso|hash|hashes
 
 // ---------------------------------------------------------------- el mundo de mentira
 
-/** La red, el portero y lo que el guion de cada caso le pide. `googleEnDosToques`: el botón de Google abre la lista de cuentas y elegir es otro toque. */
-function crearMundo({ googleEnDosToques = false } = {}) {
+/**
+ * La red, el portero y lo que el guion de cada caso le pide. `googleEnDosToques`: el botón de Google abre la lista de cuentas y elegir es
+ * otro toque. `permiso`: el portero atiende el permiso por horas.
+ */
+function crearMundo({ googleEnDosToques = false, permiso = false } = {}) {
   const red = ayuda.redDeMentira([], { ultimoLedger: 900_000 });
   const llaves = new Map();
   const guion = {};
@@ -94,6 +101,19 @@ function crearMundo({ googleEnDosToques = false } = {}) {
     void Address;
     return String(c.nonce);
   };
+
+  /** El permiso por horas que pide la persona, puesto en su cuenta de la red de mentira: uno nuevo o el de antes con otro vencimiento. */
+  function darElPermiso({ cuenta, func }) {
+    const f = xdr.HostFunction.fromXdr(func, "base64"), nacida = red.cuentas.get(cuenta);
+    const pide = f.type === "hostFunctionTypeInvokeContract" ? leerLlamadaDePermiso(FILA_DE_PRUEBA, cuenta, f.invokeContract) : null;
+    if (!pide || !nacida) return false;
+    nacida.permisos ??= [];
+    const regla = pide.que === "abrir" ? nacida.permisos.length + 1 : pide.regla;
+    const llave = pide.que === "abrir" ? pide.llave : leerReglaDePermiso(nacida.permisos[regla - 1] ?? "", regla, FILA_DE_PRUEBA).permiso?.llave;
+    if (!llave) return false;
+    nacida.permisos[regla - 1] = ayuda.reglaDePermiso(FILA_DE_PRUEBA, { regla, llave, vence: pide.hasta });
+    return true;
+  }
 
   async function portero(url, cuerpo) {
     const ruta = new URL(url).pathname.slice("/v1/llave/".length);
@@ -165,6 +185,12 @@ function crearMundo({ googleEnDosToques = false } = {}) {
         // El portero no contesta bien: no se sabe en qué quedó.
         if (caso === "interno") return json({ motivo: "interno" }, 500);
         return json({ estado: "ok", hash: HASH, sorteo: "42", venceLedger: 1_000_000 });
+      case "comprado":
+        if (permiso) return json({ cupon: false, venta: false, permiso: true });
+        break;
+      case "permiso":
+        if (permiso) return darElPermiso(JSON.parse(cuerpo)) ? json({ estado: "abierto", hash: HASH }) : json({ motivo: "no-permitida", razon: "funcion" }, 400);
+        break;
     }
     return json({ motivo: "no-existe" }, 404);
   }
@@ -855,6 +881,10 @@ export async function auditarLaLlave(o) {
      */
     async function medirLosToques() {
       const medidos = [];
+      const banderas = await fetch(new URL("/banderas.json", o.base)).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+      const cuales = recorridosDelArmado(banderas);
+      const esperados = (lista, ancho) => contar(esAngosto(ancho) ? enAngosto(listas[lista]) : listas[lista]);
+      if (cuales.permiso) console.log("El armado trae el permiso por horas: se miden sus dos recorridos.");
       const cuantos = async (page) => JSON.parse(await page.eval("JSON.stringify({ clics: window.__gesto?.clics ?? 0, desbloqueos: (window.__gesto?.llamadas ?? []).filter((l) => l.que === 'get' || l.que === 'create').length, llamadas: (window.__gesto?.llamadas ?? []).map((l) => l.que) })"));
       const esperar = async (page, expr, ms, que) => {
         const r = await page.waitFor(expr, ms);
@@ -911,7 +941,7 @@ export async function auditarLaLlave(o) {
           let page = null;
           let sesionGuardada = null;
           try {
-            const mundo = crearMundo({ googleEnDosToques: true });
+            const mundo = crearMundo({ googleEnDosToques: true, permiso: cuales.permiso });
             const caso = { correo: CORREO, portapapeles: nombres };
             const { page: p } = await abrirLaPagina({ vista, tema, caso, mundo, semilla: {} });
             page = p;
@@ -927,22 +957,59 @@ export async function auditarLaLlave(o) {
             await esperar(page, "!document.querySelector('.ent-velo')", 6000, "el recibimiento no se fue solo");
             await sleep(400);
             await tapar(page, ".ll-aparato[data-pantalla=P0] .cl-principal", "Preparar este celular");
+            if (cuales.permiso) {
+              const confirmar = ".ll-aparato[data-pantalla=permiso] .cl-principal";
+              await esperar(page, "document.querySelector('.ll-aparato[data-pantalla=permiso] .cl-principal')?.disabled === false", 30000, "no apareció Confirmá una vez");
+              await sleep(900);
+              await page.screenshot(join(o.out, `confirma-${vista[0]}-${tema}.png`));
+              const seVe = await enLaPagina(page, () => {
+                const r = document.querySelector(".ll-aparato"), persona = r.querySelector(".vn-escena .vn-persona"), cuerpo = r.querySelector(".cl-cuerpo");
+                return { persona: Math.round(persona?.getBoundingClientRect().height ?? 0), sobra: cuerpo.scrollHeight - cuerpo.clientHeight };
+              });
+              // En una pantalla muy baja el personaje se va entero, como en Preparar: nunca cortado, y los botones primero.
+              check(`${vista[0]} ${tema} Confirmá una vez: el personaje se ve y todo entra sin bajar`, (vista[2] < 600 || seVe.persona >= 60) && seVe.sobra <= 1, JSON.stringify(seVe));
+              await tapar(page, confirmar, "Confirmar que soy yo");
+            }
             await esperar(page, "!document.querySelector('.ll-aparato')", 30000, "la pantalla de preparar no se cerró");
             await cargarLaLista(page, ancho);
             await tapar(page, "#btn-freeze", "Sellar la lista");
             await esperarSellada(page);
             const c = await cuantos(page);
-            const r = resumenDelRecorrido({ ancho, clics: c.clics, desbloqueos: c.desbloqueos, esperados: contar(ancho < 1100 ? enAngosto(PRIMERA_VEZ) : PRIMERA_VEZ) });
+            const r = resumenDelRecorrido({ ancho, clics: c.clics, desbloqueos: c.desbloqueos, esperados: esperados(cuales.primera, ancho) });
             const etiqueta = `${vista[0]} ${tema} primera vez`;
             medidos.push({ recorrido: "primera-vez", vista: vista[0], tema, ...r, llamadas: c.llamadas });
             check(`${etiqueta}: ${textoDeToques(r)}`, r.coincide, `esperaba ${r.toquesEsperados} y ${r.desbloqueosEsperados}; llamadas ${c.llamadas.join(",") || "ninguna"}`);
             sesionGuardada = await page.eval("localStorage.getItem('tinkazo.ingreso.sesion.testnet')");
+            if (cuales.permiso) {
+              // El sorteo que sigue en el evento, en este mismo navegador: la llave del permiso vive acá y no se puede sembrar.
+              // Queda la sesión y lo de la llave, y se olvida el sorteo de recién, que la página retomaría.
+              await page.eval(`(() => {
+                const k = 'tinkazo.ingreso.sesion.testnet', s = JSON.parse(localStorage.getItem(k));
+                s.vence = Date.now() + 29 * 86400000;
+                localStorage.setItem(k, JSON.stringify(s));
+                for (const c of Object.keys(localStorage)) if (!/^tinkazo\\.(ingreso|llave)\\./.test(c)) localStorage.removeItem(c);
+                for (const c of Object.keys(sessionStorage)) if (!/^auditor\\.|^tinkazo\\.(red$|llave\\.)/.test(c)) sessionStorage.removeItem(c);
+              })()`);
+              await page.send("Page.navigate", { url: `${o.base}/?theme=${tema}&lang=es&red=prueba&grande=1&mundo=1&otro=1#sortear` });
+              await esperar(page, "location.search.includes('otro=1') && document.readyState === 'complete'", 30000, "la página no volvió a cargar");
+              await esperar(page, "document.querySelector('#wallet-box .cuenta-chip')?.dataset.estado === 'dentro'", 20000, "la cuenta no volvió");
+              // El portapapeles de mentira se pone una sola vez por pestaña: en esta otra carga va de nuevo.
+              await enLaPagina(page, (texto) => Object.defineProperty(navigator, "clipboard", { value: { readText: () => Promise.resolve(texto), writeText: () => Promise.resolve() }, configurable: true }) && true, nombres);
+              await cargarLaLista(page, ancho);
+              await tapar(page, "#btn-freeze", "Sortear");
+              await esperarSellada(page);
+              const c2 = await cuantos(page);
+              const r2 = resumenDelRecorrido({ ancho, clics: c2.clics, desbloqueos: c2.desbloqueos, esperados: esperados(cuales.segunda, ancho) });
+              medidos.push({ recorrido: "con-el-permiso", vista: vista[0], tema, ...r2, llamadas: c2.llamadas });
+              check(`${vista[0]} ${tema} con el permiso: ${textoDeToques(r2)}`, r2.coincide, `esperaba ${r2.toquesEsperados} y ${r2.desbloqueosEsperados}; llamadas ${c2.llamadas.join(",") || "ninguna"}`);
+            }
           } catch (e) {
             check(`${vista[0]} ${tema} primera vez: el recorrido terminó`, false, String(e?.message ?? e).slice(0, 300));
           } finally {
             if (page) await page.send("Page.close").catch(() => undefined);
           }
-          // Con la cuenta lista y la lista vacía: la sesión y la llave ya están en el aparato.
+          // Con la cuenta lista y la lista vacía: la sesión y la llave ya están en el aparato. Con el permiso ya se midió, arriba.
+          if (cuales.permiso) continue;
           page = null;
           try {
             if (!sesionGuardada) throw new Error("no quedó la sesión de la primera vez para sembrar la cuenta lista");
@@ -967,7 +1034,7 @@ export async function auditarLaLlave(o) {
             await tapar(page, "#btn-freeze", "Sortear");
             await esperarSellada(page);
             const c = await cuantos(page);
-            const r = resumenDelRecorrido({ ancho, clics: c.clics, desbloqueos: c.desbloqueos, esperados: contar(ancho < 1100 ? enAngosto(CON_LA_CUENTA_LISTA) : CON_LA_CUENTA_LISTA) });
+            const r = resumenDelRecorrido({ ancho, clics: c.clics, desbloqueos: c.desbloqueos, esperados: esperados(cuales.segunda, ancho) });
             const etiqueta = `${vista[0]} ${tema} cuenta lista`;
             medidos.push({ recorrido: "cuenta-lista", vista: vista[0], tema, ...r, llamadas: c.llamadas });
             check(`${etiqueta}: ${textoDeToques(r)}`, r.coincide, `esperaba ${r.toquesEsperados} y ${r.desbloqueosEsperados}; llamadas ${c.llamadas.join(",") || "ninguna"}`);
