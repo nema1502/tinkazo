@@ -342,6 +342,13 @@ describe("la vista de la campaña con premio en mano", () => {
     expect(leerCampana({ ...campana, red: network.name }).ok).toBe(true);
   });
 
+  it("si hoy ya no alcanza, la vista dice las horas escritas y no unas inventadas", () => {
+    const ahora = instanteDe("2026-11-18", "23:20", LA_PAZ) as number;
+    const f: FormularioDeCampana = { ...lleno("Auriculares"), zona: LA_PAZ, fecha: "2026-11-18", abre: "10:00", cierra: "18:00", sorteo: "18:30" };
+    const { campana } = campanaParaLaVista(f, { ...opciones(f), ahora });
+    expect([campana.cierra_ms, campana.sorteo_ms]).toEqual([instanteDe("2026-11-19", "18:00", LA_PAZ), instanteDe("2026-11-19", "18:30", LA_PAZ)]);
+  });
+
   it("sin premio escrito pone uno de muestra y lo dice", () => {
     const f = lleno("");
     const { campana, muestras } = campanaParaLaVista(f, opciones(f));

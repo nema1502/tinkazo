@@ -116,6 +116,8 @@ export async function anotarPersonaEnCampana(
  * fija la sala para que una sala de cuentas, una borrada y una que nunca existió no se distingan por esta ruta. Por eso, solo
  * cuando la sala contesta 400, se mira lo público, que sí dice si la sala existe: 404 ahí es que terminó. Una consulta que no
  * tuvo respuesta no pregunta nada más, para no sumar pedidos cuando la conexión está cargada.
+ *
+ * Con `con=mira` dice que esta página entiende lo que contesta el celular que alguien dejó por otro.
  */
 export async function miEstadoDePersona(
   servicio: string,
@@ -126,13 +128,19 @@ export async function miEstadoDePersona(
   let sinForma = false;
   const pedir = dep.fetch ?? fetch;
   const mirar: typeof fetch = async (url, init) => {
-    const r = await pedir(url, init);
+    const r = await pedir(`${String(url)}?con=mira`, init);
     if (r.status === 400) sinForma = true;
     return r;
   };
   const propio = await consultarYo(servicio, sala, JSON.stringify({ llave }), { ...dep, fetch: mirar });
   if (propio !== "red" || !sinForma) return propio;
   return (await estadoPublico(servicio, sala, null, dep)) === "terminada" ? "terminada" : "red";
+}
+
+/** Alguien dijo No soy yo en el celular de esa llave: la sala olvida de quién era. Dice si la sala lo recibió, o ya no existe. */
+export async function soltarEnLaSala(servicio: string, sala: string, llave: string, dep: Dependencias = {}): Promise<boolean> {
+  const r = await (dep.fetch ?? fetch)(`${servicio}/v1/sala/${encodeURIComponent(sala)}/campana/yo`, { method: "POST", body: JSON.stringify({ llave, suelta: true }), keepalive: true });
+  return r.ok || r.status === 404 || r.status === 400;
 }
 
 /** Las líneas elegidas y el enlace al comprobante. `null` es que todavía no hay resultado. */
