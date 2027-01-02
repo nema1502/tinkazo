@@ -60,7 +60,7 @@ export class ParamFalso {
   }
 }
 
-const PARAMETROS = new Set(["gain", "frequency", "Q", "detune", "pan", "threshold", "ratio", "attack", "release", "knee", "playbackRate"]);
+const PARAMETROS = new Set(["gain", "frequency", "Q", "detune", "pan", "threshold", "ratio", "attack", "release", "knee", "playbackRate", "delayTime"]);
 
 export interface NodoFalso {
   tipo: string;
@@ -141,7 +141,14 @@ export class ContextoFalso {
     const o = this.nodo("oscilador");
     o.start = (cuando = 0): void => void (o.inicio = { cuando, desde: 0 });
     o.stop = (cuando = this.currentTime): void => void (o.parada = cuando);
+    o.setPeriodicWave = (): void => undefined;
     return o as unknown as OscillatorNode;
+  }
+  createPeriodicWave(): PeriodicWave {
+    return {} as PeriodicWave;
+  }
+  createDelay(): DelayNode {
+    return this.nodo("eco") as unknown as DelayNode;
   }
 
   createBuffer(canales: number, largo: number, sr: number): AudioBuffer {

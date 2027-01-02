@@ -36,6 +36,50 @@ describe("los votos", () => {
   });
 });
 
+describe("los votos por estilo", () => {
+  it("los de los estilos nuevos van aparte: una versión anterior de la página no los ve ni los pisa", () => {
+    const suyo = votoNuevo("saya", false, cuando, "8bits");
+    expect(guardarRegistro(localStorage, [...VOTOS, suyo])).toBe(true);
+    // Lo que lee esa versión, que no sabe de estilos y deja un voto por ritmo.
+    expect(JSON.parse(localStorage.getItem("tinkazo.escucha.ritmos")!)).toEqual(VOTOS);
+    localStorage.setItem("tinkazo.escucha.ritmos", JSON.stringify([VOTOS[0]]));
+    expect(leerRegistro(localStorage)).toEqual([VOTOS[0], suyo]);
+    // Al sacar el último no queda nada de él.
+    guardarRegistro(localStorage, VOTOS);
+    expect(leerRegistro(localStorage)).toEqual(VOTOS);
+  });
+
+  it("si lo de un estilo quedó roto, los votos con tambores siguen", () => {
+    guardarRegistro(localStorage, VOTOS);
+    localStorage.setItem("tinkazo.escucha.ritmos.estilos", "{roto");
+    expect(leerRegistro(localStorage)).toEqual(VOTOS);
+  });
+
+  it("hay uno por ritmo y por estilo, y los guardados sin estilo son de los tambores", () => {
+    const suyo = votoNuevo("saya", false, cuando, "8bits");
+    expect(votoNuevo("saya", true, cuando)).toEqual({ ritmo: "saya", va: true, cuando });
+    expect(suyo).toEqual({ ritmo: "saya", va: false, cuando, estilo: "8bits" });
+    const todos = conVoto(VOTOS, suyo);
+    expect(todos).toEqual([...VOTOS, suyo]);
+    expect(conVoto(todos, votoNuevo("saya", true, cuando, "8bits"))).toEqual([...VOTOS, { ...suyo, va: true }]);
+    expect(conMotivo(todos, "saya", "cosa", "8bits")).toEqual([...VOTOS, { ...suyo, motivo: "cosa" }]);
+    expect(guardarRegistro(localStorage, todos)).toBe(true);
+    expect(leerRegistro(localStorage)).toEqual(todos);
+  });
+
+  it("un estilo que no existe no es un voto", () => {
+    localStorage.setItem("tinkazo.escucha.ritmos", JSON.stringify([{ ritmo: "saya", va: true, cuando, estilo: "rock" }, { ritmo: "saya", va: true, cuando, estilo: 3 }]));
+    expect(leerRegistro(localStorage)).toEqual([]);
+  });
+
+  it("votar el caporal en otro estilo no borra que falta volver a votarlo con tambores", () => {
+    localStorage.setItem("tinkazo.escucha.ritmos", JSON.stringify([{ ritmo: "caporal", va: false, cuando }]));
+    guardarRegistro(localStorage, conVoto(leerRegistro(localStorage), votoNuevo("caporal", true, cuando, "8bits")));
+    expect(porVolverAVotar(localStorage)).toEqual(["caporal"]);
+    expect(porVolverAVotar(localStorage, "8bits")).toEqual([]);
+  });
+});
+
 describe("los ritmos que se hicieron de nuevo", () => {
   // Así quedaron guardados los votos de la primera vuelta.
   const DE_ANTES = (["caporal", "morenada", "saya", "cueca"] as const).map((ritmo) => ({ ritmo, va: ritmo !== "caporal", cuando, mandado: true as const }));
@@ -66,12 +110,29 @@ describe("el mensaje", () => {
     expect(t.split("\n")).toEqual([
       "Votos de los ocho ritmos de Tinkazo, 2027-01-05 10:32",
       "",
+      "Con tambores",
       "Caporal, versión nueva: No va (va muy rápido)",
       "Saya: Sí va",
       "Sin votar: Taquirari, Morenada, Kullawada, Cueca, Cumbia, Marinera",
     ]);
     expect(registroEnTexto(VOTOS, "en", new Date())).toContain("Caporal, new version: Not this one (too fast)");
     expect(t).not.toMatch(/[;«»\u00b7\u2014\u2013\u2192]/);
+  });
+
+  it("dice de qué estilo es cada voto, y de los estilos que nadie votó no dice nada", () => {
+    const t = registroEnTexto([...VOTOS, votoNuevo("cueca", true, cuando, "mezcla"), votoNuevo("saya", false, cuando, "mezcla")], "es", new Date(2027, 0, 5, 10, 32));
+    expect(t.split("\n").slice(2)).toEqual([
+      "Con tambores",
+      "Caporal, versión nueva: No va (va muy rápido)",
+      "Saya: Sí va",
+      "Sin votar: Taquirari, Morenada, Kullawada, Cueca, Cumbia, Marinera",
+      "",
+      "Mezcla",
+      "Cueca: Sí va",
+      "Saya: No va",
+      "Sin votar: Caporal, Taquirari, Morenada, Kullawada, Cumbia, Marinera",
+    ]);
+    expect(t).not.toContain("8 bits");
   });
 
   it("cada motivo tiene su texto en los dos idiomas", () => {

@@ -15,6 +15,10 @@
 .nom label { font-size: 17px; font-weight: 800; }
 .nom input { width: 100%; max-width: 560px; min-height: 52px; padding: 8px 14px; font-family: inherit; font-size: 18px; font-weight: 700; border: 2px solid var(--ink); border-radius: 12px; background: var(--field); color: var(--ink); }
 .nom p.nom-estado { font-size: 17px; font-weight: 800; color: var(--ink); min-height: 1.55em; display: flex; align-items: center; gap: 8px; text-align: left; }
+/* Al salir del campo dice Mirando si está libre, y el botón de abajo ya está debajo del dedo: su lugar se guarda con ese mismo texto, que no se
+   ve. Así alcanza también donde ocupa dos renglones, con el zoom o con la letra al doble. */
+.nom p.nom-estado[data-espera] { justify-self: stretch; }
+.nom p.nom-estado[data-espera]::after { content: attr(data-espera); flex: none; width: 100%; margin-left: calc(-100% - 8px); visibility: hidden; }
 .nom p.nom-estado[data-como="no"] { color: var(--ink2); }
 .nom p.nom-sabe { font-size: clamp(16px, 1.2vw, 26px); font-weight: 700; color: var(--ink2); }
 .nom p.nom-sabe:empty { display: none; }

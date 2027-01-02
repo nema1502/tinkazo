@@ -25,6 +25,9 @@
 .cyo-que small { display: block; margin-top: 2px; color: var(--ink2); font-size: 16px; font-weight: 600; }
 .cyo-acc { display: grid; gap: 14px; }
 .cyo-acc .primary { width: 100%; min-height: 58px; margin: 0; font-size: 19px; }
+/* La tecla trae su cara: la de la página donde se abre la ventana puede ser la de antes, también con el mouse encima y al apretarla. */
+.cyo:not(#_) .primary { border: 0; border-radius: 18px; background: #ff5cb3; color: #191919; box-shadow: 0 7px 0 var(--canto-tecla, #a52f6e); font-weight: 900; line-height: 1.12; letter-spacing: -.015em; transform: none; }
+.cyo:not(#_) .primary:active { transform: translateY(6px); box-shadow: 0 1px 0 var(--canto-tecla, #a52f6e); }
 .cyo-acc a.primary { display: flex; align-items: center; justify-content: center; text-align: center; text-decoration: none; }
 .cyo-otro { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 50px; padding: 8px 16px; border: 0; border-radius: 14px; background: var(--boton, var(--field)); color: var(--ink); box-shadow: 0 4px 0 var(--canto-boton, var(--line)); font: inherit; font-size: 17px; font-weight: 800; line-height: 1.2; text-align: center; text-decoration: none; cursor: pointer; }
 .cyo-otro:active { transform: translateY(4px); box-shadow: none; }
@@ -35,6 +38,8 @@
 @keyframes cyo-gira { to { transform: rotate(360deg); } }
 @media (min-width: 640px) and (min-height: 620px) { .cyo-caja { margin: auto; padding: 28px; border-radius: 28px; } }
 @media (max-height: 600px) { .cyo-figura { display: none; } }
+/* Con los colores del aparato el fondo y el canto no se ven: lo que se toca lleva su borde. */
+@media (forced-colors: active) { .cyo:not(#_) :is(.primary, .cyo-otro) { border: 2px solid ButtonText; } }
 /* Con la pantalla muy ampliada, o acostada, lo que se lee va primero y la acción principal queda pegada abajo, a la vista. */
 @media (max-height: 520px) { .cyo-acc { display: contents; } .cyo-acc .primary { position: sticky; bottom: 10px; z-index: 1; min-height: 50px; padding-block: 6px; font-size: 17px; } .cyo-caja { gap: 12px; padding-top: 16px; } .cyo-lista li { padding: 8px 10px; } }
 @media (max-width: 250px) { .cyo-caja { padding-inline: 10px; } .cyo-lista li { grid-template-columns: 28px minmax(0, 1fr); gap: 8px; } .cyo-lista svg { width: 28px; height: 28px; padding: 5px; } }

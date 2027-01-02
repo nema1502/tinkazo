@@ -191,13 +191,13 @@ const cantar = (voz: VozDeMelodia, t: number, grado: number, dur: number, pan: n
   voz === "cana" ? { k: "zampona", t, grado, dur, pan, v: v * MEZCLA.cana } : voz === "punteo" ? { k: "cuerda", t, semis: semitonosDeGrado(grado), v } : { k: voz, t, semis: semitonosDeGrado(grado), dur, pan, v };
 
 /** Qué toca una fila en un compás: el del renglón que le toca, o el del cierre de la frase. */
-const celdasDe = (f: Fila, compas: number): string => (compas % FRASE === FRASE - 1 && f.cierre ? f.cierre : (f.compases[compas % f.compases.length] as string));
+const celdasDe = (f: Pick<Fila, "compases" | "cierre">, compas: number): string => (compas % FRASE === FRASE - 1 && f.cierre ? f.cierre : (f.compases[compas % f.compases.length] as string));
 
 /**
  * Cuántos golpes lleva una fila antes de cada celda, desde el principio del juego. Sale solo de la tabla: no cambia si el instrumento entró
  * tarde ni si hubo un silencio, y por eso en todos los aparatos suena la misma variante.
  */
-function lugaresDe(f: Fila): (compas: number, celda: number) => number {
+export function lugaresDe(f: Pick<Fila, "compases" | "cierre">): (compas: number, celda: number) => number {
   const vuelta = FRASE * f.compases.length, antes = [0];
   const cuantos = (c: string): number => [...c].filter((x) => fuerza(x) > 0).length;
   for (let c = 0; c < vuelta; c++) antes.push((antes[c] as number) + cuantos(celdasDe(f, c)));
@@ -205,14 +205,15 @@ function lugaresDe(f: Fila): (compas: number, celda: number) => number {
 }
 
 /** Un redoble: tres golpes o más, uno detrás de otro, en el cierre de una frase. */
-const esRedoble = (f: Fila, fila: string, i: number): boolean => f.voz === "redoble" && fila === f.cierre && [i - 2, i - 1, i].some((a) => a >= 0 && [0, 1, 2].every((k) => fuerza(fila[a + k]) > 0));
+export const esRedoble = (f: Pick<Fila, "cierre"> & { voz: string }, fila: string, i: number): boolean => f.voz === "redoble" && fila === f.cierre && [i - 2, i - 1, i].some((a) => a >= 0 && [0, 1, 2].every((k) => fuerza(fila[a + k]) > 0));
 
 /**
  * El pulso que no para nunca, debajo de todo: semillas, o los mismos cascabeles si el ritmo ya los lleva. Con la tensión se llena de golpes
  * más chicos en vez de sonar más fuerte. Y la cama, que entra un poco después de la melodía, salvo donde se canta solo con tambores.
  */
-const PULSO = { "2/4": { suelto: "5.4.5.4.", lleno: "53435343" }, "6/8": { suelto: "5.4.4.5.4.4.", lleno: "534343534343" } } as const;
-const SE_LLENA = 0.6, LA_CAMA = 0.3;
+export const PULSO = { "2/4": { suelto: "5.4.5.4.", lleno: "53435343" }, "6/8": { suelto: "5.4.4.5.4.4.", lleno: "534343534343" } } as const;
+export const SE_LLENA = 0.6;
+const LA_CAMA = 0.3;
 
 /** Lo que toca un ritmo en una ronda: sus acordes y, para cada semicorchea, los golpes de la banda. */
 export function deLaRonda(r: Ritmo, semilla: number): MusicaDeLaRonda {

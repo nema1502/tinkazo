@@ -53,6 +53,17 @@ beforeEach(async () => {
 afterEach(() => c.quitar());
 
 describe("ponerle un nombre", () => {
+  it("al elegirlo, guarda el lugar de lo que va a decir al salir del campo, con ese mismo texto", () => {
+    poner("Noche de juegos");
+    $("button").click();
+    escribir("Feria del barrio");
+    const guardado = $(".nom-estado").dataset.espera;
+    expect(estado()).toBe("");
+    salir();
+    expect(estado()).toBe(guardado);
+    expect(guardado).toBe("Mirando si está libre");
+  });
+
   it("a quien no le interesa no le pide nada: un botón, y ningún pedido", () => {
     expect(document.querySelector("input")).toBeNull();
     expect($("button").textContent).toBe("Ponerle un nombre corto");

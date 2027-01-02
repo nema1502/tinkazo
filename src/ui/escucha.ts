@@ -17,13 +17,15 @@ import {
 } from "../music";
 import { reanudarSiHaceFalta } from "../sound";
 import type { RitmoId } from "../ritmos/elegidos";
-import { tocarEnVivo } from "../ritmos/en-vivo";
+import { compasQueVa, tocarEnVivo } from "../ritmos/en-vivo";
+import { estiloDeLaDireccion, LOS_ESTILOS, type Estilo } from "../ritmos/estilo";
+import { muestraDe } from "../ritmos/estilos";
 import { sonarAunEnSilencio } from "../ritmos/silencio";
 import { seccionDeRitmos } from "./escucha-ritmos";
-import { conMotivo, conVoto, guardarRegistro, leerRegistro, porVolverAVotar, registroEnTexto, votoNuevo, type VotoDeRitmo } from "./escucha-registro";
+import { conMotivo, conVoto, esDe, guardarRegistro, leerRegistro, porVolverAVotar, registroEnTexto, votoNuevo, type VotoDeRitmo } from "./escucha-registro";
 import { mandarTexto } from "./mandar";
 import "../sonidos/noche-del-salar";
-import { idiomaDeLaEscucha, nombreDeEtiqueta, nombreDeJuego, RITMOS_ESCUCHA, texto, type IdiomaEscucha } from "./escucha-textos";
+import { idiomaDeLaEscucha, nombreDeEtiqueta, nombreDeJuego, ritmoConEstilo, texto, type IdiomaEscucha } from "./escucha-textos";
 
 /**
  * La página de escucha: los ocho ritmos para escuchar y votar, sin prender nada en el sitio: ninguna música nueva suena en
@@ -180,7 +182,7 @@ export async function renderizarFase(fase: FaseDeEscucha, id: IdentidadDelJuego)
 
 let suenaAhora: AudioBufferSourceNode | null = null;
 /** El ritmo que suena en vivo, en su propio contexto, y cómo cortarlo. */
-let enVivo: { ctx: AudioContext; cortar: () => void } | null = null;
+let enVivo: { ctx: AudioContext; cortar: () => void; ritmo: RitmoId; desde: number } | null = null;
 /** Qué hacer cuando la pieza que suena termina sola. */
 let alCallar: (() => void) | null = null;
 
@@ -300,8 +302,8 @@ export async function pedirPieza(
   await pedirSonido(() => dep.render(fase, id), alEstado, dep.sonar);
 }
 
-/** Toca un ritmo desde el mismo toque, sin armar nada antes. Corta lo que sonaba y cancela lo que se estaba armando. */
-export function tocarRitmo(r: RitmoId, alEstado: (e: EstadoDelPedido) => void): void {
+/** Toca un ritmo en un estilo desde el mismo toque, sin armar nada antes, desde el principio o desde un compás. Corta lo que sonaba y cancela lo que se estaba armando. */
+export function tocarRitmo(r: RitmoId, alEstado: (e: EstadoDelPedido) => void, estilo: Estilo = "tambores", desde = 0): void {
   const mia = ++ultimaPeticion;
   pararSonido();
   alEstado("preparando");
@@ -312,12 +314,17 @@ export function tocarRitmo(r: RitmoId, alEstado: (e: EstadoDelPedido) => void): 
       if (mia !== ultimaPeticion) return;
       if (aviso !== "suena") enVivo = null;
       alEstado(aviso === "mudo" ? "fallo" : "listo");
-    });
-    enVivo = { ctx, cortar };
+    }, { ...muestraDe(estilo, r), desde });
+    enVivo = { ctx, cortar, ritmo: r, desde };
   } catch {
     void ctx.close()?.catch(() => undefined);
     alEstado("fallo");
   }
+}
+
+/** El ritmo que suena pasa a otro estilo y sigue en el mismo compás. Sin ninguno sonando no hace nada. */
+export function cambiarDeEstilo(estilo: Estilo, alEstado: (e: EstadoDelPedido) => void): void {
+  if (enVivo) tocarRitmo(enVivo.ritmo, alEstado, estilo, compasQueVa(enVivo.ritmo, enVivo.ctx.currentTime, enVivo.desde));
 }
 
 /** Corta lo que suena y cancela lo que todavía se está armando. */
@@ -373,7 +380,13 @@ export function armarEscucha(doc: Document, o: OpcionesEscucha): void {
   const otro: IdiomaEscucha = o.lang === "en" ? "es" : "en";
   encabezado.innerHTML = `<h1>${t("titulo")}</h1><p class="para">${t("ritmosPara")}</p><p class="nota"><a class="idioma" href="?escucha=1${o.mesa ? "&amp;mesa=1" : ""}&amp;lang=${otro}" lang="${otro}">${t("otroIdioma")}</a></p>${hayAudio ? "" : `<p class="aviso-sin-audio">${t("sinAudio")}</p>`}`;
   raiz.append(encabezado);
-  if (o.ritmos) raiz.append(seccionDeRitmos(doc, { lang: o.lang, ...o.ritmos }));
+  if (o.ritmos) {
+    // Quien cambia de idioma sigue en el estilo que eligió.
+    const { estilo, cambiar } = o.ritmos, enlace = encabezado.querySelector<HTMLAnchorElement>(".idioma");
+    const seguir = (e: Estilo): void => enlace?.setAttribute("href", `?escucha=1${o.mesa ? "&mesa=1" : ""}&lang=${otro}${e === "tambores" ? "" : `&estilo=${e}`}`);
+    seguir(estilo);
+    raiz.append(seccionDeRitmos(doc, { lang: o.lang, ...o.ritmos, cambiar: (e) => (seguir(e), cambiar(e)) }));
+  }
   // Lo que pasa con la pieza (armándose, sonando o que no se pudo) y cómo cortarla. Va pegado abajo de la pantalla: arriba de la
   // página, en un celular, quien tocaba un juego del medio no lo veía.
   const estado = doc.createElement("p");
@@ -527,14 +540,24 @@ export function montarEscucha(doc: Document): void {
     },
     ritmos: {
       votos: registro,
-      otraVez: porVolverAVotar(almacen),
-      escuchar: (r) => {
-        nombre = RITMOS_ESCUCHA[r].nombre;
-        tocarRitmo(r, estado);
+      estilo: estiloDeLaDireccion(),
+      otraVez: Object.fromEntries(LOS_ESTILOS.map((e) => [e, porVolverAVotar(almacen, e)])) as Record<Estilo, RitmoId[]>,
+      escuchar: (r, e) => {
+        nombre = ritmoConEstilo(lang, r, e);
+        tocarRitmo(r, estado, e);
       },
-      votar: (ritmo, va) => anotar(conVoto(registro, votoNuevo(ritmo, va, new Date().toISOString()))),
-      decirPorQue: (ritmo, motivo) => anotar(conMotivo(registro, ritmo, motivo)),
-      deshacer: (ritmo) => anotar(registro.filter((v) => v.ritmo !== ritmo)),
+      cambiar: (e) => {
+        if (enVivo) nombre = ritmoConEstilo(lang, enVivo.ritmo, e);
+        cambiarDeEstilo(e, estado);
+        // Queda en la dirección: al recargar, o si el teléfono descartó la página, abre en el que eligió. Sin sumar un paso para el botón Atrás.
+        const aca = new URL(location.href);
+        if (e === "tambores") aca.searchParams.delete("estilo");
+        else aca.searchParams.set("estilo", e);
+        history.replaceState(history.state, "", aca);
+      },
+      votar: (ritmo, va, e) => anotar(conVoto(registro, votoNuevo(ritmo, va, new Date().toISOString(), e))),
+      decirPorQue: (ritmo, motivo, e) => anotar(conMotivo(registro, ritmo, motivo, e)),
+      deshacer: (ritmo, e) => anotar(registro.filter((v) => !esDe(v, ritmo, e))),
       mandar: async () => {
         const van = registro, como = await mandarTexto(registroEnTexto(van, lang, new Date()));
         // Copiado no es mandado. Y lo que se votó mientras se mandaba no fue en ese mensaje.
