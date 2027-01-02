@@ -109,6 +109,12 @@ export interface SesionDeGoogle {
 
 type ModuloDeGoogle = typeof import("../stellar/wallet-pollar");
 
+/**
+ * Baja el módulo de Google y lo que necesita, antes del toque: con eso ya en el celular la ventana se abre en el toque mismo y el
+ * navegador no la frena. Vive acá, y no en la página, porque este trozo ya lleva escrito todo lo que baja con ese módulo.
+ */
+export const precargarGoogle = (): Promise<void> => import("../stellar/wallet-pollar").then((m) => m.precargarSdk());
+
 /** Cuántos segundos faltan para que el servicio de cuentas acepte pedidos de nuevo, según lo que vio la billetera, o null. */
 function limiteAhora(m: ModuloDeGoogle): number | null {
   return m.pollarWallet.segundosDeLimite?.() ?? null;
