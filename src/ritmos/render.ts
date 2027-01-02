@@ -1,5 +1,7 @@
 import type { Golpe, PerfilMusica, TimbreDePercusion } from "../sonidos/carrera";
 import { RITMOS, type RitmoId } from "./elegidos";
+import type { Estilo } from "./estilo";
+import { muestraDe } from "./estilos";
 import { armarMuestra, duraElCompas, duraLaMuestra, golpeDeLaMuestra } from "./muestra";
 import { COMPASES } from "./partitura";
 import { hacerLugar, mesaDelRitmo } from "./instrumentos";
@@ -21,7 +23,7 @@ export function renglon(g: Golpe, t: number): string {
 }
 
 /** Qué instrumento toca un golpe. */
-export const instrumentoDe = (g: Golpe): string => (g.k === "percusion" ? g.de : g.k === "metal" && g.semis < -12 ? "tuba" : g.k);
+export const instrumentoDe = (g: Golpe): string => (g.k === "percusion" || g.k === "consola" ? g.de : g.k === "metal" && g.semis < -12 ? "tuba" : g.k);
 
 /** El mismo arreglo, anotando cada golpe que el secuenciador de verdad le pide a la banda. Con `solo`, toca nada más ese instrumento. */
 export function anotando(perfil: PerfilMusica, anota: (paso: number, g: Golpe) => void, solo?: string): PerfilMusica {
@@ -43,17 +45,20 @@ export const ficha = (): { id: RitmoId; compas: string; pulso: number; pulsosPor
     return { id, compas: r.compas, pulso: r.pulso, pulsosPorCompas: c.compas / c.pulso, duraCompas: duraElCompas(id), golpe: golpeDeLaMuestra(id) };
   });
 
+/** Los estilos que el auditor puede medir. */
+export { LOS_ESTILOS } from "./estilo";
+
 let ultimo: Float32Array[] = [];
 
-/** Arma la muestra de un ritmo. Con `solo`, un instrumento nada más y sin el golpe del final: así se mira cómo está la mezcla. `enElJuego`, con el volumen que lleva ahí. */
-export async function renderizar(id: RitmoId, sr: number, solo?: string, enElJuego = false): Promise<{ n: number; sr: number; partitura: string[]; instrumentos: Record<string, number> }> {
-  const perfil = PERFILES[id], partitura: string[] = [], instrumentos: Record<string, number> = {}, dura = duraElCompas(id) / COMPASES[TABLAS[id].compas].compas;
+/** Arma la muestra de un ritmo. Con `solo`, un instrumento nada más y sin el golpe del final: así se mira cómo está la mezcla. `enElJuego`, con el volumen que lleva ahí. `estilo`, en cuál de los tres. */
+export async function renderizar(id: RitmoId, sr: number, solo?: string, enElJuego = false, estilo: Estilo = "tambores"): Promise<{ n: number; sr: number; partitura: string[]; instrumentos: Record<string, number> }> {
+  const { toca: perfil, trim } = muestraDe(estilo, id), partitura: string[] = [], instrumentos: Record<string, number> = {}, dura = duraElCompas(id) / COMPASES[TABLAS[id].compas].compas;
   const ctx = new OfflineAudioContext(2, Math.ceil(duraLaMuestra(id) * sr), sr);
   const b = await armarMuestra(ctx, id, anotando(perfil, (paso, g) => {
     const cual = instrumentoDe(g);
     instrumentos[cual] = (instrumentos[cual] ?? 0) + 1;
     partitura.push(renglon(g, paso * dura + g.t));
-  }, solo), !solo, enElJuego ? perfil.trim : undefined);
+  }, solo), !solo, enElJuego ? perfil.trim : trim);
   ultimo = [b.getChannelData(0), b.getChannelData(1)];
   return { n: b.length, sr, partitura, instrumentos };
 }

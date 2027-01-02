@@ -16,8 +16,8 @@ export const COMPASES_DE_LA_MUESTRA = 20;
 /** Cuándo cae el primer compás, cuánto dura el silencio de antes del golpe y cuánto sigue sonando después. */
 const EMPIEZA = 0.05, SILENCIO = 0.4, COLA = 2.6;
 
-/** La tensión de cada compás: primero el pulso solo, después la melodía, y al final todo. */
-export const nivelDelCompas = (c: number): number => (c < 2 ? 0.12 : c < 4 ? 0.22 : c < 8 ? 0.36 : c < 12 ? 0.52 : c < 16 ? 0.68 : 0.9);
+/** La tensión de cada compás: primero el pulso solo, después la melodía, y al final todo. Con `sube`, los dos últimos llegan al máximo: es la subida de los estilos que traen su golpe. */
+export const nivelDelCompas = (c: number, sube = false): number => (c < 2 ? 0.12 : c < 4 ? 0.22 : c < 8 ? 0.36 : c < 12 ? 0.52 : c < 16 ? 0.68 : sube && c >= 18 ? 1 : 0.9);
 
 /** Cuánto dura un compás de un ritmo, en segundos. */
 export const duraElCompas = (id: RitmoId): number => (60 / TABLAS[id].pulso) * (COMPASES[TABLAS[id].compas].compas / COMPASES[TABLAS[id].compas].pulso);
@@ -25,22 +25,41 @@ export const duraElCompas = (id: RitmoId): number => (60 / TABLAS[id].pulso) * (
 export const golpeDeLaMuestra = (id: RitmoId): number => EMPIEZA + COMPASES_DE_LA_MUESTRA * duraElCompas(id);
 export const duraLaMuestra = (id: RitmoId): number => golpeDeLaMuestra(id) + COLA;
 
+/** En qué compás va una muestra que empezó en el compás `desde`, a los `t` segundos. En el golpe del final ya no queda ninguno: vuelve al principio. */
+export function compasEn(id: RitmoId, t: number, desde = 0): number {
+  const va = desde + Math.max(0, Math.floor((t - EMPIEZA) / duraElCompas(id)));
+  return va < COMPASES_DE_LA_MUESTRA ? va : 0;
+}
+
+/** El mismo arreglo, como si ya hubieran pasado esos compases. */
+function desdeElCompas(perfil: PerfilMusica, desde: number): PerfilMusica {
+  const de = perfil.deLaRonda, pasos = desde * (perfil.pasosPorCompas ?? 8);
+  if (!desde || !de) return perfil;
+  return {
+    ...perfil,
+    deLaRonda: (semilla) => {
+      const { vuelta, paso } = de(semilla);
+      return { vuelta: vuelta.map((_, i) => vuelta[(i + desde) % vuelta.length] as (typeof vuelta)[number]), paso: (p) => paso({ ...p, paso: p.paso + pasos }) };
+    },
+  };
+}
+
 /**
  * Suma a un contexto la muestra de a poco: cada llamada agrega lo que falta hasta ese segundo. Enchufar todo de una vez suena igual
  * y tarda varias veces más. `toca` deja que una prueba o el auditor miren lo que toca, y `conGolpe` saca el del final.
  * Sola va más fuerte que dentro de un juego: `trim` es el volumen, y sin decirlo, el de la página de escucha. `tarde` la corre entera
- * esos segundos.
+ * esos segundos, y `desde` la empieza en ese compás.
  */
-export function muestraPorPartes(ctx: BaseAudioContext, id: RitmoId, toca: PerfilMusica = PERFILES[id], conGolpe = true, trim = TABLAS[id].trim, tarde = 0): (hasta: number) => void {
-  const perfil = { ...toca, trim };
-  const empieza = tarde + EMPIEZA, golpe = tarde + golpeDeLaMuestra(id), compas = duraElCompas(id);
-  const sumar = musicaPorPartes(ctx, ctx.destination, { seed: RONDA_DE_LA_MUESTRA, perfil, empieza, segundos: golpe - SILENCIO, nivel: (t) => nivelDelCompas(Math.floor((t - empieza) / compas + 1e-6)) });
+export function muestraPorPartes(ctx: BaseAudioContext, id: RitmoId, toca: PerfilMusica = PERFILES[id], conGolpe = true, trim = TABLAS[id].trim, tarde = 0, desde = 0): (hasta: number) => void {
+  const perfil = desdeElCompas({ ...toca, trim }, desde), sube = perfil.remate !== undefined;
+  const empieza = tarde + EMPIEZA, compas = duraElCompas(id), golpe = tarde + golpeDeLaMuestra(id) - desde * compas;
+  const sumar = musicaPorPartes(ctx, ctx.destination, { seed: RONDA_DE_LA_MUESTRA, perfil, empieza, segundos: golpe - SILENCIO, nivel: (t) => nivelDelCompas(desde + Math.floor((t - empieza) / compas + 1e-6), sube) });
   let falta = conGolpe;
   return (hasta) => {
     sumar(hasta);
     if (!falta || hasta <= golpe) return;
     falta = false;
-    rematDeHoyEn(armarBanda(ctx, ctx.destination, RONDA_DE_LA_MUESTRA, perfil.trim, true), golpe);
+    (perfil.remate ?? rematDeHoyEn)(armarBanda(ctx, ctx.destination, RONDA_DE_LA_MUESTRA, perfil.trim, true), golpe);
   };
 }
 

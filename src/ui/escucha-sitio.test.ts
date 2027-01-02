@@ -46,6 +46,13 @@ describe("la página de escucha en el build", () => {
     expect(html).toMatch(/min-height: 44px/);
   });
 
+  it("los estilos quedan arriba solo si entran en un renglón y sobra pantalla, contando la letra que eligió la persona", () => {
+    const html = leer("escucha.html"), corte = "@media (min-width: 20em) and (min-height: 30em) {", bloque = html.slice(html.indexOf(corte), html.indexOf("\n  }", html.indexOf(corte)));
+    expect(bloque).toMatch(/\.estilos \{[^}]*position: sticky;[^}]*flex-wrap: nowrap;/);
+    expect(html.split("position: sticky")).toHaveLength(2);
+    expect(html).not.toMatch(/@media[^{]*\b(?:width|height): \d+px/);
+  });
+
   it("los enlaces de la página también son blancos de toque de 44 píxeles", () => {
     expect(leer("escucha.html")).toMatch(/\.nota a \{[^}]*display: inline-block;[^}]*min-height: 44px;/);
   });

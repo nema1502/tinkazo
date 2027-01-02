@@ -63,8 +63,17 @@
   main { padding-bottom: 7rem; }
   h2 { font-size: 1.25rem; margin: 1.6rem 0 0.4rem; }
   .ritmo { border: 1px solid var(--borde); border-radius: 14px; padding: 0.9rem 1rem; margin: 0.9rem 0; }
-  .ritmo h2 { margin: 0; font-size: 1.2rem; }
+  .ritmo h2 { margin: 0; font-size: 1.2rem; scroll-margin-top: 1rem; }
   .ritmo h2 + p { margin: 0.3rem 0 0.7rem; opacity: 1; }
+  .estilos { display: flex; flex-wrap: wrap; gap: 0.5rem; padding: 0.5rem 0; background: var(--fondo); }
+  .ritmos .estilo { flex: 1 1 auto; padding: 0.65rem 0.6rem; font-weight: 600; }
+  .ritmos .estilo[aria-pressed="true"] { background: var(--fuerte); border-color: var(--fuerte); color: var(--sobre-fuerte); }
+  /* Quedan arriba solo si entran en un renglón y sobra pantalla. Las medidas van en em, que cuentan el zoom y la letra que eligió la persona: con la letra al doble taparían los ritmos. */
+  @media (min-width: 20em) and (min-height: 30em) {
+    .estilos { position: sticky; top: 0; z-index: 1; flex-wrap: nowrap; gap: clamp(0.3rem, 2vw, 0.5rem); }
+    .ritmos .estilo { padding-inline: clamp(0.3rem, 2vw, 0.6rem); }
+    .ritmo h2 { scroll-margin-top: 5.5rem; }
+  }
   .ritmo.con-un-no { border-style: dashed; border-width: 2px; }
   .fila { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.5rem 0; }
   .ritmos .escuchar, .ritmos .mandar { background: var(--fuerte); border-color: var(--fuerte); color: var(--sobre-fuerte); font-weight: 700; }
@@ -88,6 +97,14 @@
   .aviso-votos:empty { display: none; }
   .estado { min-height: 1.4rem; margin: 0; font-size: 0.875rem; font-weight: 600; }
   .estado small { display: block; font-size: 0.875rem; font-weight: 400; }
+  /* Con la letra muy grande el botón va abajo del texto: al lado lo dejaba en una columna angosta que tapaba media pantalla. */
+  @media (max-width: 19.99em) {
+    main { padding-bottom: 9rem; }
+    .barra { flex-wrap: wrap; gap: 0.3rem; padding-top: 0.4rem; padding-bottom: calc(0.4rem + env(safe-area-inset-bottom)); }
+    .barra .estado { flex: 1 1 100%; min-height: 0; }
+    .parar { flex: 1 1 auto; padding-block: 0.3rem; }
+  }
+  @media (max-width: 19.99em) and (max-height: 24em) { .barra .estado small { display: none; } }
   .grupo { font-size: 1rem; margin: 2rem 0 0; opacity: 0.8; }
   .tarjeta { border: 1px solid var(--borde); border-radius: 12px; padding: 0.8rem 1rem; margin: 1rem 0; }
   .tarjeta h2 { margin: 0.2rem 0; font-size: 1.1rem; }
