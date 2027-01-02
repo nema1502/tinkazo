@@ -100,7 +100,7 @@ function horaDeMinutos(minutos: number): string {
   return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 }
 
-export type ProblemaDeHora = "falta-dia" | "falta-hora" | "abre-pasada" | "cierra-antes" | "cierra-lejos" | "sorteo-antes" | "sorteo-lejos";
+export type ProblemaDeHora = "falta-dia" | "falta-hora" | "hoy-no-alcanza" | "abre-pasada" | "cierra-antes" | "cierra-lejos" | "sorteo-antes" | "sorteo-lejos";
 export type DondeDeHora = "ccp-dia" | "ccp-abre" | "ccp-cierra" | "ccp-sorteo";
 
 export interface DiaYHoras {
@@ -166,7 +166,7 @@ export function revisarHoras(f: DiaYHoras, ahora: number): { problema: ProblemaD
   if (!f.abre || !f.cierra || !f.sorteo) return { problema: "falta-hora", donde: !f.abre ? "ccp-abre" : !f.cierra ? "ccp-cierra" : "ccp-sorteo" };
   const abreMs = instanteDe(f.fecha, f.abre, f.zona);
   if (abreMs === null) return { problema: "falta-hora", donde: "ccp-abre" };
-  if (abreMs <= ahora) return { problema: "abre-pasada", donde: "ccp-abre" };
+  if (abreMs <= ahora) return { problema: hoyNoAlcanza(f, ahora) ? "hoy-no-alcanza" : "abre-pasada", donde: "ccp-abre" };
   if (f.cierra === f.abre) return { problema: "cierra-antes", donde: "ccp-cierra" };
   const t = instantesDe(f);
   if (!t) return { problema: "falta-hora", donde: "ccp-cierra" };
@@ -192,27 +192,67 @@ export function proximaHoraDeCinco(ahora: number, zona: string): string {
   return fechaYHoraDe(siguiente, zona).hora;
 }
 
+/** Lo más tarde que se propone sortear el mismo día: más tarde no queda nadie en el evento. */
+const TOPE_DEL_SORTEO = 23 * 60 + 30;
+/** Lo mínimo para que una propuesta de hoy sirva: un rato para anotarse y otro entre cerrar y sortear. */
+const RATO_PARA_ANOTARSE = 30;
+const RATO_ANTES_DEL_SORTEO = 10;
+const DIA = 1440;
+
+type Horas = Pick<DiaYHoras, "abre" | "cierra" | "sorteo">;
+/** Las que trae el formulario antes de que la persona elija las suyas. */
+export const HORAS_DE_FABRICA: Readonly<Horas> = { abre: "10:00", cierra: "18:00", sorteo: "18:30" };
+
 /**
- * Si el día es hoy y la hora de abrir ya pasó, pone la de abrir en la próxima de 5 minutos y corre el cierre y el sorteo
- * lo mismo, para que sigan en orden con sus mismas separaciones. Sin cambio, devuelve las mismas horas.
+ * Las horas para hoy cuando la de abrir ya pasó: abre en la próxima de 5 minutos. `null` si no hay nada que cambiar, y `no-alcanza` si hoy
+ * ya no queda lugar.
+ *
+ * Un cierre y un sorteo escritos a mano que todavía no pasaron se dejan como están, también los de una noche que cruza la medianoche: cambia
+ * solo la hora de abrir. Si solo el cierre ya no sirve, el sorteo escrito queda y el cierre se acomoda antes. Lo demás termina hoy: se corre
+ * todo lo mismo y, si el sorteo pasaría las 23:30, los dos ratos se achican.
  */
-export function ajustarHoras(f: DiaYHoras, ahora: number): { abre: string; cierra: string; sorteo: string; ajustada: boolean } {
-  const igual = { abre: f.abre, cierra: f.cierra, sorteo: f.sorteo, ajustada: false };
-  if (!f.fecha || f.fecha !== hoyEn(ahora, f.zona)) return igual;
+function horasDeHoy(f: DiaYHoras, ahora: number): Horas | "no-alcanza" | null {
+  if (!f.fecha || f.fecha !== hoyEn(ahora, f.zona)) return null;
   const abreMs = instanteDe(f.fecha, f.abre, f.zona);
-  if (abreMs === null || abreMs > ahora) return igual;
-  const abre = proximaHoraDeCinco(ahora, f.zona);
   const [a, c, s] = [minutosDe(f.abre), minutosDe(f.cierra), minutosDe(f.sorteo)];
-  const nueva = minutosDe(abre);
-  if (a === null || c === null || s === null || nueva === null) return igual;
-  const hastaCierre = (c - a + 1440) % 1440 || 480;
-  const hastaSorteo = (s - c + 1440) % 1440;
-  return {
-    abre,
-    cierra: horaDeMinutos(nueva + hastaCierre),
-    sorteo: horaDeMinutos(nueva + hastaCierre + hastaSorteo),
-    ajustada: true,
-  };
+  if (abreMs === null || abreMs > ahora || a === null || c === null || s === null) return null;
+  const yaEs = minutosDe(fechaYHoraDe(ahora, f.zona).hora) ?? 0;
+  const abre = proximaHoraDeCinco(ahora, f.zona);
+  const deCinco = minutosDe(abre) ?? 0;
+  // En los últimos cinco minutos del día la próxima de 5 ya es de mañana: queda después de todo lo de hoy.
+  const nueva = deCinco < yaEs ? deCinco + DIA : deCinco;
+  const anotarse = (c - a + DIA) % DIA || 480;
+  const espera = (s - c + DIA) % DIA;
+  const cierre = a + anotarse;
+  const desde = (cierra: number, sorteo: number): Horas => ({ abre, cierra: horaDeMinutos(cierra), sorteo: horaDeMinutos(sorteo) });
+  // Con el cierre y el sorteo como están, lo más tarde que puede abrir hoy. Un cierre escrito igual a la hora de abrir no es un cierre.
+  const ultima = Math.min(nueva, DIA - 1, cierre - 1);
+  const soloAbrir: Horas | null = c !== a && ultima > yaEs ? { abre: horaDeMinutos(ultima), cierra: f.cierra, sorteo: f.sorteo } : null;
+  const aMano = f.abre !== HORAS_DE_FABRICA.abre || f.cierra !== HORAS_DE_FABRICA.cierra || f.sorteo !== HORAS_DE_FABRICA.sorteo;
+  if (soloAbrir && ((aMano && cierre >= nueva + RATO_PARA_ANOTARSE) || cierre + espera >= DIA)) return soloAbrir;
+  const minimo = RATO_PARA_ANOTARSE + RATO_ANTES_DEL_SORTEO;
+  const suyo = cierre + espera;
+  const tope = aMano && c !== a && suyo < DIA && suyo - nueva >= minimo ? suyo : TOPE_DEL_SORTEO;
+  if (nueva + anotarse + espera <= tope) return desde(nueva + anotarse, nueva + anotarse + espera);
+  const queda = tope - nueva;
+  if (queda < minimo) return soloAbrir ?? "no-alcanza";
+  // La espera se achica en la misma medida que todo lo demás, sin bajar de media hora si lo escrito la tenía y hay lugar.
+  const enMedida = Math.floor((queda * espera) / (anotarse + espera) / 5) * 5;
+  const nuevaEspera = Math.min(espera, Math.max(enMedida, 30), queda - RATO_PARA_ANOTARSE);
+  return desde(tope - nuevaEspera, tope);
+}
+
+/** Si el día elegido es hoy, su hora de abrir ya pasó y no queda lugar para anotarse y sortear: se dice, y se ofrece Mañana. */
+export const hoyNoAlcanza = (f: DiaYHoras, ahora: number): boolean => horasDeHoy(f, ahora) === "no-alcanza";
+
+/**
+ * Si el día es hoy y la hora de abrir ya pasó, las horas que se proponen para hoy (`horasDeHoy`). Sin cambio, o si hoy ya no alcanza,
+ * devuelve las mismas.
+ */
+export function ajustarHoras(f: DiaYHoras, ahora: number): Horas & { ajustada: boolean } {
+  const hoy = horasDeHoy(f, ahora);
+  const { abre, cierra, sorteo } = hoy === null || hoy === "no-alcanza" ? f : hoy;
+  return { abre, cierra, sorteo, ajustada: hoy !== null && hoy !== "no-alcanza" };
 }
 
 /** El nombre corto de una zona para decirlo en pantalla: lo que va después de la barra, con espacios. */

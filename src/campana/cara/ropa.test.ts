@@ -163,7 +163,7 @@ describe("vestir a tu personaje en la espera de una campaña", () => {
     const [{ llave, p, cuenta }] = mandados() as [{ llave: string; p: string; cuenta: string }];
     expect([llave, cuenta]).toEqual([llaveDelCelular(SALA), SESION.cuenta]);
     expect(p).toMatch(/^2[0-9a-z]+$/);
-    expect(vi.mocked(fetch).mock.calls[0]?.[0]).toBe("https://s.tinkazo.app/v1/sala/AbCdEf12/personaje");
+    expect(vi.mocked(fetch).mock.calls.map((c) => c[0])).toEqual(expect.arrayContaining(["?con=mira", ""].map((x) => `https://s.tinkazo.app/v1/sala/AbCdEf12/personaje${x}`)));
     await vi.waitFor(() => expect(pedidos).toContain(`saluda:${p}`));
   });
 
