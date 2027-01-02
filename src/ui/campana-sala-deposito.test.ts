@@ -210,8 +210,8 @@ describe("la línea del premio en la vista previa", () => {
 
 /** El cobro de Tinkazo, de mentira: con él prendido, el premio que hay que cargar lleva la comisión encima. */
 const CONFIG: ConfigDeComision = {
-  pb: 200n,
-  minimo: 150n * CENTAVO,
+  precio: 240n * CENTAVO,
+  personas: 300,
   cuenta: cuentaDePrueba(2),
   costo: 50n * CENTAVO,
   cobros: cuentaDePrueba(1),

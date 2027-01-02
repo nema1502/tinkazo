@@ -39,7 +39,7 @@ function herramientas(base, x, check) {
     return JSON.stringify({
       v: 1, evento: x.evento(nombre), red: "mainnet", identidad: "persona", estado: "abierta",
       empresa: { nombre: `Casa ${nombre}`, logo: null, color: "verde" }, lugar: { es: "Feria del libro", en: "Book fair" }, zona: "America/La_Paz",
-      premios: ["500000000", "500000000"], abre_ms: abre, cierra_ms: abre + 3_600_000, sorteo_ms: abre + 7_200_000, recibir_hasta_ms: abre + 30 * DIA,
+      aforo: 250, premios: ["500000000", "500000000"], abre_ms: abre, cierra_ms: abre + 3_600_000, sorteo_ms: abre + 7_200_000, recibir_hasta_ms: abre + 30 * DIA,
       entrada: "google", pasos: [], bases: { es: "Participar es gratis.", en: "Taking part is free." }, anotadas: 0, contrato: null, promo: null, comprobante: null,
       organizadora: quien.cuenta,
     });

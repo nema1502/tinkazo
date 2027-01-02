@@ -1,12 +1,12 @@
 import { cobroEnElBuild } from "./alta-textos-con-cobro";
-import { portadaConLosDosCostos, premioDelEntorno, textoDeLaPortadaConRetiro } from "./costo-del-retiro-portada";
+import { portadaConSusCostos, premioDelEntorno, textoDeLaPortadaConRetiro } from "./costo-del-retiro-portada";
 import { comisionDelBuild } from "./stellar/comision-config";
 import { costoDelRetiro } from "./stellar/retiro-config";
 import { entornoDelBuild, ventaAbiertaATodos } from "./stellar/venta-piloto";
 
 /**
- * La comisión de las campañas dicha en la ruleta (`rulF3B`), en la descripción de Precios (`descPrecios`) y en la respuesta
- * de la portada del modo Oficial (`faq3a`), que solo se anuncia con la comisión configurada. Sin esa configuración, un
+ * Lo que paga una empresa, dicho en la ruleta (`rulF3B`), en la descripción de Precios (`descPrecios`) y en la respuesta
+ * de la portada del modo Oficial (`faq3a`), que solo se anuncia con el cobro configurado. Sin esa configuración, un
  * build anunciaría un cobro que no hace, así que:
  *
  * - el diccionario se cambia por las frases de acá (`textosSinComision`), y
@@ -30,7 +30,7 @@ export interface TextosSinComision {
 
 /**
  * Lo que dicen la ruleta, la descripción de Precios y la respuesta de la portada del modo Oficial sin la comisión: la
- * misma frase de siempre, sin el anuncio de lo que paga una campaña con premios en dólares digitales. La descripción de
+ * misma frase de siempre, sin el anuncio de lo que paga una empresa. La descripción de
  * Precios mide de 140 a 160 caracteres (lo que pide el SEO), también con el gratis por mes (`cambiosDelGratisMes`).
  */
 export const TEXTOS_SIN_COMISION: TextosSinComision = {
@@ -62,17 +62,17 @@ export function textosSinComision(env: Entorno = entornoDelBuild()): TextosSinCo
 
 /** Lo que la ruleta dice hoy con la comisión: la frase de siempre y el anuncio del cobro. Es `rulF3B` del modo Oficial. */
 const RULETA_CON_LA_COMISION =
-  `${TEXTOS_SIN_COMISION.es.rulF3B} Si organizás una campaña con premios en dólares digitales, pagás una comisión, como dice la página Precios.`;
+  `${TEXTOS_SIN_COMISION.es.rulF3B} Si tu gente se anota sola, con un QR y tu marca, pagás un precio fijo, como dice la página Precios.`;
 
 /** Lo que la descripción de Precios dice hoy con la comisión, también en la vista previa al compartir. */
 const DESCPRECIOS_CON_LA_COMISION =
-  "Participar y comprobar es gratis, siempre. Quien organiza tiene sus primeros 3 sorteos oficiales gratis, y paga una comisión por premios en dólares digitales.";
+  "Participar y comprobar es gratis, siempre. Quien organiza tiene sus primeros 3 sorteos oficiales gratis, y una empresa paga un precio fijo por sorteo.";
 
 /**
- * Lo que la portada dice hoy en la respuesta de cuánto cuesta, con los valores de producción (retirar 0,50 y la comisión
- * del 2 % con mínimo de 1,50). Es la que está escrita en index.html, y la fija una prueba contra el HTML.
+ * Lo que la portada dice hoy en la respuesta de cuánto cuesta, con los valores de producción (retirar, el sorteo de una empresa y mandar un
+ * premio). Es la que está escrita en index.html, y la fija una prueba contra el HTML.
  */
-export const PORTADA_CON_LA_COMISION: string = textoDeLaPortadaConRetiro(5_000_000n, { pb: 200n, minimo: 15_000_000n }).es;
+export const PORTADA_CON_LA_COMISION: string = textoDeLaPortadaConRetiro(5_000_000n, 69_900_000n, false, 19_900_000n).es;
 
 /**
  * Las frases con la comisión que el HTML de origen trae en cada página (el párrafo o la meta, la vista previa y los datos
@@ -108,8 +108,8 @@ export const PAGINAS_CON_LA_COMISION: readonly string[] = ["index.html", "precio
  */
 export function sinLaComisionEnLaPagina(env: Entorno, pagina: string, html: string): { html: string; avisos: string[] } {
   if (!PAGINAS_CON_LA_COMISION.includes(pagina)) return { html, avisos: [] };
-  // Con la comisión, la respuesta de la portada queda como está escrita, salvo que mandar un premio tenga su propio costo.
-  if (comisionDelBuild(env) !== null) return { html: pagina === "index.html" ? portadaConLosDosCostos(env, html, PORTADA_CON_LA_COMISION) : html, avisos: [] };
+  // Con el cobro, la respuesta de la portada dice los números de este armado.
+  if (comisionDelBuild(env) !== null) return { html: pagina === "index.html" ? portadaConSusCostos(env, html, PORTADA_CON_LA_COMISION) : html, avisos: [] };
   const frases = frasesDeLaPagina(env, pagina);
   const conLaCompra = cobroEnElBuild(env) && ventaAbiertaATodos(env);
   const avisos: string[] = [];

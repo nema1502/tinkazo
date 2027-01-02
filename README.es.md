@@ -88,7 +88,7 @@ También hay un [servidor para asistentes](packages/mcp/README.es.md) que habla 
 
 Participar, comprobar un sorteo y recibir un premio son gratis, siempre. Pasar dólares digitales de una cuenta de Tinkazo a otra cuenta tiene un costo fijo chico, que se ve antes de confirmar.
 
-Quien organiza tiene 5 eventos gratis cada mes, mientras haya lugar. Si una empresa regala premios en dólares digitales, paga el costo del servicio. Se suma al premio y nunca sale de él. Mirá los [precios de hoy](https://tinkazo.app/precios.html?lang=es).
+Quien organiza tiene 5 eventos gratis cada mes, mientras haya lugar. Si una empresa organiza un sorteo con su marca, paga un precio fijo, y mandar cada premio en dólares cuesta aparte. El premio llega entero. Mirá los [precios de hoy](https://tinkazo.app/precios.html?lang=es).
 
 ## Seguridad
 

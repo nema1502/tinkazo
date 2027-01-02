@@ -15,11 +15,12 @@ import { TEXTOS_MODO_OFICIAL } from "./i18n-modo-oficial";
 /** Una cuenta de verdad de testnet (pública): la que recibe el costo del retiro en estas pruebas. */
 const CUENTA = "GDALL7OBL7A44KEXQJPQPKUFMS4A56UXWLTHNB3VIARSEJ65ILAZCFIT";
 const RETIRO = { VITE_RETIRO_COSTO: "0.50", VITE_RETIRO_CUENTA: CUENTA };
-/** El costo del retiro y la comisión como están en producción: retirar 0,50 y el 2 % con mínimo de 1,50. */
+/** Los costos como están en producción: retirar, mandar un premio y el sorteo de una empresa. */
 const CON_COMISION = {
   ...RETIRO,
-  VITE_COMISION_PB: "200",
-  VITE_COMISION_MINIMO: "1.50",
+  VITE_PREMIO_COSTO: "1.99",
+  VITE_EVENTO_EMPRESA_PRECIO: "6.99",
+  VITE_EVENTO_EMPRESA_PERSONAS: "250",
   VITE_COMISION_CUENTA: cuentaDePrueba(2),
 };
 const GRATIS_MES = { VITE_GRATIS_MES: "1", VITE_GRATIS_MES_SORTEOS: "5" };
@@ -38,8 +39,8 @@ const descripcionDelLd = (html: string): string => html.match(/"@id":"https:\/\/
 
 /** La descripción de Precios de producción, con la comisión: la que está escrita en el HTML. */
 const DESCPRECIOS_CON_COMISION = {
-  es: "Participar y comprobar es gratis, siempre. Quien organiza tiene sus primeros 3 sorteos oficiales gratis, y paga una comisión por premios en dólares digitales.",
-  en: "Taking part and checking a draw are always free. Organizers run their first 3 Live draws for free and pay a fee on campaigns with prizes in digital dollars.",
+  es: "Participar y comprobar es gratis, siempre. Quien organiza tiene sus primeros 3 sorteos oficiales gratis, y una empresa paga un precio fijo por sorteo.",
+  en: "Taking part and checking a draw are always free. Organizers run their first 3 Live draws for free, and a company pays one fixed price per draw.",
 };
 
 afterEach(() => {
@@ -84,10 +85,10 @@ describe("los textos sin la comisión", () => {
 
   it("lo único que se saca de la ruleta es la frase del cobro", () => {
     expect(TEXTOS_MODO_OFICIAL.es.rulF3B).toBe(
-      `${TEXTOS_SIN_COMISION.es.rulF3B} Si organizás una campaña con premios en dólares digitales, pagás una comisión, como dice la página Precios.`,
+      `${TEXTOS_SIN_COMISION.es.rulF3B} Si tu gente se anota sola, con un QR y tu marca, pagás un precio fijo, como dice la página Precios.`,
     );
     expect(TEXTOS_MODO_OFICIAL.en.rulF3B).toBe(
-      `${TEXTOS_SIN_COMISION.en.rulF3B} If you run a campaign with prizes in digital dollars, you pay a fee, as the Pricing page says.`,
+      `${TEXTOS_SIN_COMISION.en.rulF3B} If people sign up on their own, with a QR code and your brand, you pay one fixed price, as the Pricing page says.`,
     );
   });
 
@@ -95,13 +96,13 @@ describe("los textos sin la comisión", () => {
     expect(TEXTOS_MODO_OFICIAL.es.faq3a).toBe(
       (TEXTOS_SIN_COMISION.es.faq3a as string).replace(
         "siempre. En el modo Oficial",
-        "siempre. Si organizás una campaña con premios en dólares digitales, pagás una comisión. Los precios están en la página Precios. En el modo Oficial",
+        "siempre. Si tu gente se anota sola, con un QR y tu marca, pagás un precio fijo. Los precios están en la página Precios. En el modo Oficial",
       ),
     );
     expect(TEXTOS_MODO_OFICIAL.en.faq3a).toBe(
       (TEXTOS_SIN_COMISION.en.faq3a as string).replace(
         "always free. In Live mode",
-        "always free. If you run a campaign with prizes in digital dollars, you pay a fee. The prices are on the Pricing page. In Live mode",
+        "always free. If people sign up on their own, with a QR code and your brand, you pay one fixed price. The prices are on the Pricing page. In Live mode",
       ),
     );
   });
@@ -109,7 +110,7 @@ describe("los textos sin la comisión", () => {
   it("no anuncian ninguna comisión de las campañas, y en inglés van en ASCII y sin punto y coma", () => {
     for (const l of ["es", "en"] as const) {
       for (const [clave, texto] of Object.entries(TEXTOS_SIN_COMISION[l])) {
-        expect(texto, `${l} ${clave}`).not.toMatch(/pagás una comisión|paga una comisión|you pay a fee|pay a fee/);
+        expect(texto, `${l} ${clave}`).not.toMatch(/precio fijo|fixed price/);
         expect(texto, `${l} ${clave}`).not.toMatch(/[;«»·]/);
       }
     }
@@ -161,16 +162,16 @@ describe("cuándo van encima del diccionario", () => {
       expect(t[l].rulF3B, l).toBe(TEXTOS_SIN_COMISION[l].rulF3B);
       expect(t[l].descPrecios, l).toBe(TEXTOS_SIN_COMISION[l].descPrecios);
       expect(t[l].faq3a, l).toBe(TEXTOS_SIN_COMISION[l].faq3a);
-      expect(t[l].rulF3B, l).not.toMatch(/comisi[oó]n|\bfee\b/);
-      expect(t[l].descPrecios, l).not.toMatch(/comisi[oó]n|\bfee\b/);
-      expect(t[l].faq3a, l).not.toMatch(/pagás una comisión|you pay a fee/);
+      expect(t[l].rulF3B, l).not.toMatch(/precio fijo|fixed price/);
+      expect(t[l].descPrecios, l).not.toMatch(/precio fijo|fixed price/);
+      expect(t[l].faq3a, l).not.toMatch(/precio fijo|fixed price/);
     }
   });
 
   it("sin comisión y con el costo del retiro, la portada dice el retiro y no anuncia la comisión", async () => {
     const t = await diccionario(RETIRO);
     expect({ es: t.es.faq3a, en: t.en.faq3a }).toEqual(textoDeLaPortadaConRetiro(5_000_000n));
-    for (const l of ["es", "en"] as const) expect(t[l].faq3a, l).not.toMatch(/comisi[oó]n|\bfee\b|2\s?%/);
+    for (const l of ["es", "en"] as const) expect(t[l].faq3a, l).not.toMatch(/precio fijo|fixed price|US\$/);
     expect(t.es.rulF3B).toBe(TEXTOS_SIN_COMISION.es.rulF3B);
   });
 
@@ -180,7 +181,7 @@ describe("cuándo van encima del diccionario", () => {
     expect(t.en.rulF3B).toBe(TEXTOS_MODO_OFICIAL.en.rulF3B);
     expect(t.es.descPrecios).toBe(DESCPRECIOS_CON_COMISION.es);
     expect(t.en.descPrecios).toBe(DESCPRECIOS_CON_COMISION.en);
-    expect({ es: t.es.faq3a, en: t.en.faq3a }).toEqual(textoDeLaPortadaConRetiro(5_000_000n, { pb: 200n, minimo: 15_000_000n }));
+    expect({ es: t.es.faq3a, en: t.en.faq3a }).toEqual(textoDeLaPortadaConRetiro(5_000_000n, 69_900_000n, false, 19_900_000n));
   });
 
   it("con la comisión, el diccionario y el HTML de Precios y de la ruleta dicen lo mismo", async () => {
@@ -213,8 +214,8 @@ describe("cuándo van encima del diccionario", () => {
 
   it("el gratis por mes con la comisión configurada sigue diciendo la comisión, y cabe en 160 caracteres", async () => {
     const t = await diccionario({ ...CON_COMISION, ...GRATIS_MES });
-    expect(t.es.descPrecios).toBe("Participar y comprobar es gratis, siempre. Quien organiza puede hacerlo gratis hasta 5 veces por mes, y las campañas con premios pagan una comisión.");
-    expect(t.en.descPrecios).toBe("Taking part and checking a draw are always free. Organizers can run them for free up to 5 times a month, and campaigns with prizes pay a fee.");
+    expect(t.es.descPrecios).toBe("Participar y comprobar es gratis, siempre. Quien organiza puede hacerlo gratis hasta 5 veces por mes, y una empresa paga un precio fijo por sorteo.");
+    expect(t.en.descPrecios).toBe("Taking part and checking a draw are always free. Organizers can run them for free up to 5 times a month, and a company pays one fixed price per draw.");
     for (const l of ["es", "en"] as const) expect(largo(t[l].descPrecios), l).toBeLessThanOrEqual(160);
     // El HTML de producción con el gratis por mes dice lo mismo que el diccionario.
     const precios = conGratisMesEnLaPagina(HOY["precios.html"], 5);
@@ -257,7 +258,7 @@ describe("el HTML de la ruleta y de Precios sin la comisión", () => {
   it("sin comisión, cada frase con la comisión pasa a la del diccionario, en todas sus copias, y no avisa nada", () => {
     const ruleta = sinLaComisionEnLaPagina({}, "ruleta-de-nombres.html", HOY["ruleta-de-nombres.html"]);
     expect(ruleta.avisos).toEqual([]);
-    expect(ruleta.html).not.toContain("pagás una comisión, como dice la página Precios");
+    expect(ruleta.html).not.toContain("pagás un precio fijo, como dice la página Precios");
     // El párrafo y la respuesta de los datos para buscadores.
     expect(ruleta.html.split(TEXTOS_SIN_COMISION.es.rulF3B).length - 1).toBe(HOY["ruleta-de-nombres.html"].split(TEXTOS_MODO_OFICIAL.es.rulF3B as string).length - 1);
     expect(ruleta.html).toContain(`data-i="rulF3B">${TEXTOS_SIN_COMISION.es.rulF3B}</p>`);
@@ -265,7 +266,7 @@ describe("el HTML de la ruleta y de Precios sin la comisión", () => {
 
     const precios = sinLaComisionEnLaPagina({}, "precios.html", HOY["precios.html"]);
     expect(precios.avisos).toEqual([]);
-    expect(precios.html).not.toMatch(/paga una comisión por premios|pay a fee on campaigns/);
+    expect(precios.html).not.toMatch(/una empresa paga un precio fijo|one fixed price/);
     expect(meta(precios.html, "description")).toBe(TEXTOS_SIN_COMISION.es.descPrecios);
     expect(descripcionDelLd(precios.html)).toBe(TEXTOS_SIN_COMISION.es.descPrecios);
     expect(meta(precios.html, "og:description")).toBe(TEXTOS_SIN_COMISION.es.descPrecios);
@@ -321,7 +322,7 @@ describe("el HTML de la ruleta y de Precios sin la comisión", () => {
   });
 
   it("no escribe los valores de las variables", () => {
-    const r = sinLaComisionEnLaPagina({ VITE_COMISION_MINIMO: "1.50", VITE_COMISION_PB: "777" }, "precios.html", "<p>otra cosa</p>");
+    const r = sinLaComisionEnLaPagina({ VITE_EVENTO_EMPRESA_PRECIO: "1.50", VITE_EVENTO_EMPRESA_PERSONAS: "777" }, "precios.html", "<p>otra cosa</p>");
     expect(r.avisos.join(" ")).not.toMatch(/1\.50|777/);
   });
 
@@ -353,7 +354,7 @@ describe("la portada sin la comisión", () => {
   it("sin comisión y con el costo del retiro, sale con la respuesta del retiro sin la comisión y el freno del retiro no se queja", () => {
     const html = construida(PRODUCCION_SIN_COMISION);
     expect(faq(html)).toBe(textoDeLaPortadaConRetiro(5_000_000n).es);
-    expect(faq(html)).not.toMatch(/2\s?%|1,50|premios en dólares digitales/);
+    expect(faq(html)).not.toMatch(/US\$|empresa/);
     expect(problemasDeLaPortadaConRetiro(PRODUCCION_SIN_COMISION, { "index.html": html })).toEqual([]);
     // Lo demás de la página queda igual.
     expect(html.split(faq(html)).join(PORTADA_CON_LA_COMISION)).toBe(HOY["index.html"]);
@@ -362,7 +363,7 @@ describe("la portada sin la comisión", () => {
   it("sin comisión y sin el costo del retiro, sale con la respuesta del modo Oficial sin el anuncio, como el diccionario", () => {
     const html = construida({ VERCEL_ENV: "production" });
     expect(faq(html)).toBe(TEXTOS_SIN_COMISION.es.faq3a);
-    expect(faq(html)).not.toMatch(/Retirar|2\s?%|1,50/);
+    expect(faq(html)).not.toMatch(/Retirar|US\$/);
     expect(problemasDeLaPortadaConRetiro({ VERCEL_ENV: "production" }, { "index.html": html })).toEqual([]);
   });
 

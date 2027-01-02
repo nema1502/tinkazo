@@ -187,11 +187,11 @@ describe("usar la campaña en esta compu con la inscripción devuelta", () => {
   });
 });
 
-describe("con el cobro del evento apagado, una campaña de personas sin tamaño no le pregunta nada al portero (las de cuentas con firma automática sí lo consultan, y la consulta falla abierta)", () => {
+describe("una campaña de personas de antes, sin tamaño, no le pregunta nada al portero (las de cuentas con firma automática sí lo consultan, y la consulta falla abierta)", () => {
   beforeEach(async () => {
     await armar();
-    // Una campaña de personas sin tamaño: como se activa hoy, sin inscripción que devolver.
-    await activarLaCampana({});
+    // Una campaña de personas sin tamaño, pagada con el precio de antes.
+    await activarLaCampana({ aforo: undefined });
     m.portero.devueltos.add(EVENTO);
   });
 

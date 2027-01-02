@@ -23,6 +23,14 @@ describe("el costo de un premio de campaña mientras dura un cambio", () => {
     expect(costoParaElEnvio(LOS_DOS, { saldo: 40n * D + NUEVO, llega: 40n * D })).toBe(NUEVO);
   });
 
+  it("una campaña armada antes del precio fijo paga el costo que vio quien la organizó, aunque le sobre saldo", () => {
+    const quedan = { total: 120n * D, cuantos: 3 };
+    for (const saldo of [120n * D + 3n * ANTES, 5_000n * D]) expect(costoParaElEnvio(LOS_DOS, { saldo, llega: 40n * D, quedan: { ...quedan, deAntes: true } }), String(saldo)).toBe(ANTES);
+    expect(costoParaElEnvio(LOS_DOS, { saldo: 5_000n * D, llega: 40n * D, quedan })).toBe(NUEVO);
+    // Terminado el cambio hay uno solo.
+    expect(costoParaElEnvio([NUEVO], { saldo: 5_000n * D, llega: 40n * D, quedan: { ...quedan, deAntes: true } })).toBe(NUEVO);
+  });
+
   it("con uno que ya salió y todavía se cuenta como pendiente, los que siguen van con el menor y alcanza para todos", () => {
     // Tres premios cargados con el costo de antes. El primero ya se pagó, pero la sala todavía lo da en camino.
     const quedan = { total: 120n * D, cuantos: 3 };

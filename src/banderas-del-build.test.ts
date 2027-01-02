@@ -48,13 +48,13 @@ describe("banderas.json en el armado del sitio", () => {
 
   it("un monto, una cuenta o una llave nunca se escriben: va solo definida", () => {
     const emitidos = armar({
-      VITE_COMISION_PB: "200",
+      VITE_EVENTO_EMPRESA_PRECIO: "6.99",
       VITE_COMISION_CUENTA: "GCUENTADEPRUEBA1234567890ABCDEFGHIJKLMNOPQRSTUVWXYZ",
       VITE_POLLAR_PUBLISHABLE_KEY: "pub_llavedeprueba",
       VITE_RETIRO_COSTO: "",
     });
     const datos = JSON.parse(emitidos[0]?.source ?? "") as Record<string, string>;
-    expect(datos.VITE_COMISION_PB).toBe("definida");
+    expect(datos.VITE_EVENTO_EMPRESA_PRECIO).toBe("definida");
     expect(datos.VITE_COMISION_CUENTA).toBe("definida");
     expect(datos.VITE_POLLAR_PUBLISHABLE_KEY).toBe("definida");
     expect(datos.VITE_RETIRO_COSTO).toBe("");

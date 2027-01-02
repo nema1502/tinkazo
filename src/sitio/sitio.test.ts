@@ -27,7 +27,7 @@ import { TEXTOS_SITIO_PT } from "./textos-pt";
 const ARCHIVOS = ["index.html", ...Object.keys(PAGINAS).filter((p) => p !== "escucha.html")];
 const APAGADO: Entorno = { VITE_SITIO_NUEVO: "1" };
 const PRENDIDO: Entorno = {
-  ...APAGADO, VITE_COMISION_PB: "250", VITE_COMISION_MINIMO: "2", VITE_COMISION_CUENTA: cuentaDePrueba(2), VITE_RETIRO_COSTO: "0.50", VITE_RETIRO_CUENTA: cuentaDePrueba(1),
+  ...APAGADO, VITE_EVENTO_EMPRESA_PRECIO: "8.25", VITE_EVENTO_EMPRESA_PERSONAS: "180", VITE_COMISION_CUENTA: cuentaDePrueba(2), VITE_RETIRO_COSTO: "0.50", VITE_RETIRO_CUENTA: cuentaDePrueba(1),
 };
 const es: Record<string, unknown> = { ...T.es, ...TEXTOS_COSTOS.es, ...TEXTOS_SITIO.es }, en: Record<string, unknown> = { ...T.en, ...TEXTOS_COSTOS.en, ...TEXTOS_SITIO.en };
 const deHoy = (archivo: string): string => readFileSync(resolve(archivo === "404.html" ? "public/404.html" : archivo), "utf8");
@@ -380,9 +380,9 @@ describe("lo que no se pierde", () => {
   it("los precios van escritos con sus números, y lo que no se cobra no viaja", () => {
     const con = leer(nueva("precios.html", PRENDIDO)), sin = leer(nueva("precios.html"));
     expect(con.querySelectorAll(".s-podio")).toHaveLength(3);
-    expect(con.querySelector("main")?.textContent).toMatch(/2,5\s%[\s\S]*0,50 dólares digitales/);
+    expect(con.querySelector("main")?.textContent).toMatch(/US\$ 8,25[\s\S]*0,50 dólares digitales/);
     expect(sin.querySelectorAll(".s-podio")).toHaveLength(2);
-    expect(sin.querySelector("[data-comision], [data-retiro], [data-evento], template")).toBeNull();
+    expect(sin.querySelector("[data-comision], [data-retiro], template")).toBeNull();
   });
 });
 

@@ -1,23 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { HORA_DE_LA_PRUEBA, montarMundoDeActivar, type MundoDeActivar } from "./activar-mundo";
+import { HORA_SIN_EL_PRECIO_DE_ANTES as HORA, montarMundoDeActivar, type MundoDeActivar } from "./activar-mundo";
 
 vi.mock("cloudflare:workers", async () => await import("./cloudflare-falso"));
 
 /**
  * Si el pago del evento entra y la activación falla, la campaña se puede activar después con el mismo pago: la sala suma lo que
  * ya llegó con la nota del evento en los últimos 30 días, y la firma de un mismo texto es siempre la misma. No hay devolución
- * automática y nunca se cobra de nuevo. Una fila por cada falla que puede pasar después de pagar. Los precios de estas pruebas
- * (7 y 12) son números de ejemplo de la configuración, no un precio.
+ * automática y nunca se cobra de nuevo. Una fila por cada falla que puede pasar después de pagar. El precio de estas pruebas
+ * (7) es un número de ejemplo de la configuración, no un precio.
  */
 const EVENTO = "casa-andina-k7p2";
 const CLIENTE = "cliente-de-prueba.apps.example.org";
-const PRIMER_COBRO = {
-  DIFERIDA: "1",
-  GOOGLE_CLIENT_ID: CLIENTE,
-  EVENTO_AL_PAGAR: "1",
-  EVENTO_PRECIO_CHICO: "7",
-  EVENTO_PRECIO_GRANDE: "12",
-};
+const COBRO = { DIFERIDA: "1", GOOGLE_CLIENT_ID: CLIENTE, EVENTO_EMPRESA_PRECIO: "7", EVENTO_EMPRESA_PERSONAS: "250" };
 const EN_MANO = { identidad: "persona", premio_en_mano: { es: "Auriculares", en: "Headphones" }, premios: ["0", "0"], aforo: 150 };
 const DIA_MS = 86_400_000;
 
@@ -25,8 +19,8 @@ let m: MundoDeActivar;
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
-  vi.setSystemTime(HORA_DE_LA_PRUEBA);
-  m = await montarMundoDeActivar(PRIMER_COBRO);
+  vi.setSystemTime(HORA);
+  m = await montarMundoDeActivar(COBRO, { hora: HORA });
   m.horizon.pagos = [m.pagoCompleto(EVENTO, { monto: "6.5000000" })];
 });
 
@@ -93,7 +87,7 @@ describe("cada falla después de pagar, y el mismo pago activa en el intento sig
     expect(await r.json()).toEqual({ error: "cupo-portero" });
     expect(Number(r.headers.get("Retry-After"))).toBeGreaterThan(0);
     m.portero.modo = "ok";
-    vi.setSystemTime(HORA_DE_LA_PRUEBA + 20 * 60_000);
+    vi.setSystemTime(HORA + 20 * 60_000);
     await activaConElMismoPago();
   });
 
@@ -128,15 +122,8 @@ describe("el mismo pago vale para ese evento", () => {
   });
 
   it("a los 6 días sigue valiendo", async () => {
-    const lejos = { cierra_ms: HORA_DE_LA_PRUEBA + 6 * DIA_MS + 12 * 3_600_000, sorteo_ms: HORA_DE_LA_PRUEBA + 6 * DIA_MS + 13 * 3_600_000 };
-    vi.setSystemTime(HORA_DE_LA_PRUEBA + 6 * DIA_MS);
+    const lejos = { cierra_ms: HORA + 6 * DIA_MS + 12 * 3_600_000, sorteo_ms: HORA + 6 * DIA_MS + 13 * 3_600_000 };
+    vi.setSystemTime(HORA + 6 * DIA_MS);
     expect((await activar(lejos)).estado).toBe(200);
-  });
-
-  it("agrandar el tamaño después de pagar pide solo la diferencia, y con ella activa", async () => {
-    const grande = await activar({ aforo: 300 });
-    expect(grande).toMatchObject({ estado: 402, cuerpo: { error: "no-pagada", falta: "50000000" } });
-    m.horizon.pagos = [m.pagoCompleto(EVENTO, { monto: "5.0000000", cuandoS: Math.floor(HORA_DE_LA_PRUEBA / 1000) - 60 }), ...m.horizon.pagos];
-    expect((await activar({ aforo: 300 })).estado).toBe(200);
   });
 });

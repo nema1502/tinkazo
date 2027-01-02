@@ -184,19 +184,16 @@ export const FRASES_DEL_COSTO: Readonly<Record<string, string>> = {
   "Para más, usá un cupón.": "Para fazer mais, use um cupom.",
   "Para más, pagás cada sorteo que organizás.": "Para fazer mais, você paga cada sorteio que organizar.",
   "Participar y comprobar es gratis, siempre.": "Participar e conferir é grátis, sempre.",
-  "Si organizás una campaña con premios en dólares digitales, pagás una comisión.":
-    "Se você organizar uma campanha com prêmios em dólares digitais, paga uma comissão.",
+  "Si tu gente se anota sola, con un QR y tu marca, pagás un precio fijo.": "Se as pessoas se inscrevem sozinhas, com um QR e a sua marca, você paga um preço fixo.",
   "Los precios están en la página Precios.": "Os preços estão na página Preços.",
   "En el modo Oficial, Tinkazo cubre la comisión de la red mientras te queden usos en Oficial.":
     "No modo Oficial, o Tinkazo cobre a comissão da rede enquanto você tiver usos no Oficial.",
   "En ese modo, quien entra con su propia billetera la paga de su cuenta.": "Nesse modo, quem entra com a própria carteira paga essa comissão com o saldo da própria conta.",
-  "Si tu empresa sortea premios en dólares digitales, paga 2 % de los premios, con un mínimo de 1,50 dólares digitales, y 50 centavos por cada premio que se manda desde Tinkazo a quien gana.":
-    "Se a sua empresa sorteia prêmios em dólares digitais, paga 2% dos prêmios, com um mínimo de 1,50 dólares digitais, e 50 centavos por prêmio enviado pelo Tinkazo a quem ganha.",
+  // Los montos vienen con su moneda y el número pasa tal cual (`textosPt`).
+  "Si tu gente se anota sola, con un QR y tu marca, pagás US$ {n}, siempre lo mismo.": "Se as pessoas se inscrevem sozinhas, com um QR e a sua marca, você paga US$ {n}, sempre o mesmo valor.",
+  "Mandar cada premio en dólares cuesta US$ {n} más.": "Enviar cada prêmio em dólares custa US$ {n} a mais.",
   "Participar, comprobar y recibir un premio son gratis siempre.": "Participar, conferir e receber um prêmio são grátis, sempre.",
   "Retirar cuesta 50 centavos.": "Sacar custa 50 centavos.",
-  // Con un costo propio para mandar un premio, los dos vienen con su moneda y el número pasa tal cual (`textosPt`).
-  "Si tu empresa sortea premios en dólares digitales, paga 2 % de los premios, con un mínimo de 1,50 dólares digitales, y US$ {n} por cada premio que se manda desde Tinkazo a quien gana.":
-    "Se a sua empresa sorteia prêmios em dólares digitais, paga 2% dos prêmios, com um mínimo de 1,50 dólares digitais, e US$ {n} por prêmio enviado pelo Tinkazo a quem ganha.",
   "Retirar cuesta US$ {n}.": "Sacar custa US$ {n}.",
 };
 

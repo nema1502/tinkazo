@@ -432,8 +432,10 @@ describe("el control del costo del retiro, armado como lo arma el build", () => 
       "VITE_VOTO_POR_CONTENIDO",
       "VITE_PATROCINIO_URL_MAINNET",
       "VERCEL_ENV",
-      "VITE_COMISION_PB",
-      "VITE_COMISION_MINIMO",
+      "VITE_PREMIO_COSTO",
+      "VITE_RETIRO_COSTO_ANTES",
+      "VITE_EVENTO_EMPRESA_PRECIO",
+      "VITE_EVENTO_EMPRESA_PERSONAS",
       "VITE_COMISION_CUENTA",
       "VITE_ALTA",
       "VITE_ALTA_PAGO",
@@ -448,8 +450,8 @@ describe("el control del costo del retiro, armado como lo arma el build", () => 
     VITE_VOTO_POR_CONTENIDO: "1",
     VITE_PATROCINIO_URL_MAINNET: PORTERO,
   };
-  /** La comisión de las campañas como está en producción (el 2 %, con mínimo de 1,50), a otra cuenta que la de cobros. */
-  const CON_COMISION = { VITE_COMISION_PB: "200", VITE_COMISION_MINIMO: "1.50", VITE_COMISION_CUENTA: OTRA };
+  /** Lo que paga una empresa como está en producción, a otra cuenta que la de cobros, y lo que cuesta mandar un premio. */
+  const CON_COMISION = { VITE_EVENTO_EMPRESA_PRECIO: "6.99", VITE_EVENTO_EMPRESA_PERSONAS: "250", VITE_COMISION_CUENTA: OTRA, VITE_PREMIO_COSTO: "1.99", VITE_RETIRO_COSTO_ANTES: "0.50" };
 
   /** La portada como está escrita hoy: su respuesta de cuánto cuesta dice la comisión y el costo del retiro. */
   const PORTADA = readFileSync(new URL("../../index.html", import.meta.url), "utf8");

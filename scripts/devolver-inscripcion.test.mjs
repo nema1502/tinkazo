@@ -14,12 +14,13 @@ const aTextoJson = (x) => JSON.stringify(x, (_k, v) => (typeof v === "bigint" ? 
 
 const modulos = { comision, red };
 const RECIBE = cuentaDePrueba(2);
+const COBROS = cuentaDePrueba(1);
 const ORGANIZADORA = cuentaDePrueba(5);
 const OTRA = cuentaDePrueba(6);
 const EVENTO = "mi-campana-ab12-2026-12-05-1800";
 const NOTA = comision.notaDeLaComision(EVENTO);
 const AHORA = Date.parse("2026-12-01T12:00:00Z");
-const O = { archivo: "x.json", mirar: false, json: false, ref: "devolucion-0001", lista: "sellada", varios: true, cuenta: RECIBE, base: "https://pm.tinkazo.app" };
+const O = { archivo: "x.json", mirar: false, json: false, ref: "devolucion-0001", lista: "sellada", varios: true, cuenta: RECIBE, cobros: COBROS, base: "https://pm.tinkazo.app" };
 
 const pago = (monto, de = ORGANIZADORA, ficha = "10", cuando = "2026-11-30T15:00:00Z") => ({
   type: "payment",
@@ -44,13 +45,19 @@ const devolucion = (monto, a = ORGANIZADORA, ficha = "20", nota = NOTA, cuando =
   transaction: { successful: true, memo_type: "id", memo: nota },
 });
 
-function mundo(registros, portero = { estado: 200, cuerpo: { ok: true, repetido: false, dados: 3, usados: 0, quitados: 3 } }, { redCaida = false } = {}) {
+/** El costo que sale en la misma transacción que un pago, de quien pagó a la cuenta de cobros. */
+const costoDe = (p, monto = "0.5000000") => ({ ...p, to: COBROS, amount: monto });
+
+function mundo(registros, portero = { estado: 200, cuerpo: { ok: true, repetido: false, dados: 3, usados: 0, quitados: 3 } }, { redCaida = false, costos = [], sinTransacciones = false } = {}) {
   const llamadas = [];
   const fetch = vi.fn(async (url) => {
     const u = String(url);
     if (redCaida) return new Response("{}", { status: 503 });
     if (u.includes(`/accounts/${RECIBE}/payments`)) return new Response(JSON.stringify({ _embedded: { records: registros } }));
-    return new Response("{}", { status: 404 });
+    // Una transacción leída por su hash trae todos sus pagos: el que llegó y su costo.
+    const hash = /\/transactions\/([0-9a-f]{64})\/payments/.exec(u)?.[1];
+    if (hash && !sinTransacciones) return new Response(JSON.stringify({ _embedded: { records: [...registros, ...costos].filter((r) => r.transaction_hash === hash) } }));
+    return new Response("{}", { status: sinTransacciones ? 503 : 404 });
   });
   const pedirPortero = vi.fn(async (ruta, cuerpo) => {
     llamadas.push({ ruta, cuerpo });
@@ -111,20 +118,76 @@ describe("el informe", () => {
     }
   });
 
+  describe("un pago de 6,99 son 6,49 a la cuenta que cobra y 0,50 de costo, en la misma transacción", () => {
+    const partido = (ficha = "10") => pago("6.4900000", ORGANIZADORA, ficha);
+    const UNO = { estado: 200, cuerpo: { ok: true, repetido: false, dados: 1, usados: 0, quitados: 1 } };
+    const SIN_SELLAR = { ...O, lista: "sin-sellar", varios: false };
+
+    it("sin sellar se devuelven los 6,99", async () => {
+      const i = await correr(mundo([partido()], UNO, { costos: [costoDe(partido())] }), SIN_SELLAR);
+      expect(i).toMatchObject({ salida: SALIDA.listo, suma: 69_900_000n, devolver: 69_900_000n, falta: 69_900_000n, deMas: 0n });
+      expect(textoDelInforme(i)).toContain("6,99 de " + ORGANIZADORA);
+      expect(textoDelInforme(i)).toContain("6,49 a la cuenta que cobra y 0,50 de costo, devolver 6,99");
+      expect(textoDelInforme(i)).toContain("Falta devolver: 6,99");
+      // A la cuenta que cobra le llegaron 6,49: los 0,50 se le pasan antes, y sin la nota.
+      expect(textoDelInforme(i)).toContain("pasá 0,50 de la cuenta de cobros a la cuenta que cobra, sin la nota de este evento");
+    });
+
+    it("devolver los 6,99 no es de más, devolver 6,49 deja 0,50 por devolver, y devolver 7,99 sí es de más", async () => {
+      for (const [monto, falta, deMas] of [["6.9900000", 0n, 0n], ["6.4900000", 5_000_000n, 0n], ["7.9900000", 0n, 10_000_000n]]) {
+        const i = await correr(mundo([devolucion(monto), partido()], UNO, { costos: [costoDe(partido())] }), SIN_SELLAR);
+        expect(i, monto).toMatchObject({ devolver: 69_900_000n, falta, deMas });
+        expect(textoDelInforme(i).includes("se devolvió de más"), monto).toBe(deMas > 0n);
+      }
+    });
+
+    it("con --mirar también se ven los 6,99", async () => {
+      const i = await correr(mundo([partido()], UNO, { costos: [costoDe(partido())] }), { ...O, mirar: true, ref: null, lista: null, varios: false });
+      expect(textoDelInforme(i)).toContain("Pagado: 6,99");
+    });
+
+    it("lo que no es ese costo no se suma: otra nota, otra cuenta que lo manda, otra que lo recibe u otra moneda", async () => {
+      const c = costoDe(partido());
+      for (const ajeno of [{ ...c, transaction: { ...c.transaction, memo: "123" } }, { ...c, from: OTRA }, { ...c, to: OTRA }, { ...c, asset_issuer: OTRA }]) {
+        expect((await correr(mundo([partido()], UNO, { costos: [ajeno] }), SIN_SELLAR)).devolver).toBe(64_900_000n);
+      }
+    });
+
+    it("dos pagos en la misma transacción llevan un solo costo", async () => {
+      const i = await correr(mundo([partido(), partido()], UNO, { costos: [costoDe(partido())] }), SIN_SELLAR);
+      expect(i.suma).toBe(134_800_000n);
+    });
+
+    it("si esa transacción no se puede leer, no dice ningún monto ni toca el portero", async () => {
+      const m = mundo([partido()], UNO, { sinTransacciones: true });
+      const i = await correr(m, SIN_SELLAR);
+      expect(i).toMatchObject({ salida: SALIDA.noSePudo, devolver: null, falta: null });
+      expect(m.pedirPortero).not.toHaveBeenCalled();
+    });
+
+    it("sin la cuenta de cobros no corre: devolvería de menos", () => {
+      const con = (env, ...mas) => leerOpciones(["c.json", "--mirar", "--cuenta", RECIBE, ...mas], env);
+      expect(con({}).error).toMatch(/--cobros/);
+      expect(con({}, "--cobros", RECIBE).error).toMatch(/la misma/);
+      expect(con({}, "--cobros", COBROS)).toMatchObject({ cobros: COBROS });
+      expect(con({ VITE_RETIRO_CUENTA: COBROS })).toMatchObject({ cobros: COBROS });
+    });
+  });
+
   it("si se pidió como de varios y el portero dice que dio uno solo, con la lista sellada no se devuelve nada", async () => {
     const i = await correr(mundo([pago("4.9900000")], { estado: 200, cuerpo: { ok: true, repetido: false, dados: 1, usados: 0, quitados: 1 } }));
     expect(i).toMatchObject({ salida: SALIDA.listo, devolver: 0n });
   });
 
   it("con --ref hay que decir siempre si la lista se selló, y --varios va solo con la sellada", () => {
-    const con = (...mas) => leerOpciones(["c.json", "--ref", "d-1", "--cuenta", RECIBE, ...mas]);
+    const con = (...mas) => leerOpciones(["c.json", "--ref", "d-1", "--cuenta", RECIBE, "--cobros", COBROS, ...mas]);
     expect(con("--lista", "sin-sellar")).toMatchObject({ lista: "sin-sellar", varios: false });
     expect(con("--lista", "sellada")).toMatchObject({ lista: "sellada", varios: false });
     expect(con("--lista", "sellada", "--varios")).toMatchObject({ lista: "sellada", varios: true });
     expect(con().error).toMatch(/--lista/);
     expect(con("--lista", "no").error).toMatch(/--lista/);
     expect(con("--lista", "sin-sellar", "--varios").error).toMatch(/--varios/);
-    expect(leerOpciones(["c.json", "--mirar", "--cuenta", RECIBE])).toMatchObject({ mirar: true, lista: null });
+    expect(leerOpciones(["c.json", "--mirar", "--cuenta", RECIBE, "--cobros", COBROS])).toMatchObject({ mirar: true, lista: null });
   });
 
   it("dos pagos del mismo evento (el tamaño chico y la diferencia al agrandar): la parte sale de cada uno, a quien lo mandó", async () => {
@@ -388,12 +451,13 @@ describe("el informe", () => {
 });
 
 describe("las opciones y el archivo", () => {
-  it("va --mirar o --ref, uno solo, y la cuenta sale del entorno", () => {
-    expect(leerOpciones(["c.json", "--mirar"], { VITE_COMISION_CUENTA: RECIBE })).toMatchObject({ mirar: true, cuenta: RECIBE });
-    expect(leerOpciones(["c.json"], { VITE_COMISION_CUENTA: RECIBE }).error).toBeDefined();
-    expect(leerOpciones(["c.json", "--mirar", "--ref", "r-1"], { VITE_COMISION_CUENTA: RECIBE }).error).toBeDefined();
+  it("va --mirar o --ref, uno solo, y las cuentas salen del entorno", () => {
+    const ENV = { VITE_COMISION_CUENTA: RECIBE, VITE_RETIRO_CUENTA: COBROS };
+    expect(leerOpciones(["c.json", "--mirar"], ENV)).toMatchObject({ mirar: true, cuenta: RECIBE, cobros: COBROS });
+    expect(leerOpciones(["c.json"], ENV).error).toBeDefined();
+    expect(leerOpciones(["c.json", "--mirar", "--ref", "r-1"], ENV).error).toBeDefined();
     expect(leerOpciones(["c.json", "--ref", "r-1"], {}).error).toBeDefined();
-    expect(leerOpciones(["c.json", "--ref", "con espacio"], { VITE_COMISION_CUENTA: RECIBE }).error).toBeDefined();
+    expect(leerOpciones(["c.json", "--ref", "con espacio"], ENV).error).toBeDefined();
   });
 
   it("lee el firmado y el suelto, y pide evento y organizadora", () => {

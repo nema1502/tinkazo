@@ -2,7 +2,7 @@ import { onLangChange } from "./idioma";
 import type { pintarLaPlata } from "./plata-de-la-pagina";
 
 /**
- * Lo que cuesta retirar, mandar un premio, una campaña de empresa y la inscripción en tu evento, en las páginas de lectura: si la
+ * Lo que cuesta retirar, mandar un premio, y un sorteo de empresa, en las páginas de lectura: si la
  * página lo dice, y qué se ve mientras baja. Va aparte y chico a propósito: lo importa `pagina.ts`, que importan casi todas las
  * páginas, incluida la del celular de quien se anota (`participar.ts`), que no puede cargar nada de lo que se cobra
  * (`campana/evento-paridad.test.ts`). Lo que pone los números (`plata-de-la-pagina.ts`) se baja con `import()` solo donde hace falta,
@@ -10,11 +10,11 @@ import type { pintarLaPlata } from "./plata-de-la-pagina";
  */
 
 /** Los textos con números de los bloques ya abiertos, y los que cambian de clave cuando algo se cobra. */
-const TEXTOS = "[data-retiro] [data-i],[data-comision] [data-i],[data-evento] [data-i],[data-i-con-comision],[data-i-con-evento]";
+const TEXTOS = "[data-retiro] [data-i],[data-comision] [data-i],[data-i-con-comision]";
 
 /** ¿La página trae alguno de esos bloques, en su molde o ya abierto? Si no, no se baja nada. */
 export const cargaLaPlata = (doc: Pick<Document, "querySelector">): boolean =>
-  doc.querySelector(`[data-con-retiro],[data-con-comision],[data-con-evento],${TEXTOS}`) !== null;
+  doc.querySelector(`[data-con-retiro],[data-con-comision],${TEXTOS}`) !== null;
 
 /**
  * Pone los números cuando el módulo llega y después de cada cambio de idioma. La página armada ya trae sus textos con los números

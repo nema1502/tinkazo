@@ -181,10 +181,10 @@ describe("crear una sala con premio en mano", () => {
   });
 });
 
-describe("la activación sola firma una campaña de personas con dólares y no una de premio en mano", () => {
+describe("la activación sola firma una campaña de personas con dólares y una de premio en mano", () => {
   const hoy = (m: Awaited<ReturnType<typeof montarMundoDeActivar>>, cambios: Record<string, unknown>) => JSON.stringify(m.campana(cambios));
 
-  it("el lector acepta la de dólares y rechaza el premio en mano, sin importar nada más", async () => {
+  it("sin un precio configurado, el lector acepta la de dólares y no el premio en mano", async () => {
     const m = await montarMundoDeActivar({ DIFERIDA: "1", GOOGLE_CLIENT_ID: CLIENTE });
     expect(leerParaActivar(hoy(m, {}), HORA_DE_LA_PRUEBA)).toMatchObject({ ok: true });
     expect(leerParaActivar(hoy(m, { identidad: "persona" }), HORA_DE_LA_PRUEBA)).toMatchObject({ ok: true, identidad: "persona" });
@@ -194,19 +194,19 @@ describe("la activación sola firma una campaña de personas con dólares y no u
     expect(leerParaActivar(hoy(m, { premio_en_mano: null }), HORA_DE_LA_PRUEBA)).toEqual({ ok: false, error: "forma", campo: "premio_en_mano" });
   });
 
-  it("el pedido de activar con los interruptores prendidos no firma el premio en mano ni gasta el pago, y firma la de dólares", async () => {
+  it("el pedido de activar firma las dos con el mismo pago, y no una en mano sin identidad de persona", async () => {
     const m = await montarMundoDeActivar({ DIFERIDA: "1", GOOGLE_CLIENT_ID: CLIENTE });
     vi.setSystemTime(HORA_DE_LA_PRUEBA);
     m.horizon.pagos = [m.pagoCompleto("casa-andina-k7p2")];
-    for (const cambios of [MANO, { premio_en_mano: EN_MANO }]) {
-      const r = await m.activar({ texto: hoy(m, cambios), sesion: m.organizadora.token });
-      expect(r.status, JSON.stringify(cambios)).toBe(400);
-      expect(await r.json()).toEqual({ error: "forma", campo: "premio_en_mano" });
-    }
+    const sinIdentidad = await m.activar({ texto: hoy(m, { premio_en_mano: EN_MANO }), sesion: m.organizadora.token });
+    expect(sinIdentidad.status).toBe(400);
+    expect(await sinIdentidad.json()).toEqual({ error: "forma", campo: "premio_en_mano" });
     expect(m.horizon.cuentasMiradas).toEqual([]);
-    const deDolares = await m.activar({ texto: hoy(m, { identidad: "persona" }), sesion: m.organizadora.token });
-    expect(deDolares.status).toBe(200);
-    expect(JSON.parse(((await deDolares.json()) as { texto: string }).texto)).toMatchObject({ identidad: "persona" });
+    for (const cambios of [{ ...MANO, aforo: 150 }, { identidad: "persona", aforo: 150 }]) {
+      const r = await m.activar({ texto: hoy(m, cambios), sesion: m.organizadora.token });
+      expect(r.status, JSON.stringify(cambios)).toBe(200);
+      expect(JSON.parse(((await r.json()) as { texto: string }).texto)).toMatchObject({ identidad: "persona" });
+    }
   });
 });
 
