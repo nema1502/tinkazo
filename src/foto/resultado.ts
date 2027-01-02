@@ -28,6 +28,8 @@ export interface Fila {
   nombre: string;
   /** Formas más cortas del nombre, de la más larga a la más corta, para cuando no entra. Nunca un nombre cortado. */
   breves: string[];
+  /** Más cortas todavía, para un grupo: solo si sin ellas no se ven todos los que ganaron. */
+  deApuro?: string[];
   /** Su premio, debajo del nombre. */
   premio?: string;
   /** El dibujo que va adelante del renglón, si no es lo que levanta su persona: quien ganó dos premios levanta el mayor en los dos. */
@@ -495,7 +497,12 @@ function escenaEntera(medir: Medidor, f: Foto, m: Medidas, W: number, H: number,
   const cajas = cajasDe(cabeza), cerca = Math.min(...cajas.map((c) => Math.max(c.x - W / 2, W / 2 - c.x - c.w)));
   const entra = !cajas.length || (losQueSeVen(f, f.filas.length).length === 1 && cerca >= LIBRE_AL_MEDIO);
   const techo = entra ? a.techo : Math.max(a.techo, ...cajas.map((c) => c.y + c.h));
-  const { figuras, placa, arriba, vistas } = elMedio(medir, f, m, W, { ...a, techo });
+  let medioDeLaFoto = elMedio(medir, f, m, W, { ...a, techo });
+  if (medioDeLaFoto.vistas < f.filas.length && f.filas.some((x) => x.deApuro)) {
+    const otro = elMedio(medir, { ...f, filas: f.filas.map((x) => ({ ...x, breves: [...x.breves, ...(x.deApuro ?? [])] })) }, m, W, { ...a, techo });
+    if (otro.vistas > medioDeLaFoto.vistas) medioDeLaFoto = otro;
+  }
+  const { figuras, placa, arriba, vistas } = medioDeLaFoto;
   // Un renglón por persona vale si se ven todas: contar a las que faltan como sorteos diría que hubo más sorteos.
   if (f.porSorteo && vistas < f.filas.length) {
     const { porSorteo: filas, ...resto } = f;

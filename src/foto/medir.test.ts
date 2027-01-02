@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { medidorDePrueba } from "./letra-de-prueba";
 import { COLOR, contraste, encajar, enElHueco, letraSobre, NOMBRE, partir, PREMIO } from "./medir";
-import { nombreBreve, nombresBreves } from "./nombres";
+import { abreviados, masCortos, deLargoACorto, gruposDeApuro, nombreBreve, nombresBreves } from "./nombres";
 
 const medir = medidorDePrueba();
 const nombre = (texto: string, w = 936, h = 500): { tam: number; renglones: string[] } => encajar(medir, texto, w, h, { tope: 250, piso: 56, maximo: 6, alto: 0.96, letra: NOMBRE });
@@ -82,11 +82,107 @@ describe("el primer nombre y el primer apellido", () => {
     ["Nora de la Cruz Paz", "Nora de la Cruz"],
     ["Beto del Río", "Beto del Río"],
     ["  Ana   Paz  ", "Ana Paz"],
+    // El apellido compuesto no se come al primero: la foto de este decía Maximiliano de Córdova.
+    ["Maximiliano Fernández de Córdova Aramayo", "Maximiliano Fernández de Córdova"],
+    ["María de los Ángeles Guadalupe Fernández de Córdova y Aramayo", "María Fernández de Córdova"],
+    ["Rosa Quispe de Mamani", "Rosa Quispe"],
+    ["Nora Lucía Terrazas y Pinto", "Nora Terrazas"],
+    ["Ana Laura Quispe", "Ana Laura Quispe"],
+    ["Juan Laura Mamani", "Juan Laura Mamani"],
+    ["Nora Marcela Paz", "Nora Paz"],
+    ["María Rosario Choque", "María Rosario Choque"],
+    // No se sabe si la del medio es otro nombre o el apellido: va entero, y el apellido no se pierde.
+    ["José Martín Quispe", "José Martín Quispe"],
+    ["Ana Victoria Condori", "Ana Victoria Condori"],
+    // Tampoco con un apellido de varias palabras, un tratamiento, un emoji o algo entre paréntesis.
+    ["José Martín de la Vega", "José Martín de la Vega"],
+    ["Ana Victoria de la Cruz", "Ana Victoria de la Cruz"],
+    ["José Martín Quispe 🎉", "José Martín Quispe"],
+    ["Dr. José Martín Quispe", "José Martín Quispe"],
+    ["José Martín Quispe (Pepe)", "José Martín Quispe"],
+    ["José Martín de Quispe", "José Martín de Quispe"],
+    // Cuando se sabe cuál es el apellido, va corto.
+    ["Juan Carlos Flores Quispe", "Juan Flores"],
+    ["José Martín Quispe Mamani", "José Quispe"],
+    ["Dra. Nora Paz 🎉", "Nora Paz"],
+    // Con las tildes sueltas, como salen de algunos archivos, y con el emoji pegado a la palabra.
+    ["José Martín de la Vega".normalize("NFD"), "José Martín de la Vega"],
+    ["🎉José Martín Quispe", "José Martín Quispe"],
+    ["José🎉 Martín Quispe", "José Martín Quispe"],
+    ["José Martín🎉 Quispe", "José Martín Quispe"],
+    ['José "Pepe" Martín Quispe', "José Martín Quispe"],
+    ['José "El Toro" Martín Quispe', "José Martín Quispe"],
+    ['Juan "El Toro" Pérez Mamani', "Juan Pérez"],
+    // Con los apellidos adelante no se sabe cuál dejar sin perder el nombre: va entero.
+    ["Quispe Mamani Juan Carlos", "Quispe Mamani Juan Carlos"],
+    ["Quispe Mamani, Juan", "Quispe Mamani, Juan"],
+    ["Juan Carlos Quispe Julio", "Juan Quispe"],
+    // Un grupo o una empresa largos van enteros: lo que los distingue suele ir al final.
+    ["Asociación de Artesanas y Artesanos Virgen de Copacabana", "Asociación de Artesanas y Artesanos Virgen de Copacabana"],
+    ["Restaurante y Pensión Familiar Doña Zoila", "Restaurante y Pensión Familiar Doña Zoila"],
+    ["Familia Quispe Mamani", "Familia Quispe Mamani"],
   ])("%s da %s", (entero, breve) => {
     expect(nombreBreve(entero)).toBe(breve);
   });
 
   it("dos personas que quedarían escritas igual van completas", () => {
     expect(nombresBreves(["María José Flores", "María Elena Flores", "Juan Carlos Paz"])).toEqual(["María José Flores", "María Elena Flores", "Juan Paz"]);
+  });
+});
+
+describe("los nombres de la pantalla del stand que no entran ni en dos renglones", () => {
+  it("un apodo de varias palabras no reemplaza al apellido ni deja una comilla suelta", () => {
+    expect([200, 100, 50].map((lado) => abreviados(['Juan "El Toro" Pérez'], lado)[0])).toEqual(["Juan Pérez", "Juan P.", "Juan"]);
+  });
+  it("con los apellidos adelante va entero a cualquier tamaño: si no, quedaba sin su nombre. Y si no entra, conserva los dos", () => {
+    const van = ["Quispe Mamani Juan Carlos", "Condori Flores, María Elena", "Ana Paz"];
+    for (const lado of [220, 108, 56]) expect(abreviados(van, lado).slice(0, 2), String(lado)).toEqual(van.slice(0, 2));
+    expect(van.slice(0, 2).map(masCortos)).toEqual([["Quispe Juan"], ["Condori María"]]);
+    expect(masCortos("De la Cruz Quispe Juan Carlos")).toEqual(["De la Cruz Juan"]);
+  });
+  it("con las figuras más chicas nadie queda escrito solo como Dr., Tía o una inicial", () => {
+    expect(abreviados(["Dr. Pérez", "Lic. Condori", "Tía Rosa", "J. Quispe", "Ma. Fernanda Rojas", "Doña Zoila", "Ana Paz"], 56)).toEqual(["Dr. Pérez", "Lic. Condori", "Tía Rosa", "J. Quispe", "Ma. Fernanda Rojas", "Doña Zoila", "Ana"]);
+    expect(abreviados(["J. Quispe", "Dr. Pérez"], 108)).toEqual(["J. Quispe", "Dr. Pérez"]);
+  });
+  it("de apuro se acortan solo los grupos largos, y nunca dos igual", () => {
+    const van = gruposDeApuro(["Asociación de Artesanas Virgen de Copacabana", "Ana María Quispe Mamani", "Asociación de Artesanas Virgen de Urkupiña"]);
+    expect(van[1]).toEqual([]);
+    expect([van[0]?.length, van[2]?.length].every((n) => (n ?? 0) > 0)).toBe(true);
+    expect((van[0] ?? []).filter((x) => van[2]?.includes(x))).toEqual([]);
+  });
+  it("dos personas que chocan en la inicial no pasan por un grupo: de apuro no se les escribe el apellido de su madre como si fuera el suyo", () => {
+    const dos = ["Juan Carlos Fernández Mamani Quispe", "Juan Carlos Fernández Mamani Flores", "Juan Alberto Fernández de Mamani", "José Alejandro Montenegro Villarroel", "José Alejandra Montenegro Villavicencio"];
+    for (const a of dos) for (const b of dos) if (a !== b) expect(gruposDeApuro([a, b]), `${a} y ${b}`).toEqual([[], []]);
+  });
+  it("la última palabra nunca se va sola: es el apellido, o lo que separa a dos personas", () => {
+    expect(masCortos("Guadalupe Victoria Fernández")).toEqual(["Guadalupe V. Fernández", "Guadalupe Fernández", "Guadalupe F.", "G. Fernández"]);
+    expect(masCortos("José Martín de la Vega")).toEqual(["José M. de la Vega", "José de la Vega", "José V.", "J. de la Vega"]);
+    expect(masCortos("Alejandra Montenegro (2)")).toEqual(["Alejandra M. (2)", "Alejandra (2)", "A. (2)"]);
+    expect(masCortos("Ana Montenegro-Gutiérrez")).toEqual(["Ana Montenegro", "Ana M.", "A. Montenegro-Gutiérrez"]);
+  });
+  it("de alguien que ya va con la inicial de su apellido no quedan solo dos letras", () => {
+    expect(["GUADALUPE M.", "Guadalupe Victoria F."].map(masCortos)).toEqual([[], ["Guadalupe V. F.", "Guadalupe F."]]);
+  });
+  it("en árabe va el primero con el último, sin inventar iniciales", () => {
+    expect(masCortos("محمد حسن الشريف")).toEqual(["محمد الشريف"]);
+    // «عبد» solo no es el nombre de nadie: va con la que sigue, al principio y en el medio.
+    expect(masCortos("عبد الرحمن محمد الشريف")).toEqual(["عبد الرحمن الشريف"]);
+    expect(masCortos("محمد عبد الله الشريف")).toEqual(["محمد الشريف"]);
+    expect(masCortos("عبد الرحمن")).toEqual([]);
+  });
+  it("un grupo se corta del final, y si así se confunde con otro conserva su última palabra", () => {
+    expect(masCortos("Familia Quispe Mamani")).toEqual(["Familia Quispe", "Familia Q. Mamani", "Familia Mamani"]);
+    expect(masCortos("Familia Fernández de la Vega")[0]).toBe("Familia Fernández");
+    expect(["Fernández-Gutiérrez", "Familia Fernández-Gutiérrez", "-Ana", ""].map(masCortos)).toEqual([["Fernández"], ["Familia Fernández"], [], []]);
+    expect(masCortos("Los Kjarkas")).toEqual([]);
+    expect(masCortos("Ana")).toEqual([]);
+  });
+  it("una forma que también podría ser de otra persona de la lista no se usa", () => {
+    expect(deLargoACorto(["Guadalupe Victoria Fernández", "Guadalupe Flores", "Familia Quispe Mamani", "FAMILIA QUISPE Condori"])).toEqual([
+      ["Guadalupe Victoria Fernández", "Guadalupe V. Fernández", "Guadalupe Fernández", "G. Fernández"],
+      ["Guadalupe Flores", "G. Flores"],
+      ["Familia Quispe Mamani", "Familia Q. Mamani", "Familia Mamani"],
+      ["FAMILIA QUISPE Condori", "FAMILIA Q. Condori", "FAMILIA Condori"],
+    ]);
   });
 });

@@ -3,7 +3,7 @@ import { banderasDeVenta, entornoDelBuild, ventaAbiertaATodos } from "./stellar/
 import { FECHA_DE_LA_PREGUNTA } from "./confianza-activacion";
 import { FECHA_DEL_AVISO_DE_ERRORES } from "./errores/fecha";
 import { DIA_DEL_EVENTO_COMO_UNO } from "./evento-desde";
-import { DIA_DE_LOS_NOMBRES, DIA_DEL_VIDEO } from "./video-desde";
+import { DIA_DE_LOS_NOMBRES, DIA_DEL_STAND, DIA_DEL_VIDEO } from "./video-desde";
 import { fechaDeLosTerminos, MESES_EN, MESES_ES } from "./fecha-de-los-terminos";
 
 export { fechaDeLosTerminos };
@@ -144,15 +144,16 @@ export const DIA_DE_LOS_SHOWS = "2027-01-01";
 /**
  * Lo que dice la fecha de los términos (`tmMore4`), con las cosas que se fueron sumando y el día de cada una. Arriba va
  * la más nueva y las demás quedan como lo que se había sumado antes, hasta el modo Oficial del 11 de noviembre de 2026,
- * que es el piso de la frase. Son once: qué shows se vieron (`DIA_DE_LOS_SHOWS`), qué ve quien abre tarde el enlace en vivo (`DIA_DE_QUIEN_LLEGA_TARDE`), los nombres completos de los premios (`DIA_DE_LOS_NOMBRES`), guardar un evento al preparar su pago (`DIA_DEL_LUGAR`), Tu marca (`DIA_DE_TU_MARCA`), el video del sorteo (`DIA_DEL_VIDEO`), el evento entero que cuenta como uno (`DIA_DEL_EVENTO_COMO_UNO`), la pregunta de
+ * que es el piso de la frase. Son doce: lo que ven los celulares en un stand (`DIA_DEL_STAND`), qué shows se vieron (`DIA_DE_LOS_SHOWS`), qué ve quien abre tarde el enlace en vivo (`DIA_DE_QUIEN_LLEGA_TARDE`), los nombres completos de los premios (`DIA_DE_LOS_NOMBRES`), guardar un evento al preparar su pago (`DIA_DEL_LUGAR`), Tu marca (`DIA_DE_TU_MARCA`), el video del sorteo (`DIA_DEL_VIDEO`), el evento entero que cuenta como uno (`DIA_DEL_EVENTO_COMO_UNO`), la pregunta de
  * si confiaste en el resultado (`FECHA_DE_LA_PREGUNTA`) y el aviso de que algo falló (`FECHA_DEL_AVISO_DE_ERRORES`), las
- * nueve ya en el texto de hoy, el gratis por mes (`FECHA_DEL_GRATIS_MES`) y la compra (`FECHA_DEL_COBRO`).
+ * diez ya en el texto de hoy, el gratis por mes (`FECHA_DEL_GRATIS_MES`) y la compra (`FECHA_DEL_COBRO`).
  */
-export type Sumado = "shows" | "tarde" | "nombres" | "lugar" | "marca" | "video" | "evento" | "pregunta" | "errores" | "gratis" | "compra";
+export type Sumado = "stand" | "shows" | "tarde" | "nombres" | "lugar" | "marca" | "video" | "evento" | "pregunta" | "errores" | "gratis" | "compra";
 
 /** Qué se sumó, como lo dice la frase de la vigencia en cada idioma. */
 const SUMADO: Record<"es" | "en", Record<Sumado, string>> = {
   es: {
+    stand: "que en los stands cada celular vea quiénes salieron",
     shows: "que tu navegador recuerde qué shows viste",
     tarde: "que quien abre tarde el enlace en vivo vea quién ganó en los dos últimos sorteos",
     nombres: "que tu navegador recuerde los nombres completos de los premios",
@@ -166,6 +167,7 @@ const SUMADO: Record<"es" | "en", Record<Sumado, string>> = {
     compra: "la compra de sorteos oficiales",
   },
   en: {
+    stand: "letting each phone at a booth see who was picked",
     shows: "having your browser remember which shows you watched",
     tarde: "letting anyone who opens the live link late see who won the last two draws",
     nombres: "having your browser remember the full names of the prizes",
@@ -181,7 +183,7 @@ const SUMADO: Record<"es" | "en", Record<Sumado, string>> = {
 };
 
 /** Si dos cosas se suman el mismo día, va arriba la primera de la lista. */
-const ORDEN_EN_UN_MISMO_DIA: readonly Sumado[] = ["shows", "tarde", "nombres", "lugar", "marca", "video", "evento", "gratis", "compra", "pregunta", "errores"];
+const ORDEN_EN_UN_MISMO_DIA: readonly Sumado[] = ["stand", "shows", "tarde", "nombres", "lugar", "marca", "video", "evento", "gratis", "compra", "pregunta", "errores"];
 
 /** El día del modo Oficial y cómo lo dice la frase, para que lo que se sumó después quede arriba. */
 const OFICIAL = {
@@ -286,7 +288,7 @@ export function textosConCobro(
       { sumado: "evento", fecha: fechaDelEvento },
       ...(fechaDelLugar ? [{ sumado: "lugar" as const, fecha: fechaDelLugar }] : []),
       ...(fechaDeTuMarca ? [{ sumado: "marca" as const, fecha: fechaDeTuMarca }] : []),
-      ...(fechaDelVideo ? [{ sumado: "shows" as const, fecha: DIA_DE_LOS_SHOWS }, { sumado: "tarde" as const, fecha: DIA_DE_QUIEN_LLEGA_TARDE }, { sumado: "nombres" as const, fecha: DIA_DE_LOS_NOMBRES }, { sumado: "video" as const, fecha: fechaDelVideo }] : []),
+      ...(fechaDelVideo ? [{ sumado: "stand" as const, fecha: DIA_DEL_STAND }, { sumado: "shows" as const, fecha: DIA_DE_LOS_SHOWS }, { sumado: "tarde" as const, fecha: DIA_DE_QUIEN_LLEGA_TARDE }, { sumado: "nombres" as const, fecha: DIA_DE_LOS_NOMBRES }, { sumado: "video" as const, fecha: fechaDelVideo }] : []),
       { sumado: "compra", fecha: fecha as string },
     ]) + COLA_DE_LA_VIGENCIA[idioma];
   return {

@@ -15,3 +15,10 @@ export const DIA_DEL_VIDEO = "2026-12-24";
 export const DIA_DE_LOS_NOMBRES = "2026-12-25";
 /** Ese día como lo dicen los términos. */
 export const LOS_NOMBRES_DESDE = /* @__PURE__ */ diaEnPalabras(DIA_DE_LOS_NOMBRES);
+
+/**
+ * Desde qué día, en un stand, los celulares de quienes se sumaron ven quiénes salieron (#593, `tmMoreSala`). Si la salida se corre se cambia
+ * acá, igual que el de arriba.
+ */
+export const DIA_DEL_STAND = "2027-01-01";
+export const EL_STAND_DESDE = /* @__PURE__ */ diaEnPalabras(DIA_DEL_STAND);

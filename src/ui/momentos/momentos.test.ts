@@ -1056,6 +1056,17 @@ describe("parte 7: nada de lo que había se pierde", () => {
     expect(celulares).toHaveBeenCalledTimes(1);
   });
 
+  it("Con QR ofrece tres formas como mucho, y cada una dice para qué es", async () => {
+    estado = { ...estado, nombres: 0, premios: 1 };
+    await preparar();
+    modulo = await import("./momentos");
+    modulo.montarMomentos({ leer: () => estado });
+    $("momento-qr").click();
+    const formas = [...document.querySelectorAll<HTMLElement>("#momento-qr-menu .momento-op")];
+    expect(formas.map((x) => x.id)).toEqual(["momento-qr-menu-stand", "momento-qr-menu-celulares", "momento-qr-menu-equipos"]);
+    expect(formas.map((x) => x.querySelector("small")?.textContent)).toEqual(["Juegos cortos en tu puesto", "Cada celular muestra quién salió", "Cada equipo se anota solo"]);
+  });
+
   it("Bases: Mandar y Copiar tocan los de siempre, y lo que dicen al usarlos queda en la ventana mientras la mesa está armada", async () => {
     await preparar();
     const toques: string[] = [];

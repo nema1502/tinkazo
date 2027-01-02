@@ -61,9 +61,9 @@ export function cerrarLumaOArchivo(): boolean {
   return true;
 }
 
-/** Con otra adelante, la de la página no pudo tomar el foco al abrirse. */
+/** Con otra adelante, la de la página no pudo tomar el foco al abrirse. Lo que todavía no se ve no lo puede tomar. */
 function darleElFoco(suya: HTMLElement): void {
-  if (!suya.contains(document.activeElement)) (suya.querySelector<HTMLElement>("[role][tabindex]") ?? suya.querySelector<HTMLElement>("button:enabled:not([hidden])"))?.focus();
+  if (!suya.contains(document.activeElement)) ([...suya.querySelectorAll<HTMLElement>("[role][tabindex]")].find((e) => !e.closest("[hidden]")) ?? suya.querySelector<HTMLElement>("button:enabled:not([hidden])"))?.focus();
 }
 
 /**

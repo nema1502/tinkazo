@@ -200,6 +200,22 @@ describe.each(LETRAS)("con %s", (_letra, medir) => {
   });
 });
 
+describe("con grupos de nombre largo", () => {
+  it.each(LETRAS)("se nombran los dos, en las dos fotos, con %s", (_, medir) => {
+    for (const ganadores of [
+      ["Asociación de Artesanas y Artesanos Virgen de Copacabana", "Cooperativa de Ahorro y Crédito Jesús Nazareno del Sur"],
+      ["Fraternidad Folklórica y Cultural Caporales San Simón", "Restaurante y Pensión Familiar Doña Zoila de la Plaza"],
+      ["Asociación de Artesanas y Artesanos Virgen de Copacabana", "Ana Quispe"],
+    ]) for (const premio of ["", "Una mochila", "Una canasta familiar con vino, quesos y un vale de la tienda"]) {
+      const f = medida(fotoDeSorteo("es", { enlace: "", total: 60, premio, fecha: 1_797_400_000, numero: "278", red: "mainnet", gente: ganadores, ganadores }));
+      for (const p of [planCuadrada(medir, f, true), planVertical(medir, f)]) {
+        expect(de(p, "mas"), `${ganadores} ${premio}`).toEqual([]);
+        for (const g of ganadores) expect(leidos(p)).toContain(g.split(" ")[0]);
+      }
+    }
+  });
+});
+
 describe("el nombre del evento en la foto de un sorteo (#854)", () => {
   const medir = medidorDePrueba(), casos = casosDeResultado("es", EXTRAS);
   const pie = (p: Plan): Pieza[] => p.piezas.filter((x) => x.tipo === "logo" || (x.tipo === "texto" && x.que === "fecha"));
