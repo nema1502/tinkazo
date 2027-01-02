@@ -172,10 +172,13 @@ describe("los textos", () => {
     }
   });
 
+  /** El texto sin sus enlaces: lo que va entre un menor y un mayor no se lee. */
+  const sinEtiquetas = (html: string): string => html.split("<").map((parte, i) => (i ? parte.slice(parte.indexOf(">") + 1) : parte)).join("");
+
   it("se escriben como el resto: sin signos que no van, sin palabras de azar y el inglés en ASCII", () => {
     for (const l of ["es", "en"] as const) {
       for (const k of CLAVES) {
-        const t = conLaComision(String(T[l][k]).replace(/<[^>]*>/g, ""), comisionTexto(l, CONFIGURADA)!);
+        const t = conLaComision(sinEtiquetas(String(T[l][k])), comisionTexto(l, CONFIGURADA)!);
         expect(t, `${l}.${k}`).not.toMatch(/[;«»"“”—–·¡!]/u);
         expect(t, `${l}.${k}`).not.toMatch(/\b(?:rifa|loter[ií]a|boleto|ticket|apuesta|raffle|lottery|bet|fees?)\b/iu);
         if (l === "en") expect(t.replaceAll(DURO, " "), k).toMatch(/^[\x20-\x7e]+$/);
