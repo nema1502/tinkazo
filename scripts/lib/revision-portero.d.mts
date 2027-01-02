@@ -6,6 +6,8 @@ export declare const TRAMOS_SIN_EXPLICAR: number[];
 export declare const RECORDATORIO_HORAS: number;
 export declare const SIN_LECTURA: string;
 export declare const HORA_MS: number;
+export declare const PARTE_DE_LAS_BOLSAS_DE_SELLOS: number;
+export declare const PARTE_DE_LAS_BOLSAS_ARREGLADAS: number;
 
 export interface Revision {
   /** Los problemas con palabras, sin cifras. */
@@ -30,7 +32,10 @@ export interface Decision {
 export declare function textoLimpio(x: unknown, max?: number): string;
 /** Las banderas prendidas del patrocinio, limpias, ordenadas y diez como mucho. Lo que no es una lista, una lista vacía. */
 export declare function prendidosLimpios(prendidos: unknown): string[];
-export declare function revisarPortero(estado: unknown): Revision;
+/** `avisadas`: las claves que ya se avisaron, para lo que sigue siendo un problema hasta bajar bastante. */
+export declare function revisarPortero(estado: unknown, avisadas?: readonly string[]): Revision;
+/** Lo ocupado y el tope de las dos bolsas del día de los sellos, en stroops. Una que no se entiende no está. */
+export declare function bolsasDeSellos(estado: unknown): Array<{ clave: string; gastado: number; ocupado: number; tope: number }>;
 export declare const sinRecordar: () => Recordado;
 export declare function leerRecordado(texto: string): Recordado;
 export declare const escribirRecordado: (recordado: Recordado) => string;

@@ -1,6 +1,6 @@
 import { gratisMesEnElBuild } from "../alta-textos-con-cobro";
 import { sinGrabar } from "../ensayo-modo";
-import { AVISO_CAMBIO_SOLO, type QueHace, proximoCambio, puedeSellar } from "../evento-cuenta";
+import { AVISO_CAMBIO_SOLO, type QueHace, cuandoPreguntar, proximoCambio, puedeSellar } from "../evento-cuenta";
 import { hablarDeEventos } from "../evento-textos";
 import { hastaDelGratisMes } from "../plazo-del-gratis-mes";
 import { getLang, onLangChange, t } from "../i18n";
@@ -18,7 +18,9 @@ import { sumarConCualquierCupo } from "../stellar/venta-piloto";
 import { practicarEnPrueba, puedeCambiarDeModo } from "./modo-ui";
 import { CUENTA_TAPADA, laCuentaEstaTapada } from "./cuenta-tapada";
 import { CAMBIO_MOSTRADO, ganadoresMostrados } from "./ganadores";
+import { seTocoSellar } from "./logo-a-tiempo";
 import { mostrarPieza } from "./pieza-fuera";
+import { hayToqueQueEspera } from "./toque-que-espera";
 import { currentSession } from "./wallet-ui";
 
 /**
@@ -387,17 +389,66 @@ export function iniciarCupo(): void {
     }, Math.min(cuando - Date.now() + 1000, MIRAR_EL_MES_MS));
   };
 
+  /** Desde el toque de Sellar hasta que se arma la lista siguiente. */
+  const enElMomento = (): boolean => seTocoSellar() || hayToqueQueEspera() || !!app.frozen;
+  /** Una respuesta que no dice nada de la cuenta: el servicio no contestó. */
+  const sinDatos = (e: EstadoDelPatrocinio): boolean => (e.rige === "cerrado" ? e.motivo === "sin-respuesta" : e.rige === "pollar" && !e.configurado);
   /**
-   * El servicio sin lugar no dice cuándo vuelve a tenerlo: mientras tanto se le pregunta cada tanto, con la página a la vista. Si no, la
-   * tecla sigue diciendo que no entra cuando ya entra.
+   * Lo que se pregunta sin que nadie toque nada. Si el servicio no contesta queda lo que ya estaba puesto, y en el momento del sorteo no se
+   * pregunta: lo que cambie en la página se vería justo ahí.
+   */
+  let deFondo = false;
+  /** Cuándo una de esas preguntas quedó para después: no hubo respuesta, o era el momento del sorteo. */
+  let postergadaEn = -Infinity;
+  const preguntarDeFondo = async (): Promise<void> => {
+    if (deFondo) return;
+    if (enElMomento()) {
+      postergadaEn = Date.now();
+      return preguntarPorElFinal(!app.frozen);
+    }
+    deFondo = true;
+    try {
+      await actualizar(true, true);
+    } finally {
+      deFondo = false;
+    }
+  };
+
+  /**
+   * El servicio dice al minuto cuándo termina el evento recién en su último rato: ahí se le pregunta otra vez, sin que se note. Si no
+   * contesta, se vuelve a probar a los dos minutos. Volver a pintar no lo corre ni lo saca, y si esa hora pasó con el aparato dormido,
+   * pregunta enseguida: por eso mira lo que dijo el servicio, y no si al evento todavía le queda tiempo.
+   */
+  let leidoEn = 0;
+  let relojDelFinal: ReturnType<typeof setTimeout> | undefined;
+  let armado: { cuando: number | null; vencio: boolean } = { cuando: null, vencio: false };
+  const preguntarPorElFinal = (hace: boolean): void => {
+    const hora = hace && ultimo && ultimo.rige !== "cerrado" ? cuandoPreguntar(ultimo.oficial?.evento?.abierto ?? null, leidoEn) : null;
+    const cuando = hora === null ? null : Math.max(hora, postergadaEn + MIRAR_EL_LUGAR_MS);
+    const vencio = cuando !== null && cuando <= Date.now();
+    if (cuando === armado.cuando && (!vencio || armado.vencio)) return;
+    clearTimeout(relojDelFinal);
+    const este = { cuando, vencio };
+    armado = este;
+    if (cuando === null) return;
+    relojDelFinal = setTimeout(() => {
+      este.vencio = true;
+      void preguntarDeFondo();
+    }, Math.max(0, cuando - Date.now()) + 1000);
+  };
+
+  /**
+   * El servicio sin lugar no dice cuándo vuelve a tenerlo, y el tope de quien solo tiene sorteos gratis se puede levantar antes de su hora:
+   * mientras tanto se le pregunta cada tanto, con la página a la vista. Si no, la tecla sigue diciendo que no entra cuando ya entra. Y al
+   * revés: si lo que puede sellar depende del lugar que dejen los demás, así se entera antes del toque de que se lo llevaron.
    */
   let relojDelLugar: ReturnType<typeof setInterval> | undefined;
   const preguntarPorElLugar = (falta: boolean): void => {
     if (falta === (relojDelLugar !== undefined)) return;
     clearInterval(relojDelLugar);
     relojDelLugar = falta ? setInterval(() => {
-      if (document.visibilityState === "hidden") return;
-      if (esDePollar()) void actualizar(true);
+      if (document.visibilityState === "hidden" || enElMomento()) return;
+      if (esDePollar()) void preguntarDeFondo();
       else if (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") hacerDeLaTecla("releer");
     }, MIRAR_EL_LUGAR_MS) : undefined;
   };
@@ -424,7 +475,9 @@ export function iniciarCupo(): void {
     haria = hoy?.que ?? null;
     if (hoy) hablarDeEventos(hoy.porEvento);
     volverAMirar(sellada ? null : proximoCambio(hoy));
-    preguntarPorElLugar(!sellada && hoy?.que === "sin-lugar");
+    // Con la sesión propia el servicio ya dijo la hora justa: solo hace falta con la cuenta de siempre.
+    preguntarPorElFinal(oficial && !sellada);
+    preguntarPorElLugar(!sellada && (hoy?.que === "sin-lugar" || hoy?.tope?.deRegalo === true || hoy?.caben !== undefined));
     // Con la cuenta de siempre y sin ninguno, la línea de siempre ya dice que se acabaron y qué hacer.
     const delEvento = sellada || caja || (pollar && hoy?.que === "no-alcanza" && hoy.quedan <= 0) ? null : lineaDeHoy(hoy, ganadores(), getLang());
     const pasaSinGastar = delEvento !== null && (hoy?.que === "entra" || hoy?.que === "cortesia");
@@ -536,7 +589,22 @@ export function iniciarCupo(): void {
     }
   };
 
-  const actualizar = async (forzar: boolean): Promise<void> => {
+  /**
+   * Lo que contestó el servicio de esta cuenta, y se vuelve a pintar. Lo que se preguntó de fondo no borra lo sabido si no hubo respuesta, y
+   * no cambia nada si mientras tanto se tocó Sellar.
+   */
+  const anotar = (estado: EstadoDelPatrocinio): void => {
+    const callada = deFondo && ultimo !== null;
+    if (callada && (enElMomento() || sinDatos(estado))) {
+      postergadaEn = Date.now();
+      return preguntarPorElFinal(cobroPorUso() && !app.frozen);
+    }
+    ultimo = estado;
+    leidoEn = Date.now();
+    pintar();
+  };
+
+  const actualizar = async (forzar: boolean, callada = false): Promise<void> => {
     const s = currentSession();
     if (!s || !esDePollar() || sinGrabar()) {
       ultimo = null;
@@ -544,12 +612,13 @@ export function iniciarCupo(): void {
       pintar();
       return;
     }
+    // Lo sabido era de otra cuenta.
+    if (de !== s.address) ultimo = null;
     de = s.address;
     const para = s.address;
-    const [estado] = await Promise.all([estadoDelPatrocinio(para, { forzar }), leerLoQueSeVende()]);
+    const [estado] = await Promise.all([estadoDelPatrocinio(para, { forzar, ...(callada ? { callada } : {}) }), leerLoQueSeVende()]);
     if (currentSession()?.address !== para) return;
-    ultimo = estado;
-    pintar();
+    anotar(estado);
   };
 
   document.addEventListener("tinkazo:sesion", () => void actualizar(true));
@@ -559,8 +628,7 @@ export function iniciarCupo(): void {
   document.addEventListener("tinkazo:patrocinio", (e) => {
     const d = (e as CustomEvent<{ cuenta: string; estado: EstadoDelPatrocinio }>).detail;
     if (d.cuenta !== de) return;
-    ultimo = d.estado;
-    pintar();
+    anotar(d.estado);
   });
   document.addEventListener(CUENTA_TAPADA, pintar);
   onLangChange(pintar);

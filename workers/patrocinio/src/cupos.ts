@@ -21,7 +21,7 @@
 import { StrKey } from "@stellar/stellar-sdk/base";
 import { AJUSTE_TOPE_EMPRESA, Apartado, CIERRE_CARO, DE_PAGO, type QuienPaga, type SoloDe, soloDe } from "./apartado";
 import { DIA_MS, RESERVA_SORTEO_MS, type ReglaDeApartar, inicioDelMesQueViene, mesUtc } from "./config";
-import { type Dueno, EVENTO_MS, type EventoParaElSitio, Eventos, type Plan, type ReglaDelEvento, TANDAS_SIN_LLAVE, cortesiaDe, planDe } from "./eventos";
+import { type Dueno, EVENTO_MS, type EventoParaElSitio, Eventos, type LoQueCabe, type Plan, type ReglaDelEvento, SELLOS_DE_REGALO, TANDAS_CON_LLAVE, TANDAS_DE_CORTESIA, TANDAS_SIN_LLAVE, cortesiaDe, planDe } from "./eventos";
 import { CuentaDelEvento, EventosV3, type MetodoDeEvento, type NoDelEvento, RESERVA_DE_EVENTO_MS, cuentaDeReserva, esMetodoDeEvento, sorteosPorPremios } from "./eventos-v3";
 import type { LlamadaV3 } from "./lista-blanca-v3";
 
@@ -216,6 +216,23 @@ export interface Limites {
   soloPagado?: boolean;
   faltanCreditos?: boolean;
 }
+/** Lo que mira el tope de 24 horas de una persona (`Cupos.topeDe`). */
+type LimDelDia = Pick<Limites, "evento" | "topeGeneral" | "reservaSorteo">;
+/**
+ * Lo que dice ese tope: su número, cuántos más deja y, lleno, cuándo vuelve. `regalo`: el de quien solo tiene sorteos de regalo, con
+ * cuántos de los suyos usó y si puede pasarlos. `crece`: después de sellar puede dejar más de los que dice. `prestado`: los que deja no
+ * están apartados, y se los puede llevar otro.
+ */
+interface TopeDelDia {
+  max: number;
+  quedan: number;
+  liberaEn: number | null;
+  crece?: boolean;
+  prestado?: boolean;
+  regalo?: { usados: number; entra: boolean };
+}
+/** Cuántos sellos tienen que quedar en la bolsa después de uno de cortesía que pasa los de regalo: otra persona abre su evento y sella otra vez. */
+const LUGAR_PARA_OTRO = 2;
 
 /** De qué bolsa de red del día sale un sello: la de la llave, la de las cuentas G o, con lo apartado, la de los eventos de empresa. */
 type Lado = "llave" | "cuentas" | "empresa";
@@ -776,16 +793,25 @@ export class Cupos {
     const tope = this.topeDelLado(donde, lim);
     const gasto = this.gastoDelDia(donde, ahora);
     if (!lim.evento || !this.eventos.listos()) return gasto >= tope;
-    const lado = this.hayTitular ? ` AND titular IS ${conLlave ? "NOT " : ""}NULL` : "";
-    const sellos = `FROM uso WHERE creado > ? AND metodo = 'seal' AND estado IN ${ESTADOS_QUE_GASTAN}${lado}`;
     // Lo de una empresa se calcula con el último sello y no con el promedio del día: la red pudo subir esta noche.
     const uno = deEmpresa
-      ? this.numero(`SELECT COALESCE((SELECT estimado ${sellos} ORDER BY creado DESC, rowid DESC LIMIT 1), 0) AS n`, ahora - DIA_MS)
-      : this.numero(`SELECT COALESCE(CAST(AVG(estimado) AS INTEGER), 0) AS n ${sellos}${conLlave ? "" : this.delLado("hash", false)}`, ahora - DIA_MS);
+      ? this.numero(`SELECT COALESCE((SELECT estimado ${this.sellosDelDia(conLlave)} ORDER BY creado DESC, rowid DESC LIMIT 1), 0) AS n`, ahora - DIA_MS)
+      : this.selloDelDia(conLlave, ahora);
     const suyo = this.eventos.costoApartado(conLlave, ahora, propios);
     const cuesta = deEmpresa ? Math.max(1, uno + Math.max(uno, lim.reservaSorteo)) : Math.min(Math.max(1, uno + lim.reservaSorteo), suyo ?? Infinity);
     const apartado = deEmpresa || propios.length ? 0 : this.eventos.apartado(conLlave, ahora);
     return gasto + apartado + cuesta > tope || (cuesta > (suyo ?? 0) && cuesta > this.sinTocarLosPrimeros(donde, quien, ahora, lim));
+  }
+
+  /** Los sellos del último día de ese lado, para leer lo que se reservó por ellos. */
+  private sellosDelDia(conLlave: boolean): string {
+    const lado = this.hayTitular ? ` AND titular IS ${conLlave ? "NOT " : ""}NULL` : "";
+    return `FROM uso WHERE creado > ? AND metodo = 'seal' AND estado IN ${ESTADOS_QUE_GASTAN}${lado}`;
+  }
+
+  /** El promedio de lo que se reservó por cada sello de ese lado en el último día, sin los de los eventos de empresa. */
+  private selloDelDia(conLlave: boolean, ahora: number): number {
+    return this.numero(`SELECT COALESCE(CAST(AVG(estimado) AS INTEGER), 0) AS n ${this.sellosDelDia(conLlave)}${conLlave ? "" : this.delLado("hash", false)}`, ahora - DIA_MS);
   }
 
   /** Lo que hoy le queda a una de las dos bolsas de red, sin lo que apartaron los eventos gratis que ya empezaron. */
@@ -968,8 +994,12 @@ export class Cupos {
     const tope = p.metodo === "seal" ? cupo.maxSellos : cupo.maxSorteos;
     const usados = p.metodo === "seal" ? cupo.sellos : cupo.sorteos;
     if (usados >= tope) return { ok: false, motivo: "cupo-cuenta", que: p.metodo === "seal" ? "sellos" : "sorteos", liberaEn: cupo.liberaEn, max: tope };
-    const delDia = p.metodo === "seal" ? this.topeDelDia(p, ahora, lim) : null;
-    if (delDia) return { ok: false, motivo: "cupo-cuenta", que: "sellos", ...delDia };
+    const dia = p.metodo === "seal" ? this.topeDe({ cuenta: p.cuenta, titular }, ahora, lim) : null;
+    if (dia && dia.liberaEn !== null) return { ok: false, motivo: "cupo-cuenta", que: "sellos", liberaEn: dia.liberaEn, max: dia.max };
+    // Si con este sello y los que siguen en su evento pasa de lo que tiene siempre, lo que sigue queda dado mientras el evento dure: el que
+    // llega a 8 ya lo recibe, y no el noveno. También en el que se abre con otro que ya lo tenía: ese termina antes.
+    const trae = evento?.plan.que !== "abre" ? 2 : titular !== null ? TANDAS_CON_LLAVE : TANDAS_SIN_LLAVE;
+    const pase = dia?.regalo?.entra === true && dia.regalo.usados + trae > SELLOS_DE_REGALO;
 
     // Lo de la persona sale de su bolsa de sellos; lo de las G, del tope general. Ninguno toca al otro.
     let guardada: string | null = null;
@@ -1058,7 +1088,7 @@ export class Cupos {
         const llave = titular !== null;
         // Quien pagó no aparta la tanda que sigue: su lugar sería el del primer cierre de otra empresa que también pagó.
         const aparta = plan.que === "abre" && paga !== "empresa" ? this.eventos.cuantasAparta(bolsa.libre, bolsa.falta, llave, deCampana) : 0;
-        this.eventos.anotar(plan, { hash: p.hash, dueno, llave, ganadores: p.ganadores, deCampana, ...(cierres === undefined ? {} : { cierres }), aparta, reserva: guarda, propios }, ahora);
+        this.eventos.anotar(plan, { hash: p.hash, dueno, llave, ganadores: p.ganadores, deCampana, ...(cierres === undefined ? {} : { cierres }), aparta, reserva: guarda, propios, pase }, ahora);
       }
     });
     const despues = this.consultar(clave, ahora, lim);
@@ -1088,6 +1118,92 @@ export class Cupos {
     const plan = this.planCon(p, ahora, lim);
     if (p.titular || !this.apartado || !lim.soloPagado || plan?.plan.que === "entra") return plan;
     return this.planCon(p, ahora, lim, "pagado");
+  }
+
+  /**
+   * El tope de sellos de una persona en 24 horas, cuántos más deja y, si está lleno, cuándo vuelve. null sin la regla del evento o con una
+   * cuenta verificada, que tiene los suyos.
+   *
+   * Son `porDia` para todos menos para quien solo tiene sorteos de regalo (`regalo`), que tiene siempre `SELLOS_DE_REGALO` y llega a los
+   * demás si entran: así en la bolsa del día queda lugar para todos. Los que fallaron o entraron tarde cuentan para `porDia`
+   * y no para los suyos. Entran si ya se los dieron en uno de sus eventos abiertos, o si lo ocupado (lo gastado, lo apartado y lo que ya se
+   * les dio a otros) y lo que a esta persona le falta para `porDia` caben en la parte de la bolsa que dice `parteDelRegalo` (`entra`: hay
+   * que anotarlo al sellar). La misma cuenta para avisar y para sellar: cada sello va al promedio del día, y no a lo que cuesta este.
+   *
+   * Mientras no se los dieron, `quedan` dice solo los que le faltan para los suyos: lo dicho antes de abrir puede crecer (`crece`), y no
+   * achicarse a mitad del evento. El sello que llega a los suyos le da los demás, si entran. Si ese día no entraban y recién después hay
+   * lugar, dice uno solo: los que siguen quedan dados con él, y hasta entonces se lo puede llevar otro (`prestado`).
+   *
+   * Sin ningún sorteo y con su evento abierto pasan también las tandas de cortesía, las que entren dejando lugar para que otra persona
+   * abra el suyo y selle otra vez. Y si ya no puede hacer nada sin sumar un sorteo, no se le habla de los de regalo.
+   */
+  private topeDe(p: { cuenta: string; titular: string | null }, ahora: number, lim: LimDelDia): TopeDelDia | null {
+    const { porDia = null, parteDelRegalo } = lim.evento ?? {};
+    if (porDia === null) return null;
+    const dueno = this.duenoDe(p.titular, p.cuenta);
+    const dia = this.eventos.delDia(dueno, ahora, porDia);
+    const entero: TopeDelDia = { max: porDia, quedan: Math.max(0, porDia - dia.usados), liberaEn: dia.liberaEn };
+    if (parteDelRegalo === undefined || !this.eventos.listos() || entero.quedan === 0 || !this.soloTieneRegalo(p, dueno.persona) || !this.leAlcanza({ ...p, ganadores: 1 }, ahora, lim)) return entero;
+    const llave = p.titular !== null;
+    const propios = this.eventos.abiertos(dueno, ahora);
+    const { usados, liberaEn } = this.eventos.delDia(dueno, ahora, SELLOS_DE_REGALO, true);
+    if (this.eventos.tienePase(propios, llave)) return { ...entero, regalo: { usados, entra: true } };
+    const donde = llave ? "llave" : "cuentas";
+    const mios = propios.map((ev) => ev.id);
+    // Quien pagó o recibió otra cosa tiene los 12 sin pase: lo que le falta no es un lugar dado.
+    const otros = this.eventos.conPase(llave, ahora).filter((o) => !o.eventos.some((id) => mios.includes(id)) && this.soloTieneRegalo({ cuenta: o.dueno.cuenta ?? "", titular: o.dueno.persona }, this.duenoDe(o.dueno.persona, o.dueno.cuenta ?? "").persona));
+    const dados = otros.reduce((n, o) => n + Math.max(0, porDia - this.eventos.delDia(o.dueno, ahora, porDia).usados), 0);
+    const cadaUno = Math.max(1, this.selloDelDia(llave, ahora) + lim.reservaSorteo);
+    const ocupado = this.gastoDelDia(donde, ahora) + this.eventos.apartado(llave, ahora, [...mios, ...otros.flatMap((o) => o.eventos)]) + dados * cadaUno;
+    const bolsa = this.topeDelLado(donde, lim);
+    const entra = ocupado + entero.quedan * cadaUno <= (bolsa * parteDelRegalo) / 100;
+    const regalo = { usados, entra };
+    if (usados < SELLOS_DE_REGALO) {
+      const quedan = Math.min(entero.quedan, SELLOS_DE_REGALO - usados);
+      return { max: SELLOS_DE_REGALO, quedan, liberaEn: null, crece: entra && quedan < entero.quedan, regalo };
+    }
+    if (entra) return { ...entero, quedan: 1, crece: entero.quedan > 1, prestado: true, regalo };
+    const conCortesia = SELLOS_DE_REGALO + TANDAS_DE_CORTESIA;
+    const deCortesia = llave && mios.length > 0 && !this.elegirPara("entra", p.cuenta, p.titular, 1, ahora) ? Math.min(entero.quedan, conCortesia - usados, Math.floor((bolsa - ocupado) / cadaUno) - LUGAR_PARA_OTRO) : 0;
+    return deCortesia > 0 ? { max: conCortesia, quedan: deCortesia, liberaEn: null, prestado: true, regalo } : { max: SELLOS_DE_REGALO, quedan: 0, liberaEn, regalo };
+  }
+
+  /**
+   * Cuántas personas con solo sorteos de regalo llegaron a `SELLOS_DE_REGALO`, tienen un evento abierto y hoy no pueden seguir, en cada
+   * bolsa. Para el estado de quien opera: con eso el vigilante avisa que hay que subir el tope. También si ya llenaron ese evento: con
+   * sorteos sin usar, su lista que sigue es la que no entra, y no hay cómo saber si la quieren. Los sellos se suman por persona, como en
+   * el tope, y cada persona se cuenta una vez. Sin cuentas. `limDe`: los límites de cada una.
+   */
+  esperanPorRegalo(ahora: number, limDe: (p: { cuenta: string; titular: string | null }) => LimDelDia): { esperanCuentas: number; esperanLlave: number } {
+    const n = { esperanCuentas: 0, esperanLlave: 0 };
+    const quien = this.hayTitular ? "titular" : "NULL";
+    const personas = new Map<string, { sellos: number; caminos: Array<{ cuenta: string; titular: string | null }> }>();
+    for (const f of this.filas(
+      `SELECT ${quien} AS titular, MIN(cuenta) AS cuenta, COUNT(*) AS sellos FROM uso WHERE creado > ? AND metodo = 'seal' AND estado IN ${ESTADOS_QUE_GASTAN} GROUP BY COALESCE(${quien}, cuenta) ORDER BY ${quien} IS NULL`,
+      ahora - DIA_MS,
+    )) {
+      const p = { cuenta: String(f.cuenta), titular: f.titular === null ? null : String(f.titular) };
+      const suya = this.duenoDe(p.titular, p.cuenta).persona ?? p.cuenta;
+      const de = personas.get(suya) ?? { sellos: 0, caminos: [] };
+      de.sellos += Number(f.sellos);
+      de.caminos.push(p);
+      personas.set(suya, de);
+    }
+    const espera = (p: { cuenta: string; titular: string | null }): boolean => {
+      const dia = this.topeDe(p, ahora, limDe(p));
+      return dia?.regalo !== undefined && dia.liberaEn !== null && this.eventos.abiertos(this.duenoDe(p.titular, p.cuenta), ahora).length > 0;
+    };
+    for (const { sellos, caminos } of personas.values()) {
+      const por = sellos < SELLOS_DE_REGALO ? undefined : caminos.find(espera);
+      if (por) n[por.titular === null ? "esperanCuentas" : "esperanLlave"]++;
+    }
+    return n;
+  }
+
+  /** Si tuvo sorteos y todos son de regalo (`gratis`), también los usados y los vencidos: quien pagó una vez queda afuera para siempre. */
+  private soloTieneRegalo(p: { cuenta: string; titular: string | null }, persona: string | null): boolean {
+    const [donde, enlaces] = persona !== null ? this.dondeDeLaBolsa(persona, p.titular === null ? p.cuenta : null) : (["cuenta = ?", [p.cuenta]] as const);
+    return this.filas(`SELECT MAX(origen <> 'gratis') AS otro FROM derechos WHERE ${donde}`, ...enlaces)[0]?.otro === 0;
   }
 
   /** De qué bolsas de red puede salir un sello por el proveedor, en el orden en que se prueban, según quién pagó. */
@@ -1136,11 +1252,9 @@ export class Cupos {
   }
 
   /** El tope de sellos de una persona cada 24 horas, si está lleno: cuándo vuelve y cuántos son. Solo con la regla del evento. */
-  topeDelDia(p: { cuenta: string; titular?: string | null }, ahora: number, lim: Pick<Limites, "evento">): { liberaEn: number; max: number } | null {
-    const max = lim.evento?.porDia ?? null;
-    if (max === null) return null;
-    const { liberaEn } = this.eventos.delDia(this.duenoDe(p.titular ?? null, p.cuenta), ahora, max);
-    return liberaEn === null ? null : { liberaEn, max };
+  topeDelDia(p: { cuenta: string; titular?: string | null }, ahora: number, lim: LimDelDia): { liberaEn: number; max: number } | null {
+    const dia = this.topeDe({ cuenta: p.cuenta, titular: p.titular ?? null }, ahora, lim);
+    return !dia || dia.liberaEn === null ? null : { liberaEn: dia.liberaEn, max: dia.max };
   }
 
   /** Si a este sello le alcanzan los sorteos ahora, con los eventos contados. Solo mira: lo que vale se vuelve a mirar al reservar. */
@@ -1159,13 +1273,12 @@ export class Cupos {
     const abiertos = this.eventos.abiertos(dueno, ahora);
     if (!prendida && !abiertos.length) return null;
     const mes = this.consultar(p.titular ?? p.cuenta, ahora, lim);
-    const max = lim.evento?.porDia ?? null;
-    const dia = max === null ? null : this.eventos.delDia(dueno, ahora, max);
-    const quedanHoy = dia && max !== null ? Math.max(0, max - dia.usados) : mes.quedan;
+    const dia = this.topeDe(p, ahora, lim);
+    const quedanHoy = dia ? dia.quedan : mes.quedan;
     // De los dos topes, el que deja menos. Sin ninguno para sellar, el que tarda más en volver.
     const manda = quedanHoy < mes.quedan ? "dia" : "mes";
     const vuelve = Math.max(mes.quedan <= 0 ? mes.liberaEn : 0, dia?.liberaEn ?? 0);
-    const tope = { quedan: Math.min(quedanHoy, mes.quedan), max: manda === "dia" && max !== null ? max : mes.maxSellos, faltaMs: vuelve > 0 ? Math.max(0, vuelve - ahora) : null };
+    const tope = { quedan: Math.min(quedanHoy, mes.quedan), max: manda === "dia" && dia ? dia.max : mes.maxSellos, faltaMs: vuelve > 0 ? Math.max(0, vuelve - ahora) : null, ...(dia?.regalo && (dia.liberaEn !== null || dia.prestado) && mes.quedan > 0 ? { deRegalo: true as const } : {}), ...(dia?.crece && manda === "dia" ? { crece: true as const } : {}) };
     // De dónde sale lo que gastaría cada sello, con el mismo orden que usa al reservar: la llave también puede estrenar lo de una campaña,
     // y con más de 50 premios puede ser el segundo que gasta.
     const apartado = llave ? null : this.apartado;
@@ -1174,23 +1287,40 @@ export class Cupos {
     const queTomaria = (que: Plan["que"], cuantos: number) => this.elegirPara(que, p.cuenta, p.titular, cuantos, ahora, que === "abre" ? solo : undefined) ?? [];
     const estrena = (que: Plan["que"], cuantos: number): boolean => this.algunoDeCampana(queTomaria(que, cuantos));
     const campana = { uno: estrena("abre", 1), dos: estrena("abre", 2), alAgrandar: abiertos.length > 0 && estrena("entra", 1) };
-    if (!apartado || !prendida) return this.eventos.paraElSitio(abiertos, { llave, prendida, campana, lugar: !prendida || !this.bolsaLlena(p, ahora, lim), tope }, ahora);
+    if (!apartado || !prendida) return this.eventos.paraElSitio(abiertos, { llave, prendida, campana, lugar: !prendida || !this.bolsaLlena(p, ahora, lim), caben: prendida ? this.cuantosCaben(llave ? "llave" : "cuentas", abiertos, ahora, lim) : undefined, tope }, ahora);
     const cierres = campana.uno ? Math.max(...this.deEmpresaEntre(queTomaria("abre", 1)).map((id) => apartado.cierresDe(id))) : undefined;
     const empresa = this.loDeLaEmpresa(p.cuenta, abiertos, ahora, lim);
     return this.eventos.paraElSitio(
       abiertos,
-      { llave, prendida, campana: { ...campana, ...(cierres === undefined ? {} : { cierres }) }, lugar: this.hayLugar(p.cuenta, abiertos, ahora, lim), tope, ...(empresa ? { empresa } : {}) },
+      { llave, prendida, campana: { ...campana, ...(cierres === undefined ? {} : { cierres }) }, ...this.lugarDe(p.cuenta, abiertos, ahora, lim), tope, ...(empresa ? { empresa } : {}) },
       ahora,
     );
   }
 
-  /** Si hoy entra otro sello de esta cuenta, con lo apartado para quien pagó: en alguna bolsa de donde saldría, y si no es gratis cuando ya no queda para lo gratis. */
-  private hayLugar(cuenta: string, abiertos: ReadonlyArray<{ id: number }>, ahora: number, lim: Limites): boolean {
+  /**
+   * Si hoy entra otro sello de esta cuenta, con lo apartado para quien pagó: en alguna bolsa de donde saldría, y si no es gratis cuando ya no
+   * queda para lo gratis. Y cuántos caben, salvo para quien pagó un evento de empresa, que tiene sus cierres guardados en dos bolsas.
+   */
+  private lugarDe(cuenta: string, abiertos: ReadonlyArray<{ id: number }>, ahora: number, lim: Limites): { lugar: boolean; caben?: LoQueCabe } {
     const plan = this.planDelSello({ cuenta, ganadores: 1 }, ahora, lim);
-    if (!plan && lim.soloPagado && this.planDelSello({ cuenta, ganadores: 1 }, ahora, { ...lim, soloPagado: false })) return false;
+    if (!plan && lim.soloPagado && this.planDelSello({ cuenta, ganadores: 1 }, ahora, { ...lim, soloPagado: false })) return { lugar: false };
     const paga = this.quienPaga(cuenta, plan, ahora, lim);
     const quien = { paga, primeros: this.primerosDeOtros(cuenta, plan, paga, ahora, lim) };
-    return this.bolsasDe(paga).some((donde) => !this.sinLugar(donde, abiertos.map((ev) => ev.id), ahora, lim, quien));
+    const lugar = this.bolsasDe(paga).some((donde) => !this.sinLugar(donde, abiertos.map((ev) => ev.id), ahora, lim, quien));
+    return { lugar, ...(paga === "empresa" ? {} : { caben: this.cuantosCaben("cuentas", abiertos, ahora, lim, quien) }) };
+  }
+
+  /**
+   * Cuántos sellos de una persona caben hoy en su bolsa, para no prometerle más. `seguros` deja quieto lo que apartaron los demás. Pero
+   * después de abrir su evento a la persona la frena nada más que lo gastado, y puede que ellos no usen lo suyo: son `todos`.
+   */
+  private cuantosCaben(donde: "llave" | "cuentas", propios: ReadonlyArray<{ id: number }>, ahora: number, lim: Limites, quien: { paga: QuienPaga | null; primeros: number } = { paga: null, primeros: 0 }): LoQueCabe {
+    const conLlave = donde === "llave";
+    const cadaUno = Math.max(1, this.selloDelDia(conLlave, ahora) + lim.reservaSorteo);
+    const libre = this.topeDelLado(donde, lim) - this.gastoDelDia(donde, ahora);
+    const deja = this.sinTocarLosPrimeros(donde, quien, ahora, lim);
+    const con = (apartado: number): number => Math.max(1, Math.floor(Math.min(libre - apartado, deja) / cadaUno));
+    return { seguros: con(propios.length ? 0 : this.eventos.apartado(conLlave, ahora)), todos: con(0) };
   }
 
   /** El evento de empresa de esta cuenta, en curso o sin usar: cuántos cierres le quedan y qué le falta al servicio. null si no tiene. */
