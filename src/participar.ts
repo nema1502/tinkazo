@@ -16,7 +16,7 @@ import { clienteDeGoogleDelSitio } from "./campana/persona-bandera";
 import { destinoDeRecibir } from "./campana/recibir";
 import { paraSeguir, pintarAviso } from "./campana/piezas";
 import { pintarEstadoDeCarga, type EstadoDeCarga } from "./campana/previa";
-import { sesionDeGoogle } from "./campana/sesion";
+import { precargarGoogle, sesionDeGoogle } from "./campana/sesion";
 import type { Campana } from "./campana/modelo";
 import { servicioDeSala } from "./sala/cliente";
 import { network } from "./stellar/config";
@@ -37,7 +37,7 @@ const enVistaPrevia = parametros.get("vista") === "previa" && window.parent !== 
 setLang(initialLang());
 
 let vista: VistaDelCelular | null = null;
-/** Cuántas veces se montó la vista: la demostración se baja con import() y no debe pisar a una vista montada después. */
+/** Cuántas veces se montó la vista: la de una campaña de personas se baja con import() y no debe pisar a una montada después. */
 let montajes = 0;
 /** Cómo se pinta el aviso que está a la vista: se vuelve a llamar al cambiar el idioma. */
 let repintarAviso: (() => void) | null = null;
@@ -117,27 +117,25 @@ function salaTerminada(sala: string): (() => void) | null {
 
 type EnlaceConSala = { sala: string; clave: string; pase: string | null };
 
-function montarVista(campana: Campana, esEjemplo: boolean, enlace: EnlaceConSala | null): Promise<void> | void {
-  if (!raiz) return;
+/** Suelta la vista de antes y deja la página lista para la que viene. Devuelve el número de este montaje. */
+function prepararLaVista(): number {
   repintarAviso = null;
   vista?.desmontar();
-  const montaje = ++montajes;
   const ejemploVisible = document.querySelector<HTMLElement>("#cmp-ejemplo");
-  if (ejemploVisible) ejemploVisible.hidden = !esEjemplo;
-  if (esEjemplo || !enlace) {
-    // La demostración se baja recién acá: quien escanea el QR de un evento de verdad no baja nada de esto.
-    void import("./campana/demostracion").then((m) => {
-      if (montaje === montajes) vista = montarCelular(raiz, m.depsDeDemostracion(base, campana, parametros.get("estado")));
-    });
-    return;
-  }
+  if (ejemploVisible) ejemploVisible.hidden = !ejemplo;
+  return ++montajes;
+}
+
+function montarVista(campana: Campana, enlace: EnlaceConSala): Promise<void> | void {
+  if (!raiz) return;
+  const montaje = prepararLaVista();
   // Una campaña de personas se anota sin billetera: lo suyo se baja solo para ella, y las demás no cambian en nada.
   if (campana.identidad === "persona") return montarDePersona(campana, enlace, montaje);
   // Recién acá, con la campaña cargada, se arma lo que habla con la sala y con Google.
   const deApp = base.enApp;
   const hayGoogle = hasPollarKey(network.name);
   // El módulo de Google baja ahora, en paralelo con la primera consulta: así la ventana sale del toque sin esperas.
-  if (hayGoogle && !deApp) void cargaOpcional(import("./stellar/wallet-pollar").then((m) => m.precargarSdk()));
+  if (hayGoogle && !deApp) void cargaOpcional(precargarGoogle());
   const memoria = leerMemoriaDeCampana();
   const deps: DepsDelCelular = depsConectadas({
     base: { ...base, enApp: hayGoogle && deApp },
@@ -191,20 +189,15 @@ async function montarDePersona(
   vista = montarCelular(raiz, persona.depsDePersonaEnElNavegador({ base, campana, enlace, clienteId, memoria: leerMemoriaDeCampana(), red: network.name }));
 }
 
+/** La demostración y la vista para armar campañas, que se bajan recién acá (`campana/sin-sala.ts`). */
+const bajarSinSala = (): Promise<typeof import("./campana/sin-sala")> => import("./campana/sin-sala");
+
 /** El modo vista: baja la vista, la deja escuchando y muestra Cargando hasta que llegue la primera campaña. */
 async function entrarEnVistaPrevia(contenedor: HTMLElement): Promise<void> {
   mostrarCarga("cargando");
-  const m = await import("./campana/vista-previa");
-  m.montarVistaEnLaPagina({
-    raiz: contenedor,
-    base,
-    cambiarIdioma: setLang,
-    alCambiarIdioma: onLangChange,
-    red: network.name,
-    // Con la primera vista montada el aviso de carga no se vuelve a pintar al cambiar el idioma.
-    alMontar: () => {
-      repintarAviso = null;
-    },
+  // Con la primera vista montada el aviso de carga no se vuelve a pintar al cambiar el idioma.
+  await (await bajarSinSala()).escucharVista(contenedor, base, () => {
+    repintarAviso = null;
   });
 }
 
@@ -214,8 +207,10 @@ async function cargar(): Promise<void> {
   // Primero la bandera y la demostración: con las campañas apagadas, nada de lo de la sala ni de Google corre.
   if (!campanasActivo() && !ejemplo) return mostrarCarga("cerrada");
   if (ejemplo) {
-    const m = await import("./campana/ejemplo");
-    return montarVista(m.campanaDeEjemplo(Date.now()), true, null);
+    const deps = await (await bajarSinSala()).depsDeEjemplo(base, parametros.get("estado"));
+    prepararLaVista();
+    vista = montarCelular(raiz, deps);
+    return;
   }
   const enlace = leerEnlaceDeCampana(location.search, location.hash);
   if (!enlace?.sala || !enlace.clave) return mostrarCarga("no-esta");
@@ -223,7 +218,7 @@ async function cargar(): Promise<void> {
   mostrarCarga("cargando");
   const resultado = await cargarConUnReintento(fetch, servicioDeSala(), sala, enlace.evento);
   // Con sala y con clave: se miró arriba. Una campaña de la otra red no llega acá: la lectura de la campaña ya la rechaza como mal (`leerCampana`).
-  if (resultado.ok) return montarVista(resultado.campana, false, enlace as EnlaceConSala);
+  if (resultado.ok) return montarVista(resultado.campana, enlace as EnlaceConSala);
   if (resultado.estado === "no-esta") {
     // Si alguien volvió a entrar en este celular, lo que recuerda es de esa persona, y se la puede sacar (`campana/sala-borrada.ts`).
     repintarAviso = (alguienVolvio(sala) ? (await bajarLaDePersona()).salaBorrada(estado, sala) : null) ?? salaTerminada(sala);

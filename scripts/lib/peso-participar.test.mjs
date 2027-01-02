@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { TOPES, esSoloDelCelular, excesos, hojasDelHtml, informe, loQueBajaCon, medir, trozosDelHtml } from "./peso-participar.mjs";
+import { TOPES, TOPE_DE_NOMBRES, esSoloDelCelular, excesos, hojasDelHtml, informe, loQueBajaCon, medir, nombresDeLaEntrada, trozosDelHtml } from "./peso-participar.mjs";
 
 const carpetas = [];
 afterEach(() => {
@@ -170,13 +170,51 @@ describe("la prueba de peso de la página del celular", () => {
     expect(TOPES.celular).toBeLessThan(30.3 * KB);
   });
 
+  describe("la lista de nombres que la entrada lleva para cada import()", () => {
+    /** La entrada con su lista, como la escribe el armado, y otro trozo que el HTML ya pide al abrir. */
+    const conLista = (nombres) => armarDist(
+      [
+        { nombre: "participar-a.js", codigo: `const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=${JSON.stringify(nombres)})))=>i.map(i=>d[i]);${ruido(200)}`, fuentes: ["../src/participar.ts"] },
+        { nombre: "comun-b.js", codigo: ruido(200), fuentes: ["../src/idioma.ts"] },
+      ],
+      undefined,
+      [despuesAparte()],
+    );
+    const aparte = (n) => Array.from({ length: n }, (_, i) => `assets/aparte-${i}.js`);
+
+    it("la cuenta, y con lo justo no dice nada", () => {
+      expect(nombresDeLaEntrada('d=(m.f||(m.f=["assets/a.js","assets/b.css"]))')).toEqual(["assets/a.js", "assets/b.css"]);
+      expect(nombresDeLaEntrada("sin lista")).toEqual([]);
+      const medida = medir(conLista(aparte(TOPE_DE_NOMBRES)));
+      expect(medida.nombres).toBe(TOPE_DE_NOMBRES);
+      expect(medida.problemas).toEqual([]);
+      expect(informe(medida)).toContain(`Nombres de trozos que la entrada lleva escritos: ${TOPE_DE_NOMBRES} de ${TOPE_DE_NOMBRES}`);
+    });
+
+    it("falla si vuelve a crecer, y dice cuáles son", () => {
+      const medida = medir(conLista(aparte(TOPE_DE_NOMBRES + 1)));
+      expect(medida.problemas).toHaveLength(1);
+      expect(medida.problemas[0]).toContain(`lleva ${TOPE_DE_NOMBRES + 1} nombres`);
+      expect(medida.problemas[0]).toContain(`assets/aparte-${TOPE_DE_NOMBRES}.js`);
+      expect(informe(medida)).toContain("EL ARMADO CAMBIÓ");
+    });
+
+    it("falla si nombra un trozo que el HTML ya pidió al abrir: precargarlo otra vez no hace nada y pesa", () => {
+      const medida = medir(conLista(["assets/aparte-0.js", "assets/comun-b.js"]));
+      expect(medida.problemas).toHaveLength(1);
+      expect(medida.problemas[0]).toContain("assets/comun-b.js");
+      expect(medida.problemas[0]).not.toContain("assets/aparte-0.js");
+    });
+  });
+
   describe("con la cara nueva", () => {
     /** La entrada como la deja el armado: la lista de archivos y, en cada import(), cuáles bajan con él. */
     const entradaCon = (cuales) => 'm.f=["assets/otro.js","assets/cara-n.js","assets/figuras-f.js","assets/cara-h.css","assets/comun.js"]' + `import("./otro.js"),__vite__mapDeps([0]);import(\`./cara-n.js\`).then(f),__vite__mapDeps(${cuales})`;
     /** El sitio armado con la variable: la página lo dice, pide `comun.js` al abrir y la cara baja después. */
     function conCara({ cuales = "[1,2,3,4]", figuras = 1_000, precargada = false, munecos = losMunecos() } = {}) {
       const cara = { nombre: "cara-n.js", codigo: ruido(200), fuentes: ["../src/campana/cara/cara.ts"] };
-      const trozos = [{ nombre: "participar-a.js", codigo: entradaCon(cuales), fuentes: ["../src/participar.ts"] }, { nombre: "comun.js", codigo: ruido(9_000), fuentes: ["../src/idioma.ts"] }];
+      // La lista va en otro trozo de la página, que sí puede nombrar lo que el HTML ya pidió: la entrada no.
+      const trozos = [{ nombre: "participar-a.js", codigo: ruido(100), fuentes: ["../src/participar.ts"] }, { nombre: "pagina-p.js", codigo: entradaCon(cuales), fuentes: ["../src/idioma.ts"] }, { nombre: "comun.js", codigo: ruido(9_000), fuentes: ["../src/idioma.ts"] }];
       return armarDist(precargada ? [...trozos, cara] : trozos, undefined, [despuesAparte(), ...(precargada ? [] : [cara]), { nombre: "figuras-f.js", codigo: ruido(figuras) }, { nombre: "cara-h.css", codigo: ".cara{color:red}" }, ...munecos], ' lang="es" data-cara="1"');
     }
     /** Lo que dibuja a los muñecos: su trozo trae otros con un import de los de siempre, y uno de esos la página ya lo tenía. */
