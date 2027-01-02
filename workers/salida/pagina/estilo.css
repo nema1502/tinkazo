@@ -1,0 +1,134 @@
+/* La página de salida: cálida y tranquila, para alguien preocupado por su plata. Los colores y la tecla son los de siempre (docs/marca.md).
+   Todo se mide en rem, así crece entero con la letra de quien mira, y anda desde 160 puntos de ancho, que es un celular de 320 al doble. */
+:root {
+  --papel: #fff6e9; --tarjeta: #ffffff; --tinta: #191919; --tinta2: #4b4437; --linea: #e6dac6; --borde: #8a8172; --tono: #f4ead9;
+  --magenta: #e93d9c; --canto: #9c1f63; --turquesa: #00a896; --naranja: #ff7a1a; --sombra: rgb(42 24 64 / .1);
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --papel: #171126; --tarjeta: #221a33; --tinta: #f6efe2; --tinta2: #cfc6b4; --linea: #3b3050; --borde: #8d84a0; --tono: #322843;
+    --magenta: #ff5cb3; --canto: #a52f6e; --turquesa: #17c3b2; --naranja: #ff8b3d; --sombra: rgb(0 0 0 / .35);
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body {
+  min-height: 100vh; min-height: 100dvh; margin: 0; background: var(--papel); color: var(--tinta);
+  font: 500 1.125rem/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; overflow-wrap: break-word; -webkit-tap-highlight-color: transparent;
+}
+#logo { display: none; }
+#pagina, noscript { display: block; width: 100%; max-width: 31rem; margin: 0 auto; padding: .75rem clamp(.5rem, 4vw, 1rem) 1.5rem; }
+p { margin: 0; }
+[hidden] { display: none !important; }
+
+/* Arriba: de quién es, y en qué lengua. */
+header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem .75rem; min-height: 3rem; }
+.marca { display: flex; align-items: center; gap: .4rem; font-size: 1.375rem; font-weight: 900; letter-spacing: -.02em; }
+.marca svg { width: 1.9rem; height: 2.2rem; fill: var(--magenta); transform: rotate(-3deg); }
+.marca b { color: var(--magenta); font-weight: 900; }
+.de-prueba { flex-basis: 100%; padding: .375rem .75rem; border: 2px solid var(--naranja); border-radius: 10px; font-size: 1rem; font-weight: 700; text-align: center; }
+
+/* La tarjeta, con la llama asomada arriba. */
+.tarjeta {
+  position: relative; display: flex; flex-direction: column; gap: 1rem; margin-top: 6.75rem; padding: 1.5rem clamp(.75rem, 5vw, 1.5rem) 1.5rem;
+  background: var(--tarjeta); border: 1px solid var(--linea); border-radius: 20px; box-shadow: 0 10px 30px var(--sombra);
+}
+.llama { position: absolute; right: clamp(-.25rem, 2vw, .75rem); bottom: calc(100% - 2rem); width: 8.75rem; height: 8.75rem; pointer-events: none; transform-origin: 50% 91%; }
+.paso { margin-right: 6.5rem; font-size: 1rem; font-weight: 700; color: var(--tinta2); }
+h1 { margin: 0; font-size: 1.75rem; font-weight: 900; line-height: 1.2; letter-spacing: -.02em; text-wrap: balance; }
+h1:focus { outline: none; }
+.chico { font-size: 1rem; color: var(--tinta2); }
+
+/* Cuánto hay, en grande. */
+.antes { display: block; font-size: 1.25rem; font-weight: 700; letter-spacing: 0; color: var(--tinta2); }
+.monto { font-size: 1.5rem; font-weight: 900; letter-spacing: -.02em; }
+.monto .numero { font-size: clamp(2.5rem, 17vw, 4.25rem); line-height: 1; letter-spacing: -.04em; }
+
+/* Lo que se toca. La tecla es lo único que grita. */
+button { font: inherit; color: var(--tinta); cursor: pointer; }
+button:focus-visible, textarea:focus-visible { outline: 3px solid var(--tinta); outline-offset: 3px; }
+.tecla {
+  min-height: 3.75rem; margin: .25rem 0 5px; padding: .75rem 1rem; font-size: 1.3125rem; font-weight: 800; line-height: 1.25; color: #191919;
+  background: var(--magenta); border: 0; border-radius: 14px; box-shadow: 0 5px 0 var(--canto);
+}
+.tecla:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--canto); }
+.otro, .opcion { min-height: 3.25rem; padding: .625rem 1rem; font-weight: 700; line-height: 1.3; background: var(--tono); border: 1px solid var(--borde); border-radius: 12px; }
+.opcion { display: flex; flex-direction: column; gap: .125rem; padding: 1rem; text-align: left; }
+.opcion strong { font-size: 1.25rem; font-weight: 800; }
+.opcion span { font-size: 1rem; font-weight: 500; color: var(--tinta2); }
+.suave { min-height: 3rem; padding: .5rem .75rem; font-size: 1.0625rem; font-weight: 700; background: none; border: 0; border-radius: 12px; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: .25em; }
+main > .suave { align-self: center; }
+@media (hover: hover) {
+  .otro:hover, .opcion:hover { border-color: var(--tinta); }
+  .suave:hover { background: var(--tono); }
+}
+
+/* Pegar una dirección. */
+.campo { display: flex; flex-direction: column; gap: .375rem; }
+label { font-weight: 700; }
+textarea {
+  width: 100%; min-height: 5.5rem; padding: .75rem; font: 700 1.0625rem/1.5 ui-monospace, Consolas, monospace; color: var(--tinta); overflow-wrap: anywhere;
+  background: var(--papel); border: 2px solid var(--borde); border-radius: 12px; resize: vertical;
+}
+.lista { margin: 0; padding: 0; list-style: none; counter-reset: paso; display: flex; flex-direction: column; gap: .625rem; }
+.lista li { position: relative; min-height: 1.875rem; padding-left: 2.5rem; counter-increment: paso; }
+.lista li::before { content: counter(paso); position: absolute; left: 0; top: 0; width: 1.75rem; height: 1.75rem; display: grid; place-items: center; font-size: 1rem; font-weight: 800; background: var(--tono); border: 1px solid var(--borde); border-radius: 8px; }
+
+/* Lo que se confirma: cuánto y a dónde. */
+.recibo { display: flex; flex-direction: column; gap: .375rem; padding: 1rem; background: var(--papel); border: 1px solid var(--linea); border-radius: 14px; }
+.recibo .numero { font-size: 2.75rem; }
+.direccion { display: flex; flex-wrap: wrap; gap: .125rem .5rem; font: 500 1.0625rem/1.5 ui-monospace, Consolas, monospace; color: var(--tinta2); }
+.direccion .punta { font-weight: 800; color: var(--tinta); text-decoration: underline; text-decoration-color: var(--magenta); text-decoration-thickness: 3px; text-underline-offset: .2em; }
+.falla { padding: .75rem .875rem; font-weight: 600; background: var(--tono); border-left: 5px solid var(--naranja); border-radius: 10px; }
+
+/* Mientras se espera: tres puntos que respiran. */
+.espera { align-self: center; width: 4rem; height: 1rem; background: radial-gradient(circle closest-side, var(--magenta) 92%, transparent) 0 0 / 33.34% 100%; }
+
+.dicho { min-height: 1.75rem; margin-top: .75rem; font-weight: 700; text-align: center; }
+.a-mano { margin: .5rem 0 0; padding: .75rem; white-space: pre-wrap; overflow-wrap: anywhere; font: 500 1rem/1.5 ui-monospace, Consolas, monospace; background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 12px; user-select: all; -webkit-user-select: all; }
+.a-mano:empty { display: none; }
+footer { margin-top: .75rem; font-size: 1rem; color: var(--tinta2); text-align: center; text-wrap: balance; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .tecla { transition: transform .08s, box-shadow .08s; }
+  .espera { animation: respira 1.2s linear infinite; }
+  .llama[data-pose="espera"] { animation: espera 3.2s ease-in-out infinite; }
+  .llama[data-pose="saluda"] { animation: saluda 2.6s ease-in-out 2; }
+  .llama[data-pose="festeja"] { animation: festeja .42s ease-in-out 6; }
+}
+@keyframes respira { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }
+@keyframes espera { 0%, 100% { transform: none; } 50% { transform: scale(1.015, .985); } }
+@keyframes saluda { 0%, 100% { transform: none; } 50% { transform: rotate(-3deg); } }
+@keyframes festeja { 0%, 100% { transform: none; } 50% { transform: translateY(-10px) rotate(2deg); } }
+
+/* Donde hay más para leer antes de tocar, la llama se achica y la tarjeta sube: la tecla queda a la vista en un celular común. */
+.tarjeta:is([data-en="pegar"], [data-en="confirmar"], [data-en="falta-pagar"], [data-en="ayudar-ver"]) { margin-top: 3.25rem; }
+:is([data-en="pegar"], [data-en="confirmar"], [data-en="falta-pagar"], [data-en="ayudar-ver"]) > .llama { width: 5.25rem; height: 5.25rem; bottom: calc(100% - 1.25rem); }
+/* Con la letra al doble en un celular chico, la plata y los botones primero: la llama se achica, los márgenes dejan de crecer con la letra y los
+   títulos crecen menos, así ninguna palabra se parte. */
+@media (max-width: 15rem) {
+  #pagina, noscript { padding: 8px 8px 24px; }
+  .tarjeta { margin-top: 3.25rem; padding: 20px 14px; }
+  .llama { width: 4.75rem; height: 4.75rem; bottom: calc(100% - 1.1rem); }
+  .paso { margin-right: 3.75rem; }
+  h1 { font-size: clamp(1rem, 12.5vw, 1.5rem); }
+  .tecla { padding: 12px 10px; font-size: clamp(1rem, 11.25vw, 1.25rem); }
+  .otro, .opcion { padding: 12px 10px; }
+  .opcion strong { font-size: 1.125rem; }
+  .recibo { padding: 12px 10px; }
+  .falla { padding: 10px 12px; }
+  .lista li { padding-left: 2.125rem; }
+}
+/* En una pantalla acostada, chica de alto, también. */
+@media (max-height: 30rem) and (min-width: 30rem) {
+  .tarjeta { margin-top: 1rem; }
+  .llama { bottom: auto; top: .25rem; width: 6rem; height: 6rem; }
+  h1 { margin-right: 6rem; }
+}
+/* En la compu la tarjeta no queda pegada arriba, y donde hay más para leer sigue subida para que la tecla se vea. */
+@media (min-width: 48rem) and (min-height: 44rem) {
+  .tarjeta:not([data-en="pegar"], [data-en="confirmar"], [data-en="falta-pagar"], [data-en="ayudar-ver"]) { margin-top: 10.5rem; }
+  .tarjeta:not([data-en="pegar"], [data-en="confirmar"], [data-en="falta-pagar"], [data-en="ayudar-ver"]) > .llama { width: 11.5rem; height: 11.5rem; bottom: calc(100% - 2.6rem); }
+  .tarjeta:not([data-en="pegar"], [data-en="confirmar"], [data-en="falta-pagar"], [data-en="ayudar-ver"]) > .paso { margin-right: 9rem; }
+}
