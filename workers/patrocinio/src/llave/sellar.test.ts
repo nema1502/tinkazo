@@ -1813,6 +1813,18 @@ describe("el control en vivo y lo archivado", () => {
     expect(m.sql.exec("SELECT estado FROM cuentas_llave").toArray()).toEqual([{ estado: "activa" }]);
   });
 
+  it("quien vuelve años después con un pack que no vence sella igual: su cuenta se despierta con el sello y gasta uno", async () => {
+    const m = await montarSello();
+    const cuenta = m.cuentaDe(ANA_PASSKEY, ANA);
+    m.cupos.otorgar({ usuario: ANA, cuenta: null, origen: "paquete", ref: "orden:ABCD2345", sorteos: 10, dias: 0, pagador: "portero" }, Date.UTC(2024, 0, 1));
+    (m.red.cuentas.get(cuenta) as { archivada: boolean }).archivada = true;
+    const { claveDeDato } = await import("./crear-prueba");
+    m.red.archivadasDelSello = [claveDeDato(cuenta, xdr.ScVal.scvVec([xdr.ScVal.scvSymbol("Rules")]))];
+    m.red.recursos = 3_500_000;
+    expect(await m.llamar(m.cuerpo(m.pedido(ANA_PASSKEY, cuenta)))).toMatchObject({ estado: 200, cuerpo: { estado: "enviado" } });
+    expect(m.quedan(ANA)).toBe(9);
+  });
+
   it("algo compartido archivado: 503 archivado sin pagar", async () => {
     const m = await montarSello();
     const cuenta = m.cuentaDe(ANA_PASSKEY, ANA);

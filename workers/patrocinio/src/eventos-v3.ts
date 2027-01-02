@@ -313,6 +313,11 @@ export class EventosV3 {
     );
   }
 
+  /** Cuántos sorteos oficiales gastó ese evento al abrirse, o 0 si todavía no se abrió. */
+  gastoAlAbrir(evento: string): number {
+    return this.hay ? Number(this.sql.exec("SELECT pide AS n FROM eventos_v3_tandas WHERE evento = ? AND que = 'open' ORDER BY ms LIMIT 1", evento).toArray()[0]?.n ?? 0) : 0;
+  }
+
   /**
    * Anota una llamada con su transacción. La apertura crea el evento, o lo sigue si es otro intento de abrir el mismo: vale el pase de
    * ese intento, que es el que tiene quien lo abre ahora.

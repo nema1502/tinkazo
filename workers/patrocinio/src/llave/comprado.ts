@@ -37,7 +37,7 @@ import { porQueNoSeUne } from "./rutas-unir";
 import { ERRORES, type Motivo, type OrdenDeLaPersona, type PedidoCupon, type PedidoOrden, type PedidoPago, type SorteosDeLaPersona } from "../../../../src/llave/contrato-portero";
 import { huella, normalizar } from "../altas";
 import { AJUSTE_VENTA_PAUSADA, type Cobros, type FilaOrden, VIDA_PARA_PAGAR_MS, enlaceDePago, estaCerrada, memoIdDe, normalizarOrden, notaDe, productoPorUnidad, puedeHonrarse, usdcTexto } from "../cobros";
-import { AJUSTE_PAUSA, type Producto } from "../config";
+import { AJUSTE_PAUSA, type Producto, loQueSeVende } from "../config";
 import type { Cupos, Sql } from "../cupos";
 import { buzonDeLaCuenta, delMismoBuzon } from "./cuentas-de-correo";
 import type { ContextoLlave, ManejadorLlave } from "./index-llave";
@@ -174,7 +174,7 @@ function vistaDeOrden(o: FilaOrden, destino: string): OrdenDeLaPersona {
 }
 
 /**
- * Los productos que se venden con la llave: los de `PRECIOS` menos el primer paquete (`alta`), que activa un alta del proveedor,
+ * Los productos que se venden con la llave: los de `PRECIOS` y los packs, menos el primer paquete (`alta`), que activa un alta del proveedor,
  * y con la llave no hay alta que activar. La orden (12) y lo que se atiende (14) miran la misma lista.
  */
 function vendibleConLaLlave(precios: readonly Producto[] | null | undefined): Producto[] {
@@ -190,7 +190,7 @@ const orden: ManejadorLlave = async (p, c) => {
   const s = await sesionDe(p.sesion, c);
   if (!s.ok) return s.respuesta;
   const pedido = p.pedido as PedidoOrden;
-  const elegido = vendibleConLaLlave(c.cfg.precios).find((x) => x.id === pedido.producto);
+  const elegido = vendibleConLaLlave(loQueSeVende(c.cfg)).find((x) => x.id === pedido.producto);
   if (!elegido) return error("producto");
   const producto: Producto | null = elegido.id === "sorteo" ? productoPorUnidad(elegido, pedido.cantidad) : pedido.cantidad === undefined ? elegido : null;
   if (!producto) return error("forma");
@@ -279,7 +279,7 @@ const comprado: ManejadorLlave = (_p, c) => {
   const cupon = libre && !!d.cuponSecreto;
   const ajuste = (clave: string) => c.cupos.ajuste(clave);
   const abierta =
-    libre && !!d.cobros && !!d.destino && !!d.lector && d.ventaAbierta() && ajuste(AJUSTE_VENTA_PAUSADA) !== "1" && !d.fueraDelPiloto() && vendibleConLaLlave(c.cfg.precios).length > 0;
+    libre && !!d.cobros && !!d.destino && !!d.lector && d.ventaAbierta() && ajuste(AJUSTE_VENTA_PAUSADA) !== "1" && !d.fueraDelPiloto() && vendibleConLaLlave(loQueSeVende(c.cfg)).length > 0;
   const venta = abierta && !c.cupos.sinLugarParaVender(null, c.reloj(), limitesDeTitular(c.cfg, ajuste));
   // `bolsa` (#570): este portero junta los sorteos de una persona y los de sus cuentas de antes unidas en una sola bolsa, que se
   // usa desde los dos caminos. Solo si unir puede salir de verdad (`porQueNoSeUne`), con la columna del pagador (sin ella no hay

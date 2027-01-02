@@ -22,6 +22,8 @@ const h = vi.hoisted(() => ({
   opciones: null as null | { alEntrar: (e: unknown) => void; alSaltear?: () => void; alProveedor?: () => void; correoDeLaSesion?: () => string | null; sujetoDeLaSesion?: string; llave?: unknown },
   preparar: vi.fn(),
   abrirAparato: vi.fn(),
+  /** Lo que dicen los packs que lo esperan. */
+  espera: null as null | { titulo: string; linea: string },
   fallos: [] as string[],
   historia: vi.fn(),
   primerOficial: vi.fn(),
@@ -70,6 +72,7 @@ const cuandoBaje = vi.hoisted(() => async <T>(m: T): Promise<T> => {
   return m;
 });
 
+vi.mock("../packs/arranque", () => ({ loQueLoEspera: async () => h.espera }));
 vi.mock("../llave/carga", () => ({
   cargarLlave: async () => cuandoBaje({
     contextoDelArmado: () => ({ cliente: { atiendeElPermiso: async () => (h.preguntas++, h.atiende) }, clienteDeGoogle: "cliente" }),
@@ -981,13 +984,14 @@ describe("el momento del sorteo no se interrumpe", () => {
     }
   });
 
-  it("anota que ya ofreció lo que va al entrar recién después de ofrecerlo, y solo con la página de precios nueva", async () => {
+  it.each([["VITE_PRECIO_EMPRESA", "1"], ["VITE_PACKS_QR", "1"], ["VITE_PACKS_QR", "piloto"]])("anota que ya ofreció lo que va al entrar recién después de ofrecerlo, y solo con la página de precios nueva o con los packs: %s en %s", async (bandera, valor) => {
     const { yaSeOfrecio } = await import("../ui/ya-se-ofrecio");
     await entrar(puente());
     expect(h.preparar).toHaveBeenCalledTimes(1);
     expect(yaSeOfrecio()).toBe(false);
     document.querySelectorAll(".in-ventana, .modal-back").forEach((x) => x.remove());
-    vi.stubEnv("VITE_PRECIO_EMPRESA", "1");
+    vi.stubEnv("VITE_PRECIO_EMPRESA", "");
+    vi.stubEnv(bandera, valor);
     const alPreparar: boolean[] = [];
     h.preparar.mockImplementation(() => void alPreparar.push(yaSeOfrecio()));
     await entrar(puente());
@@ -995,9 +999,23 @@ describe("el momento del sorteo no se interrumpe", () => {
     expect(alPreparar).toEqual([false]);
   });
 
-  it("con la sesión guardada también: empieza al retomarla y termina cuando ofreció lo que va al abrir la herramienta", async () => {
+  it("a quien entra sin este aparato preparado le dice cuántos sorteos de sus packs lo esperan, y sin los packs, lo de siempre", async () => {
+    const espera = { titulo: "Tenés 40 sorteos esperándote", linea: "Prepará este celular." };
+    for (const [bandera, dice] of [["", undefined], ["1", espera]] as const) {
+      vi.stubEnv("VITE_PACKS_QR", bandera);
+      h.espera = espera;
+      h.preparar.mockClear();
+      await entrar(puente());
+      await vi.waitFor(() => expect(h.preparar).toHaveBeenCalledTimes(1));
+      expect((h.preparar.mock.calls[0]?.[0] as { para?: unknown }).para).toEqual(dice);
+      document.querySelectorAll(".in-ventana, .modal-back").forEach((x) => x.remove());
+    }
+    h.espera = null;
+  });
+
+  it.each(["VITE_PRECIO_EMPRESA", "VITE_PACKS_QR"])("con la sesión guardada también: empieza al retomarla y termina cuando ofreció lo que va al abrir la herramienta, con %s", async (bandera) => {
     const { yaSeOfrecio } = await import("../ui/ya-se-ofrecio");
-    vi.stubEnv("VITE_PRECIO_EMPRESA", "1");
+    vi.stubEnv(bandera, "1");
     localStorage.setItem("tinkazo.ingreso.sesion.mainnet", JSON.stringify(SESION));
     expect(e.retomar(puente())).toBe(true);
     expect(yaSeOfrecio()).toBe(false);

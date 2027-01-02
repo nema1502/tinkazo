@@ -189,3 +189,9 @@ export function limitesDeTitular(cfg: Pick<Config, "red" | "maxSellos" | "reserv
   const deSiempre: Limites = { maxSellos, maxSorteos: sorteosDelMes(cfg.red, maxSellos), topeGeneral: topeDeBolsa("sello", ajuste), reservaSorteo: cfg.reservaSorteo, porSorteos: true };
   return cfg.eventoCuentaUno ? { ...deSiempre, maxSellos: Math.min(maxSellos, SELLOS_POR_MES), evento: { porDia: SELLOS_POR_DIA, parteDelRegalo: parteDelRegalo(ajuste) } } : deSiempre;
 }
+
+/** Cuántos sorteos entran por día y por mes a quien cierra con su huella, para decirlo antes de que pague un pack. Null sin la regla del evento. */
+export function topesDeQuienCompra(cfg: Parameters<typeof limitesDeTitular>[0], ajuste: Leer): { dia: number; mes: number } | null {
+  const l = limitesDeTitular(cfg, ajuste);
+  return l.evento?.porDia ? { dia: l.evento.porDia, mes: l.maxSellos } : null;
+}

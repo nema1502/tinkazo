@@ -37,7 +37,7 @@
  * `fetch` entran como argumentos: las pruebas nunca tocan la red.
  */
 import { StrKey } from "@stellar/stellar-sdk/base";
-import { type Producto, UNIDAD_MAXIMO, UNIDAD_MINIMO, UNIDAD_PASO } from "./config";
+import { type Pack, type Producto, UNIDAD_MAXIMO, UNIDAD_MINIMO, UNIDAD_PASO, esPack } from "./config";
 import { ALFABETO } from "./cupon-codigo";
 import { type Cupos, type Sql, texto } from "./cupos";
 import type { OrdenDeCompra } from "./pagos-lista";
@@ -762,6 +762,7 @@ export class Cobros {
     if (!texto(p.usuario, 200)) throw new Error("orden-usuario");
     const quiere = p.recargo ?? null;
     if (quiere && (!Number.isSafeInteger(quiere.recargo) || quiere.recargo < 0 || !Number.isSafeInteger(quiere.compra))) throw new Error("orden-recargo");
+    if ("tope" in p.producto) this.cupos.packs.crear();
     return this.cupos.transaccion((): OrdenCreada => {
       const abierta = this.ordenAbierta(p.usuario, ahora, p.producto.id);
       const lleva = abierta ? this.recargoDe(abierta.id) : null;
@@ -808,6 +809,7 @@ export class Cobros {
         ahora + ORDEN_VIVE_MS,
       );
       if (quiere) this.sql.exec("INSERT INTO compras_qr_ordenes (orden, compra, recargo) VALUES (?, ?, ?)", id, quiere.compra, quiere.recargo);
+      if ("tope" in p.producto) this.cupos.packs.anotarOrden(id, (p.producto as Pack).tope);
       return { ok: true, orden: this.orden(id) as FilaOrden, nueva: true };
     });
   }
@@ -1200,6 +1202,13 @@ export class Cobros {
    * de la persona, sin cuenta y con el pagador `portero`.
    */
   private conceder(o: FilaOrden, ref: string, ahora: number, sorteos = o.sorteos): void {
+    this.darLoSuyo(o, ref, ahora, sorteos);
+    // Un pack lleva el tope con que nació su orden. Sin él, que no debería pasar, uno por evento: nunca un pack sin tope.
+    if (!esPack(o.producto)) return;
+    this.cupos.packs.nacer(ref, o.id, this.cupos.packs.topeDe(o.id) ?? o.sorteos);
+  }
+
+  private darLoSuyo(o: FilaOrden, ref: string, ahora: number, sorteos: number): void {
     const origen = o.producto === "alta" ? "alta" : "paquete";
     // La orden de una persona de la llave: sin alta, a la persona, sin cuenta y con el pagador `portero`.
     if (ES_PERSONA.test(o.usuario)) {
@@ -1240,6 +1249,45 @@ export class Cobros {
       this.cupos.fijarAjuste(claveSorteos, String(sorteosHoy + o.sorteos), ahora);
       return { ok: true, repetido: false };
     });
+  }
+
+  /**
+   * La compra de un pack que se va a pagar con el QR del banco (`qr-pack/`): una orden de siempre que nace con `metodo` `qr-pack`. Con eso
+   * queda afuera de todo lo que mira las órdenes en dólares, y nadie la cierra mientras alguien está pagando. Las tablas de los packs
+   * tienen que estar (`Packs.crear`). Sin abrir transacción: quien llama ya está adentro.
+   */
+  nuevaCompraDePack(usuario: string, pack: Pack, ahora: number): string {
+    for (let i = 0; i < 8; i++) {
+      const id = this.idAlAzar();
+      if (!ID_ORDEN.test(id) || this.orden(id)) continue;
+      this.sql.exec(
+        "INSERT INTO ordenes (id, usuario, producto, monto, sorteos, dias, creada, vence, pagada, metodo, ref) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, 'qr-pack', NULL)",
+        id,
+        usuario,
+        pack.id,
+        pack.monto,
+        pack.sorteos,
+        pack.dias,
+        ahora,
+        ahora + ORDEN_VIVE_MS,
+      );
+      this.cupos.packs.anotarOrden(id, pack.tope);
+      return id;
+    }
+    throw new Error("orden-id");
+  }
+
+  /**
+   * Da el pack de una compra pagada con el QR del banco, una sola vez: `repetido` si esa orden ya estaba pagada. No mira la venta pausada
+   * ni los techos de lo que se da a mano: esto ya se pagó. Sin abrir transacción: quien llama ya está adentro.
+   */
+  darPackPagado(p: { orden: string; ref: string }, ahora: number): { ok: true; repetido: boolean } | { ok: false; motivo: "orden" } {
+    const o = this.orden(p.orden);
+    if (!o || !esPack(o.producto)) return { ok: false, motivo: "orden" };
+    if (o.pagada !== null) return { ok: true, repetido: true };
+    this.sql.exec("UPDATE ordenes SET pagada = ?, metodo = 'qr-pack', ref = ? WHERE id = ? AND pagada IS NULL", ahora, p.ref, o.id);
+    this.conceder(o, `orden:${o.id}`, ahora);
+    return { ok: true, repetido: false };
   }
 
   private filaSuelto(f: Record<string, unknown>): FilaSuelto {

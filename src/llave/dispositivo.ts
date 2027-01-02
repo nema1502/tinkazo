@@ -75,6 +75,12 @@ export function revisarAparato(e?: EntornoDelAparato): Promise<Aparato> {
   return esta;
 }
 
+/** La persona le puso una clave a su aparato con la página abierta: la próxima pregunta vuelve a mirar. */
+export function olvidarElAparato(): void {
+  laDeEstaPagina = null;
+  yaMirado = null;
+}
+
 /** Lo que ya contestó de verdad la pregunta de esta página, sin esperar nada, o null si todavía no se sabe. */
 export const aparatoYaMirado = (): Aparato | null => yaMirado;
 

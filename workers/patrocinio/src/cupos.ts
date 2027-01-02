@@ -9,7 +9,7 @@
  * `altas.ts` (los cupones), `cobros.ts` (las órdenes y los pagos), `compras.ts` (la
  * compra con QR), `pagos-uso.ts` (los pagos de premios y los retiros), `altas-premio.ts`
  * (el alta de quien ganó), `altas-pagadas.ts` (el evento pagado detrás de ella) y los de la llave de quien organiza (`llave/tablas-llave.ts`,
- * `llave/personas.ts` y `llave/relleno-huellas.ts`), `eventos.ts` (el evento que cuenta como uno) y `eventos-v3.ts` (los eventos del contrato v3). Ningún SQL queda afuera de este archivo
+ * `llave/personas.ts` y `llave/relleno-huellas.ts`), `eventos.ts` (el evento que cuenta como uno), `packs.ts` (el tope de los packs) y `eventos-v3.ts` (los eventos del contrato v3). Ningún SQL queda afuera de este archivo
  * y de esos, para poder migrar el día que haga falta (ver README.md).
  *
  * Es código síncrono a propósito: un objeto de Cloudflare atiende de a uno mientras
@@ -20,10 +20,11 @@
  */
 import { StrKey } from "@stellar/stellar-sdk/base";
 import { AJUSTE_TOPE_EMPRESA, Apartado, CIERRE_CARO, DE_PAGO, type QuienPaga, type SoloDe, soloDe } from "./apartado";
-import { DIA_MS, RESERVA_SORTEO_MS, type ReglaDeApartar, inicioDelMesQueViene, mesUtc } from "./config";
+import { DIA_MS, NO_VENCE_MS, RESERVA_SORTEO_MS, type ReglaDeApartar, inicioDelMesQueViene, mesUtc } from "./config";
 import { type Dueno, EVENTO_MS, type EventoParaElSitio, Eventos, type LoQueCabe, type Plan, type ReglaDelEvento, SELLOS_DE_REGALO, TANDAS_CON_LLAVE, TANDAS_DE_CORTESIA, TANDAS_SIN_LLAVE, cortesiaDe, planDe } from "./eventos";
 import { CuentaDelEvento, EventosV3, type MetodoDeEvento, type NoDelEvento, RESERVA_DE_EVENTO_MS, cuentaDeReserva, esMetodoDeEvento, sorteosPorPremios } from "./eventos-v3";
 import type { LlamadaV3 } from "./lista-blanca-v3";
+import { type LoDelPack, Packs } from "./packs";
 
 /** Un texto no vacío de hasta `max` caracteres. */
 export const texto = (s: unknown, max: number): s is string => typeof s === "string" && s.length > 0 && s.length <= max;
@@ -397,6 +398,8 @@ export class Cupos {
   private sorteosConocidosDudosos = false;
   /** Si la tabla `draws_de_sorteos` no se pudo crear al arrancar: sin ella no hay tope de `draw` fallidos. */
   private sinDrawsDeSorteos = false;
+  /** El tope de sorteos de los packs de eventos (`packs.ts`): hasta que se vende uno, no existe. */
+  readonly packs: Packs;
   /** Los eventos que cuentan como uno, con sus dos tablas (`eventos.ts`). */
   readonly eventos: Eventos;
   /** Los eventos del contrato v3, con sus dos tablas (`eventos-v3.ts`): hasta que se abre uno, no existen. */
@@ -437,7 +440,8 @@ export class Cupos {
     this.crearSorteosConocidos();
     this.crearIndiceDeSueltos();
     this.crearDrawsDeSorteos();
-    this.eventos = new Eventos(sql);
+    this.packs = new Packs(sql);
+    this.eventos = new Eventos(sql, this.packs);
     this.eventosV3 = new EventosV3(sql);
   }
 
@@ -1089,6 +1093,8 @@ export class Cupos {
         // Quien pagó no aparta la tanda que sigue: su lugar sería el del primer cierre de otra empresa que también pagó.
         const aparta = plan.que === "abre" && paga !== "empresa" ? this.eventos.cuantasAparta(bolsa.libre, bolsa.falta, llave, deCampana) : 0;
         this.eventos.anotar(plan, { hash: p.hash, dueno, llave, ganadores: p.ganadores, deCampana, ...(cierres === undefined ? {} : { cierres }), aparta, reserva: guarda, propios, pase }, ahora);
+        // El tope del pack, en la misma jugada que gasta el evento: dos sellos a la vez no toman el último lugar los dos.
+        if (llave) this.packs.anotar(p.hash, ahora);
       }
     });
     const despues = this.consultar(clave, ahora, lim);
@@ -1216,7 +1222,7 @@ export class Cupos {
     const llave = titular !== null;
     const prendida = lim.evento !== undefined && this.eventos.listos();
     const dueno = this.duenoDe(titular, p.cuenta);
-    const abiertos = this.eventos.abiertos(dueno, ahora);
+    const abiertos = this.abiertosPara(dueno, llave, ahora);
     const propios = abiertos.map((ev) => ev.id);
     const apartado = llave ? null : this.apartado;
     const plan = planDe(apartado && solo ? abiertos.filter((ev) => apartado.eventoDe(solo, ev.id)) : abiertos, p.ganadores, llave, prendida);
@@ -1233,6 +1239,12 @@ export class Cupos {
     }
     const cortesia = prendida && sorteosDeUnSello(p.ganadores) === 1 ? cortesiaDe(abiertos, llave) : null;
     return cortesia ? { plan: { que: "entra", evento: cortesia.evento, cuantos: 0, cortesia: true }, dueno, propios, tomar: [], deCampana: false, deEmpresa: false } : null;
+  }
+
+  /** Los eventos abiertos donde puede entrar quien cierra así: el que abrió un pack, solo con la huella. */
+  private abiertosPara(dueno: Dueno, llave: boolean, ahora: number): ReturnType<Eventos["abiertos"]> {
+    const abiertos = this.eventos.abiertos(dueno, ahora);
+    return llave ? abiertos : abiertos.filter((ev) => !this.packs.abrio(ev.id));
   }
 
   /** De qué derechos sale lo que gasta un sello según lo que hace: el mismo orden para sellar y para avisar antes del toque. */
@@ -1270,7 +1282,7 @@ export class Cupos {
     const prendida = lim.evento !== undefined && this.eventos.listos();
     const llave = p.titular !== null;
     const dueno = this.duenoDe(p.titular, p.cuenta);
-    const abiertos = this.eventos.abiertos(dueno, ahora);
+    const abiertos = this.abiertosPara(dueno, llave, ahora);
     if (!prendida && !abiertos.length) return null;
     const mes = this.consultar(p.titular ?? p.cuenta, ahora, lim);
     const dia = this.topeDe(p, ahora, lim);
@@ -1378,6 +1390,9 @@ export class Cupos {
     if (tope) return { ok: false, ...tope };
     const toma = this.tomarParaElEvento(ev.guardado, sorteos - tenia, ahora, lim);
     if (!toma.ok) return toma;
+    // Un evento que pagó un pack: cada sello ocupa uno de sus sorteos. Si lo abrió otro derecho y el pack solo lo agrandó, lleno el pack sigue igual.
+    const packs = sella ? this.packs.delGasto(l.evento, toma.derechos) : [];
+    if (packs.length && !this.packs.tieneLugar(packs) && this.packs.atado(l.evento, this.eventosV3.gastoAlAbrir(l.evento), toma.derechos)) return { ok: false, motivo: "sin-sorteos", vencieron: this.quedanDeLaCuenta(p.cuenta, ahora).vencieron };
 
     const guardada = l.metodo === "draw" ? this.eventosV3.guardadoPara(l.evento, l.tanda) : null;
     const falta = sella ? p.estimado + lim.reservaSorteo : guardada ? Math.max(0, p.estimado - 2 * lim.reservaSorteo) : p.estimado;
@@ -1397,6 +1412,7 @@ export class Cupos {
       );
       this.eventosV3.anotar({ hash: p.hash, llamada: l, guardado: { ...ev.guardado, sorteos, pase: p.pase ?? ev.guardado.pase }, declarados, pide }, ahora);
       toma.escribir();
+      this.packs.ocupar(p.hash, packs, ahora);
       if (sella) this.sql.exec("INSERT OR REPLACE INTO reserva (hash, cuenta, creado, stroops, usada) VALUES (?, ?, ?, ?, NULL)", p.hash, cuentaDeReserva(l.evento), ahora, lim.reservaSorteo);
       else if (guardada) this.sql.exec("UPDATE reserva SET usada = ? WHERE hash = ?", p.hash, guardada);
     });
@@ -1434,6 +1450,7 @@ export class Cupos {
     this.sql.transaccion(() => {
       this.eventosV3.ampliar(p.evento, sorteos);
       toma.escribir();
+      this.packs.ajustar(toma.derechos);
     });
     return { ok: true, yaContado: false };
   }
@@ -1447,9 +1464,9 @@ export class Cupos {
     cuantos: number,
     ahora: number,
     lim: Limites,
-  ): { ok: true; escribir: () => void } | Extract<Reservado, { ok: false }> {
-    if (cuantos <= 0) return { ok: true, escribir: () => {} };
-    const tomar = lim.porSorteos ? this.elegirDerechos(ev.cuenta, cuantos, ahora) : [];
+  ): { ok: true; escribir: () => void; derechos: number[] } | Extract<Reservado, { ok: false }> {
+    if (cuantos <= 0) return { ok: true, escribir: () => {}, derechos: [] };
+    const tomar = lim.porSorteos ? this.elegirDerechos(ev.cuenta, cuantos, ahora, null, undefined, true) : [];
     if (!tomar) return { ok: false, motivo: "sin-sorteos", vencieron: this.quedanDeLaCuenta(ev.cuenta, ahora).vencieron };
     const cupo = this.consultar(ev.cuenta, ahora, lim, ev.mes);
     if (cupo.sellos + cuantos > cupo.maxSellos) return { ok: false, motivo: "cupo-cuenta", que: "sellos", liberaEn: cupo.liberaEn, max: cupo.maxSellos };
@@ -1460,7 +1477,7 @@ export class Cupos {
         this.sql.exec("INSERT INTO consumos (hash, derecho, cuantos) VALUES (?, ?, ?) ON CONFLICT(hash, derecho) DO UPDATE SET cuantos = consumos.cuantos + excluded.cuantos", ev.evento, t.id, t.cuantos);
       }
     };
-    return { ok: true, escribir };
+    return { ok: true, escribir, derechos: tomar.map((t) => t.id) };
   }
 
   /**
@@ -1471,6 +1488,7 @@ export class Cupos {
   private devolverV3(f: FilaUso, ahora?: number): void {
     this.sql.transaccion(() => {
       this.sql.exec("UPDATE uso SET estado = 'devuelto' WHERE hash = ?", f.hash);
+      this.packs.soltar(f.hash);
       const sale = this.eventosV3.soltar(f.hash);
       if (!sale) return;
       const { evento: ev, sobran } = sale;
@@ -1483,6 +1501,7 @@ export class Cupos {
         if (ahora !== undefined && String(c.ref).startsWith("mes:") && Number(c.vence) - ahora < MINIMO_PARA_USAR_MS) this.derechoDevuelto({ ...f, cuenta: ev.cuenta }, c, f.hash, cuantos, ahora, "gratis");
         else this.sql.exec("UPDATE derechos SET usados = MAX(0, usados - ?) WHERE id = ?", cuantos, Number(c.derecho));
         this.sql.exec("UPDATE consumos SET cuantos = cuantos - ? WHERE hash = ? AND derecho = ?", cuantos, ev.evento, Number(c.derecho));
+        this.packs.ajustar([Number(c.derecho)]);
       }
       this.sql.exec("DELETE FROM consumos WHERE hash = ? AND cuantos <= 0", ev.evento);
     });
@@ -1544,6 +1563,8 @@ export class Cupos {
       return;
     }
     this.sql.exec("UPDATE uso SET estado = ?, real = ? WHERE hash = ?", estado, real, hash);
+    // Un sello que falló no hizo ningún sorteo: su lugar en el pack vuelve. Lo que gastó sigue pagando su evento.
+    if (estado === "fallo") this.packs.soltar(hash);
     if (esMetodoDeEvento(f.metodo)) return this.eventosV3.alCerrar(hash, estado);
     if (f.metodo === "seal" && estado === "fallo") {
       this.sql.exec("DELETE FROM reserva WHERE hash = ? AND usada IS NULL", hash);
@@ -1581,6 +1602,7 @@ export class Cupos {
         this.sql.exec("DELETE FROM reserva WHERE hash = ?", hash);
         // Suelta su lugar en el evento: vuelve solo lo que el evento ya no necesita para seguir pagado.
         this.eventos.soltar(hash);
+        this.packs.soltar(hash);
         const consumos = this.consumosDe(hash);
         for (const c of consumos) {
           const cuantos = Number(c.cuantos);
@@ -1591,6 +1613,7 @@ export class Cupos {
           }
           this.sql.exec("UPDATE derechos SET usados = MAX(0, usados - ?) WHERE id = ?", cuantos, Number(c.derecho));
         }
+        this.packs.ajustar(consumos.map((c) => Number(c.derecho)));
         this.sql.exec("DELETE FROM consumos WHERE hash = ?", hash);
         this.sql.exec("DELETE FROM sellos_portero WHERE hash = ?", hash);
       } else this.sql.exec("UPDATE reserva SET usada = NULL WHERE usada = ?", hash);
@@ -1637,9 +1660,11 @@ export class Cupos {
         ahora + VIGENCIA_DEVUELTO_MS,
         pagador,
       );
+      this.packs.heredar(Number(c.derecho), ref);
       return;
     }
     this.sql.exec("INSERT INTO derechos (usuario, cuenta, origen, ref, sorteos, usados, creado, vence) VALUES (?, ?, ?, ?, ?, 0, ?, ?)", usuario, cuenta, origen, ref, cuantos, ahora, ahora + VIGENCIA_DEVUELTO_MS);
+    this.packs.heredar(Number(c.derecho), ref);
   }
 
   /**
@@ -1728,6 +1753,7 @@ export class Cupos {
       this.derechoDevuelto(f, c, hash, cuantos, ahora, "admin");
       aNuevo += cuantos;
     }
+    this.packs.ajustar(consumos.map((c) => Number(c.derecho)));
     this.sql.exec("DELETE FROM consumos WHERE hash = ?", hash);
     this.sql.exec("UPDATE cuentas SET sellos = MAX(0, sellos - 1) WHERE cuenta = ? AND mes = ?", clave, f.mes);
     this.sql.exec("INSERT INTO devoluciones (hash, cuenta, ms, sorteos, ronda, faltaban) VALUES (?, ?, ?, ?, ?, ?)", hash, clave, ahora, sorteos, d.ronda, Math.round(d.faltaban));
@@ -2110,6 +2136,7 @@ export class Cupos {
    * con su cuenta si ya se sabe. Vencen `dias` días después de `ahora`. El `ref` dice de dónde salen (`cupon:<huella>:<usuario>`,
    * `orden:<id>`, `admin:<ref>`) y es único: el mismo `ref` otra vez no suma nada (`repetido`), aunque lo demás cambie. Con
    * `vence` (un instante en ms, después de `ahora` y a menos de `dias` días), vencen ahí: la renovación del gratis por mes vence a fin de mes.
+   * Lo comprado con `dias` en 0 no vence (`NO_VENCE_MS`).
    */
   otorgar(
     d: { usuario: string; cuenta: string | null; origen: OrigenDerecho; ref: string; sorteos: number; dias: number; vence?: number; pagador?: Pagador },
@@ -2118,7 +2145,8 @@ export class Cupos {
     if (!texto(d.usuario, 200) || !texto(d.ref, 400)) throw new Error("derecho-forma");
     if (d.cuenta !== null && !StrKey.isValidEd25519PublicKey(d.cuenta)) throw new Error("derecho-cuenta");
     if (!ORIGENES.includes(d.origen)) throw new Error("derecho-origen");
-    if (!entre(d.sorteos, 1, 1000) || !entre(d.dias, 1, 3650)) throw new Error("derecho-cantidad");
+    const noVence = d.dias === 0 && d.origen === "paquete";
+    if (!entre(d.sorteos, 1, 1000) || (!noVence && !entre(d.dias, 1, 3650))) throw new Error("derecho-cantidad");
     if (d.vence !== undefined && !entre(d.vence, ahora + 1, ahora + 3650 * DIA_MS)) throw new Error("derecho-vence");
     // Dos mundos que no se cruzan: un derecho del portero es de una persona de la llave (sin cuenta: la persona tiene varias)
     // y uno del proveedor nunca es de una persona de la llave.
@@ -2126,6 +2154,7 @@ export class Cupos {
     if (delPortero && (!this.hayPagador || !ES_PERSONA.test(d.usuario) || d.cuenta !== null)) throw new Error("derecho-pagador");
     if (!delPortero && d.usuario.startsWith("v1:")) throw new Error("derecho-usuario");
     if (this.filas("SELECT 1 AS n FROM derechos WHERE ref = ?", d.ref).length) return { repetido: true };
+    const vence = d.vence ?? (noVence ? NO_VENCE_MS : ahora + d.dias * DIA_MS);
     if (delPortero) {
       this.sql.exec(
         "INSERT INTO derechos (usuario, cuenta, origen, ref, sorteos, usados, creado, vence, pagador) VALUES (?, NULL, ?, ?, ?, 0, ?, ?, 'portero')",
@@ -2134,7 +2163,7 @@ export class Cupos {
         d.ref,
         d.sorteos,
         ahora,
-        d.vence ?? ahora + d.dias * DIA_MS,
+        vence,
       );
       return { repetido: false };
     }
@@ -2146,22 +2175,23 @@ export class Cupos {
       d.ref,
       d.sorteos,
       ahora,
-      d.vence ?? ahora + d.dias * DIA_MS,
+      vence,
     );
     return { repetido: false };
   }
 
   /**
    * Los sorteos oficiales sin usar y sin vencer, de una cuenta (lo que mira el sello) o de una persona (lo que mira la
-   * pantalla antes de saber su cuenta), con el próximo vencimiento y cuántos vencen ese momento.
+   * pantalla antes de saber su cuenta), con el próximo vencimiento y cuántos vencen ese momento. Lo que no vence cuenta y no da ninguna fecha.
+   * `sinPacks`: sin los de un pack, que por el proveedor no se gastan.
    */
-  quedan(clave: { cuenta: string } | { usuario: string }, ahora: number, pagador: Pagador = "proveedor"): Quedan {
+  quedan(clave: { cuenta: string } | { usuario: string }, ahora: number, pagador: Pagador = "proveedor", sinPacks = false): Quedan {
     const [columna, valor] = "cuenta" in clave ? ["cuenta", clave.cuenta] : ["usuario", clave.usuario];
     // Los de un camino nunca cuentan en el otro. Sin la columna no hay derechos del portero: es lo de hoy.
     const delPagador = this.hayPagador ? (pagador === "portero" ? " AND pagador = 'portero'" : " AND COALESCE(pagador, 'proveedor') = 'proveedor'") : pagador === "portero" ? " AND 0" : "";
-    const donde = `${columna} = ? AND usados < sorteos${delPagador}`;
+    const donde = `${columna} = ? AND usados < sorteos${delPagador}${sinPacks ? this.packs.sinPacks() : ""}`;
     const quedan = this.numero(`SELECT COALESCE(SUM(sorteos - usados), 0) AS n FROM derechos WHERE ${donde} AND vence > ?`, valor, ahora);
-    const prox = this.filas(`SELECT vence, SUM(sorteos - usados) AS n FROM derechos WHERE ${donde} AND vence > ? GROUP BY vence ORDER BY vence LIMIT 1`, valor, ahora)[0];
+    const prox = this.filas(`SELECT vence, SUM(sorteos - usados) AS n FROM derechos WHERE ${donde} AND vence > ? AND vence < ${NO_VENCE_MS} GROUP BY vence ORDER BY vence LIMIT 1`, valor, ahora)[0];
     const vencieron = this.numero(`SELECT COALESCE(SUM(sorteos - usados), 0) AS n FROM derechos WHERE ${donde} AND vence <= ?`, valor, ahora);
     return { quedan, proximoVence: prox ? { fecha: Number(prox.vence), cuantos: Number(prox.n) } : null, vencieron };
   }
@@ -2171,16 +2201,19 @@ export class Cupos {
    * proveedor de esa cuenta y, si la cuenta es de una cuenta de antes unida a una persona de la llave, también los de la bolsa
    * de esa persona (`dondeDeLaBolsa`): una bolsa por persona, que se lee desde los dos lados sin mover ninguna fila. Con
    * `campana` (ver `elegirPara`), los de una campaña con inscripción paga que no gastó ninguno van antes que nada o al final.
+   *
+   * Lo que vino de un pack queda afuera: se gasta solo cerrando con la huella. `conPacks`: en un evento del contrato v3, que no pasa por el proveedor.
    */
-  private elegirDerechos(cuenta: string, cuantos: number, ahora: number, campana: "primera" | "ultima" | null = null, solo?: SoloDe): Array<{ id: number; cuantos: number }> | null {
+  private elegirDerechos(cuenta: string, cuantos: number, ahora: number, campana: "primera" | "ultima" | null = null, solo?: SoloDe, conPacks = false): Array<{ id: number; cuantos: number }> | null {
     const orden = ordenDeLosDerechos(campana);
+    const sinPacks = conPacks ? "" : this.packs.sinPacks();
     const persona = this.personaUnida({ cuenta });
     if (persona !== null) {
       const [donde, enlaces] = this.dondeDeLaBolsa(persona, cuenta);
-      return this.tomarDe(this.filas(`SELECT id, sorteos - usados AS libres FROM derechos WHERE ${donde} AND vence > ? AND usados < sorteos${soloDe(solo)} ORDER BY ${orden}`, ...enlaces, ahora), cuantos);
+      return this.tomarDe(this.filas(`SELECT id, sorteos - usados AS libres FROM derechos WHERE ${donde} AND vence > ? AND usados < sorteos${soloDe(solo)}${sinPacks} ORDER BY ${orden}`, ...enlaces, ahora), cuantos);
     }
     const delProveedor = this.hayPagador ? " AND COALESCE(pagador, 'proveedor') = 'proveedor'" : "";
-    return this.tomarDe(this.filas(`SELECT id, sorteos - usados AS libres FROM derechos WHERE cuenta = ? AND vence > ? AND usados < sorteos${delProveedor}${soloDe(solo)} ORDER BY ${orden}`, cuenta, ahora), cuantos);
+    return this.tomarDe(this.filas(`SELECT id, sorteos - usados AS libres FROM derechos WHERE cuenta = ? AND vence > ? AND usados < sorteos${delProveedor}${soloDe(solo)}${sinPacks} ORDER BY ${orden}`, cuenta, ahora), cuantos);
   }
 
   /**
@@ -2283,24 +2316,34 @@ export class Cupos {
   /**
    * Lo que le queda a la bolsa de una persona: sus sorteos del portero y los de sus cuentas de antes unidas, sin vencer, con el
    * próximo vencimiento y los que se vencieron sin usar. Con `cuenta` (lo que pregunta el camino del proveedor), también los de esa
-   * cuenta. Es el mismo número desde los dos caminos. Sin cuentas de antes, lo de siempre de la persona.
+   * cuenta. Es el mismo número desde los dos caminos, salvo los packs, que se gastan solo con la huella: `sinPacks` los deja afuera. Sin cuentas de
+   * antes, lo de siempre de la persona.
    */
-  quedanDeLaBolsa(persona: string, ahora: number, cuenta: string | null = null): Quedan {
+  quedanDeLaBolsa(persona: string, ahora: number, cuenta: string | null = null, sinPacks = false): Quedan {
     const [donde, enlaces] = this.dondeDeLaBolsa(persona, cuenta);
-    const vivos = `${donde} AND usados < sorteos`;
+    const vivos = `${donde} AND usados < sorteos${sinPacks ? this.packs.sinPacks() : ""}`;
     const quedan = this.numero(`SELECT COALESCE(SUM(sorteos - usados), 0) AS n FROM derechos WHERE ${vivos} AND vence > ?`, ...enlaces, ahora);
-    const prox = this.filas(`SELECT vence, SUM(sorteos - usados) AS n FROM derechos WHERE ${vivos} AND vence > ? GROUP BY vence ORDER BY vence LIMIT 1`, ...enlaces, ahora)[0];
+    const prox = this.filas(`SELECT vence, SUM(sorteos - usados) AS n FROM derechos WHERE ${vivos} AND vence > ? AND vence < ${NO_VENCE_MS} GROUP BY vence ORDER BY vence LIMIT 1`, ...enlaces, ahora)[0];
     const vencieron = this.numero(`SELECT COALESCE(SUM(sorteos - usados), 0) AS n FROM derechos WHERE ${vivos} AND vence <= ?`, ...enlaces, ahora);
     return { quedan, proximoVence: prox ? { fecha: Number(prox.vence), cuantos: Number(prox.n) } : null, vencieron };
   }
 
   /**
    * Lo que le queda a una cuenta del camino del proveedor: si es de una cuenta de antes unida, la bolsa de su persona
-   * (`quedanDeLaBolsa`); si no, lo de siempre (`quedan`).
+   * (`quedanDeLaBolsa`); si no, lo de siempre (`quedan`). Sin los packs: por ahí no se gastan.
    */
   quedanDeLaCuenta(cuenta: string, ahora: number): Quedan {
     const persona = this.personaUnida({ cuenta });
-    return persona === null ? this.quedan({ cuenta }, ahora) : this.quedanDeLaBolsa(persona, ahora, cuenta);
+    return persona === null ? this.quedan({ cuenta }, ahora, undefined, true) : this.quedanDeLaBolsa(persona, ahora, cuenta, true);
+  }
+
+  /** Los packs con algo sin usar de una persona de la llave (su bolsa) o de un usuario del proveedor, con la misma cuenta que lo demás. */
+  packsDe(quien: { persona: string } | { usuario: string; cuenta: string | null }, ahora: number): LoDelPack[] {
+    const persona = "persona" in quien ? quien.persona : (this.personaUnida({ usuario: quien.usuario }) ?? (quien.cuenta ? this.personaUnida({ cuenta: quien.cuenta }) : null));
+    const cuenta = "persona" in quien ? null : quien.cuenta;
+    if (persona !== null) return this.packs.conAlgo(...this.dondeDeLaBolsa(persona, cuenta), ahora);
+    if ("persona" in quien) return [];
+    return this.packs.conAlgo("(usuario = ? OR cuenta = ?)", [quien.usuario, cuenta], ahora);
   }
 
   private tomarDe(filas: Array<Record<string, unknown>>, cuantos: number): Array<{ id: number; cuantos: number }> | null {
@@ -2568,6 +2611,8 @@ export class Cupos {
             compras_avisos: this.filas("SELECT * FROM compras_avisos ORDER BY id"),
             // Los eventos que cuentan como uno, con los sellos de cada uno. Solo si alguna vez se abrió uno.
             ...this.eventos.exportar(),
+            // El tope de los packs de eventos. Solo si alguna vez se vendió uno.
+            ...this.packs.exportar(),
             // Lo que se apartó para quien pagó, si alguna vez se prendió.
             ...Apartado.guardadas(this.sql),
           }

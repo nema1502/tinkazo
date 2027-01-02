@@ -46,6 +46,7 @@ export interface LoQueCompra {
   producto: string;
   cantidad: number;
   total: string;
+  /** Con 0, no vence. */
   dias: number;
   /** Lo que tenía cuando eligió, o `null` si no se sabía. */
   tenia: string | null;
@@ -245,7 +246,7 @@ export function abrirCompra(compra: LoQueCompra, d: DepsDeComprar): Promise<FinD
       dibujo.classList.toggle("compra-espera", TRABAJANDO.includes(e.fase));
       titulo.textContent = tx(cambioElSaldo ? "cdCambioElSaldoT" : p.titulo, vars);
       const conGoogle = p.boton?.que === "pagar" && d.cuenta.conVentana();
-      const queDice = tx(p.linea, vars);
+      const queDice = tx(p.linea === "cdListoL" && compra.dias === 0 ? "cdListoSinVencer" : p.linea, vars);
       // El botón abre Google: se dice con qué cuenta, si la línea no lo decía.
       linea.textContent = conGoogle && d.correo && !queDice.includes(d.correo) ? `${queDice} ${tx("cdElegi", vars)}.` : queDice;
       dlg.pie.hidden = p.boton === null;
