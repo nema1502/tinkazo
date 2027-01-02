@@ -183,8 +183,8 @@ export function olvidarLaLlave(red: RedDeLaHuella, id: string, ofrecidas: readon
 /** En esta pestaña ya se dijo que no. */
 export const seDijoQueNo = (): boolean => sacar(deLaPestana(), CLAVE_DEL_NO) !== null;
 
-/** Entró una persona: con la huella (`ahora`), o con Google. */
-export function anotarLaEntrada(red: RedDeLaHuella, con: "key" | "google", ahora: number): void {
+/** Entró una persona: con la huella (`ahora`), con Google o con su correo, que no pasa por Google. */
+export function anotarLaEntrada(red: RedDeLaHuella, con: "key" | "google" | "email", ahora: number): void {
   const r = leer(red);
   if (r.google !== (con === "google")) escribir(red, { ...r, google: con === "google" });
   poner(deLaPestana(), CLAVE_DE_CUANDO, con === "key" ? String(ahora) : null);

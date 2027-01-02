@@ -1004,7 +1004,8 @@ function alEntrar(p: PuenteDelSitio, e: Entrada, renovando: SesionPropia | null 
     if (import.meta.env.VITE_PRECIO_EMPRESA === "1") mientrasSeOfrece(ofrecido);
     return;
   }
-  contarQueEntro(e.con ?? "google", p.red());
+  // Con la huella se cuenta aparte, arriba.
+  if (e.con !== "key") contarQueEntro(e.con ?? "google", p.red());
   marcarPrimerOficial();
   // Lo que se leyó de quien estaba antes no es de esta persona. Lo de antes que este navegador ya sabía de ella, sí.
   if (p.persona() !== clavePersona(s)) olvidarLecturas();
