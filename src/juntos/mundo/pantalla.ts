@@ -104,6 +104,8 @@ export function ladoDelQrDeLaPantalla(ancho: number, alto: number): number {
 /** En una pantalla parada: más ancha que alta va de costado, con el QR al lado (pantalla.css). */
 const parada = (): boolean => innerWidth <= innerHeight;
 const QR_CHICO = 150, QR_MINIMO = 110;
+/** Desde acá cada cuadrito del QR mide tres puntos, que es lo que lee cualquier celular. */
+const QR_SE_LEE = 135;
 /**
  * En una pantalla parada, el QR va entre lo que se lee arriba, que termina en `desde`, y la gente, que empieza en `hasta`. `textos`:
  * lo que ocupan los suyos. Si no entra se achica, y si queda muy chico el enlace escrito le deja su lugar (`justo`).
@@ -281,8 +283,36 @@ export async function abrirPantalla(desde: HTMLElement | null = null, op: { list
   const grupo = crearGrupo(caja, { noche: deNoche });
 
   /* ------------------------------------------------------------------ el enlace */
-  /** El lado del QR y, en una pantalla parada, dónde va: lo de arriba crece con el nombre del evento, el logo y los premios. */
+  let altoDeLaGente = 0;
+  /**
+   * El lado del QR, con su lugar hecho. En una pantalla parada con lo del nombre debajo, si no alcanza se hace lugar de a un paso
+   * (`data-apretada`, pantalla.css): primero los textos, después el premio y al final la gente. Alcanza cuando el QR se lee y, sin una
+   * dirección puesta, cuando nada se encima: ahí debajo del QR hay solo un botón, y por eso no se achica a nadie. Los muñecos se van solo si
+   * algo les caería encima. Las marcas se sacan y se ponen en la misma pasada: al girar, o sin el nombre, vuelve todo.
+   */
   const acomodarElQr = (): number => {
+    capa.removeAttribute("data-apretada");
+    for (const de of ["gente", "premio"]) capa.style.removeProperty(`--vp-sobra-${de}`);
+    capa.style.setProperty("--vp-nota-alto", `${nota.offsetHeight}px`);
+    const alcanza = conNombres?.querySelector('[data-paso="puesto"]') ? QR_SE_LEE : QR_MINIMO + 1;
+    let mide = medirElQr(), pasos = 0;
+    while (!laLista && parada() && conNombres?.offsetHeight && pasos < 5 && mide < (pasos < 4 ? alcanza : QR_MINIMO + 1)) {
+      capa.dataset.apretada = [1, 2, 3, 4, 5].slice(0, ++pasos).join(" ");
+      mide = medirElQr();
+    }
+    // Un paso suele hacer más lugar del que faltaba: lo que sobra vuelve a la gente y, si queda, al premio.
+    if (pasos > 2) for (const de of ["gente", "premio"]) {
+      capa.style.setProperty(`--vp-sobra-${de}`, `${Math.max(0, mide - alcanza - 1)}px`);
+      mide = medirElQr();
+    }
+    // La gente se acomoda al lugar que le quedó. Sin lugar, quien llega no se dibuja: se dibuja al volver a tenerlo.
+    const alto = caja.clientHeight;
+    if (alto !== altoDeLaGente) grupo.medir();
+    altoDeLaGente = alto;
+    return mide;
+  };
+  /** El lado del QR y, en una pantalla parada, dónde va: lo de arriba crece con el nombre del evento, el logo y los premios. */
+  const medirElQr = (): number => {
     const mide = ladoDelQrDeLaPantalla(innerWidth, innerHeight);
     lado.style.removeProperty("--vp-qr-arriba");
     lado.removeAttribute("data-justo");

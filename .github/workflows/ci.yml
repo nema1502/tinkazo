@@ -421,6 +421,11 @@ jobs:
           pnpm preview --port 4173 &
           npx wait-on@9.5.1 http://localhost:4173 --timeout 60000
           node scripts/check-paginas.mjs --base http://localhost:4173 --parte ${{ matrix.parte }}/${{ strategy.job-total }}
+      # Lo que las hojas de estilo no dicen y el navegador sí: que un botón no se corra debajo del dedo, que nada se encime y que nada se
+      # corte con la letra al doble. Levanta su propio sitio, así que una sola parte alcanza.
+      - name: Todo se lee y cada botón contesta al primer toque
+        if: matrix.parte == 1
+        run: timeout 600s node scripts/probar-se-toca.mjs
 
   # Lo que cada juego le pide a la placa de un celular de gama media y lo que cuesta la espera del sorteo, contra sus topes
   # (docs/motores.md, "Lo que aguanta un celular"). Cuenta trabajo por cuadro y no cuadros por segundo: da lo mismo en cualquier
