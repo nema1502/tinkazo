@@ -4,9 +4,7 @@ import {
   comisionDelBuild,
   costoDelRetiroDelToml,
   cuentasDelPorteroEnElToml,
-  leerMinimo,
-  leerPb,
-  minimoPosible,
+  eventoDelBuild,
   retirosDelToml,
   variablesDelPorteroEnElToml,
 } from "./comision-config";
@@ -15,58 +13,21 @@ import {
 const COBROS = cuentaDePrueba(1);
 const RECIBE = cuentaDePrueba(2);
 const BIEN = {
-  VITE_COMISION_PB: "200",
-  VITE_COMISION_MINIMO: "1.50",
+  VITE_EVENTO_EMPRESA_PRECIO: "7",
+  VITE_EVENTO_EMPRESA_PERSONAS: "250",
   VITE_COMISION_CUENTA: RECIBE,
   VITE_RETIRO_COSTO: "0.50",
   VITE_RETIRO_CUENTA: COBROS,
 };
 
-describe("las variables", () => {
-  it("200 puntos básicos valen", () => {
-    expect(leerPb("200")).toEqual({ tipo: "valido", valor: 200n });
-  });
-
-  it("0 y 1001 puntos básicos están mal escritos", () => {
-    expect(leerPb("0")).toEqual({ tipo: "mal-escrito" });
-    expect(leerPb("1001")).toEqual({ tipo: "mal-escrito" });
-  });
-
-  it("puntos básicos con letras o con coma están mal escritos", () => {
-    expect(leerPb("2%")).toEqual({ tipo: "mal-escrito" });
-    expect(leerPb("2,5")).toEqual({ tipo: "mal-escrito" });
-  });
-
-  it("vacío es vacío", () => {
-    expect(leerPb("")).toEqual({ tipo: "vacio" });
-    expect(leerPb(undefined)).toEqual({ tipo: "vacio" });
-    expect(leerMinimo("  ")).toEqual({ tipo: "vacio" });
-  });
-
-  it("el mínimo 1.50 da 15.000.000 stroops", () => {
-    expect(leerMinimo("1.50")).toEqual({ tipo: "valido", valor: 15_000_000n });
-    expect(leerMinimo("2")).toEqual({ tipo: "valido", valor: 20_000_000n });
-  });
-
-  it("el mínimo con más de dos decimales, con coma o en cero está mal escrito", () => {
-    expect(leerMinimo("1.505")).toEqual({ tipo: "mal-escrito" });
-    expect(leerMinimo("1,50")).toEqual({ tipo: "mal-escrito" });
-    expect(leerMinimo("0.00")).toEqual({ tipo: "mal-escrito" });
-  });
-
-  it("lo que no es texto está mal escrito", () => {
-    expect(leerPb(200)).toEqual({ tipo: "mal-escrito" });
-  });
-});
-
 describe("la configuración del build", () => {
   it("las tres válidas con el costo del retiro dan la configuración", () => {
-    expect(comisionDelBuild(BIEN)).toEqual({ pb: 200n, minimo: 15_000_000n, cuenta: RECIBE, costo: 5_000_000n, cobros: COBROS });
+    expect(comisionDelBuild(BIEN)).toEqual({ precio: 70_000_000n, personas: 250, cuenta: RECIBE, costo: 5_000_000n, cobros: COBROS });
   });
 
   it("falta una de las tres, es null", () => {
-    expect(comisionDelBuild({ ...BIEN, VITE_COMISION_PB: "" })).toBeNull();
-    expect(comisionDelBuild({ ...BIEN, VITE_COMISION_MINIMO: "" })).toBeNull();
+    expect(comisionDelBuild({ ...BIEN, VITE_EVENTO_EMPRESA_PRECIO: "" })).toBeNull();
+    expect(comisionDelBuild({ ...BIEN, VITE_EVENTO_EMPRESA_PERSONAS: "" })).toBeNull();
     expect(comisionDelBuild({ ...BIEN, VITE_COMISION_CUENTA: "" })).toBeNull();
   });
 
@@ -74,17 +35,29 @@ describe("la configuración del build", () => {
     expect(comisionDelBuild({ ...BIEN, VITE_COMISION_CUENTA: "GNOESUNACUENTA" })).toBeNull();
   });
 
-  it("0 y 1001 puntos básicos son null", () => {
-    expect(comisionDelBuild({ ...BIEN, VITE_COMISION_PB: "0" })).toBeNull();
-    expect(comisionDelBuild({ ...BIEN, VITE_COMISION_PB: "1001" })).toBeNull();
+  it("un precio que no alcanza para el camino del retiro es null", () => {
+    expect(comisionDelBuild({ ...BIEN, VITE_EVENTO_EMPRESA_PRECIO: "1.49" })).toBeNull();
+    expect(comisionDelBuild({ ...BIEN, VITE_EVENTO_EMPRESA_PRECIO: "1.50" })).not.toBeNull();
   });
 
-  it("un mínimo de 1,49 con un costo de 0,50 es null", () => {
-    expect(comisionDelBuild({ ...BIEN, VITE_COMISION_MINIMO: "1.49" })).toBeNull();
+  it("lo que paga cada sorteo es de la misma configuración", () => {
+    expect(eventoDelBuild(BIEN)).toEqual({ precio: 70_000_000n, personas: 250 });
+    expect(eventoDelBuild({ ...BIEN, VITE_COMISION_CUENTA: "" })).toBeNull();
   });
 
-  it("el mínimo posible es el costo más un dólar", () => {
-    expect(minimoPosible(5_000_000n)).toBe(15_000_000n);
+  it("en bolivianos se dice solo si está bien escrito, y nunca apaga el cobro", () => {
+    expect(comisionDelBuild({ ...BIEN, VITE_EVENTO_EMPRESA_BS: "80" })?.bolivianos).toBe(80);
+    for (const mal of ["", "0", "80,5", "80.50", "Bs 80", "-80"]) {
+      const c = comisionDelBuild({ ...BIEN, VITE_EVENTO_EMPRESA_BS: mal });
+      expect(c, mal).not.toBeNull();
+      expect(c, mal).not.toHaveProperty("bolivianos");
+    }
+  });
+
+  it("las variables del cobro de antes no hacen nada", () => {
+    const viejas = { VITE_COMISION_PB: "200", VITE_COMISION_MINIMO: "1.50", VITE_EVENTO_AL_PAGAR: "1", VITE_EVENTO_PRECIO_CHICO: "3", VITE_EVENTO_PRECIO_GRANDE: "5" };
+    expect(comisionDelBuild({ ...BIEN, ...viejas })).toEqual(comisionDelBuild(BIEN));
+    expect(comisionDelBuild({ ...BIEN, VITE_EVENTO_EMPRESA_PRECIO: "", ...viejas })).toBeNull();
   });
 
   it("la cuenta que recibe igual a la de cobros es null", () => {

@@ -3,7 +3,8 @@ import * as comision from "../src/campana/comision.ts";
 import * as red from "../src/campana/comision-red.ts";
 import { cuentaDePrueba } from "../src/campana/cuentas-de-prueba.ts";
 import * as dolares from "../src/campana/personas-dolares.ts";
-import * as config from "../src/stellar/comision-config.ts";
+import * as antes from "../src/campana/precio-de-antes.ts";
+import * as evento from "../src/stellar/evento-config.ts";
 import * as portero from "../src/stellar/pago-portero.ts";
 import * as pagos from "../src/stellar/pagos.ts";
 import * as retiro from "../src/stellar/retiro-config.ts";
@@ -22,7 +23,7 @@ import {
  * \`src\`), los códigos de salida no se confunden y cada comprobación dice lo suyo. Sin red y sin leer archivos de entorno.
  */
 
-const modulos = { comision, dolares, red, config, retiro, pagos, portero };
+const modulos = { comision, dolares, red, evento, antes, retiro, pagos, portero };
 const RECIBE = cuentaDePrueba(2);
 const COBROS = cuentaDePrueba(1);
 const ORGANIZADORA = cuentaDePrueba(5);
@@ -30,7 +31,7 @@ const OTRA = cuentaDePrueba(6);
 const ABRE = Date.parse("2026-11-21T14:00:00Z");
 const DE_120 = { evento: "evento-uno", premios: ["1200000000"], abreMs: ABRE, organizadora: ORGANIZADORA };
 const NOTA = comision.notaDeLaComision("evento-uno");
-const OPCIONES = { pb: "200", minimo: "1.50", costo: "0.50", cuenta: RECIBE, cobros: COBROS, portero: "https://portero.ejemplo", sitio: null };
+const OPCIONES = { precio: "2.40", personas: "250", costo: "0.50", cuenta: RECIBE, cobros: COBROS, portero: "https://portero.ejemplo", sitio: null };
 
 const pago = (monto, cuando = "2026-11-21T15:00:00Z", de = ORGANIZADORA, ficha = "10") => ({
   type: "payment",
@@ -83,20 +84,20 @@ const informe = (m, datos = DE_120, opciones = OPCIONES, extra = {}) => informeD
 
 describe("las opciones", () => {
   it("lo que no viene por opción sale del entorno", () => {
-    const o = leerOpciones(["campana.json", "--pb", "250"], {
-      VITE_COMISION_PB: "200",
-      VITE_COMISION_MINIMO: "1.50",
+    const o = leerOpciones(["campana.json", "--precio", "8"], {
+      VITE_EVENTO_EMPRESA_PRECIO: "7",
+      VITE_EVENTO_EMPRESA_PERSONAS: "250",
       VITE_COMISION_CUENTA: RECIBE,
       VITE_RETIRO_COSTO: "0.50",
       VITE_RETIRO_CUENTA: COBROS,
     });
-    expect(o).toMatchObject({ archivo: "campana.json", pb: "250", minimo: "1.50", cuenta: RECIBE, costo: "0.50", cobros: COBROS, sinRed: false });
+    expect(o).toMatchObject({ archivo: "campana.json", precio: "8", personas: "250", cuenta: RECIBE, costo: "0.50", cobros: COBROS, sinRed: false });
   });
 
   it("sin archivo, con una opción que no existe o sin valor, es un error de uso sin escribir valores", () => {
     expect(leerOpciones([], {}).error).toContain("falta el archivo");
     expect(leerOpciones(["a.json", "--nada"], {}).error).toContain("--nada");
-    expect(leerOpciones(["a.json", "--pb"], {}).error).toContain("--pb");
+    expect(leerOpciones(["a.json", "--precio"], {}).error).toContain("--precio");
     expect(leerOpciones(["a.json", "b.json"], {}).error).toContain("un solo archivo");
   });
 
@@ -128,7 +129,7 @@ describe("el cálculo", () => {
     expect(i.nota).toBe(comision.notaDeLaComision("evento-uno"));
     expect(i.llegaALaCuenta).toBe(19_000_000n);
     expect(i.costoALosCobros).toBe(5_000_000n);
-    expect(i.porcentaje).toBe("2 %");
+    expect(i.personas).toBe(250);
     expect(m.fetch).not.toHaveBeenCalled();
   });
 
@@ -155,10 +156,10 @@ describe("el cálculo", () => {
     expect(a.nota).toBe(b.nota);
   });
 
-  it("un premio de 1 paga el mínimo: 1,50 y se cargan 2,50", async () => {
+  it("un premio de 1 paga lo mismo que uno grande", async () => {
     const i = await informe(mundo(), { ...DE_120, premios: ["10000000"] }, OPCIONES, { sinRed: true });
-    expect(i.comision).toBe(15_000_000n);
-    expect(i.aCargar).toBe(25_000_000n);
+    expect(i.comision).toBe(24_000_000n);
+    expect(i.aCargar).toBe(34_000_000n);
   });
 
   it("un archivo que no es una campaña lanza", async () => {
@@ -166,12 +167,12 @@ describe("el cálculo", () => {
   });
 
   it("una configuración mala lanza sin escribir su valor", async () => {
-    const malo = { ...OPCIONES, minimo: "1.49" };
+    const malo = { ...OPCIONES, precio: "1.49" };
     await expect(informe(mundo(), DE_120, malo)).rejects.toThrow("camino del retiro");
-    await expect(informe(mundo(), DE_120, { ...OPCIONES, pb: "5000" })).rejects.toThrow("puntos básicos");
+    await expect(informe(mundo(), DE_120, { ...OPCIONES, personas: "5000" })).rejects.toThrow("cuántas personas");
     await expect(informe(mundo(), DE_120, { ...OPCIONES, cuenta: COBROS })).rejects.toThrow("de cobros");
     try {
-      await informe(mundo(), DE_120, { ...OPCIONES, pb: "5000" });
+      await informe(mundo(), DE_120, { ...OPCIONES, personas: "5000" });
     } catch (e) {
       expect(String(e.message)).not.toContain("5000");
     }
@@ -227,6 +228,34 @@ describe("lo que dice la red", () => {
     const i = await informe(m);
     expect(i.deAntes).toHaveLength(1);
     expect(textoDelInforme(i)).toContain("AVISO");
+  });
+
+  it("lo que se pagó con el precio de antes sale como pagada, y el mismo monto más tarde no", async () => {
+    const SIETE = { ...OPCIONES, precio: "7" };
+    const cuando = (ms) => new Date(ms).toISOString().replace(".000Z", "Z");
+    expect((await informe(mundo({ pagos: [pago("1.9000000", cuando(antes.HASTA_MS))] }), DE_120, SIETE)).estado).toBe("pagada");
+    expect((await informe(mundo({ pagos: [pago("1.9000000", cuando(antes.HASTA_MS + 1000))] }), DE_120, SIETE)).estado).toBe("sin-pagar");
+  });
+
+  it("con el cobro pagado no lo vuelve a pedir, y con el precio de antes cuenta los envíos con el costo de entonces", async () => {
+    const TRES = { ...DE_120, identidad: "persona", premios: ["400000000", "400000000", "400000000"] };
+    const AHORA = { ...OPCIONES, precio: "7", premio: "2", antes: "0.50" };
+    const cuando = new Date(antes.HASTA_MS).toISOString().replace(".000Z", "Z");
+    const con = (llego, saldo) => informe(mundo({ pagos: llego === null ? [] : [pago(llego, cuando)], organizadora: cuentaConSaldo(saldo) }), TRES, AHORA);
+    // Con el de antes: 120 de premios y tres envíos de 0,50.
+    const deAntes = await con("1.9000000", "121.5000000");
+    expect(deAntes).toMatchObject({ estado: "pagada", conElDeAntes: true, envios: 15_000_000n, aCargar: 1_215_000_000n });
+    expect(deAntes.comprobaciones.organizadora).toMatchObject({ estado: "alcanza" });
+    expect(textoDelInforme(deAntes)).toContain("pagado con el precio de antes");
+    expect(textoDelInforme(deAntes)).toContain("tiene que quedar en su cuenta: 121,50");
+    // Con el de ahora: los envíos cuestan 2, y los 7 tampoco se piden otra vez.
+    const deAhora = await con("6.5000000", "126.0000000");
+    expect(deAhora).toMatchObject({ estado: "pagada", conElDeAntes: false, envios: 60_000_000n, aCargar: 1_260_000_000n });
+    expect(deAhora.comprobaciones.organizadora).toMatchObject({ estado: "alcanza" });
+    // Sin pagar, todo como siempre.
+    const sinPagar = await con(null, "126.0000000");
+    expect(sinPagar).toMatchObject({ estado: "sin-pagar", aCargar: 1_330_000_000n });
+    expect(sinPagar.comprobaciones.organizadora).toMatchObject({ estado: "falta" });
   });
 
   it("un pago con otra nota no cuenta", async () => {
@@ -286,7 +315,7 @@ describe("mientras cambia el costo del retiro", () => {
   });
 
   it("el sitio publica el de antes, y si no es el mismo se dice", async () => {
-    const sitio = (extra) => vi.fn(async () => new Response(JSON.stringify({ pb: "200", minimo: "15000000", cuenta: RECIBE, costo: "3000000", ...extra })));
+    const sitio = (extra) => vi.fn(async () => new Response(JSON.stringify({ precio: "24000000", personas: "250", cuenta: RECIBE, costo: "3000000", ...extra })));
     expect(await compararConElSitio(BAJO, "https://sitio.ejemplo", modulos, sitio({ costoAntes: "5000000" }))).toEqual([]);
     expect(await compararConElSitio(BAJO, "https://sitio.ejemplo", modulos, sitio({}))).toHaveLength(1);
     expect(await compararConElSitio({ ...BAJO, antes: "" }, "https://sitio.ejemplo", modulos, sitio({ costoAntes: "5000000" }))).toHaveLength(1);
@@ -318,10 +347,10 @@ describe("lo que cuesta mandar los premios", () => {
   });
 
   it("una campaña de cuentas o con el premio en mano no manda ninguno: todo como siempre", async () => {
-    for (const datos of [DE_120, { ...DE_PERSONAS, premioEnMano: "Una torta" }]) {
+    for (const datos of [DE_120, { ...DE_PERSONAS, premio_en_mano: { es: "Una torta", en: "A cake" }, premios: ["0", "0", "0"] }]) {
       const i = await informe(mundo(), datos, DOS, { sinRed: true });
       expect(i.envios).toBe(0n);
-      expect(i.aCargar).toBe(1_224_000_000n);
+      expect(i.aCargar).toBe(datos === DE_120 ? 1_224_000_000n : 24_000_000n);
       expect(textoDelInforme(i)).not.toContain("Mandar los premios");
     }
   });
@@ -330,7 +359,7 @@ describe("lo que cuesta mandar los premios", () => {
     expect(leerOpciones(["a.json"], { VITE_PREMIO_COSTO: "1.20" }).premio).toBe("1.20");
     expect(leerOpciones(["a.json", "--premio", "1.30"], { VITE_PREMIO_COSTO: "1.20" }).premio).toBe("1.30");
     for (const premio of ["1,20", "0"]) await expect(informe(mundo(), DE_PERSONAS, { ...DOS, premio })).rejects.toThrow("mandar un premio está mal escrito");
-    const sitio = (extra) => vi.fn(async () => new Response(JSON.stringify({ pb: "200", minimo: "15000000", cuenta: RECIBE, costo: "3000000", ...extra })));
+    const sitio = (extra) => vi.fn(async () => new Response(JSON.stringify({ precio: "24000000", personas: "250", cuenta: RECIBE, costo: "3000000", ...extra })));
     expect(await compararConElSitio(DOS, "https://sitio.ejemplo", modulos, sitio({ costoPremio: "12000000" }))).toEqual([]);
     expect(await compararConElSitio(DOS, "https://sitio.ejemplo", modulos, sitio({}))).toHaveLength(1);
     expect(await compararConElSitio({ ...DOS, premio: "" }, "https://sitio.ejemplo", modulos, sitio({ costoPremio: "12000000" }))).toHaveLength(1);
@@ -398,7 +427,7 @@ describe("el plan B", () => {
 });
 
 describe("compararlo con el sitio", () => {
-  const publicado = { pb: "200", minimo: "15000000", cuenta: RECIBE, costo: "5000000" };
+  const publicado = { precio: "24000000", personas: "250", cuenta: RECIBE, costo: "5000000" };
   const sitioCon = (cuerpo, estado = 200) => vi.fn(async () => new Response(JSON.stringify(cuerpo), { status: estado }));
 
   it("lo que publica el sitio y lo que se le pasó coinciden: sin diferencias", async () => {
@@ -406,10 +435,10 @@ describe("compararlo con el sitio", () => {
   });
 
   it("si difiere, dice qué campo y no su valor", async () => {
-    const d = await compararConElSitio({ ...OPCIONES, pb: "250" }, "https://sitio.ejemplo", modulos, sitioCon(publicado));
+    const d = await compararConElSitio({ ...OPCIONES, precio: "8" }, "https://sitio.ejemplo", modulos, sitioCon(publicado));
     expect(d).toHaveLength(1);
-    expect(d[0]).toContain("pb");
-    expect(d[0]).not.toContain("250");
+    expect(d[0]).toContain("precio");
+    expect(d[0]).not.toContain("24");
   });
 
   it("si el sitio no publica comision.json, lo dice", async () => {

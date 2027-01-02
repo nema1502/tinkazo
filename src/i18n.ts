@@ -18,7 +18,6 @@ import { TEXTOS_ALTA_PAGO } from "./alta-textos-pago";
 import { TEXTOS_COBRO, aplicarGratisMes, cobroEnElBuild, gratisMesEnElBuild, sorteosDelGratisMes, textosConCobro } from "./alta-textos-con-cobro";
 import { faqConElRetiro } from "./costo-del-retiro-portada";
 import { textosSinComision } from "./comision-en-textos";
-import { faqConElEvento } from "./evento-texto";
 import { TEXTOS_ALTA_SIN_PAGO, TEXTOS_ALTA_SIN_VENTA } from "./alta-textos-sin-pago";
 import { altaPagoActivo } from "./stellar/alta-config";
 import { TEXTOS_ALTA_CUENTA } from "./alta-textos-cuenta";
@@ -1733,7 +1732,7 @@ export const T: Record<Lang, Dict> = {
     titListaPrevia: "La lista antes de sellar, en Tinkazo",
     evTituloCon: "{n}, en Tinkazo",
     titPrecios: "Precios de Tinkazo: participar y comprobar es gratis",
-    descPrecios: "Participar y comprobar es gratis, siempre. Quien organiza tiene sus primeros 3 sorteos oficiales gratis, y paga una comisión por premios en dólares digitales.",
+    descPrecios: "Participar y comprobar es gratis, siempre. Quien organiza tiene sus primeros 3 sorteos oficiales gratis, y una empresa paga un precio fijo por sorteo.",
     titTerminos: "Términos y privacidad de Tinkazo, cortos y sin letra chica",
     descTerminos: "Participar es gratis, quien organiza responde por su sorteo y los nombres de su lista no se publican. Los términos y la privacidad de Tinkazo, en corto.",
     titRuleta: "Ruleta de nombres online: gratis, y se puede comprobar",
@@ -2601,7 +2600,7 @@ export const T: Record<Lang, Dict> = {
     tmQ1B: "Tinkazo no cobra por participar y no es para sorteos que cobren: un sorteo con entrada paga es una rifa o una lotería, y en casi todo el mundo pide licencia. Tampoco es para apuestas: nadie apuesta al resultado, nadie paga para participar y Tinkazo no guarda dinero de nadie. Usarlo para cobrar la entrada o para recibir apuestas va contra estos términos.",
     // La regla del evento entero, escrita (#750). La última línea del medio la hace cierta también mientras el servicio cuente sorteos.
     tmUnoT: "Un evento cuenta como uno",
-    tmUnoA: "Desde el 23 de diciembre de 2026, un evento es todo lo que sorteás en el modo Oficial en las 12 horas desde tu primer sello, y usa uno solo de los que tenés. Entran hasta 8 sorteos si sellás con un aparato preparado o si es el primer evento en que usás lo que trae la inscripción paga de una campaña, aunque no sea el de esa campaña, y 2 si sellás de otra forma. Entran hasta 50 premios, contando los suplentes, y con más premios el evento usa 2. En Turnos y en Amigo secreto, cada persona cuenta como un premio. El sorteo que no entra abre otro evento, y la herramienta lo dice antes de sellar.",
+    tmUnoA: "Desde el 23 de diciembre de 2026, un evento es todo lo que sorteás en el modo Oficial en las 12 horas desde tu primer sello, y usa uno solo de los que tenés. Entran hasta 8 sorteos si sellás con un aparato preparado o si es el primer evento en que usás lo que trae el sorteo que pagó una empresa, aunque no sea ese mismo sorteo, y 2 si sellás de otra forma. Entran hasta 50 premios, contando los suplentes, y con más premios el evento usa 2. En Turnos y en Amigo secreto, cada persona cuenta como un premio. El sorteo que no entra abre otro evento, y la herramienta lo dice antes de sellar.",
     tmUnoB: "Si la herramienta todavía te dice cuántos sorteos te quedan, y no cuántos eventos, cada sorteo usa uno de ellos.",
     tmUnoC: "Para cuidar el servicio, cada persona puede sellar hasta 12 sorteos en 24 horas y 60 por mes. Desde el 2 de enero de 2027, si solo tuviste sorteos gratis son 8 en 24 horas, y hasta 12 si queda lugar para los demás. Para llevar la cuenta, nuestro servicio guarda qué sellos son del mismo evento, a qué hora empezó y cuántos premios tenía cada uno, sin nombres ni listas. Se borra a los 35 días, y puede seguir en nuestras copias de respaldo.",
     tmQ2T: "Quien organiza responde",
@@ -2623,7 +2622,7 @@ export const T: Record<Lang, Dict> = {
     tmMoreCampanas: "Si organizás una campaña de una empresa con tu cuenta, para que la encuentres desde otra compu guardamos en Cloudflare, junto a tu cuenta, el texto firmado de tu campaña, su firma y si su evento ya se selló. Al preparar el pago de un evento podemos guardar su texto, la hora y, si ya entró el pago, de cuánto fue, para apartar tu lugar, hasta 21 días después de su cierre. Si tocás Dejar esta campaña sin haber pagado nada, pedimos borrarlo antes. Ese día anotamos también cuánto tiempo tuvo tu cuenta un lugar apartado, y si un evento se devolvió recordamos cuál durante 45 días, sin tu cuenta. Las demás se guardan hasta 30 días después de la hora del sorteo, también antes de que se abra la inscripción, y como mucho 50 campañas por cuenta. Tu cuenta es pública a propósito, porque ya figura en el archivo de la campaña. No guardamos tu sesión de Google, ni desde dónde mirás tus campañas, ni la clave que abre los nombres de quienes se anotan: esa clave nunca llega a nuestros servidores.",
     tmMore3: "Tinkazo es código abierto (MIT) y se ofrece tal cual, sin garantías. Hoy funciona en modo prueba: guardá el comprobante de tus sorteos, que sirve para volver a comprobarlos aunque la red de prueba se borre, cosa que pasa cada tanto. Si algo falla a mitad de un sorteo, cualquiera lo rehace con la lista y el número del sorteo: para eso están las reglas, escritas paso a paso.",
     tmMoreFeedback: "Si querés opinar, abrís un formulario de Tally, un servicio aparte: ahí queda lo que escribas y tu correo, si lo dejás, y Tally ve tu dirección IP y tu navegador, como cualquier sitio que visitás. Lo usamos solo para mejorar Tinkazo y contestarte. El enlace dice de qué parte venís y qué juego usaste. Nunca lleva la lista ni un nombre.",
-    tmMore4: `Vigentes desde el 2 de enero de 2027, cuando sumamos el tope de 8 sorteos en 24 horas si solo tuviste sorteos gratis. El 1 de enero de 2027 habíamos sumado que tu navegador recuerde qué shows viste. El 29 de diciembre de 2026 habíamos sumado que quien abre tarde el enlace en vivo vea quién ganó en los dos últimos sorteos. El ${LOS_NOMBRES_DESDE.es} habíamos sumado que tu navegador recuerde los nombres completos de los premios. El 25 de diciembre de 2026 habíamos sumado guardar un evento desde que preparás su pago. El 24 de diciembre de 2026 habíamos sumado Tu marca. El 24 de diciembre de 2026 habíamos sumado el video de cada sorteo y que tu navegador recuerde con qué juego se vio. El 23 de diciembre de 2026 habíamos sumado el evento entero que cuenta como uno solo. El 16 de diciembre de 2026 habíamos sumado la pregunta de si confiaste en el resultado, después de comprobarlo. El 16 de diciembre de 2026 habíamos sumado el aviso que la página nos manda sola cuando algo falla. El 4 de noviembre de 2026 habíamos sumado el servicio que cubre la comisión y cuenta los sellos de cada cuenta, y empezado a contar, sin saber quién es, los pasos del sorteo. Antes se habían sumado el logo de la comunidad, el formulario para opinar y las rondas de ejemplo de los stands. Si cambian, cambia esta página, con su fecha.`,
+    tmMore4: `Vigentes desde el 2 de enero de 2027, cuando sumamos el precio fijo para organizar un sorteo con tu marca y lo que cuesta mandar un premio. El 2 de enero de 2027 habíamos sumado el tope de 8 sorteos en 24 horas si solo tuviste sorteos gratis. El 1 de enero de 2027 habíamos sumado que tu navegador recuerde qué shows viste. El 29 de diciembre de 2026 habíamos sumado que quien abre tarde el enlace en vivo vea quién ganó en los dos últimos sorteos. El ${LOS_NOMBRES_DESDE.es} habíamos sumado que tu navegador recuerde los nombres completos de los premios. El 25 de diciembre de 2026 habíamos sumado guardar un evento desde que preparás su pago. El 24 de diciembre de 2026 habíamos sumado Tu marca. El 24 de diciembre de 2026 habíamos sumado el video de cada sorteo y que tu navegador recuerde con qué juego se vio. El 23 de diciembre de 2026 habíamos sumado el evento entero que cuenta como uno solo. El 16 de diciembre de 2026 habíamos sumado la pregunta de si confiaste en el resultado, después de comprobarlo. El 16 de diciembre de 2026 habíamos sumado el aviso que la página nos manda sola cuando algo falla. El 4 de noviembre de 2026 habíamos sumado el servicio que cubre la comisión y cuenta los sellos de cada cuenta, y empezado a contar, sin saber quién es, los pasos del sorteo. Antes se habían sumado el logo de la comunidad, el formulario para opinar y las rondas de ejemplo de los stands. Si cambian, cambia esta página, con su fecha.`,
     tmMore5: '¿Dudas, o algo que corregir? Escribinos a <a href="mailto:hola@tinkazo.app">hola@tinkazo.app</a>.',
     tmLinkLegal: "Lo que averiguamos de las leyes, país por país ↗",
     // El aviso de marca de Stellar: va al final de terminos.html y no en el pie de la portada (docs/marca.md, "Marcas de otros").
@@ -2668,11 +2667,10 @@ export const T: Record<Lang, Dict> = {
     prCardCuponDireccion: "¿No se abrió? Escribinos a hola@tinkazo.app.",
     prCardParticipate: "Participar y comprobar",
     prCardParticipateLine: "Siempre, para quien entra a un sorteo y para quien lo comprueba.",
-    prCardCompany: "Campaña de empresa",
-    // Solo presentación: el porcentaje lo pone comision-texto.ts desde la configuración.
-    prCardPercentage: "{p}",
-    // {m} es el mínimo, como en prComision, que sigue debajo con el detalle entero.
-    prCardCompanyLine: "Del total de los premios, y al menos {m} dólares digitales.",
+    prCardCompany: "Organizar con tu marca",
+    // Los números los pone comision-texto.ts desde la configuración, acá y en prComision, que sigue debajo con el detalle entero.
+    prCardCompanyPrice: "US$ {p}",
+    prCardCompanyLine: "{bs}Hasta {q} personas, más enviar premios.",
     // La tabla de planes: precios de Bolivia en bolivianos y del resto de Latinoamérica en dólares.
     // Fuera de la página de precios desde el 8 de noviembre de 2026, mientras se definen los precios: las claves
     // prCol*, prP*, prTablaNota, prSponsorNota, prPatrocinioNota y prPay* se quedan acá. Volver a ponerlas es pegar la tabla de nuevo.
@@ -2733,20 +2731,22 @@ export const T: Record<Lang, Dict> = {
       "Retirar dólares digitales de tu cuenta de Google de Tinkazo a otra cuenta cuesta {c} dólares digitales por retiro, " +
       "sea cual sea el monto, y lo ves antes de confirmar. " +
       "Lo menos que se retira son {k} dólares digitales: llega {l} y el costo es {c}.",
-    // Lo que cobra Tinkazo a una campaña de empresa, dicho en precios y en los términos. {p} es el porcentaje, {m} el mínimo y
-    // {c} lo que cuesta mandar cada premio, {r}, {n} y {u} el ejemplo (repartir 120 en 3 premios de 40) y {e} lo que carga quien
-    // organiza ese ejemplo, con los envíos (src/comision-texto.ts). Solo entran con la comisión configurada.
-    prComisionT: "Lo que cuesta una campaña de empresa",
+    // Lo que paga una empresa por su sorteo, dicho en precios y en los términos. {p} es el precio, {b} el mismo en bolivianos si está
+    // configurado, {q} hasta cuántas personas, {t} y {d} hasta cuántos premios, en mano y en dólares, {c} lo que cuesta mandar cada premio,
+    // {n} y {u} el ejemplo (3 premios de 20) y {e} lo que se pone en total en ese ejemplo (src/comision-texto.ts). {x} dice cómo se paga en
+    // bolivianos, si hay precio en bolivianos. Solo entran con el cobro configurado.
+    prComisionT: "Lo que cuesta organizar con tu marca",
     prComisionLink: "Armá tu campaña →",
     prComision:
-      "Cuando una empresa sortea premios en dólares digitales, paga a Tinkazo {p} del total de los premios, con un mínimo de {m}, antes de abrir la inscripción. " +
-      "Lo paga directo desde su cuenta, se suma a lo que carga y no sale del premio. Si los premios se mandan desde Tinkazo a quienes ganan, cada envío cuesta {c} dólares digitales más. Por ejemplo, para repartir {r} en {n} premios de {u}, carga {e}. " +
-      "Quien gana recibe el premio entero y anotarse es gratis. Un dólar digital equivale a un dólar.",
+      "Organizar un sorteo con tu marca cuesta US$ {p}{b}: tu gente se anota sola, con un QR en una pantalla. Entran hasta {q} personas y {t} premios, {d} si son en dólares. " +
+      "Mandar cada premio en dólares cuesta US$ {c} más: para dar {n} premios de {u} ponés {e} en total. Si no cerraste tu lista y lo pedís en {v} días desde que pagás, te devolvemos los US$ {p}.",
+    prComisionAntes: "Sortear tu propia lista con tu logo no paga este precio. ¿Vas a pagar en bolivianos, son más de {q} personas o hay varias marcas?",
+    prComisionEscribir: "Escribinos",
     prNoteComision:
       "Organizá tus primeros 3 sorteos oficiales gratis. Para más, usá un cupón. " +
-      "Las campañas de empresa con premios pagan un porcentaje. Participar y comprobar es gratis, siempre.",
-    // El costo de mandar un premio desde la cuenta de Google: el mismo que el del retiro y que el del envío de cada premio de
-    // una campaña, con el mismo marcador {c}. Dicho en precios y en los términos.
+      "Si tu gente se anota sola, con un QR y tu marca, pagás US$ {p}. Participar y comprobar es gratis, siempre.",
+    // El costo de mandar un premio desde la cuenta de Google, el mismo que el del envío de cada premio de una campaña, con el
+    // marcador {c}. Dicho en precios y en los términos.
     prEnvioT: "Lo que cuesta mandar un premio",
     prEnvio:
       "Mandar un premio en dólares digitales desde tu cuenta de Tinkazo cuesta {c} dólares digitales por premio, también fuera de una campaña. " +
@@ -2756,40 +2756,15 @@ export const T: Record<Lang, Dict> = {
       "Mandar un premio en dólares digitales desde tu cuenta de Google de Tinkazo cuesta {c} dólares digitales por premio, " +
       "dentro o fuera de una campaña. Lo paga quien organiza, en el mismo pago que el premio: si el premio no sale, no se cobra nada, " +
       "y quien gana lo recibe entero. Lo ves antes de confirmar. El premio más chico que se manda es de {l} dólar digital.",
-    // La inscripción en tu evento, dicha en precios, en los términos y en la tarjeta de la campaña de empresa. {chico} y {grande}
-    // son los precios hasta 150 y hasta 300 personas, y {x} lo que se pone para repartir 120 en 3 premios de 40
-    // (src/evento-texto.ts). Solo entran con el cobro del evento prendido. Con solo el primer cobro (premio en mano) valen los textos
-    // sin sufijo; con el segundo (premios en dólares) cada uno se cambia por su variante `...Dolares` (`data-i-con-evento`), porque
-    // una campaña con dólares solo paga la inscripción con ese segundo cobro.
-    prEventoT: "La inscripción en tu evento",
-    prEvento:
-      "Si organizás un evento con premio en mano y querés que la gente se anote sola desde su celular, pagás {chico} dólares digitales por todo el evento hasta 150 personas, y {grande} hasta 300. " +
-      "Lo paga quien organiza, una vez por evento y desde su cuenta. Anotarse es gratis, siempre.",
-    prEventoDolares:
-      "Si organizás un evento y querés que la gente se anote sola desde su celular, pagás {chico} dólares digitales por todo el evento hasta 150 personas, y {grande} hasta 300. " +
-      "Lo paga quien organiza, una vez por evento y desde su cuenta. Anotarse es gratis, siempre.",
-    prCardCompanyLineEvento:
-      "Del total de los premios, y al menos {m} dólares digitales, más la inscripción de tu evento y el envío de cada premio. " +
-      "Para repartir 120 en 3 premios de 40, con la inscripción de hasta 150 personas, ponés {x}.",
-    prComisionEvento:
-      "Cuando una empresa sortea premios en dólares digitales, paga a Tinkazo {p} del total de los premios, con un mínimo de {m}, y el precio del evento según el tamaño que elijas, hasta 150 o hasta 300 personas, " +
-      "todo antes de abrir la inscripción. Lo paga directo desde su cuenta, se suma a lo que carga y no sale del premio. " +
-      "Si los premios se mandan desde Tinkazo a quienes ganan, cada envío cuesta {c} dólares digitales más. Quien gana recibe el premio entero y anotarse es gratis. Un dólar digital equivale a un dólar.",
-    tmEventoT: "Si organizás un evento con inscripción",
-    tmEventoB:
-      "Si querés que la gente se anote sola desde su celular en un evento con premio en mano, quien organiza paga la inscripción por todo el evento: {chico} dólares digitales hasta 150 personas y {grande} hasta 300. " +
-      "Se paga una vez por evento, desde la cuenta de quien organiza. La inscripción incluye los sorteos oficiales de ese evento. Anotarse es gratis, siempre: nunca paga quien participa.",
-    tmEventoBDolares:
-      "Si querés que la gente se anote sola desde su celular, quien organiza paga la inscripción por todo el evento: {chico} dólares digitales hasta 150 personas y {grande} hasta 300. " +
-      "Se paga una vez por evento, desde la cuenta de quien organiza, y si la campaña reparte premios en dólares va en el mismo pago que la comisión. La inscripción incluye los sorteos oficiales de ese evento. Anotarse es gratis, siempre: nunca paga quien participa.",
-    tmEventoDia:
-      'Si cambiás el día o la hora de abrir después de pagar, es otro evento y se paga de nuevo. Escribinos a <a href="mailto:hola@tinkazo.app">hola@tinkazo.app</a> y te devolvemos entero el pago anterior ' +
-      "si no sellaste su lista. Una prueba no cuenta. Ese evento se quita.",
-    tmComisionT: "Si tu empresa sortea premios",
+    tmComisionT: "Si organizás un sorteo con tu empresa",
     tmComisionB:
-      "Una campaña de empresa con premios en dólares digitales paga a Tinkazo {p} del total de los premios, con un mínimo de {m}, " +
-      "antes de abrir la inscripción. Lo paga directo desde su cuenta. Se suma a los premios y no sale de ellos. " +
-      "Si los premios se mandan desde Tinkazo a quienes ganan, cada envío cuesta {c} dólares digitales más, y también lo paga la empresa. Participar es gratis, siempre.",
+      "Organizar un sorteo con tu marca cuesta {p} dólares digitales{b}, siempre lo mismo, hasta {q} personas y {t} premios, {d} si son en dólares. " +
+      "Lo paga la empresa antes de abrir la inscripción, directo desde su cuenta.{x} Incluye el sorteo oficial de ese evento, se suma a los premios y no sale de ellos. " +
+      "Mandar cada premio en dólares digitales desde Tinkazo cuesta {c} más, y también lo paga la empresa. La gente se anota en las {o} horas antes del sorteo, con el QR en una pantalla: impreso o en Instagram todavía no sirve. Por ahora no damos factura. Participar es gratis, siempre.",
+    tmComisionDevuelve:
+      'Si no cerraste tu lista te devolvemos todo: escribinos a <a href="mailto:hola@tinkazo.app">hola@tinkazo.app</a> dentro de los {v} días de pagar. ' +
+      "Una lista cerrada como prueba no cuenta. Si lo que falla es nuestro, te devolvemos siempre. El evento devuelto se quita. " +
+      "Si cambiás el día o la hora de abrir después de pagar, es otro evento y se paga de nuevo, y te devolvemos entero el anterior, sin plazo, si no sellaste su lista.",
     tmCampDatosT: "Lo que se guarda en una campaña",
     tmCampDatosB:
       "Si te anotás en una campaña de empresa, en la sala queda esto: una huella de la persona, que se calcula con una clave propia de la sala y nunca es su identificador, " +
@@ -5346,7 +5321,7 @@ export const T: Record<Lang, Dict> = {
     titListaPrevia: "The list before sealing, on Tinkazo",
     evTituloCon: "{n}, on Tinkazo",
     titPrecios: "Tinkazo pricing: taking part and checking are free",
-    descPrecios: "Taking part and checking a draw are always free. Organizers run their first 3 Live draws for free and pay a fee on campaigns with prizes in digital dollars.",
+    descPrecios: "Taking part and checking a draw are always free. Organizers run their first 3 Live draws for free, and a company pays one fixed price per draw.",
     titTerminos: "Tinkazo terms and privacy, short and with no fine print",
     descTerminos: "Taking part is free, whoever runs a draw answers for it, and names on their list are not published. The terms and privacy of Tinkazo, kept short.",
     titRuleta: "Random name picker wheel: free, and anyone can check it",
@@ -6201,7 +6176,7 @@ export const T: Record<Lang, Dict> = {
     tmQ1T: "Free to take part, always",
     tmQ1B: "Tinkazo never charges anyone to take part, and it is not for draws that do: a selection with paid entry is a regulated game of chance, and in almost every country it requires a license. It is not for gambling either: nobody bets on the outcome, nobody pays in to take part and Tinkazo holds nobody's money. Using it to charge for entry or to take bets goes against these terms.",
     tmUnoT: "An event counts as one",
-    tmUnoA: "Since December 23, 2026, an event is everything you draw in Live mode within 12 hours of your first seal, and it uses just one of the events you have. It fits up to 8 draws if you seal with a device you set up or if it is the first event where you use what a campaign's paid sign-up brings, even if it is not that campaign's event, and 2 if you seal another way. It fits up to 50 prizes, backups included, and with more prizes the event uses 2. In Turns and in Secret Santa, each person counts as a prize. A draw that does not fit starts another event, and the tool says so before you seal.",
+    tmUnoA: "Since December 23, 2026, an event is everything you draw in Live mode within 12 hours of your first seal, and it uses just one of the events you have. It fits up to 8 draws if you seal with a device you set up or if it is the first event where you use what a company's paid draw includes, even if it is not that same draw, and 2 if you seal another way. It fits up to 50 prizes, backups included, and with more prizes the event uses 2. In Turns and in Secret Santa, each person counts as a prize. A draw that does not fit starts another event, and the tool says so before you seal.",
     tmUnoB: "If the tool still tells you how many draws you have left, and not how many events, each draw uses one of them.",
     tmUnoC: "To look after the service, each person can seal up to 12 draws in 24 hours and 60 per month. Since January 2, 2027, if you have only had free draws it is 8 in 24 hours, and up to 12 if there is room left for everyone else. To keep count, our service stores which seals belong to the same event, when it started and how many prizes each one had, with no names or lists. It is deleted after 35 days, and it may stay in our backups.",
     tmQ2T: "The organizer is responsible",
@@ -6223,7 +6198,7 @@ export const T: Record<Lang, Dict> = {
     tmMoreCampanas: "If you run a company campaign with your account, so you can find it from another computer we keep on Cloudflare, next to your account, the signed text of your campaign, its signature and whether its event was already sealed. When you get ready to pay for an event we may keep its text, the time and, once a payment arrived, how much it was, to hold your spot, for up to 21 days after it closes. If you tap Leave this campaign without having paid anything, we ask for it to be deleted sooner. For that day we also note how long your account held a spot, and if an event was refunded we remember which one for 45 days, without your account. The rest are kept for up to 30 days after the draw time, also before sign-ups open, and for at most 50 campaigns per account. Your account is public on purpose, because it is already written in the campaign file. We don't keep your Google session, where you look at your campaigns from, or the key that opens the names of the people who sign up: that key never reaches our servers.",
     tmMore3: "Tinkazo is open source (MIT) and provided as is, without warranty. It runs in test mode today: keep the receipt of your draws, because it lets anyone check them again even if the test network gets wiped, which happens from time to time. If something breaks in the middle of a draw, anyone can run it again with the list and the draw number: that is what the written, step-by-step rules are for.",
     tmMoreFeedback: "If you want to give feedback, you open a Tally form, a separate service: it keeps what you write and your email, if you leave it, and Tally sees your IP address and browser, like any site you visit. We only use it to improve Tinkazo and reply to you. The link says which part you came from and which game you used. It never carries the list or a name.",
-    tmMore4: `In effect since January 2, 2027, when we added the limit of 8 draws in 24 hours if you have only had free draws. On January 1, 2027 we had added having your browser remember which shows you watched. On December 29, 2026 we had added letting anyone who opens the live link late see who won the last two draws. On ${LOS_NOMBRES_DESDE.en} we had added having your browser remember the full names of the prizes. On December 25, 2026 we had added keeping an event from the moment you get ready to pay for it. On December 24, 2026 we had added Your brand. On December 24, 2026 we had added the video of each draw and having your browser remember which game it was shown with. On December 23, 2026 we had added whole events that count as one. On December 16, 2026 we had added the question about whether you trusted the result, after checking it. On December 16, 2026 we had added the report the page sends us by itself when something fails. On November 4, 2026 we had added the service that covers the network charge and counts each account's seals, and started counting the steps of a draw without knowing who takes them. Before that came the community logo, the feedback form and the sample rounds for booths. If they change, this page changes, with its date.`,
+    tmMore4: `In effect since January 2, 2027, when we added the fixed price to organize a draw with your brand and what sending a prize costs. On January 2, 2027 we had added the limit of 8 draws in 24 hours if you have only had free draws. On January 1, 2027 we had added having your browser remember which shows you watched. On December 29, 2026 we had added letting anyone who opens the live link late see who won the last two draws. On ${LOS_NOMBRES_DESDE.en} we had added having your browser remember the full names of the prizes. On December 25, 2026 we had added keeping an event from the moment you get ready to pay for it. On December 24, 2026 we had added Your brand. On December 24, 2026 we had added the video of each draw and having your browser remember which game it was shown with. On December 23, 2026 we had added whole events that count as one. On December 16, 2026 we had added the question about whether you trusted the result, after checking it. On December 16, 2026 we had added the report the page sends us by itself when something fails. On November 4, 2026 we had added the service that covers the network charge and counts each account's seals, and started counting the steps of a draw without knowing who takes them. Before that came the community logo, the feedback form and the sample rounds for booths. If they change, this page changes, with its date.`,
     tmMore5: 'Questions, or something to fix? Write to <a href="mailto:hola@tinkazo.app">hola@tinkazo.app</a>.',
     tmLinkLegal: "What we found about the law, country by country ↗",
     tmStellarMarca: '"Stellar" is a trademark of the Stellar Development Foundation. All rights reserved. Tinkazo is an independent project, not affiliated with, sponsored or endorsed by the Stellar Development Foundation.',
@@ -6264,11 +6239,10 @@ export const T: Record<Lang, Dict> = {
     prCardCuponDireccion: "Didn't open? Write to us at hola@tinkazo.app.",
     prCardParticipate: "Take part and check",
     prCardParticipateLine: "Always, for anyone who joins a draw or checks one.",
-    prCardCompany: "Company campaign",
-    // Presentation only: comision-texto.ts fills the percentage from configuration.
-    prCardPercentage: "{p}",
-    // {m} is the minimum, as in prComision, which follows below with the full detail.
-    prCardCompanyLine: "Of the prize total, and at least {m} digital dollars.",
+    prCardCompany: "Organize with your brand",
+    // comision-texto.ts fills the numbers from configuration, here and in prComision, which follows below with the full detail.
+    prCardCompanyPrice: "US$ {p}",
+    prCardCompanyLine: "{bs}Up to {q} people. Sending is extra.",
     // The plans table: Bolivia's prices in bolivianos, the rest of Latin America's in dollars.
     // Off the pricing page since November 8, 2026, while the prices are being defined: the prCol*, prP*, prTablaNota,
     // prSponsorNota, prPatrocinioNota and prPay* keys stay here. Putting the table back is pasting it again.
@@ -6329,21 +6303,21 @@ export const T: Record<Lang, Dict> = {
       "Withdrawing digital dollars from your Tinkazo Google account to another account costs {c} digital dollars per withdrawal, " +
       "whatever the amount, and you see it before you confirm. " +
       "The least you can withdraw is {k} digital dollars: {l} arrives and the cost is {c}.",
-    // What Tinkazo charges a company campaign, said on pricing and in the terms. {p} is the percentage, {m} the minimum and {e}
-    // what sending each prize costs, {r}, {n} and {u} the example (giving away 120 in 3 prizes of 40) and {e} what the organizer loads
-    // for that example, sending included (src/comision-texto.ts). They only appear with the charge configured.
-    prComisionT: "What a company campaign costs",
+    // What a company pays for its draw, said on pricing and in the terms. {p} is the price, {b} the same in bolivianos if configured, {q}
+    // up to how many people, {t} and {d} up to how many prizes, in person and in dollars, {c} what sending each prize costs, {n} and {u} the
+    // example (3 prizes of 20) and {e} what you put in for that example (src/comision-texto.ts). They only appear with the charge configured.
+    prComisionT: "What organizing with your brand costs",
     prComisionLink: "Build your campaign →",
     prComision:
-      "When a company gives away prizes in digital dollars, it pays Tinkazo {p} of the prize total, with a minimum of {m}, before sign-up opens. " +
-      "It pays it straight from its own account, added to what the company loads and never out of the prize. " +
-      "When the prizes are sent to the winners from Tinkazo, each one costs {c} digital dollars more. For example, to give away {r} in {n} prizes of {u}, it loads {e}. " +
-      "The winner gets the full prize and signing up is free. A digital dollar is worth one dollar.",
+      "Organizing a draw with your brand costs US$ {p}{b}: people sign up on their own, with a QR code on a screen. It takes up to {q} people and {t} prizes, {d} if they are in dollars. " +
+      "Sending each prize in dollars costs US$ {c} more: to give {n} prizes of {u} you put in {e} in total. If you did not close your list, ask within {v} days of paying and get your {p} back.",
+    prComisionAntes: "Drawing from your own list with your logo does not carry this price. Paying in bolivianos, more than {q} people or several brands?",
+    prComisionEscribir: "Write to us",
     prNoteComision:
       "Run your first 3 Live draws for free. For more, use a coupon. " +
-      "Company campaigns with prizes pay a percentage. Taking part and checking are always free.",
-    // The cost of sending a prize from the Google account: the same as withdrawing and as sending each prize of a campaign,
-    // with the same {c} placeholder. Said on pricing and in the terms.
+      "If people sign up on their own, with a QR code and your brand, you pay US$ {p}. Taking part and checking are always free.",
+    // The cost of sending a prize from the Google account, the same as sending each prize of a campaign, with the {c}
+    // placeholder. Said on pricing and in the terms.
     prEnvioT: "What sending a prize costs",
     prEnvio:
       "Sending a prize in digital dollars from your Tinkazo account costs {c} digital dollars per prize, outside a campaign too. " +
@@ -6353,40 +6327,15 @@ export const T: Record<Lang, Dict> = {
       "Sending a prize in digital dollars from your Tinkazo Google account costs {c} digital dollars per prize, " +
       "inside or outside a campaign. The organizer pays it, in the same payment as the prize: if the prize does not go out, nothing is charged, " +
       "and the winner gets the whole prize. You see it before you confirm. The smallest prize you can send is {l} digital dollar.",
-    // The sign-up for your event, said on pricing, in the terms and on the company campaign card. {chico} and {grande} are the
-    // prices for up to 150 and up to 300 people, and {x} what you put in to give away 120 in 3 prizes of 40
-    // (src/evento-texto.ts). They only appear with the event charge on. With only the first charge (prize handed over in person) the
-    // texts without a suffix apply; with the second (prizes in dollars) each one is swapped for its `...Dolares` variant
-    // (`data-i-con-evento`), because a campaign with dollars only pays the sign-up with that second charge.
-    prEventoT: "Sign-up at your event",
-    prEvento:
-      "If you run an event with a prize handed over in person and want people to sign up on their own from their phones, you pay {chico} digital dollars for the whole event for up to 150 people, and {grande} for up to 300. " +
-      "The organizer pays it once per event, from their own account. Signing up is always free.",
-    prEventoDolares:
-      "If you run an event and want people to sign up on their own from their phones, you pay {chico} digital dollars for the whole event for up to 150 people, and {grande} for up to 300. " +
-      "The organizer pays it once per event, from their own account. Signing up is always free.",
-    prCardCompanyLineEvento:
-      "Of the prize total, and at least {m} digital dollars, plus the sign-up for your event and sending each prize. " +
-      "To give away 120 in 3 prizes of 40, with the sign-up for up to 150 people, you put in {x}.",
-    prComisionEvento:
-      "When a company gives away prizes in digital dollars, it pays Tinkazo {p} of the prize total, with a minimum of {m}, and the price of the event according to the size you choose, up to 150 or up to 300 people, " +
-      "all before sign-up opens. It pays it straight from its own account, added to what the company loads and never out of the prize. " +
-      "When the prizes are sent to the winners from Tinkazo, each one costs {c} digital dollars more. The winner gets the full prize and signing up is free. A digital dollar is worth one dollar.",
-    tmEventoT: "If you run an event with sign-up",
-    tmEventoB:
-      "If you want people to sign up on their own from their phones at an event with a prize handed over in person, the organizer pays the sign-up for the whole event: {chico} digital dollars for up to 150 people and {grande} for up to 300. " +
-      "It is paid once per event, from the organizer's account. The sign-up includes the Live draws for that event. Signing up is always free: people taking part never pay.",
-    tmEventoBDolares:
-      "If you want people to sign up on their own from their phones, the organizer pays the sign-up for the whole event: {chico} digital dollars for up to 150 people and {grande} for up to 300. " +
-      "It is paid once per event, from the organizer's account, and if the campaign gives away prizes in dollars it goes in the same payment as the percentage of the prizes. The sign-up includes the Live draws for that event. Signing up is always free: people taking part never pay.",
-    tmEventoDia:
-      'If you change the day or the opening time after paying, it is a different event and you pay again. Write to us at <a href="mailto:hola@tinkazo.app">hola@tinkazo.app</a> and we refund the earlier payment in full ' +
-      "if you did not seal its list. A test does not count. That event is removed.",
-    tmComisionT: "If your company gives away prizes",
+    tmComisionT: "If you organize a draw with your company",
     tmComisionB:
-      "A company campaign with prizes in digital dollars pays Tinkazo {p} of the prize total, with a minimum of {m}, " +
-      "before sign-up opens. The company pays it straight from its own account. It is added to the prizes and never comes out of them. " +
-      "When the prizes are sent to the winners from Tinkazo, each one costs {c} digital dollars more, also paid by the company. Taking part is always free.",
+      "Organizing a draw with your brand costs {p} digital dollars{b}, always the same, for up to {q} people and {t} prizes, {d} if they are in dollars. " +
+      "The company pays it before sign-up opens, straight from its own account.{x} It includes the Live draw for that event, is added to the prizes and never comes out of them. " +
+      "Sending each prize in digital dollars from Tinkazo costs {c} more, also paid by the company. People sign up within the {o} hours before the draw, with the QR code on a screen: it does not work printed or on Instagram yet. We do not issue invoices for now. Taking part is always free.",
+    tmComisionDevuelve:
+      'If you did not close your list, you get everything back: write to us at <a href="mailto:hola@tinkazo.app">hola@tinkazo.app</a> within {v} days of paying. ' +
+      "A list closed as a test does not count. If the failure is ours, we always refund you. The refunded event is removed. " +
+      "If you change the day or the opening time after paying, it is a different event and you pay again, and we refund the earlier one in full, with no deadline, if you did not seal its list.",
     tmCampDatosT: "What a campaign keeps",
     tmCampDatosB:
       "If you sign up for a company campaign, here is what the room keeps: a fingerprint of the person, computed with a key unique to the room and never their identifier, " +
@@ -7844,8 +7793,8 @@ if (HAY_MODO_OFICIAL) {
   Object.assign(T.en, TEXTOS_MODO_OFICIAL.en);
 }
 
-// Sin la comisión configurada, la descripción de Precios, la ruleta y la respuesta de la portada del modo Oficial no anuncian
-// que una campaña paga una comisión (`comision-en-textos.ts`): un build así no cobra eso. La ruleta y la respuesta son textos
+// Sin el cobro a las empresas configurado, la descripción de Precios, la ruleta y la respuesta de la portada del modo Oficial no anuncian
+// lo que paga una empresa (`comision-en-textos.ts`): un build así no cobra eso. La ruleta y la respuesta son textos
 // del modo Oficial, así que solo se cambian donde ese modo existe; sin él quedan los de siempre. Va antes de la compra, que
 // manda sobre estos textos, y antes del costo del retiro, que arma su propia respuesta de la portada.
 const sinComision = textosSinComision();
@@ -7882,14 +7831,6 @@ if (faqConRetiro) {
 // donde estén, también en la respuesta de la portada, con el número de `VITE_GRATIS_MES_SORTEOS`. Apagado, nada cambia.
 const sorteosGratisMes = gratisMesEnElBuild() ? sorteosDelGratisMes() : null;
 if (sorteosGratisMes !== null) aplicarGratisMes(T, sorteosGratisMes);
-
-// Con el cobro del evento prendido (`VITE_EVENTO_*`, `evento-texto.ts`), la respuesta de la portada sobre cuánto cuesta suma lo que
-// paga quien organiza por la inscripción de su evento, y que anotarse es gratis. Apagado, nada cambia.
-const faqEvento = faqConElEvento();
-if (faqEvento) {
-  T.es.faq3a = `${String(T.es.faq3a)} ${faqEvento.es}`;
-  T.en.faq3a = `${String(T.en.faq3a)} ${faqEvento.en}`;
-}
 
 // El diccionario entero, para la herramienta: `setLang` pinta con este, y los
 // juegos leen `T[getLang()]` y `t()` como siempre. Una página que lo baja después (el video, volver a sellar) ya tiene los suyos, y algunos

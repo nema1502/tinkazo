@@ -17,14 +17,14 @@ import {
 /**
  * El cobro de una campaña de personas con premios en dólares: lo que se pide cargar suma el envío de cada premio, y el título y
  * la línea lo dicen con las mismas cuentas que la sala exige al activar. El ejemplo es el de tres premios de 40, con el servicio
- * en 2 % (2,40) y el envío en 0,50 por premio: 123,90. Una campaña de cuentas dice exactamente los números y las líneas de hoy.
+ * en 2,40 y el envío en 0,50 por premio: 123,90. Una campaña de cuentas dice exactamente los números y las líneas de hoy.
  * El control corre solo, con la red, el saldo y el servicio de mentira. Los textos que se comparan están escritos a mano.
  */
 
 const d = (dolares: number): bigint => BigInt(Math.round(dolares * 100)) * CENTAVO;
 const AHORA = Date.UTC(2026, 10, 21, 18, 0);
 const ORIGEN = cuentaDePrueba(5);
-const CONFIG: ConfigDeComision = { pb: 200n, minimo: d(1.5), cuenta: cuentaDePrueba(2), costo: d(0.5), cobros: cuentaDePrueba(1) };
+const CONFIG: ConfigDeComision = { precio: d(2.4), personas: 300, cuenta: cuentaDePrueba(2), costo: d(0.5), cobros: cuentaDePrueba(1) };
 const TRES_DE_40 = [40n * DOLAR, 40n * DOLAR, 40n * DOLAR];
 
 const deCuentas = (): Campana => ({ ...campanaDeEjemplo(AHORA), premios: TRES_DE_40 });
@@ -188,10 +188,10 @@ describe("lo que se pide cargar en una campaña de personas con premios en dóla
     expect(linea(sinCuenta)).toBe("Sign in with Google and put in 123.90 digital dollars: 120.00 for the prize, 1.50 to send it and 2.40 for the service.");
   });
 
-  it("con un solo premio el envío es uno: 5 de premio, 0,50 de envío y 1,50 de servicio son 7,00", async () => {
+  it("con un solo premio el envío es uno y el servicio es el mismo: 5 de premio, 0,50 de envío y 2,40 de servicio son 7,90", async () => {
     const a = await armar({ ...conDolares(), premios: [5n * DOLAR] }, { saldo: 0n });
-    expect(titulo(a)).toBe("Cargá 7,00 dólares digitales");
-    expect(linea(a)).toBe("5,00 de premio, 0,50 de envío y 1,50 del servicio de Tinkazo.");
+    expect(titulo(a)).toBe("Cargá 7,90 dólares digitales");
+    expect(linea(a)).toBe("5,00 de premio, 0,50 de envío y 2,40 del servicio de Tinkazo.");
   });
 
   it("si el envío no cuesta nada, las líneas son las de siempre y no nombran un envío de 0,00", async () => {

@@ -1,70 +1,34 @@
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import * as comision from "../src/campana/comision.ts";
 import * as red from "../src/campana/comision-red.ts";
 import * as dolares from "../src/campana/personas-dolares.ts";
 import { cuentaDePrueba } from "../src/campana/cuentas-de-prueba.ts";
-import * as config from "../src/stellar/comision-config.ts";
+import * as antes from "../src/campana/precio-de-antes.ts";
+import * as evento from "../src/stellar/evento-config.ts";
 import * as portero from "../src/stellar/pago-portero.ts";
 import * as pagos from "../src/stellar/pagos.ts";
 import * as retiro from "../src/stellar/retiro-config.ts";
-import { MENSAJE_DEL_AFORO, SALIDA, informeDeComision } from "./campana-comision.mjs";
+import { informeDeComision, textoDelInforme } from "./campana-comision.mjs";
 
-/**
- * El guion de quien activa campañas no sabe calcular el costo del evento: con un archivo que trae `aforo` se niega y sale con 1,
- * sin mirar la red. Nunca informa un monto con la cuenta de siempre para una campaña que puede pagar más.
- */
-const modulos = { comision, dolares, red, config, retiro, pagos, portero };
-const OPCIONES = { pb: "200", minimo: "1.50", costo: "0.50", cuenta: cuentaDePrueba(2), cobros: cuentaDePrueba(1), portero: null, sitio: null };
-const CAMPANA = {
-  evento: "evento-uno",
-  premios: ["1200000000"],
-  abreMs: Date.parse("2026-11-21T14:00:00Z"),
-  organizadora: cuentaDePrueba(5),
-  identidad: "persona",
-};
-const guion = fileURLToPath(new URL("./campana-comision.mjs", import.meta.url));
+/** El guion con los archivos que arma la página: traen su tamaño y la hora como `abre_ms`. Paga lo mismo con premio en mano o en dólares. */
+const modulos = { comision, dolares, red, evento, antes, retiro, pagos, portero };
+const OPCIONES = { precio: "7", personas: "250", costo: "0.50", premio: "2", cuenta: cuentaDePrueba(2), cobros: cuentaDePrueba(1), portero: "", sitio: null };
+const DEL_ARMADOR = { evento: "evento-uno", abre_ms: Date.parse("2027-02-21T14:00:00Z"), organizadora: cuentaDePrueba(5), identidad: "persona", aforo: 250 };
+const informe = (datos) => informeDeComision({ ...DEL_ARMADOR, ...datos }, OPCIONES, { fetch: vi.fn(), modulos, sinRed: true });
 
-describe("un archivo con aforo", () => {
-  it("el informe se niega sin mirar la red, con el campo como esté", async () => {
-    for (const aforo of [150, 300, 200, null, "150"]) {
-      const f = vi.fn();
-      await expect(informeDeComision({ ...CAMPANA, aforo }, OPCIONES, { fetch: f, modulos, sinRed: false })).rejects.toThrow(MENSAJE_DEL_AFORO);
-      expect(f).not.toHaveBeenCalled();
-    }
+describe("un archivo del armador", () => {
+  it("con premio en mano se carga lo que cuesta el sorteo y nada más", async () => {
+    const i = await informe({ premios: ["0", "0"], premio_en_mano: { es: "Auriculares", en: "Headphones" } });
+    expect([i.comision, i.envios, i.aCargar]).toEqual([70_000_000n, 0n, 70_000_000n]);
+    expect(textoDelInforme(i)).toContain("Cobro: 7,00, hasta 250 personas");
   });
 
-  it("sin el campo el informe es el de siempre", async () => {
-    const i = await informeDeComision(CAMPANA, OPCIONES, { fetch: vi.fn(), modulos, sinRed: true });
-    expect(i.comision).toBe(24_000_000n);
+  it("con premios en dólares se suman los premios y lo de mandarlos", async () => {
+    const i = await informe({ premios: ["200000000", "200000000", "200000000"] });
+    expect([i.comision, i.envios, i.aCargar]).toEqual([70_000_000n, 60_000_000n, 730_000_000n]);
   });
 
-  it("el guion sale con 1 y dice que esa campaña paga el evento, suelta o firmada", () => {
-    const carpeta = mkdtempSync(join(tmpdir(), "campana-aforo-"));
-    try {
-      for (const [nombre, contenido] of [
-        ["suelta.json", { ...CAMPANA, aforo: 150 }],
-        ["firmada.json", { texto: JSON.stringify({ ...CAMPANA, aforo: 300 }), firma: "F" }],
-      ]) {
-        const archivo = join(carpeta, nombre);
-        writeFileSync(archivo, JSON.stringify(contenido));
-        let salida = 0;
-        let error = "";
-        try {
-          execFileSync(process.execPath, [guion, archivo, "--sin-red", "--pb", "200", "--minimo", "1.50", "--costo", "0.50"], { stdio: "pipe", encoding: "utf8" });
-        } catch (e) {
-          salida = e.status;
-          error = String(e.stderr);
-        }
-        expect(salida, nombre).toBe(SALIDA.uso);
-        expect(error, nombre).toContain(MENSAJE_DEL_AFORO);
-      }
-    } finally {
-      rmSync(carpeta, { recursive: true, force: true });
-    }
+  it("con premios en cero que no son en mano no es una campaña", async () => {
+    await expect(informe({ premios: ["0"] })).rejects.toThrow("forma de una campaña");
   });
 });

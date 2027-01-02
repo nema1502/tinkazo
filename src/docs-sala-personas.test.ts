@@ -41,7 +41,7 @@ describe("los documentos dicen lo que ve quien ganó y lo que no recupera", () =
 
   it("la UX dice que Ganaste no tiene botón y que No soy yo existe solo con la lista abierta", () => {
     const ux = leer("../docs/ux.md");
-    const desde = ux.indexOf("Con premio en mano, el panel no habla de plata");
+    const desde = ux.indexOf("Con premio en mano, la única plata de la que habla el panel");
     const parrafo = ux.slice(desde, desde + 6000);
     expect(parrafo).toContain("sin ningún botón de recibir");
     expect(parrafo).toContain("No soy yo existe solo en la pantalla de anotada con la lista abierta");
@@ -63,7 +63,7 @@ describe("los documentos dicen lo que ve quien ganó y lo que no recupera", () =
   it("la UX dice la pregunta de No soy yo con Cancelar primero, el aviso de después y el ritmo con que Ganaste pide el código", async () => {
     const { TEXTOS_CAMPANA } = await import("./campana/textos");
     const ux = leer("../docs/ux.md");
-    const desde = ux.indexOf("Con premio en mano, el panel no habla de plata");
+    const desde = ux.indexOf("Con premio en mano, la única plata de la que habla el panel");
     const parrafo = ux.slice(desde, desde + 6000);
     expect(parrafo).toContain("ofrece Cancelar y Usar otra cuenta, en ese orden");
     expect(parrafo).toContain("el aviso de que quien ya se anotó sigue en la lista y puede volver a entrar con su cuenta");
@@ -162,7 +162,7 @@ describe("los documentos dicen lo que el panel mira antes de abrir y lo que el c
 
   it("la UX dice los estados nuevos del panel y del celular, y que dejar una campaña ya sorteada pregunta antes", async () => {
     const { TEXTOS_SALA_CAMPANA } = await import("./campana/textos-sala");
-    const desde = ux.indexOf("Con premio en mano, el panel no habla de plata");
+    const desde = ux.indexOf("Con premio en mano, la única plata de la que habla el panel");
     expect(desde).toBeGreaterThan(-1);
     const parrafo = ux.slice(desde, desde + 6000);
     expect(parrafo).toContain(String(TEXTOS_SALA_CAMPANA.es.cpoPersonasNoT));

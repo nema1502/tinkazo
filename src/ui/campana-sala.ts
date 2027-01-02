@@ -643,6 +643,8 @@ const SE_REINTENTA_SOLO: ReadonlySet<MotivoQueSeDice> = new Set<MotivoQueSeDice>
 const ESPERA_AL_DEJAR_MS = 2_000;
 /** Lo más que espera la página, al abrir, a saber si se pagó un evento guardado al que se le pasó el día. */
 const ESPERA_DEL_PAGO_MS = 8_000;
+/** Cuánto se espera, al activar, para saber con qué precio se pagó. Sin respuesta se sigue, con el tamaño que se vende. */
+const ESPERA_DEL_PRECIO_MS = 4_000;
 /** Lo menos entre dos miradas a la cuenta al volver a la pestaña. */
 const ENTRE_MIRADAS_MS = 30_000;
 
@@ -849,6 +851,8 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
    * la comisión y la sala lo firma (`activar`): antes de cobrar no se crea nada. Son los datos sin cuenta, que se suma al activar.
    */
   let borrador: Record<string, unknown> | null = null;
+  /** El evento del último borrador que llegó sin decir hasta cuántas entran, y al que se le puso el tamaño que se vende. */
+  let sinTamano: string | null = null;
   let activacion: Activacion = { tipo: "esperando" };
   /** Si la sala puede activar el borrador: se pregunta antes de ofrecer el pago, y con un no, no se cobra. */
   let salaDeActivar: "preguntando" | "lista" | "no" | "sin-lugar" | "cuentas" = "lista";
@@ -1828,7 +1832,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
       tusDeCuenta = null;
       seguirDe = null;
       tusTrabajando = null;
-      if (borrador !== null) guardarEsteBorrador(JSON.stringify(borrador), evento);
+      if (borrador !== null) guardarEsteBorrador(JSON.stringify(sinElTamanoPuesto(borrador)), evento);
       return pintar();
     }
     if (r.anterior !== null) guardarTokenDeEvento(deps.almacen, { evento, token: r.anterior, cuenta, enTusCampanas: true });
@@ -2197,6 +2201,45 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
   }
 
   /**
+   * Un borrador de personas armado antes del precio fijo no dice hasta cuántas entran: se le pone lo que se vende, y no hay que armarlo otra vez.
+   * Queda anotado, así lo que se guarda sigue como llegó.
+   */
+  function ponerElTamano(b: Record<string, unknown>): void {
+    const cobro = cobroDelEventoDelSitio();
+    sinTamano = null;
+    if (cobro === null || b.identidad !== "persona" || b.aforo !== undefined) return;
+    b.aforo = cobro.personas;
+    sinTamano = String(b.evento);
+  }
+
+  /** El borrador sin el tamaño que le puso este panel. Uno que ya lo traía queda igual. */
+  function sinElTamanoPuesto(b: Record<string, unknown>): Record<string, unknown> {
+    if (sinTamano === null || b.evento !== sinTamano) return b;
+    const { aforo: _puesto, ...resto } = b;
+    return resto;
+  }
+
+  /**
+   * Lo que se le pide firmar a la sala: a quien pagó con el precio de antes no se le suma un tope de personas que no tenía. El tamaño que se
+   * vende ahora no existía con ese precio, así que en un borrador pagado con él lo puso este panel, el armador o una recarga.
+   */
+  async function comoSePago(b: Record<string, unknown>): Promise<Record<string, unknown>> {
+    if (b.identidad !== "persona" || b.aforo === undefined || b.aforo !== cobroDelEventoDelSitio()?.personas) return b;
+    if ((await pagadaConElDeAntes()) !== true) return b;
+    const { aforo: _puesto, ...resto } = b;
+    return resto;
+  }
+
+  /** Si la campaña a la vista se pagó con el precio de antes, o `null` si no se pudo saber a tiempo. */
+  async function pagadaConElDeAntes(): Promise<boolean | null> {
+    if (cm === null) return null;
+    let parar: () => void = () => undefined;
+    const dice = await Promise.race([cm.pagadaConElDeAntes(), new Promise<null>((listo) => (parar = deps.esperar(() => listo(null), ESPERA_DEL_PRECIO_MS)))]);
+    parar();
+    return dice;
+  }
+
+  /**
    * Toma un borrador como la campaña de esta pantalla y empieza a mirar el cobro. `null` si quedó, y si no, qué se le dice a
    * quien organiza. Lo que la sala va a exigir se comprueba acá, antes de cobrar: un borrador que no sirve no llega a pagarse.
    * La cuenta de quien organiza no viaja en el borrador: se pone al activar, con la sesión de ese momento. `alAbrir`: es el que estaba
@@ -2212,6 +2255,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     if (!esObjeto(datos)) return tx("cpoNoEsCampana");
     const limpio: Record<string, unknown> = { ...datos };
     delete limpio.organizadora;
+    ponerElTamano(limpio);
     const texto = JSON.stringify(limpio);
     const { lectura, red } = leerDelTexto(texto);
     if (!lectura.ok) {
@@ -2229,8 +2273,8 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
       return null;
     }
     const revisa = (campo: string): string => fmt("cpoRevisaCampo", { campo });
-    // Lo que paga la campaña por el evento, con la cuenta del sitio, antes que nada: con premio en mano y el cobro apagado es lo de
-    // siempre (no se toma), y sin un tamaño con precio no se toma. Lo que se rechaza acá no llega a pagarse.
+    // Lo que paga la campaña, con la cuenta del sitio, antes que nada: con premio en mano y el cobro apagado no se toma, y con más
+    // personas de las que se venden tampoco. Lo que se rechaza acá no llega a pagarse.
     const enMano = c.premioEnMano !== undefined;
     const delEvento = eventoDelSitio(c);
     if (delEvento.tipo === "no-se-activa") return revisa(delEvento.campo === "aforo" ? "aforo" : "premios");
@@ -2431,7 +2475,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
   /** El mismo evento a otra hora: lo que ya se pagó sigue atado a él. Se guarda antes de seguir, así una recarga no vuelve a la de antes. */
   async function seguirCon(b: Record<string, unknown>): Promise<void> {
     if (borrador === null || campana === null) return;
-    const crudo = JSON.stringify(b);
+    const crudo = JSON.stringify(sinElTamanoPuesto(b));
     guardarEsteBorrador(crudo, campana.evento);
     const dicho = await usarBorrador(crudo);
     if (dicho !== null) aviso(dicho);
@@ -2454,7 +2498,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     const dice = await deps.salaLista(campana === null || campana.premioEnMano !== undefined ? 0 : campana.premios.length).catch(() => false);
     const lista = dice === true;
     if (borrador !== b || (sola && (!lista || salaDeActivar !== "sin-lugar"))) return;
-    // Un borrador de personas pide además que la sala tenga las personas listas y que cobre por el evento lo mismo que el sitio.
+    // Un borrador de personas pide además que la sala tenga las personas listas y que cobre lo mismo que el sitio.
     // Uno de cuentas no pregunta nada más.
     const sinPersonas = lista && b.identidad === "persona" && !(await personasYEventoEnLaSala());
     if (borrador !== b) return;
@@ -2540,7 +2584,14 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     if (token === null || token === "") return fallo(deps.sesionPerdida?.() === false ? "red" : "sesion");
     // Con qué transacciones pagó esta compu: la sala lee esas antes que la historia de la cuenta.
     const pagos = cm?.pagos() ?? [];
-    const r = await deps.activar({ texto: JSON.stringify({ ...b, organizadora: cuenta }), sesion: token, ...(pagos.length > 0 ? { pagos } : {}) });
+    const suyo = await comoSePago(b);
+    if (borrador !== b) return;
+    const { activar: pedir } = deps;
+    const pedirCon = (datos: Record<string, unknown>): ReturnType<typeof pedir> =>
+      pedir({ texto: JSON.stringify({ ...datos, organizadora: cuenta }), sesion: token, ...(pagos.length > 0 ? { pagos } : {}) });
+    let r = await pedirCon(suyo);
+    // Si para la sala no alcanza con lo de antes, va con el tamaño que se vende: lo pagado puede alcanzar para el precio de ahora.
+    if (suyo !== b && borrador === b && !r.ok && r.motivo === "forma" && r.campo === "aforo") r = await pedirCon(b);
     if (borrador !== b) return;
     if (!r.ok) {
       // Con el reloj de esta compu atrasado, que el día pasó lo dice la sala.
@@ -4115,7 +4166,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
         if (accion === "cargar") cm?.cargar();
         else if (accion === "pagar") void cm?.pagar();
         else if (accion === "mirar") void cm?.mirar();
-        // Cambiar el tamaño o los premios: al armador, sin soltar el borrador (lo pagado sigue atado a su evento).
+        // Cambiar los premios: al armador, sin soltar el borrador (lo pagado sigue atado a su evento).
         else if (accion === "armar") deps.ir?.("/crear-campana.html");
         // Con el correo abierto, la campaña pide Google: ahí no se ofrece el selector con el correo. Con otra billetera, sí.
         else if (cm?.estado().tipo === "solo-google") void entrarConGoogle();
@@ -4537,6 +4588,8 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     }
     if (!mandarPorPreguntar) return;
     mandarPorPreguntar = false;
+    // Con qué precio se pagó se busca acá, sin nadie esperando: al tocar Mandar ya está contestado.
+    if (deps.cuenta() !== null && cambiaLoDeMandar()) void cm?.pagadaConElDeAntes();
     const vuelta = ++vueltaDeMandar;
     void Promise.resolve()
       .then(() => mandar.puede())
@@ -4697,14 +4750,18 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     };
   }
 
+  /** ¿Está cambiando lo que cuesta mandar un premio? Mientras dura hay dos costos, el de ahora y el de antes. */
+  const cambiaLoDeMandar = (): boolean => costosDelBuild(entornoDelBuild(), "premio").length > 1;
+
   /**
    * Los premios que faltan mandar, con el de `puesto`. Solo mientras cambia lo que cuesta mandar un premio, cambie o no el del retiro: con
-   * eso la ventana sabe si lo que se cargó antes del cambio alcanza para todos.
+   * eso la ventana sabe si lo que se cargó antes del cambio alcanza para todos. A quien pagó su sorteo con el precio de antes se le dijo el
+   * costo de mandar de entonces: lo dice su pago. Sin poder verlo va igual, así una falla de la red no cobra de más.
    */
   function premiosQueQuedan(puesto: number): PremiosQueQuedan | undefined {
-    if (campana === null || costosDelBuild(entornoDelBuild(), "premio").length < 2) return undefined;
+    if (campana === null || !cambiaLoDeMandar()) return undefined;
     const faltan = campana.premios.filter((_, i) => i === puesto || (premios?.estado(i) ?? "libre") !== "mandado");
-    return { total: faltan.reduce((a, p) => a + p, 0n), cuantos: faltan.length };
+    return { total: faltan.reduce((a, p) => a + p, 0n), cuantos: faltan.length, ...(cm?.seSabeSiEsDeAntes() === false ? {} : { deAntes: true as const }) };
   }
 
   /**
@@ -4725,6 +4782,8 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
       return;
     }
     const soltar = mandar.cuenta ? usarLaCuenta(mandar.cuenta, persona) : undefined;
+    // Con qué precio se pagó no se espera, que quien ganó está adelante: si todavía no se sabe, va el costo que no cobra de más.
+    if (cambiaLoDeMandar()) void cm?.pagadaConElDeAntes();
     // Con los premios en la sala, primero se la lee de nuevo: solo un premio libre abre la ventana, con la cuenta de quien ganó.
     const contesto = premios === null ? "sin-sala" : await premios.paraMandar(puesto).catch((): "red" => "red");
     const enSala = contesto === "sin-sala" ? undefined : contesto;

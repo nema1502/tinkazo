@@ -571,11 +571,12 @@ describe("el servicio apagado o sin llaves", () => {
     }
   });
 
-  it("con la comisión mal escrita también queda apagado: nunca se firma con un monto dudoso", async () => {
+  it("con el cobro mal escrito también queda apagado: nunca se firma con un monto dudoso", async () => {
     const mal: Record<string, string>[] = [
-      { COMISION_PB: "0" },
-      { COMISION_PB: "mucho" },
-      { COMISION_MINIMO: "1.00" },
+      { EVENTO_EMPRESA_PRECIO: "0" },
+      { EVENTO_EMPRESA_PRECIO: "mucho" },
+      { EVENTO_EMPRESA_PRECIO: "1.00" },
+      { EVENTO_EMPRESA_PERSONAS: "1" },
       { COSTO_RETIRO: "0" },
       { COMISION_CUENTA: "GABC" },
       { PORTERO_URL: "http://pm.tinkazo.app" },
@@ -831,12 +832,13 @@ describe("las formas fijas", () => {
   it("las variables del archivo de la sala traen la cuenta que cobra y dejan la activación lista para sus secretos", () => {
     const vars = variablesDelArchivo();
     expect(vars.ACTIVAR_AL_PAGAR).toBe("1");
-    expect(vars.COMISION_PB).toBe("200");
-    expect(vars.COMISION_MINIMO).toBe("1.50");
+    expect(vars.EVENTO_EMPRESA_PRECIO).toBe("6.99");
+    expect(vars.EVENTO_EMPRESA_PERSONAS).toBe("250");
+    expect(vars.COSTO_PREMIO).toBe("1.99");
     expect(vars.COSTO_RETIRO).toBe("0.50");
     expect(vars.PORTERO_URL).toBe(PORTERO);
     // La sala se despliega tal como está el archivo: sin la cuenta que cobra, toda empresa que pagó vería que no se puede
-    // activar. Es la misma cuenta que el sitio muestra para pagar la comisión, no una inventada.
+    // activar. Es la misma cuenta que el sitio muestra para pagar, no una inventada.
     expect(vars.COMISION_CUENTA).toBe("GDJFIZCMUKQM3GHSIJXZ5CR7S2HRJB5GO5NUA2I55HVUV54FW32M2HYM");
     const config = configDeActivar(vars);
     expect(config).not.toBeNull();

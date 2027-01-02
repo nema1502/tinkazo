@@ -37,7 +37,9 @@
 
 import { HOSTS_DEL_PORTERO_OFICIAL, esUrlDePorteroOficial } from "./alta-build";
 import { pagosActivos } from "./pagos-bandera";
-import { comisionDelBuild, leerMinimo, leerPb, minimoPosible } from "./comision-config";
+import { comisionDelBuild } from "./comision-config";
+import { costoDelPremio } from "./costos-config";
+import { type LecturaDeNumero, leerBolivianos, leerMonto, leerPersonas, minimoPosible } from "./evento-config";
 import { TOPE_DEL_COSTO, STROOPS_POR_DOLAR, leerElCosto, leerLaCuenta } from "./retiro-config";
 import { banderasDeVenta } from "./venta-piloto";
 
@@ -310,7 +312,7 @@ export function problemasDeComprarConDolares(env: Record<string, string | undefi
   return problemas;
 }
 
-/** Lo que el control de la comisión necesita de afuera del entorno: lo que dice el portero de la red principal. */
+/** Lo que el control del cobro a una empresa necesita de afuera del entorno: lo que dicen el portero de la red principal y la sala. */
 export interface OpcionesDeLaComision {
   /** Las cuentas del portero (patrocinadora, cobros y sorteadora) de `workers/patrocinio/wrangler.toml`, o `null` si no se pudo leer. */
   cuentasDelPortero: string[] | null;
@@ -320,36 +322,57 @@ export interface OpcionesDeLaComision {
   costoDeAntesDelPortero?: bigint | null;
   /** Si el portero atiende retiros (`RETIROS` en `1`), o `null` si no se pudo leer. */
   retirosDelPortero: boolean | null;
+  /** Lo que cobra la sala, de `[vars]` de `workers/sala/wrangler.toml`, o `null` si no se pudo leer. Se mira solo en la publicación de producción. */
+  sala?: Readonly<Record<string, string>> | null;
+}
+
+/** Las variables de la sala que tienen que decir lo mismo que el sitio. */
+export const VARIABLES_DE_LA_SALA_DEL_COBRO: readonly string[] = ["EVENTO_EMPRESA_PRECIO", "EVENTO_EMPRESA_PERSONAS", "COSTO_PREMIO", "COSTO_RETIRO"];
+
+/** Los números de la sala que no son los del sitio: con uno distinto el panel no ofrece pagar, y la página diría un precio que no se cobra. */
+function distintosDeLaSala(env: Record<string, string | undefined>, sala: Readonly<Record<string, string>>): string[] {
+  const igual = (a: LecturaDeNumero<bigint | number>, b: LecturaDeNumero<bigint | number>): boolean => a.tipo === "valido" && b.tipo === "valido" && a.valor === b.valor;
+  const premio = leerElCosto(sala.COSTO_PREMIO);
+  const elDeLaSala = premio.tipo === "vacio" ? leerElCosto(sala.COSTO_RETIRO) : premio;
+  return [
+    ...(igual(leerMonto(env.VITE_EVENTO_EMPRESA_PRECIO), leerMonto(sala.EVENTO_EMPRESA_PRECIO)) ? [] : ["VITE_EVENTO_EMPRESA_PRECIO"]),
+    ...(igual(leerPersonas(env.VITE_EVENTO_EMPRESA_PERSONAS), leerPersonas(sala.EVENTO_EMPRESA_PERSONAS)) ? [] : ["VITE_EVENTO_EMPRESA_PERSONAS"]),
+    ...(elDeLaSala.tipo === "valido" && elDeLaSala.stroops === costoDelPremio(env) ? [] : ["VITE_PREMIO_COSTO"]),
+  ];
 }
 
 /**
- * Lo que frena el build por lo que Tinkazo cobra a una campaña (`VITE_COMISION_PB`, `VITE_COMISION_MINIMO` y
+ * Lo que frena el build por lo que paga una empresa (`VITE_EVENTO_EMPRESA_PRECIO`, `VITE_EVENTO_EMPRESA_PERSONAS` y
  * `VITE_COMISION_CUENTA`, `comision-config.ts`). Devuelve lo que está mal, en español y sin los valores de las variables.
  * Vacío: puede salir. Con las tres vacías no mira nada.
  *
  * - Las tres van juntas: con una sola o con dos, no sale.
- * - Los puntos básicos son un entero de 1 a 1.000 y el mínimo está en dólares con punto y hasta dos decimales.
- * - El mínimo no baja de lo que el camino del retiro puede pagar (el costo del retiro más 1 dólar digital).
+ * - El precio está en dólares con punto y hasta dos decimales, y las personas son un entero de 2 a 300.
+ * - El precio no baja de lo que el camino del retiro puede pagar (el costo del retiro más 1 dólar digital).
  * - La cuenta es una dirección válida, distinta de la de cobros del retiro y de las cuentas del portero.
  * - Hace falta pagar con Google, el costo del retiro cobrándose y, del lado del portero de la red principal, el mismo costo
  *   y los retiros prendidos: con otro costo o con los retiros apagados el panel nunca podría pagar.
+ * - En la publicación de producción, la sala del repositorio cobra lo mismo y pide lo mismo por mandar cada premio.
  * - Lo último: lo que pasa estos controles tiene que prender de verdad en el sitio. Nunca sale algo que quedaría apagado.
  */
 export function problemasDeLaComision(env: Record<string, string | undefined>, opciones: OpcionesDeLaComision): string[] {
-  const pb = leerPb(env.VITE_COMISION_PB);
-  const minimo = leerMinimo(env.VITE_COMISION_MINIMO);
+  const precio = leerMonto(env.VITE_EVENTO_EMPRESA_PRECIO);
+  const personas = leerPersonas(env.VITE_EVENTO_EMPRESA_PERSONAS);
   const cuenta = leerLaCuenta(env.VITE_COMISION_CUENTA);
-  const hay = [pb.tipo !== "vacio", minimo.tipo !== "vacio", cuenta.tipo !== "vacia"];
+  const hay = [precio.tipo !== "vacio", personas.tipo !== "vacio", cuenta.tipo !== "vacia"];
   if (!hay.some(Boolean)) return [];
   const problemas: string[] = [];
   if (!hay.every(Boolean)) {
-    problemas.push("La comisión de las campañas pide VITE_COMISION_PB, VITE_COMISION_MINIMO y VITE_COMISION_CUENTA juntas: falta alguna.");
+    problemas.push("El cobro a las empresas pide VITE_EVENTO_EMPRESA_PRECIO, VITE_EVENTO_EMPRESA_PERSONAS y VITE_COMISION_CUENTA juntas: falta alguna.");
   }
-  if (pb.tipo === "mal-escrito") {
-    problemas.push("VITE_COMISION_PB está mal escrita: va un entero de 1 a 1000 (200 es el 2 %), sin signo, sin letras y sin coma.");
+  if (precio.tipo === "mal-escrito") {
+    problemas.push("VITE_EVENTO_EMPRESA_PRECIO está mal escrita: va un monto en dólares con punto y hasta 2 decimales, mayor que cero.");
   }
-  if (minimo.tipo === "mal-escrito") {
-    problemas.push("VITE_COMISION_MINIMO está mal escrita: va un monto en dólares con punto y hasta 2 decimales, mayor que cero.");
+  if (personas.tipo === "mal-escrito") {
+    problemas.push("VITE_EVENTO_EMPRESA_PERSONAS está mal escrita: va un entero de 2 a 300, sin signo, sin letras y sin coma.");
+  }
+  if ((env.VITE_EVENTO_EMPRESA_BS ?? "").trim() !== "" && leerBolivianos(env.VITE_EVENTO_EMPRESA_BS) === null) {
+    problemas.push("VITE_EVENTO_EMPRESA_BS está mal escrita: va un entero de bolivianos, sin decimales ni letras.");
   }
   if (cuenta.tipo === "invalida") {
     problemas.push("VITE_COMISION_CUENTA no es una cuenta de Stellar válida: tiene que ser una dirección que empieza con G, con sus 56 caracteres.");
@@ -357,16 +380,16 @@ export function problemasDeLaComision(env: Record<string, string | undefined>, o
   const costo = leerElCosto(env.VITE_RETIRO_COSTO);
   const costoCobrado = costo.tipo === "valido" && costo.stroops > 0n && leerLaCuenta(env.VITE_RETIRO_CUENTA).tipo === "valida" ? costo.stroops : null;
   if (env.VITE_PAGAR_CON_GOOGLE !== "1") {
-    problemas.push("La comisión de las campañas necesita VITE_PAGAR_CON_GOOGLE=1: la empresa la paga con su cuenta de Google.");
+    problemas.push("El cobro a las empresas necesita VITE_PAGAR_CON_GOOGLE=1: la empresa paga con su cuenta de Google.");
   }
   if (costoCobrado === null) {
-    problemas.push("La comisión de las campañas necesita el costo del retiro cobrándose (VITE_RETIRO_COSTO y VITE_RETIRO_CUENTA): viaja por ese camino.");
-  } else if (minimo.tipo === "valido" && minimo.valor < minimoPosible(costoCobrado)) {
-    problemas.push("VITE_COMISION_MINIMO no alcanza para el camino del retiro: tiene que ser por lo menos el costo del retiro más 1 dólar.");
+    problemas.push("El cobro a las empresas necesita el costo del retiro cobrándose (VITE_RETIRO_COSTO y VITE_RETIRO_CUENTA): viaja por ese camino.");
+  } else if (precio.tipo === "valido" && precio.valor < minimoPosible(costoCobrado)) {
+    problemas.push("VITE_EVENTO_EMPRESA_PRECIO no alcanza para el camino del retiro: tiene que ser por lo menos el costo del retiro más 1 dólar.");
   }
   if (cuenta.tipo === "valida") {
     if (cuenta.cuenta === (env.VITE_RETIRO_CUENTA ?? "").trim()) {
-      problemas.push("VITE_COMISION_CUENTA no puede ser la cuenta de cobros del retiro: tiene que ser una cuenta común, solo para comisiones.");
+      problemas.push("VITE_COMISION_CUENTA no puede ser la cuenta de cobros del retiro: tiene que ser una cuenta común, solo para estos pagos.");
     }
     if (opciones.cuentasDelPortero === null) {
       problemas.push(
@@ -389,9 +412,18 @@ export function problemasDeLaComision(env: Record<string, string | undefined>, o
       }
     }
   }
+  if (env.VERCEL_ENV === "production" && problemas.length === 0) {
+    const sala = opciones.sala ?? null;
+    if (sala === null) problemas.push("No se pudo leer workers/sala/wrangler.toml: sin él no se puede comprobar que la sala cobre lo mismo que dice el sitio.");
+    else {
+      for (const cual of distintosDeLaSala(env, sala)) {
+        problemas.push(`${cual} no es el mismo número que tiene la sala (workers/sala/wrangler.toml): el panel no ofrecería pagar. Primero se despliega la sala (docs/operacion.md).`);
+      }
+    }
+  }
   // Lo que pasa todos los controles tiene que prender en el sitio: nunca sale algo que allá quedaría apagado.
   if (problemas.length === 0 && comisionDelBuild(env) === null) {
-    problemas.push("La comisión de las campañas quedaría apagada en el sitio con esta configuración: alguna variable no cuadra con el costo del retiro.");
+    problemas.push("El cobro a las empresas quedaría apagado en el sitio con esta configuración: alguna variable no cuadra con el costo del retiro.");
   }
   return problemas;
 }

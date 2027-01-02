@@ -4,10 +4,12 @@
  * para que un evento de La Paz armado desde otra ciudad (o corrido en una prueba) viaje con las horas de La Paz.
  */
 
+import { HORAS_HASTA_EL_SORTEO } from "../reglas-de-activar";
+
 const MINUTO = 60_000;
 const HORA = 60 * MINUTO;
-/** Entre abrir y el sorteo no pueden pasar más de 12 horas: la sala vive 24 y el evento es de un solo rato. */
-export const MAXIMO_HASTA_EL_SORTEO_MS = 12 * HORA;
+/** Lo más que puede pasar entre abrir y el sorteo. */
+export const MAXIMO_HASTA_EL_SORTEO_MS = HORAS_HASTA_EL_SORTEO * HORA;
 
 const FECHA = /^(\d{4})-(\d{2})-(\d{2})$/u;
 const HORA_DEL_DIA = /^(\d{2}):(\d{2})$/u;

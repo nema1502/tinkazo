@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { DOLAR, comisionDe, notaDeLaComision, umbralPagado } from "../campana/comision";
+import { DOLAR, notaDeLaComision, umbralPagado } from "../campana/comision";
 import { PREMIOS_CON_ENVIO_MAXIMOS, PREMIO_MINIMO_CON_ENVIO, leerParaActivar } from "../../workers/sala/src/activar";
 import { verificarFirma } from "../../workers/sala/src/firma";
 import {
@@ -25,8 +25,8 @@ vi.mock("cloudflare:workers", async () => await import("./cloudflare-falso"));
 const EVENTO = "casa-andina-k7p2";
 const CLIENTE = "cliente-de-prueba.apps.example.org";
 const PRENDIDAS = { DIFERIDA: "1", GOOGLE_CLIENT_ID: CLIENTE };
-const DE_PERSONAS = { identidad: "persona" };
-const EN_MANO = { identidad: "persona", premio_en_mano: { es: "Auriculares", en: "Headphones" }, premios: ["0", "0"] };
+const DE_PERSONAS = { identidad: "persona", aforo: 150 };
+const EN_MANO = { identidad: "persona", aforo: 150, premio_en_mano: { es: "Auriculares", en: "Headphones" }, premios: ["0", "0"] };
 /** Tantos premios de 50 dólares digitales, como los escribe el archivo. */
 const premiosDe = (cuantos: number): string[] => Array.from({ length: cuantos }, () => PREMIO.toString());
 
@@ -153,22 +153,22 @@ describe("con las campañas de personas apagadas en la sala", () => {
   });
 });
 
-describe("el premio en mano sigue sin activarse solo", () => {
-  const interruptores: [string, Record<string, string>][] = [
-    ["con las personas prendidas", PRENDIDAS],
-    ["con las personas apagadas", {}],
-  ];
+describe("el premio en mano se activa igual que con dólares", () => {
+  it("con las personas prendidas se firma al ver el mismo pago, sin mirar si hay con qué pagar premios", async () => {
+    await montar(PRENDIDAS);
+    m.horizon.pagos = [m.pagoCompleto(EVENTO)];
+    m.horizon.saldo = "0.0000000";
+    expect((await m.activar(pedido(EN_MANO))).status).toBe(200);
+  });
 
-  for (const [nombre, extra] of interruptores) {
-    it(`${nombre} da 400 forma con el campo premio_en_mano, sin mirar la sesión ni la red`, async () => {
-      await montar(extra);
-      m.horizon.pagos = [m.pagoCompleto(EVENTO)];
-      const r = await m.activar(pedido(EN_MANO));
-      expect(r.status).toBe(400);
-      expect(await r.json()).toEqual({ error: "forma", campo: "premio_en_mano" });
-      nadieFueConsultado();
-    });
-  }
+  it("con las personas apagadas da 503, sin mirar la sesión ni la red", async () => {
+    await montar({});
+    m.horizon.pagos = [m.pagoCompleto(EVENTO)];
+    const r = await m.activar(pedido(EN_MANO));
+    expect(r.status).toBe(503);
+    expect(await r.json()).toEqual({ error: "personas-apagadas" });
+    nadieFueConsultado();
+  });
 });
 
 describe("lo de siempre vale igual en una campaña de personas", () => {
@@ -221,7 +221,7 @@ describe("los fondos de una campaña de personas", () => {
 
   it("el envío se cuenta una vez por premio: con ocho premios de 50 hacen falta 404", async () => {
     const ocho = Array.from({ length: 8 }, () => PREMIO);
-    const umbral = umbralPagado(comisionDe(ocho, 200n, 15_000_000n), 5_000_000n);
+    const umbral = umbralPagado(20_000_000n, 5_000_000n);
     m.horizon.pagos = [m.pagoCompleto(EVENTO, { monto: `${umbral / DOLAR}.${(umbral % DOLAR).toString().padStart(7, "0")}` })];
     m.horizon.saldo = "403.9999999";
     const casi = await m.activar(pedido({ ...DE_PERSONAS, premios: premiosDe(8) }));
@@ -320,14 +320,14 @@ describe("lo que devuelve el lector de campañas que se activan solas", () => {
     }
   });
 
-  it("una de personas suma solo la identidad, y lo demás es lo mismo que en la de cuentas", () => {
+  it("una de personas suma solo la identidad y su tamaño, y lo demás es lo mismo que en la de cuentas", () => {
     const deCuentas = leerParaActivar(texto({}), HORA_DE_LA_PRUEBA);
     const dePersonas = leerParaActivar(texto(DE_PERSONAS), HORA_DE_LA_PRUEBA);
-    expect(Object.keys(dePersonas).sort()).toEqual([...CLAVES_DE_CUENTAS, "identidad"].sort());
+    expect(Object.keys(dePersonas).sort()).toEqual([...CLAVES_DE_CUENTAS, "aforo", "identidad"].sort());
     expect(dePersonas).toMatchObject({ ok: true, identidad: "persona" });
     if (!deCuentas.ok || !dePersonas.ok) throw new Error("las dos campañas tienen que leerse");
     expect(dePersonas.compacto).toBe(JSON.stringify(m.campana(DE_PERSONAS)));
-    expect({ ...dePersonas, compacto: "", identidad: undefined }).toEqual({ ...deCuentas, compacto: "", identidad: undefined });
+    expect({ ...dePersonas, compacto: "", identidad: undefined, aforo: undefined }).toEqual({ ...deCuentas, compacto: "", identidad: undefined });
   });
 
   it("los premios en cero sin premio en mano no se activan, con identidad de persona o sin ella", () => {

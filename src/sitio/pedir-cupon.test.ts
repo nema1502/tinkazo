@@ -14,7 +14,7 @@ import { TEXTOS_SITIO } from "./textos";
 /** En Precios, quien necesita más pide su cupón con un botón, y solo mientras para más haga falta un cupón. */
 
 const PORTERO = "https://portero.example.org";
-const HOY = { VITE_SITIO_NUEVO: "1", VITE_ALTA: "1", VITE_ALTA_PAGO: "1", VITE_PATROCINIO_URL_MAINNET: PORTERO, VITE_COMISION_PB: "250", VITE_COMISION_MINIMO: "2", VITE_COMISION_CUENTA: cuentaDePrueba(2) };
+const HOY = { VITE_SITIO_NUEVO: "1", VITE_ALTA: "1", VITE_ALTA_PAGO: "1", VITE_PATROCINIO_URL_MAINNET: PORTERO, VITE_EVENTO_EMPRESA_PRECIO: "8.25", VITE_EVENTO_EMPRESA_PERSONAS: "180", VITE_COMISION_CUENTA: cuentaDePrueba(2) };
 const VENDIENDO = { ...HOY, VITE_VENTA_ABIERTA: "1" };
 const GUION = "/src/sitio/pedir-cupon.ts";
 

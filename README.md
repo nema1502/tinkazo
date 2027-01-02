@@ -88,7 +88,7 @@ There is also a [server for AI assistants](packages/mcp/README.md) that speaks M
 
 Entering a draw, checking it and receiving a prize are free, always. Moving digital dollars from a Tinkazo account to another account has a small fixed fee, shown before you confirm.
 
-Organizers get 5 free events a month, while there's room that month. If a company gives away prizes in digital dollars, it pays a service fee, added on top of the prize and never taken out of it. See the [current prices](https://tinkazo.app/precios.html?lang=en).
+Organizers get 5 free events a month, while there's room that month. If a company runs a draw with its brand, it pays a flat price, and sending each prize in dollars costs extra. The prize arrives in full. See the [current prices](https://tinkazo.app/precios.html?lang=en).
 
 ## Security
 

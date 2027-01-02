@@ -40,7 +40,7 @@ function crear(cambios: Partial<DepsDelCreador> = {}): void {
       activadas.push(texto);
       return true;
     },
-    comision: comisionDelArmado({ pb: 200n, minimo: 15_000_000n }),
+    comision: comisionDelArmado({ precio: 24_000_000n }),
     origen: location.origin,
     tema: null,
     cuadro: (f) => f(),
@@ -113,7 +113,7 @@ describe("el armador con una campaña de personas y el cobro prendido", () => {
   it("una campaña de cuentas con el mismo cobro muestra el servicio y el total, sin Activar: ya no se activa sola", () => {
     crear();
     llenarHastaElFinal();
-    expect(document.body.textContent).toContain("Servicio de Tinkazo: 2,40 dólares digitales");
+    expect(document.body.textContent).toContain("Organizar tu sorteo: 2,40 dólares digitales");
     expect(document.body.textContent).toContain("Total a poner: 122,40 dólares digitales");
     expect([...q(".ccp-botones").children].map((b) => b.id)).toEqual(["ccp-mandar", "ccp-descargar"]);
   });
@@ -179,7 +179,7 @@ describe("el cobro sigue a la campaña abierta y no a la dirección", () => {
     await asentar();
     clic("ccp-ir-6");
     expect([...q(".ccp-botones").children].map((b) => b.id)).toEqual(["ccp-mandar", "ccp-descargar"]);
-    expect(document.body.textContent).toContain("Servicio de Tinkazo: 2,40 dólares digitales");
+    expect(document.body.textContent).toContain("Organizar tu sorteo: 2,40 dólares digitales");
     expect(document.body.textContent).toContain("Total a poner: 122,40 dólares digitales");
   });
 });

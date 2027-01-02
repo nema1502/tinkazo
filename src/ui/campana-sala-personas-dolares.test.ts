@@ -18,6 +18,7 @@ vi.mock("../stellar/config", async (original) => {
 vi.mock("./qr", () => ({ pintarQr: async () => true, precargarQr: async () => undefined }));
 
 import { CLAVE_DEL_BORRADOR } from "../campana/borrador";
+import { conAforo } from "../campana/cobro-evento";
 import { CENTAVO } from "../campana/comision";
 import type { LecturaDeComision } from "../campana/comision-red";
 import { cuentaDePrueba, lineaDePrueba } from "../campana/cuentas-de-prueba";
@@ -49,7 +50,7 @@ import {
 
 const d = (dolares: number): bigint => BigInt(Math.round(dolares * 100)) * CENTAVO;
 const ORIGEN = cuentaDePrueba(5);
-const CONFIG: ConfigDeComision = { pb: 200n, minimo: d(1.5), cuenta: cuentaDePrueba(2), costo: d(0.5), cobros: cuentaDePrueba(1) };
+const CONFIG: ConfigDeComision = { precio: d(2.4), personas: 300, cuenta: cuentaDePrueba(2), costo: d(0.5), cobros: cuentaDePrueba(1) };
 const FIRMA = "F".repeat(86);
 const L1 = lineaDePrueba(1);
 const L2 = lineaDePrueba(2);
@@ -83,11 +84,12 @@ afterEach(() => {
 
 /* ------------------------------------------------------------ lo que arma cada prueba */
 
-/** La campaña tal como la lee el sitio de lo que guarda la sala. */
+/** La campaña tal como la lee el sitio de lo que guarda la sala, con su tamaño si lo dice. */
 function campanaLeida(cambios: Record<string, unknown>): Campana {
-  const r = leerCampana(JSON.parse(JSON.stringify(campanaDeArchivo(cambios))));
+  const datos = JSON.parse(JSON.stringify(campanaDeArchivo(cambios))) as unknown;
+  const r = leerCampana(datos);
   if (!r.ok) throw new Error(`la campaña de la prueba no se lee: ${r.campo}`);
-  return r.campana;
+  return conAforo(r.campana, datos);
 }
 
 /** El panel retomado con el sorteo ya hecho, con la sala que guarda esa campaña. */
@@ -282,19 +284,86 @@ describe("el resultado de una campaña de personas con premios en dólares", () 
   });
 
   // El costo del retiro queda como estaba y cambia solo el de mandar un premio: también es un cambio. Y va sin la comisión configurada.
-  it.each(["0.30", "0.50"])("mientras cambia lo que cuesta mandar un premio, la ventana recibe cuánto suman los que quedan (retiro en %s)", async (retiro) => {
+  // Si se pagó con el precio de antes lo dice el pago, no el texto: la ventana lo sabe y cobra el costo de mandar que se le dijo ese día.
+  // Sin poder ver el pago también, así una falla de la red no cobra de más.
+  const LO_DE_ANTES: LecturaDeComision = { tipo: "no-pagada", suma: d(1.6) };
+  const LO_DE_AHORA: LecturaDeComision = { tipo: "pagada", suma: d(6.49) };
+  it.each<[string, Record<string, unknown>, LecturaDeComision, boolean]>([
+    ["0.30", {}, LO_DE_ANTES, true],
+    ["0.50", {}, LO_DE_ANTES, true],
+    ["0.50", { aforo: 250 }, LO_DE_ANTES, true],
+    ["0.50", { aforo: 250 }, LO_DE_AHORA, false],
+    ["0.50", {}, LO_DE_AHORA, false],
+    ["0.50", { aforo: 250 }, { tipo: "sin-consulta" }, true],
+  ])("mientras cambia lo que cuesta mandar un premio, la ventana recibe cuánto suman los que quedan y si es de antes (retiro en %s, %o, %o)", async (retiro, tamano, red, deAntes) => {
     vi.stubEnv("VITE_RETIRO_COSTO", retiro);
     vi.stubEnv("VITE_RETIRO_CUENTA", cuentaDePrueba(1));
     vi.stubEnv("VITE_PREMIO_COSTO", "1.20");
     vi.stubEnv("VITE_RETIRO_COSTO_ANTES", "0.50");
     const m = mundo();
+    const c = conCobro(m, { red });
+    if (m.deps.comision) m.deps.comision.comision = () => ({ ...CONFIG, precio: d(6.99) });
     const mandar = conMandar(m);
-    const p = await enSorteada(m, { identidad: "persona", premios: ["400000000", "250000000", "105000000"] });
+    const p = await enSorteada(m, { identidad: "persona", premios: ["400000000", "250000000", "105000000"], ...tamano });
     ponerPaso(resultado(TRES_CON_CODIGO()));
     await suelta(3);
     botonDeLaFila(p, 1, "Mandar 25,00").click();
     await suelta(3);
-    expect(mandar.abiertas).toEqual([{ llega: 250_000_000n, para: "Ganadora 2, lugar 2", quedan: { total: 755_000_000n, cuantos: 3 } }]);
+    expect(mandar.abiertas).toEqual([{ llega: 250_000_000n, para: "Ganadora 2, lugar 2", quedan: { total: 755_000_000n, cuantos: 3, ...(deAntes ? { deAntes: true } : {}) } }]);
+    expect(c.hecho).toEqual([]);
+  });
+
+  it("con qué precio se pagó se busca al entrar al resultado: al tocar Mandar la ventana no espera la red", async () => {
+    vi.stubEnv("VITE_RETIRO_COSTO", "0.50");
+    vi.stubEnv("VITE_RETIRO_CUENTA", cuentaDePrueba(1));
+    vi.stubEnv("VITE_PREMIO_COSTO", "1.20");
+    vi.stubEnv("VITE_RETIRO_COSTO_ANTES", "0.50");
+    const m = mundo();
+    conCobro(m, { red: LO_DE_AHORA });
+    if (!m.deps.comision) throw new Error("falta el cobro");
+    m.deps.comision.comision = () => ({ ...CONFIG, precio: d(6.99) });
+    const mirarRed = vi.fn(async (): Promise<LecturaDeComision> => LO_DE_AHORA);
+    m.deps.comision.mirarRed = mirarRed;
+    const mandar = conMandar(m);
+    const p = await enSorteada(m);
+    ponerPaso(resultado(TRES_CON_CODIGO()));
+    await suelta(3);
+    expect(mirarRed).toHaveBeenCalledTimes(1);
+    // La red deja de contestar: la respuesta ya está.
+    mirarRed.mockImplementation(() => new Promise<LecturaDeComision>(() => undefined));
+    botonDeLaFila(p, 0, "Mandar 40,00").click();
+    await suelta(3);
+    expect(mandar.abiertas).toEqual([{ llega: 400_000_000n, para: "Ana P., lugar 1", quedan: { total: 1_200_000_000n, cuantos: 3 } }]);
+    expect(mirarRed).toHaveBeenCalledTimes(1);
+  });
+
+  it("si la red todavía no dijo con qué precio se pagó, Mandar abre igual en el momento, con el costo que no cobra de más", async () => {
+    vi.stubEnv("VITE_RETIRO_COSTO", "0.50");
+    vi.stubEnv("VITE_RETIRO_CUENTA", cuentaDePrueba(1));
+    vi.stubEnv("VITE_PREMIO_COSTO", "1.20");
+    vi.stubEnv("VITE_RETIRO_COSTO_ANTES", "0.50");
+    const m = mundo();
+    conCobro(m, { red: LO_DE_AHORA });
+    if (!m.deps.comision) throw new Error("falta el cobro");
+    m.deps.comision.comision = () => ({ ...CONFIG, precio: d(6.99) });
+    let contesta: (l: LecturaDeComision) => void = () => undefined;
+    const mirarRed = vi.fn(() => new Promise<LecturaDeComision>((listo) => (contesta = listo)));
+    m.deps.comision.mirarRed = mirarRed;
+    const mandar = conMandar(m);
+    const p = await enSorteada(m);
+    ponerPaso(resultado(TRES_CON_CODIGO()));
+    await suelta(3);
+    botonDeLaFila(p, 0, "Mandar 40,00").click();
+    await suelta(3);
+    const quedan = { total: 1_200_000_000n, cuantos: 3 };
+    expect(mandar.abiertas).toEqual([{ llega: 400_000_000n, para: "Ana P., lugar 1", quedan: { ...quedan, deAntes: true } }]);
+    // Cuando contesta, el próximo ya lo sabe, sin preguntar otra vez.
+    contesta(LO_DE_AHORA);
+    await suelta(3);
+    botonDeLaFila(p, 1, "Mandar 40,00").click();
+    await suelta(3);
+    expect(mandar.abiertas[1]?.quedan).toEqual(quedan);
+    expect(mirarRed).toHaveBeenCalledTimes(1);
   });
 
   // La ventana tapa la lista: lo que dice de quién es el premio tiene que alcanzar para no confundir dos puestos.
@@ -1058,9 +1127,9 @@ describe("antes de cobrar un borrador de personas", () => {
     const p = nuevoPanel(m);
     await eligiendo(m, p, borradorDe({ identidad: "persona", premios: new Array<string>(8).fill("400000000") }));
     expect(vistaDe(p)).toBe("previa");
-    // 320 de premios, 4,00 de envío y 6,40 de servicio.
-    expect(texto(p, "#cpo-h")).toBe("Cargá 330,40 dólares digitales");
-    expect(texto(p, "#cpo-linea")).toBe("320,00 de premio, 4,00 de envío y 6,40 del servicio de Tinkazo.");
+    // 320 de premios, 4,00 de envío y 2,40 del sorteo.
+    expect(texto(p, "#cpo-h")).toBe("Cargá 326,40 dólares digitales");
+    expect(texto(p, "#cpo-linea")).toBe("320,00 de premio, 4,00 de envío y 2,40 del servicio de Tinkazo.");
   });
 
   it("con premios menores a 1 dólar, lo menos que se puede mandar, dice que se revise el campo premios y no llega a mirar el cobro", async () => {
@@ -1082,9 +1151,9 @@ describe("antes de cobrar un borrador de personas", () => {
     const p = nuevoPanel(m);
     await eligiendo(m, p, borradorDe({ identidad: "persona", premios: ["10000000", "10000000"] }));
     expect(vistaDe(p)).toBe("previa");
-    // 2 de premios, 1,00 de envío y 1,50 de servicio (el mínimo).
-    expect(texto(p, "#cpo-h")).toBe("Cargá 4,50 dólares digitales");
-    expect(texto(p, "#cpo-linea")).toBe("2,00 de premio, 1,00 de envío y 1,50 del servicio de Tinkazo.");
+    // 2 de premios, 1,00 de envío y 2,40 del sorteo.
+    expect(texto(p, "#cpo-h")).toBe("Cargá 5,40 dólares digitales");
+    expect(texto(p, "#cpo-linea")).toBe("2,00 de premio, 1,00 de envío y 2,40 del servicio de Tinkazo.");
   });
 
   describe("con el piso de los precios nuevos", () => {

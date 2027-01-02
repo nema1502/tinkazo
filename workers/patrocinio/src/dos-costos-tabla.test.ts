@@ -33,8 +33,8 @@ const SITIO_NUEVO = {
   VITE_PREMIO_COSTO: "1.20",
   VITE_RETIRO_COSTO_ANTES: "0.50",
   VITE_RETIRO_CUENTA: COBROS,
-  VITE_COMISION_PB: "200",
-  VITE_COMISION_MINIMO: "1.50",
+  VITE_EVENTO_EMPRESA_PRECIO: "6.99",
+  VITE_EVENTO_EMPRESA_PERSONAS: "250",
   VITE_COMISION_CUENTA: cuentaDePrueba(2),
 };
 type Portero = keyof typeof PORTEROS;
@@ -180,7 +180,7 @@ describe("abrir un evento pagado, con cada sitio y cada sala", () => {
   const COMISION = 20_000_000n;
   const SALAS = PORTEROS;
   const configDe = (cual: Portero) => {
-    const c = configDeActivar({ ACTIVAR_AL_PAGAR: "1", COMISION_PB: "200", COMISION_MINIMO: "1.50", COMISION_CUENTA: cuentaDePrueba(2), PORTERO_URL: "https://portero.example.org", ...SALAS[cual] });
+    const c = configDeActivar({ ACTIVAR_AL_PAGAR: "1", EVENTO_EMPRESA_PRECIO: "2", EVENTO_EMPRESA_PERSONAS: "250", COMISION_CUENTA: cuentaDePrueba(2), PORTERO_URL: "https://portero.example.org", ...SALAS[cual] });
     if (c === null) throw new Error("la sala quedó apagada");
     return c;
   };

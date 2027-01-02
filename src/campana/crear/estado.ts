@@ -5,7 +5,7 @@
 
 import type { Lang } from "../../idioma";
 import { cortarSinPartirEmoji, sinNadaQueSeVea, stripInvisibles } from "../../invisibles";
-import { esAforo, type AforoConPrecio } from "../cobro-evento";
+import { esAforo } from "../cobro-evento";
 import type { Bilingue, ColorDeCampana, EstadoDeCampana, TipoDePaso } from "../modelo";
 import { MAXIMO_DE_LAS_BASES } from "./constantes";
 import { HORAS_DE_FABRICA, ajustarHoras } from "./horas";
@@ -221,7 +221,6 @@ export type Accion =
   | { t: "ganan-mas" }
   | { t: "ganan-menos" }
   | { t: "premio-mano"; valor: string }
-  | { t: "aforo"; valor: AforoConPrecio }
   | { t: "fecha"; valor: string; ahora: number }
   | { t: "hora"; cual: "abre" | "cierra" | "sorteo"; valor: string }
   | { t: "lugar"; valor: string }
@@ -289,8 +288,6 @@ export function reducir(f: FormularioDeCampana, a: Accion): FormularioDeCampana 
     }
     case "premio-mano":
       return { ...f, premioEnMano: cortarElPremio(limpiarTexto(a.valor)) };
-    case "aforo":
-      return esAforo(a.valor) ? { ...f, aforo: a.valor } : f;
     case "ganan-mas":
       return { ...f, ganan: entre(f.ganan + 1, 1, MAXIMO_DE_GANAN) };
     case "ganan-menos":
