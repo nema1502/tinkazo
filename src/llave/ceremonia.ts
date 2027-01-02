@@ -94,6 +94,9 @@ export function opcionesDeRegistro(p: PedidoDeRegistro): PublicKeyCredentialCrea
     attestation: "none",
     excludeCredentials: p.excluir.map((id) => ({ type: "public-key" as const, id: propia(id) })),
     timeout: p.tiempoMs,
+    // Que la llave pueda dar una clave propia (`prf`). Hoy no se usa ni se guarda: se pide ahora porque a una llave que ya nació puede que
+    // no se le pueda agregar. El aparato que no lo conoce, no lo mira.
+    ...(import.meta.env.VITE_PERMISO === "1" ? { extensions: { prf: {} } as AuthenticationExtensionsClientInputs } : {}),
   };
 }
 
@@ -324,6 +327,8 @@ export interface PedidoDeDesbloqueo {
   desafio: Uint8Array;
   tiempoMs: number;
   credenciales?: Credenciales;
+  /** Corta el pedido antes de tiempo: termina como cancelado. */
+  corte?: AbortSignal;
 }
 
 /** Lo que devolvió `get`, leído; la credencial tiene que ser una de las permitidas. */
@@ -352,7 +357,7 @@ export function pedirDesbloqueo(p: PedidoDeDesbloqueo): Promise<DesbloqueoLeido>
   if (p.permitidas.length === 0) return Promise.reject(new ErrorDeCeremonia("otra-credencial"));
   const credenciales = p.credenciales ?? globalThis.navigator.credentials;
   // Todo sincrónico hasta `get`: el reloj del tope no es una espera.
-  const plazo = plazoDe(p.tiempoMs + MARGEN_DEL_TOPE_DEL_DESBLOQUEO_MS);
+  const plazo = plazoDe(p.tiempoMs + MARGEN_DEL_TOPE_DEL_DESBLOQUEO_MS, p.corte);
   let pedido: Promise<Credential | null>;
   try {
     // `hints` todavía no está en los tipos de todos los navegadores: el que no lo conoce, no lo mira.

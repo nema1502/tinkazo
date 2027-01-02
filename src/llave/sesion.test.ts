@@ -213,7 +213,7 @@ describe("el estado con la sesión guardada", () => {
       const a = almacen();
       guardarSesion("mainnet", { sesion: SESION, vence: T0 + HORA }, null, cierreDeAhora(), a);
       const { c } = cliente([{ tipo: "error", estado: 401, motivo: "sesion", cuerpo: { motivo: "sesion", razon }, fila, pudoSalir: false }]);
-      expect(await estadoConSesion(c, "mainnet", T0, undefined, a), razon).toEqual({ tipo: "entrar" });
+      expect(await estadoConSesion(c, "mainnet", T0, undefined, a), razon).toEqual({ tipo: "entrar", ...(razon === "cortada" ? { cortada: T0 + HORA } : {}) });
       expect(a.datos.has(claveDe("mainnet", "sesion")), razon).toBe(false);
     }
   });

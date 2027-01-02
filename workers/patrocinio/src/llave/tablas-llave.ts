@@ -14,6 +14,7 @@
  * registro de lo que falta.
  */
 import type { Sql } from "../cupos";
+import { TABLAS_DE_PERMISOS } from "./permisos-confirmados";
 import { NOMBRES_DE_UNIONES, TABLAS_DE_UNIONES } from "./uniones";
 
 /**
@@ -41,7 +42,7 @@ export const TABLAS_DE_LLAVE: ReadonlyArray<readonly [nombre: string, consulta: 
       "CREATE TABLE IF NOT EXISTS cuentas_llave (credencial TEXT NOT NULL, cuenta TEXT NOT NULL UNIQUE, persona TEXT NOT NULL, pub TEXT NOT NULL,",
       "rp_id TEXT NOT NULL, estado TEXT NOT NULL, etiqueta TEXT, gastada INTEGER NOT NULL DEFAULT 0, hash_interno TEXT, hash_externo TEXT,",
       "ledger_nacimiento INTEGER, sobre TEXT, huella_args TEXT, claves TEXT, ultimo_sello INTEGER, creada INTEGER NOT NULL, actualizada INTEGER NOT NULL,",
-      "grupo_ip TEXT, perdida_a_mano INTEGER, PRIMARY KEY (credencial, pub))",
+      "grupo_ip TEXT, perdida_a_mano INTEGER, copiada INTEGER, guardada_en TEXT, PRIMARY KEY (credencial, pub))",
     ].join(" "),
   ],
   ["cuentas_llave_persona", "CREATE INDEX IF NOT EXISTS cuentas_llave_persona ON cuentas_llave (persona, estado, creada)"],
@@ -78,17 +79,19 @@ export const TABLAS_DE_LLAVE: ReadonlyArray<readonly [nombre: string, consulta: 
   ...TABLAS_DE_UNIONES,
   // 18-dic (#552): el correo de los canjes con la cuenta del proveedor. Opcional, como las de arriba.
   ...TABLAS_DE_CANJES_CORREO,
+  // Cuándo se confirmó cada permiso por horas (issue 850). Opcional, como las de arriba.
+  ...TABLAS_DE_PERMISOS,
 ];
 
 /** Los estados de `sellos_llave` con la intención viva: los que el índice único no deja repetir. */
 export const ESTADOS_DE_INTENCION_VIVA = ["reservado", "enviado", "ok", "ajeno-por-ver", "ajeno"] as const;
 
 /**
- * Las tablas y los índices de la llave sin los que lo demás sigue: los de las cuentas de antes (`uniones.ts`) y el correo de los
- * canjes (`TABLAS_DE_CANJES_CORREO`). Si falta alguno de las cuentas de antes, las uniones se apagan (`unionesListas`); si falta el
- * correo de los canjes, el canje sale sin ese lazo. Ni las rutas ni la alarma se frenan.
+ * Las tablas y los índices de la llave sin los que lo demás sigue: los de las cuentas de antes (`uniones.ts`), el correo de los
+ * canjes (`TABLAS_DE_CANJES_CORREO`) y los permisos confirmados (`permisos-confirmados.ts`). Si falta alguno de las cuentas de antes, las uniones se apagan (`unionesListas`); si falta el
+ * correo de los canjes, el canje sale sin ese lazo; si faltan los permisos confirmados, uno de antes de un corte no vuelve a servir. Ni las rutas ni la alarma se frenan.
  */
-export const TABLAS_OPCIONALES_DE_LLAVE: readonly string[] = [...NOMBRES_DE_UNIONES, ...TABLAS_DE_CANJES_CORREO.map(([n]) => n)];
+export const TABLAS_OPCIONALES_DE_LLAVE: readonly string[] = [...NOMBRES_DE_UNIONES, ...[...TABLAS_DE_CANJES_CORREO, ...TABLAS_DE_PERMISOS].map(([n]) => n)];
 
 /** Si las tablas de las cuentas de antes están: sin ellas, nada se une ni se lee de ellas. Las del correo de los canjes no cuentan. */
 export const unionesListas = (t: Pick<EstadoDeTablasLlave, "faltan">): boolean => !t.faltan.some((n) => NOMBRES_DE_UNIONES.includes(n));
@@ -111,7 +114,7 @@ export interface EstadoDeTablasLlave {
 /**
  * Las tablas de la llave que van al exporte semanal (las del contrato), con su consulta y en un orden fijo: las personas, sus
  * cuentas, los regalos únicos, los sellos, las selladoras, el índice del libro, las uniones de las cuentas de antes, el correo
- * comprobado y el correo de los canjes. Los desafíos y los frenos por dirección son de paso y no van.
+ * comprobado y el correo de los canjes. Los desafíos, los frenos por dirección y los permisos confirmados son de paso y no van.
  */
 export const EXPORTE_DE_LLAVE: ReadonlyArray<readonly [nombre: string, consulta: string]> = [
   ["personas", "SELECT * FROM personas ORDER BY creada, persona"],
@@ -180,11 +183,14 @@ export function exportarTablasDeLlave(sql: Sql, siempre: boolean, registrar?: (e
  * configuración en las vivas (`rellenarContrato`, en cada arranque mientras quede alguna vacía) y null en las cerradas; y
  * `frenos_ip.regalos`, los regalos de la llave que recibió ese grupo de dirección ese día, con 0 en las de antes (el código que no
  * la conoce no la nombra y sigue escribiendo igual); y `cuentas_llave.perdida_a_mano`, cuándo la marcó perdida quien opera
- * (`perdida-a-mano.ts`), null si la marcó la persona o no está perdida.
+ * (`perdida-a-mano.ts`), null si la marcó la persona o no está perdida; y `cuentas_llave.copiada` y `cuentas_llave.guardada_en`, si esa
+ * llave se copia a otros equipos y qué administrador la guarda (`copia-de-la-llave.ts`), null en las de antes o si no se sabe.
  */
 export const COLUMNAS_DE_TABLAS_LLAVE: ReadonlyArray<readonly [tabla: string, columna: string, alter: string]> = [
   ["cuentas_llave", "grupo_ip", "ALTER TABLE cuentas_llave ADD COLUMN grupo_ip TEXT"],
   ["cuentas_llave", "perdida_a_mano", "ALTER TABLE cuentas_llave ADD COLUMN perdida_a_mano INTEGER"],
+  ["cuentas_llave", "copiada", "ALTER TABLE cuentas_llave ADD COLUMN copiada INTEGER"],
+  ["cuentas_llave", "guardada_en", "ALTER TABLE cuentas_llave ADD COLUMN guardada_en TEXT"],
   ["sellos_llave", "entro", "ALTER TABLE sellos_llave ADD COLUMN entro INTEGER NOT NULL DEFAULT 0"],
   ["sellos_llave", "revisado", "ALTER TABLE sellos_llave ADD COLUMN revisado INTEGER"],
   ["sellos_llave", "visto", "ALTER TABLE sellos_llave ADD COLUMN visto INTEGER"],
@@ -195,10 +201,10 @@ export const COLUMNAS_DE_TABLAS_LLAVE: ReadonlyArray<readonly [tabla: string, co
 /**
  * Las columnas sin las que el cierre de lo ya reservado sigue andando: la alarma solo las lee, y sin ellas las lee vacías
  * (`columnasOpcionalesQueFaltan`). Sin `sellos_llave.visto`, la búsqueda hacia atrás de un ajeno lee después del vencimiento de la
- * firma; sin `sellos_llave.contrato`, no busca, y la fila queda sin decidir con su aviso. `frenos_ip.regalos` y
- * `cuentas_llave.perdida_a_mano` no las mira. Las rutas sí las escriben: sin alguna, se apagan.
+ * firma; sin `sellos_llave.contrato`, no busca, y la fila queda sin decidir con su aviso. `frenos_ip.regalos`,
+ * `cuentas_llave.perdida_a_mano`, `cuentas_llave.copiada` y `cuentas_llave.guardada_en` no las mira. Las rutas sí las escriben: sin alguna, se apagan.
  */
-export const COLUMNAS_OPCIONALES_DE_LLAVE: readonly string[] = ["sellos_llave.visto", "sellos_llave.contrato", "frenos_ip.regalos", "cuentas_llave.perdida_a_mano"];
+export const COLUMNAS_OPCIONALES_DE_LLAVE: readonly string[] = ["sellos_llave.visto", "sellos_llave.contrato", "frenos_ip.regalos", "cuentas_llave.perdida_a_mano", "cuentas_llave.copiada", "cuentas_llave.guardada_en"];
 
 /** Las columnas opcionales de `sellos_llave` que no se pudieron sumar, por base: las anota `crearTablasDeLlave`. */
 const opcionalesQueFaltan = new WeakMap<Sql, ReadonlySet<string>>();

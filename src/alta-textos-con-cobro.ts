@@ -146,16 +146,17 @@ export const DIA_DE_LOS_SHOWS = "2027-01-01";
 /**
  * Lo que dice la fecha de los términos (`tmMore4`), con las cosas que se fueron sumando y el día de cada una. Arriba va
  * la más nueva y las demás quedan como lo que se había sumado antes, hasta el modo Oficial del 11 de noviembre de 2026,
- * que es el piso de la frase. Son doce: el tope de quien solo tuvo sorteos gratis (`DIA_DEL_TOPE_DE_REGALO`), qué shows se vieron (`DIA_DE_LOS_SHOWS`), qué ve quien abre tarde el enlace en vivo (`DIA_DE_QUIEN_LLEGA_TARDE`), los nombres completos de los premios (`DIA_DE_LOS_NOMBRES`), guardar un evento al preparar su pago (`DIA_DEL_LUGAR`), Tu marca (`DIA_DE_TU_MARCA`), el video del sorteo (`DIA_DEL_VIDEO`), el evento entero que cuenta como uno (`DIA_DEL_EVENTO_COMO_UNO`), la pregunta de
+ * que es el piso de la frase. Son trece: el tope de quien solo tuvo sorteos gratis (`DIA_DEL_TOPE_DE_REGALO`), el permiso para todo el evento, que lo pone solo el armado que lo trae (`permiso-en-terminos.ts`), qué shows se vieron (`DIA_DE_LOS_SHOWS`), qué ve quien abre tarde el enlace en vivo (`DIA_DE_QUIEN_LLEGA_TARDE`), los nombres completos de los premios (`DIA_DE_LOS_NOMBRES`), guardar un evento al preparar su pago (`DIA_DEL_LUGAR`), Tu marca (`DIA_DE_TU_MARCA`), el video del sorteo (`DIA_DEL_VIDEO`), el evento entero que cuenta como uno (`DIA_DEL_EVENTO_COMO_UNO`), la pregunta de
  * si confiaste en el resultado (`FECHA_DE_LA_PREGUNTA`) y el aviso de que algo falló (`FECHA_DEL_AVISO_DE_ERRORES`), las
  * nueve ya en el texto de hoy, el gratis por mes (`FECHA_DEL_GRATIS_MES`) y la compra (`FECHA_DEL_COBRO`).
  */
-export type Sumado = "regalo" | "shows" | "tarde" | "nombres" | "lugar" | "marca" | "video" | "evento" | "pregunta" | "errores" | "gratis" | "compra";
+export type Sumado = "regalo" | "permiso" | "shows" | "tarde" | "nombres" | "lugar" | "marca" | "video" | "evento" | "pregunta" | "errores" | "gratis" | "compra";
 
 /** Qué se sumó, como lo dice la frase de la vigencia en cada idioma. */
 const SUMADO: Record<"es" | "en", Record<Sumado, string>> = {
   es: {
     regalo: "el tope de 8 sorteos en 24 horas si solo tuviste sorteos gratis",
+    permiso: "el permiso para todo el evento y guardar si la llave de cada aparato se copia a tus otros equipos",
     shows: "que tu navegador recuerde qué shows viste",
     tarde: "que quien abre tarde el enlace en vivo vea quién ganó en los dos últimos sorteos",
     nombres: "que tu navegador recuerde los nombres completos de los premios",
@@ -170,6 +171,7 @@ const SUMADO: Record<"es" | "en", Record<Sumado, string>> = {
   },
   en: {
     regalo: "the limit of 8 draws in 24 hours if you have only had free draws",
+    permiso: "the permission for the whole event and keeping whether each device's key is copied to your other devices",
     shows: "having your browser remember which shows you watched",
     tarde: "letting anyone who opens the live link late see who won the last two draws",
     nombres: "having your browser remember the full names of the prizes",
@@ -185,7 +187,7 @@ const SUMADO: Record<"es" | "en", Record<Sumado, string>> = {
 };
 
 /** Si dos cosas se suman el mismo día, va arriba la primera de la lista. */
-const ORDEN_EN_UN_MISMO_DIA: readonly Sumado[] = ["regalo", "shows", "tarde", "nombres", "lugar", "marca", "video", "evento", "gratis", "compra", "pregunta", "errores"];
+const ORDEN_EN_UN_MISMO_DIA: readonly Sumado[] = ["regalo", "permiso", "shows", "tarde", "nombres", "lugar", "marca", "video", "evento", "gratis", "compra", "pregunta", "errores"];
 
 /** El día del modo Oficial y cómo lo dice la frase, para que lo que se sumó después quede arriba. */
 const OFICIAL = {
@@ -767,16 +769,18 @@ export function conGratisMes(texto: string, idioma: "es" | "en", n: number, fech
   for (const [clave, [antes, despues]] of Object.entries(valoresDelGratisMes(n)[idioma])) {
     t = t.split(`data-i="${clave}">${antes}<`).join(`data-i="${clave}">${despues}<`);
   }
-  const f = fechaDeLosTerminos(fecha);
-  if (f) {
-    // La frase de los términos suma el gratis por mes con su día y vuelve a ordenar lo sumado: la fecha de arriba es la más nueva,
-    // con la pregunta, con la compra o sin ellas. Si ya lo nombra, queda como está.
-    t = t.replace(FRASE_DE_LA_VIGENCIA[idioma], (frase: string) => {
-      const hechos = hechosDeLaFrase(idioma, frase);
-      return hechos.some((h) => h.sumado === "gratis") ? frase : vigenciaDeLosTerminos(idioma, [...hechos, { sumado: "gratis", fecha: fecha as string }]);
-    });
-  }
-  return t;
+  return fechaDeLosTerminos(fecha) ? conLoSumado(t, idioma, { sumado: "gratis", fecha: fecha as string }) : t;
+}
+
+/**
+ * Un texto de los términos con una cosa más en la frase de la vigencia, con su día. Vuelve a ordenar lo sumado: la fecha de arriba es
+ * siempre la más nueva, se sume en el orden que se sume. Si ya la nombra, o no trae la frase, queda como está.
+ */
+export function conLoSumado(texto: string, idioma: "es" | "en", hecho: HechoDeLaVigencia): string {
+  return texto.replace(FRASE_DE_LA_VIGENCIA[idioma], (frase: string) => {
+    const hechos = hechosDeLaFrase(idioma, frase);
+    return hechos.some((h) => h.sumado === hecho.sumado) ? frase : vigenciaDeLosTerminos(idioma, [...hechos, hecho]);
+  });
 }
 
 /** El HTML de una página con el gratis por mes. También las frases en inglés, por si una página trae alguna fija. */

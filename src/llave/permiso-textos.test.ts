@@ -30,7 +30,7 @@ describe("los textos del permiso", () => {
 
   it("sirven en un aparato sin lector de huellas: donde la nombran, nombran también la cara y la clave", () => {
     for (const k of CLAVES) {
-      if (/huella/iu.test(TEXTOS_PERMISO.es[k])) expect(TEXTOS_PERMISO.es[k], k).toMatch(/huella, tu cara o tu clave/u);
+      if (/huella/iu.test(TEXTOS_PERMISO.es[k])) expect(TEXTOS_PERMISO.es[k], k).toMatch(/huella, tu cara o tu (?:clave|PIN)/u);
       if (/fingerprint/iu.test(TEXTOS_PERMISO.en[k])) expect(TEXTOS_PERMISO.en[k], k).toMatch(/fingerprint, face or/u);
     }
   });
@@ -66,7 +66,32 @@ describe("su pantalla", () => {
     }
   });
 
+  it("enseguida de Preparar, que ya dijo para qué es, queda solo cuánto dura", () => {
+    for (const fase of ["pedir", "corre", "manda"] as const)
+      expect(vistaDelPermiso({ p: "permiso", fase, sigue: true }, "es", "compu", "Ahora no", "Probar de nuevo").lineas).toEqual(["Vale por 12 horas en esta compu. Se corta si cerrás sesión."]);
+  });
+
+  it("donde siempre se confirma en cada sorteo, dice eso y ofrece una sola cosa: seguir", () => {
+    const con = (x: { lleno?: true }, aparato: "celular" | "compu"): unknown[] => {
+      const v = vistaDelPermiso({ p: "permiso", fase: "siempre", ...x }, "es", aparato, "Ahora no", "Probar de nuevo");
+      return [v.titulo, v.lineas, v.principal, v.secundario];
+    };
+    const seguir = { accion: "cerrar", texto: "Seguir" };
+    expect(con({ lleno: true }, "celular")).toEqual(["Listo, sos vos", ["Con esta cuenta confirmás que sos vos en cada sorteo."], seguir, null]);
+    expect(con({}, "compu")).toEqual(["Listo, sos vos", ["En esta compu confirmás que sos vos en cada sorteo."], seguir, null]);
+  });
+
+  it("mientras espera no nombra con qué se confirma: en una compu la pantalla dice PIN y abajo no puede decir clave", () => {
+    for (const idioma of ["es", "en"] as const)
+      for (const aparato of ["celular", "compu"] as const)
+        for (const otra of [{}, { otra: true as const }])
+          expect(vistaDelPermiso({ p: "permiso", fase: "corre", ...otra }, idioma, aparato, "Ahora no", "Probar de nuevo").estado).toBe(idioma === "es" ? "Esperando que confirmes" : "Waiting for you to confirm");
+  });
+
   it("si no salió, lo principal es seguir: no pierde nada", () => {
+    // La huella pedida y ninguna ventana a la vista: se puede pedir de nuevo o salir.
+    const otra = vistaDelPermiso({ p: "permiso", fase: "corre", otra: true }, "es", "celular", "Ahora no", "Probar de nuevo");
+    expect([otra.principal, otra.secundario]).toEqual([{ accion: "dar-permiso", texto: "Probar de nuevo" }, { accion: "cerrar", texto: "Ahora no" }]);
     const v = vistaDelPermiso({ p: "permiso", fase: "no-salio" }, "es", "celular", "Ahora no", "Probar de nuevo");
     expect(v.principal).toEqual({ accion: "cerrar", texto: "Seguir" });
     expect(v.lineas).toEqual(["No pasa nada. Confirmás que sos vos cuando sortees, como siempre."]);

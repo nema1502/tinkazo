@@ -8,6 +8,7 @@ import { AIRE_DEL_LUGAR } from "../personajes/tonos";
 import { cuentaDePrueba } from "../campana/cuentas-de-prueba";
 import { conElEnlaceAlBlog, conLasGuias, leerElBlog, PAGINAS_CON_GUIAS } from "../blog/en-el-build";
 import { CLAVE_DE_LA_CUENTA, conLaCuentaDelPremio } from "../cuenta-en-terminos";
+import { conElPermisoEnLaPagina } from "../permiso-en-terminos";
 import { TEXTOS_COSTOS } from "../costos-textos";
 import { T } from "../i18n";
 import { conVersion, laHojaPrimero, paginaDeSiempre, paginaNueva, PAGINAS, sinComentarios } from "./en-el-build";
@@ -347,8 +348,8 @@ describe("lo que no se pierde", () => {
   });
 
   it("los términos no cambian ni una palabra, con el cobro prendido y sin él", () => {
-    for (const env of [APAGADO, PRENDIDO, { ...PRENDIDO, VITE_CUENTA_DEL_PREMIO: "1" }]) {
-      const hoy = leer(conLaCuentaDelPremio(env, deHoy("terminos.html"))).querySelector("main") as Element, ahora = leer(nueva("terminos.html", env)).querySelector("main") as Element;
+    for (const env of [APAGADO, PRENDIDO, { ...PRENDIDO, VITE_CUENTA_DEL_PREMIO: "1", VITE_PERMISO: "1" }]) {
+      const hoy = leer(conElPermisoEnLaPagina(env, conLaCuentaDelPremio(env, deHoy("terminos.html")))).querySelector("main") as Element, ahora = leer(nueva("terminos.html", env)).querySelector("main") as Element;
       const de = (raiz: Element, k: string): string => (raiz.querySelector(`[data-i="${k}"], [data-i-html="${k}"]`)?.textContent ?? "").replace(/\s+/g, " ").trim();
       const claves = [...hoy.querySelectorAll("[data-i], [data-i-html]")].map((x) => x.getAttribute("data-i") ?? x.getAttribute("data-i-html") ?? "");
       expect(claves.length).toBeGreaterThan(30);
@@ -369,6 +370,11 @@ describe("lo que no se pierde", () => {
   it("los términos cuentan lo de la cuenta de quien gana solo si está prendido, igual que hoy", () => {
     const lleva = (env: Entorno): boolean => leer(nueva("terminos.html", env)).querySelector(`[data-i="${CLAVE_DE_LA_CUENTA}"]`) !== null;
     expect([lleva(APAGADO), lleva(PRENDIDO), lleva({ ...APAGADO, VITE_CUENTA_DEL_PREMIO: "1" })]).toEqual([false, false, true]);
+  });
+
+  it("los términos cuentan lo del permiso para todo el evento solo si está prendido", () => {
+    const dice = (env: Entorno): boolean => leer(nueva("terminos.html", env)).querySelector('[data-i="tmLlaveSesion"]')?.textContent?.includes("hasta 12 horas sin volver a confirmar") === true;
+    expect([dice(APAGADO), dice(PRENDIDO), dice({ ...PRENDIDO, VITE_PERMISO: "1" })]).toEqual([false, false, true]);
   });
 
   it("los precios van escritos con sus números, y lo que no se cobra no viaja", () => {

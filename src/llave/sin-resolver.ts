@@ -63,8 +63,42 @@ export const claveDePermisosDados = (red: string): string => `tinkazo.llave.${re
  * sella solo, hasta que la persona confirme otra vez.
  */
 export const claveDelPermisoCerrado = (red: string): string => `tinkazo.llave.${red}.permiso-cerrado`;
+/** Hasta qué sesión se cortaron desde otro aparato: el vencimiento de la última que el servicio dio por cortada. */
+export const claveDeLaSesionCortada = (red: string): string => `tinkazo.llave.${red}.permiso-sesion-cortada`;
+export const hastaQueSesionSeCorto = (red: string, almacen: SoloLeer | null): number => Number(almacen?.getItem(claveDeLaSesionCortada(red)) ?? 0) || 0;
+/**
+ * El servicio dijo que una sesión se cortó desde otro aparato: los permisos dados con ella, o con una de antes, no sellan más hasta que la
+ * persona confirme otra vez. Todas las sesiones duran lo mismo (`SESION_MS` del portero), así que la que vence después es la más nueva.
+ * Se compara por eso y no por la hora de ahora: una pestaña se puede enterar mucho
+ * después, cuando en otra la persona ya volvió a entrar y a confirmar, y ese permiso nuevo no se toca. Dice si quedó anotado.
+ */
+export function anotarSesionCortada(red: string, vencia: number, almacen: LeerYEscribir | null): boolean {
+  try {
+    if (!almacen) return false;
+    if (vencia > hastaQueSesionSeCorto(red, almacen)) almacen.setItem(claveDeLaSesionCortada(red), String(vencia));
+    return true;
+  } catch {
+    return false;
+  }
+}
 /** Lo último que dijo el servicio de si atiende el permiso por horas. */
 export const claveDeAtiendeElPermiso = (red: string): string => `tinkazo.llave.${red}.permiso-atiende`;
+/** Cuándo lo dijo. */
+const claveDeCuandoLoDijo = (red: string): string => `${claveDeAtiendeElPermiso(red)}-cuando`;
+/** Cuánto vale esa respuesta para prometer algo: lo que tarda quien entra en llegar a Preparar. Una de otro día no alcanza. */
+export const VIDA_DE_LO_QUE_DIJO_MS = 5 * 60_000;
+/** Lo anota: `1`, `0`, o que lo atiende y hoy no queda lugar para abrir otro. Sin una respuesta clara queda lo que había. */
+export function anotarSiAtiendeElPermiso(red: string, dijo: boolean | "sin-lugar" | "no-se-sabe", almacen: LeerYEscribir | null, ahora: number = Date.now()): void {
+  if (dijo === "no-se-sabe") return;
+  try {
+    almacen?.setItem(claveDeAtiendeElPermiso(red), dijo === "sin-lugar" ? dijo : dijo ? "1" : "0");
+    almacen?.setItem(claveDeCuandoLoDijo(red), String(ahora));
+  } catch {
+    /* sin almacén: la próxima carga lo pregunta */
+  }
+}
+/** Si lo anotado es de hace un momento. */
+export const loDijoRecien = (red: string, almacen: SoloLeer | null, ahora: number): boolean => vivo(Number(almacen?.getItem(claveDeCuandoLoDijo(red)) ?? Number.NaN), ahora, VIDA_DE_LO_QUE_DIJO_MS);
 
 /** Lo mínimo de un almacén: el del navegador, o uno de mentira en las pruebas. */
 interface SoloLeer {

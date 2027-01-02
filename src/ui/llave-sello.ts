@@ -64,7 +64,7 @@ import { ponerElDelResultado, sacarElDelResultado } from "./huella-despues";
 import { llego, mirarLaLlegada, recienLlego, yaEmpezo } from "./recien-llegada";
 import { TECLA_QUE_NO_SELLA } from "./siguiente-huella";
 import { laSalaMira } from "./tapa-la-sala";
-import { VIDA_DEL_PENDIENTE_MS, VIDA_DE_LO_QUE_ATIENDE_MS, ahoraNoVigente, anotarMisCuentas, bolsaUnicaRecordada, recordarBolsaUnica, unidaPorLaBolsa, unionPendiente, anotarSelladoConLlave, claveDeLasCuentas, claveDeMisSorteos, claveDePermisosCortados, claveDelPermisoCerrado, enDescanso, filaDeLaLlave, hayAlgoSinResolver, hayCuentaGuardada, pestanaGuardada, selladoConLlave } from "../llave/sin-resolver";
+import { VIDA_DEL_PENDIENTE_MS, VIDA_DE_LO_QUE_ATIENDE_MS, ahoraNoVigente, anotarMisCuentas, bolsaUnicaRecordada, recordarBolsaUnica, unidaPorLaBolsa, unionPendiente, anotarSelladoConLlave, claveDeLaSesionCortada, claveDeLasCuentas, claveDeMisSorteos, claveDePermisosCortados, claveDePermisosDados, claveDelPermisoCerrado, enDescanso, filaDeLaLlave, hayAlgoSinResolver, hayCuentaGuardada, pestanaGuardada, selladoConLlave } from "../llave/sin-resolver";
 
 /** Lo que `freeze.ts` le da a la llave: lo que sabe de la lista y lo que sabe hacer con ella. */
 export interface PaginaDelSello {
@@ -271,7 +271,12 @@ function oirSellos(alCambiar: () => void): void {
     }
     // Otra pestaña cortó el permiso por horas (issue 850): la tecla de esta vuelve a avisar la huella antes del toque.
     const red = network.name === "mainnet" ? "mainnet" : "testnet";
-    if (import.meta.env.VITE_PERMISO === "1" && (e.key === claveDePermisosCortados(red) || e.key === claveDelPermisoCerrado(red))) return alCambiar();
+    if (import.meta.env.VITE_PERMISO === "1" && (e.key === claveDePermisosCortados(red) || e.key === claveDelPermisoCerrado(red) || e.key === claveDeLaSesionCortada(red))) return alCambiar();
+    // Y si otra pestaña lo dio, esta también lo usa: la huella no vuelve al sortear desde acá.
+    if (import.meta.env.VITE_PERMISO === "1" && e.key === claveDePermisosDados(red)) {
+      laLlave()?.permiso?.enOtraPestana();
+      return alCambiar();
+    }
     if (e.key !== claveDeMisSorteos(network.name)) return;
     mirarMisSorteos();
     alCambiar();
@@ -841,7 +846,11 @@ export function caminoDelBoton(btn: HTMLButtonElement, repintarDeVerdad: () => v
   };
   repintarElBoton = repintar;
   if (selloEnCurso) return tomaElBoton();
-  if (import.meta.env.VITE_PERMISO === "1") mirarLaLlegada();
+  if (import.meta.env.VITE_PERMISO === "1") {
+    mirarLaLlegada();
+    // Salió, y con eso su permiso dejó de valer: cuando vuelva a entrar se le ofrece otra vez, como después de recargar.
+    if (persona() === null) permisoOfrecido = null;
+  }
   mirarLaListaDeEntrada();
   // La línea de la llave perdida se va cuando este aparato vuelve a tener su cuenta, se haya preparado por donde sea (la línea, la
   // tecla, Tu cuenta u otra pestaña), o cuando otro sello ya la reemplazó.
@@ -899,8 +908,10 @@ export function caminoDelBoton(btn: HTMLButtonElement, repintarDeVerdad: () => v
   return tomaElBoton();
 }
 
-/** A quién ya se le ofreció el permiso por horas en esta página. */
+/** A quién ya se le ofreció el permiso por horas en esta página, desde que entró (`caminoDelBoton`). */
 let permisoOfrecido: string | null = null;
+/** Ya se espera para volver a mirar si la página quedó quieta. */
+let volviendoAMirar = false;
 
 /** Una pantalla encima de la página que no es una ventana de las de siempre: la sala con el QR de anotarse, la del stand. */
 const hayOtraPantalla = (): boolean => [...document.querySelectorAll('[role="dialog"], [role="alertdialog"]')].some((e) => !e.closest("[hidden]"));
@@ -911,14 +922,24 @@ const quietaParaElPermiso = (): boolean =>
 
 /**
  * El permiso por horas (issue 850): una huella al entrar o al abrir la herramienta, y ninguna al sortear. Se ofrece solo una vez por página,
- * con la página quieta y mientras la persona recién llega (`recien-llegada.ts`). Si ya tocó algo, si lo que hay que saber tardó o si ya
- * sorteó, no se le pone nada encima: sella con la huella, y queda a mano en el resultado (`ofrecerloEnElResultado`) y en Tu cuenta.
+ * y otra si sale y vuelve a entrar, con la página quieta y mientras la persona recién llega (`recien-llegada.ts`). Si ya tocó algo, si lo
+ * que hay que saber tardó o si ya sorteó, no se le pone nada encima: sella con la huella, y queda a mano en el resultado
+ * (`ofrecerloEnElResultado`) y en Tu cuenta.
  */
 function ofrecerElPermiso(lp: LlaveDeLaPagina, btn: HTMLButtonElement): void {
   const quien = persona();
   if (quien === null || permisoOfrecido === quien || !recienLlego() || !lp.permiso?.seOfrece() || !quietaParaElPermiso()) {
     // Con la portada a la vista espera a que se abra la herramienta.
-    if (quien !== null && permisoOfrecido !== quien && document.body.dataset.vista !== "app") repintarAlAbrirLaHerramienta();
+    if (quien === null || permisoOfrecido === quien) return;
+    if (document.body.dataset.vista !== "app") repintarAlAbrirLaHerramienta();
+    // Falta solo que se vaya lo que está encima, como el saludo del personaje a quien vuelve a entrar: nadie pinta la tecla cuando termina.
+    else if (!volviendoAMirar && recienLlego() && lp.permiso?.seOfrece()) {
+      volviendoAMirar = true;
+      setTimeout(() => {
+        volviendoAMirar = false;
+        if (btn.dataset.llaveCamino === "llave") ofrecerElPermiso(lp, btn);
+      }, 200);
+    }
     return;
   }
   permisoOfrecido = quien;

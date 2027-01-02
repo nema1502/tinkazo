@@ -28,7 +28,7 @@
 import type { Transaction, xdr } from "@stellar/stellar-sdk/base";
 import { xdr as XDR } from "@stellar/stellar-sdk/base";
 import { ERRORES, type Motivo, type PedidoPermiso, SIN_SABER, deBase64url } from "../../../../src/llave/contrato-portero";
-import { credencialesDe } from "../../../../src/llave/firma";
+import { credencialesDe, leerFirma } from "../../../../src/llave/firma";
 import {
   HOLGURA_DEL_PERMISO_LEDGERS,
   MAX_PERMISOS_ABIERTOS,
@@ -43,12 +43,14 @@ import { DIA_MS } from "../config";
 import { ErrorDeRed } from "../red";
 import type { Respuesta } from "../servicio";
 import { controlEnVivo } from "./control-vivo";
+import { anotarCopia } from "./copia-de-la-llave";
 import { CONFIRMAR_CADA_MS, CONFIRMAR_EN_EL_PEDIDO, hashesDelSobre } from "./crear";
 import { comprobarFirmaDelSello } from "./firma-webauthn";
 import { FrenoPorIp } from "./freno-por-hora";
 import type { ContextoLlave, ManejadorLlave } from "./index-llave";
 import { CODIGO_DEL_VERIFICADOR } from "./lista-blanca-crear";
 import { TOPE_RESTAURAR_PROPIA, contratoDe, huellaDentroDe, leerCanonico, recursosDelSello, revisarInternaCon, separarArchivadas } from "./lista-blanca-sello";
+import { anotarConfirmado } from "./permisos-confirmados";
 import { CODIGO_DEL_VERIFICADOR_DEL_PERMISO, TOPE_RECURSOS_DEL_PERMISO, permisoSeAtiende } from "./permiso-prendido";
 import { Personas } from "./personas";
 import type { ConsultaLlave, EnvioLlave, SimulacionLlave } from "./red-llave";
@@ -153,6 +155,9 @@ interface Permiso {
   cuenta: string;
   persona: string;
   permiso: PermisoLeido;
+  /** La llave del navegador a la que se le da, y a qué hora se comprobó la sesión de quien lo pide. */
+  llave: Uint8Array;
+  confirmado: number;
   maxTime: number;
 }
 
@@ -185,6 +190,7 @@ export const permiso: ManejadorLlave = async (p, c) => {
   if (!leida.ok) return leida.respuesta;
   const v = personaVigente(leida.carga, new Personas(c.sql, c.cupos), c.reloj());
   if (!v.ok) return v.respuesta;
+  const confirmado = c.reloj();
   const persona = v.fila.persona;
   const cuenta = cuentaDeSello(c.sql, pedido.cuenta);
   if (cuenta && cuenta.persona !== persona) return error("ajena");
@@ -205,6 +211,8 @@ export const permiso: ManejadorLlave = async (p, c) => {
     anotar(c, { resultado: `firma-${firma.razon}`, motivo: firma.motivo });
     return error("firma", { razon: firma.razon });
   }
+  // La huella es buena: de paso dice si hoy su llave se copia a los otros equipos de la persona.
+  anotarCopia(c.sql, pedido.cuenta, leerFirma(l.permiso.entrada).partes.authenticatorData);
   // d. Lo que dice la base: un permiso es para sortear, así que sin sorteos no se paga.
   if (!c.cupos.leAlcanza({ cuenta: "", titular: persona, ganadores: 1 }, c.reloj(), limitesDeTitular(c.cfg, ajuste))) return error("sin-sorteos", { vencieron: c.cupos.quedanDeLaBolsa(persona, c.reloj()).vencieron });
   const mirada = mirarEnLaBase(c, persona, pedido.cuenta);
@@ -237,7 +245,8 @@ export const permiso: ManejadorLlave = async (p, c) => {
     anotar(c, { resultado: "red-control", detalle: control.detalle });
     return error("red", { detalle: "control" });
   }
-  const decidido = decidirPorLasReglas(l.permiso.que, control.permisos ?? []);
+  const { que } = l.permiso;
+  const decidido = decidirPorLasReglas(que, control.permisos ?? []);
   if (decidido === "abierto") {
     anotar(c, { resultado: "ya-abierto" });
     return { estado: 200, cuerpo: { estado: "abierto" } };
@@ -246,8 +255,10 @@ export const permiso: ManejadorLlave = async (p, c) => {
     anotar(c, { resultado: `no-permitida-${decidido}` });
     return noPermitida(decidido);
   }
+  const delNavegador = que.que === "abrir" ? que.llave : control.permisos?.find((x) => !x.deAntes && x.regla === que.regla)?.llave;
+  if (!delNavegador) return noPermitida("regla");
   // g. Con una selladora libre.
-  const x: Permiso = { c, d, cuenta: pedido.cuenta, persona, permiso: l.permiso, maxTime: (ultimo.cierreS ?? Math.floor(c.reloj() / 1000)) + VENTANA_DEL_PERMISO_S };
+  const x: Permiso = { c, d, cuenta: pedido.cuenta, persona, permiso: l.permiso, llave: delNavegador, confirmado, maxTime: (ultimo.cierreS ?? Math.floor(c.reloj() / 1000)) + VENTANA_DEL_PERMISO_S };
   const trabajo = d.selladoras.tomar(c.reloj(), (selladora, retener) => mandarCon(x, selladora, retener));
   if (trabajo) return trabajo;
   anotar(c, { resultado: "ocupado" });
@@ -372,6 +383,12 @@ async function mandarCon(x: Permiso, selladora: Selladora, retener: (p: Promise<
         topeDeBolsa("permiso", (k) => c.cupos.ajuste(k)),
       );
       if (!g.ok) throw new Rechazo(error("bolsa"));
+      try {
+        anotarConfirmado(c.sql, { cuenta: x.cuenta, llave: x.llave, hash: firmada.hash, creado: x.confirmado });
+      } catch (e) {
+        // Sin la tabla (opcional) el permiso se da igual. Después de un corte de sesiones no va a servir: se sella con la huella.
+        c.registrar?.("error-interno", { donde: "permiso-confirmado", error: e instanceof Error ? e.name : "desconocido" });
+      }
       anotarPendiente(c.sql, selladora.cuenta, firmada.hash, maxTime, ahora);
     });
   } catch (e) {

@@ -22,7 +22,8 @@ const LAS_DIEZ: ReadonlyArray<readonly [string, string]> = [
   ["CUENTAS_SELLADORAS", ""],
   ["CUENTA_RENTA", ""],
   ["LLAVE_AVISO_CORREO", "0"],
-  ["LLAVE_PERMISO", "0"],
+  // Se prende con un commit que cambia solo el archivo (docs/operacion.md, el permiso por horas): acá vale lo que diga, "0" o "1".
+  ["LLAVE_PERMISO", expect.stringMatching(/^[01]$/u)],
 ];
 
 /** Las variables de una tabla de un TOML, en su orden y sin comentarios. */
@@ -51,12 +52,16 @@ describe("wrangler.toml: la llave en el portero de la red principal", () => {
   const deMainnet = variablesDe(portero, "env.mainnet.vars");
   const nombres = deMainnet.map(([n]) => n);
 
-  it("las diez variables, exactas, juntas y en su orden", () => {
-    const desde = nombres.indexOf("LLAVE");
+  it.each([
+    ["como está el archivo", portero],
+    ["con el permiso por horas prendido", portero.replace(/^LLAVE_PERMISO = "[01]"/mu, 'LLAVE_PERMISO = "1"')],
+  ])("las diez variables, exactas, juntas y en su orden (%s)", (_cual, texto) => {
+    const suyas = variablesDe(texto, "env.mainnet.vars");
+    const desde = suyas.findIndex(([n]) => n === "LLAVE");
     expect(desde).toBeGreaterThanOrEqual(0);
-    expect(deMainnet.slice(desde, desde + LAS_DIEZ.length)).toEqual(LAS_DIEZ);
+    expect(suyas.slice(desde, desde + LAS_DIEZ.length)).toEqual(LAS_DIEZ);
     // Cada una una sola vez: una repetida pisaría a la de arriba.
-    for (const [n] of LAS_DIEZ) expect(nombres.filter((x) => x === n), n).toHaveLength(1);
+    for (const [n] of LAS_DIEZ) expect(suyas.filter(([x]) => x === n), n).toHaveLength(1);
   });
 
   it("con un comentario encima que dice que nace apagada y se prende solo en el Worker al desplegar", () => {
@@ -71,6 +76,15 @@ describe("wrangler.toml: la llave en el portero de la red principal", () => {
     const llano = comentario.map((l) => l.replace(/^\s*#\s?/, "").trim()).join(" ");
     expect(llano).toMatch(/un despliegue con wrangler directo la apagaría/);
     expect(llano).toMatch(/se despliega solo con su herramienta/);
+  });
+
+  it("lo que sigue en la entrada nace apagado, una sola vez y solo en la red principal", () => {
+    const vars = Object.fromEntries(deMainnet);
+    for (const [n, v] of [["SELLA_TINKAZO", "0"], ["CUENTA_ORGANIZA", ""], ["UNA_CUENTA", "0"], ["PUERTAS", "0"], ["CORREO_PROPIO", "0"]] as const) {
+      expect(vars[n], n).toBe(v);
+      expect(nombres.filter((x) => x === n), n).toHaveLength(1);
+      expect(variablesDe(portero, "vars").map(([x]) => x), n).not.toContain(n);
+    }
   });
 
   it("el desplegador es el escrito en la fila de la red principal", () => {
