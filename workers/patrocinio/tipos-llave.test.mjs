@@ -75,8 +75,8 @@ describe("revisar los errores de tipos", () => {
     expect(revisar([nuevo]).nuevos).toEqual([nuevo]);
   });
 
-  it("la base son los ocho errores de antes de la llave, todos fuera de su carpeta", () => {
-    expect(BASE).toHaveLength(7);
+  it("la base son los seis errores que quedan de antes de la llave, todos fuera de su carpeta", () => {
+    expect(BASE).toHaveLength(6);
     for (const b of BASE) {
       expect(b.archivo.startsWith("workers/patrocinio/src/"), b.archivo).toBe(true);
       expect(b.archivo.includes("/llave/"), b.archivo).toBe(false);
@@ -84,7 +84,7 @@ describe("revisar los errores de tipos", () => {
       expect(b.texto.length).toBeGreaterThan(10);
     }
     expect(new Set(BASE.map((b) => b.archivo))).toEqual(
-      new Set(["armar-pago.ts", "armar.ts", "cobros.ts", "index.ts", "rutas-altas.ts"].map((a) => `workers/patrocinio/src/${a}`)),
+      new Set(["armar-pago.ts", "armar.ts", "cobros.ts", "rutas-altas.ts"].map((a) => `workers/patrocinio/src/${a}`)),
     );
   });
 
