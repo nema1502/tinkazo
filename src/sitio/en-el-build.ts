@@ -14,6 +14,9 @@ import { conElCostoDelRetiro, costoDelRetiroTexto } from "../costo-del-retiro";
 import { conElEvento, eventoTexto } from "../evento-texto";
 import { cobroEnElBuild } from "../alta-textos-con-cobro";
 import { conLaCuentaDelPremio } from "../cuenta-en-terminos";
+import { packsEnElArmado } from "../packs/en-el-build";
+import { conPacksEnPrecios } from "../packs/panel-de-precios";
+import { conLosPacks } from "../packs/terminos";
 import { type MontosDeLaPagina, montosEnTuMoneda } from "../precios/en-el-build";
 import { ventaAbiertaATodos } from "../stellar/venta-piloto";
 import { cabecera, cabeceraSuelta, pie, type Aqui, type Textos } from "./piezas";
@@ -126,7 +129,7 @@ const diceSiHayCampanas = (cabeza: string): string => (cabeza.includes("data-cam
 /** Una página entera con la cara nueva, o `null` si esa página todavía no la tiene. */
 export function paginaNueva(archivo: string, original: string, env: Entorno, textos: Readonly<Record<string, unknown>>): string | null {
   // El bloque de los Términos que depende de su bandera va entre dos comentarios: se resuelve antes de sacarlos.
-  const html = sinComentarios(conLaCuentaDelPremio(env, original));
+  const html = sinComentarios(conLosPacks(env, conLaCuentaDelPremio(env, original)));
   if (archivo === "index.html") {
     return portada(html, contexto(env, textos, html)).replace("</head>", () => `${HOJAS_DE_LA_PORTADA.map(hoja).join("\n")}\n${DEL_GRUPO}\n</head>`);
   }
@@ -134,7 +137,7 @@ export function paginaNueva(archivo: string, original: string, env: Entorno, tex
   if (!armar) return null;
   const cuerpo = html.indexOf("<body"), fin = html.lastIndexOf("</body>");
   if (cuerpo < 0 || fin < 0 || !html.includes("</head>")) throw new Error(`${archivo} no tiene la forma de una página: falta su cuerpo o su cabeza.`);
-  const c = contexto(env, textos, html.slice(cuerpo, fin)), p = armar(c);
+  const c = contexto(env, textos, html.slice(cuerpo, fin)), p = archivo === "precios.html" && packsEnElArmado(env) ? conPacksEnPrecios(armar(c), c.t) : armar(c);
   const suya = p.sinSusEstilos ? sinEstilos(html.slice(0, cuerpo)) : html.slice(0, cuerpo), conTitulo = p.titulo ? suya.replace('<html lang="es"', () => `<html lang="es" data-titulo-clave="${p.titulo ?? ""}"`) : suya;
   const cabeza = conTitulo.replace("</head>", () => `${[...HOJAS, ...p.hojas].map(hoja).join("\n")}\n${DEL_GRUPO}\n</head>`);
   // Soy una empresa va en la cabecera de todas, también adentro de Crear campaña. En el pie, donde ya iba.

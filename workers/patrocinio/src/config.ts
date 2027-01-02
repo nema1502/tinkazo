@@ -89,6 +89,11 @@ export interface Env {
   CUENTA_SORTEADORA?: string;
   /** Los productos: `producto:usdc:sorteos:dias`, separados por coma (ver `leerPrecios`). */
   PRECIOS?: string;
+  /**
+   * Los packs de eventos: `id:usdc:eventos:sorteos:dias`, separados por coma (ver `leerPacks`). Vacía: no hay packs. Pide
+   * `EVENTO_CUENTA_UNO`, porque lo que trae un pack son eventos.
+   */
+  PACKS?: string;
   /** Lo que se guarda en créditos de Pollar por cada sorteo prometido, para el piso. */
   CREDITOS_POR_SORTEO?: string;
   /** Lo que se guarda en créditos de Pollar por cada alta autorizada sin activar, para el piso. */
@@ -322,6 +327,8 @@ export interface Config {
   cuentaSorteadora: string | null;
   /** null si `PRECIOS` está mal escrito: entonces no se vende nada. */
   precios: Producto[] | null;
+  /** Los packs de eventos que se venden. Vacía sin `PACKS`, con algo mal escrito o sin la regla del evento. */
+  packs: Pack[];
   creditosPorSorteo: number;
   creditosPorAlta: number;
   /**
@@ -490,7 +497,9 @@ export interface CostoRetiro {
 
 export type Fondeo = "inmediato" | "diferido";
 /** `sorteo` es el producto por unidad: un precio por sorteo y la cantidad la elige la persona (`UNIDAD_MINIMO` a `UNIDAD_MAXIMO`). */
-export type IdProducto = "alta" | "p10" | "p50" | "sorteo";
+export type IdProducto = "alta" | "p10" | "p50" | "sorteo" | IdPack;
+/** Un pack se llama como lo que trae: `eventos10` son diez eventos. */
+export type IdPack = `eventos${number}`;
 
 export interface Producto {
   id: IdProducto;
@@ -500,6 +509,13 @@ export interface Producto {
   monto: number;
   sorteos: number;
   dias: number;
+}
+
+/** Un pack de eventos. `sorteos` son sus eventos, como en los demás productos: un evento gasta uno. */
+export interface Pack extends Producto {
+  id: IdPack;
+  /** Cuántos sorteos se hacen como mucho entre todos sus eventos. Lo cuida `packs.ts`. */
+  tope: number;
 }
 
 /**
@@ -551,6 +567,38 @@ export function leerPrecios(s: string): Producto[] | null {
   }
   return productos.some((p) => p.id === "alta" || p.id === "sorteo") ? productos : null;
 }
+
+/** Lo más que trae un pack, y cuántos sorteos por evento se aceptan en su tope: los que entran en un evento. */
+const MAX_EVENTOS_PACK = 100;
+const MAX_SORTEOS_POR_EVENTO = 8;
+const ID_PACK = /^eventos([1-9]\d{0,2})$/;
+
+/** Si ese producto es un pack de eventos. */
+export const esPack = (id: string): id is IdPack => ID_PACK.test(id);
+
+/**
+ * Lee `PACKS`: `id:usdc:eventos:sorteos:dias` separados por coma, por ejemplo `eventos10:4.49:10:40:0`. El id dice cuántos eventos
+ * trae y tiene que coincidir. Los sorteos son el tope entre todos: de uno a ocho por evento. Con 0 días no vence. Como en `PRECIOS`,
+ * **cualquier cosa mal escrita rechaza todo** (null).
+ */
+export function leerPacks(s: string): Pack[] | null {
+  const packs: Pack[] = [];
+  for (const parte of s.split(",")) {
+    const campos = parte.trim().split(":");
+    if (campos.length !== 5) return null;
+    const [id, usdc, eventos, sorteos, dias] = campos as [string, string, string, string, string];
+    const monto = montoUsdc(usdc);
+    if (!esPack(id) || packs.some((p) => p.id === id) || monto === null || monto <= 0) return null;
+    if (![eventos, sorteos].every((x) => /^\d{1,4}$/.test(x)) || !/^(?:0|[1-9]\d{0,3})$/.test(dias)) return null;
+    const [ne, ns, nd] = [Number(eventos), Number(sorteos), Number(dias)];
+    if (id !== `eventos${ne}` || ne > MAX_EVENTOS_PACK || ns < ne || ns > ne * MAX_SORTEOS_POR_EVENTO || nd > MAX_DIAS_PRODUCTO) return null;
+    packs.push({ id, usdc, monto, sorteos: ne, tope: ns, dias: nd });
+  }
+  return packs;
+}
+
+/** Todo lo que se vende con una orden en dólares digitales: lo de `PRECIOS` y los packs. */
+export const loQueSeVende = (cfg: Pick<Config, "precios" | "packs">): Producto[] => [...(cfg.precios ?? []), ...cfg.packs];
 
 /** El recargo por pagar con QR: la primera vez de cada persona (con su verificación) y las siguientes. */
 export interface Recargo {
@@ -637,6 +685,10 @@ export const TECHO_BIENVENIDA_DIAS = 365;
  * Un freno nunca es obligatorio: sin poner no hay tope. El techo solo separa un número de un error de tipeo.
  */
 export const TECHO_BIENVENIDA_TOPE = 100_000;
+/** En caliente, con `1`: nadie empieza una compra de un pack con el QR del banco (`qr-pack/`). Las que ya empezaron siguen. */
+export const AJUSTE_PACKS_QR_CERRADO = "packs_qr_cerrado";
+/** En caliente, con `1`: nadie empieza a pagar un pack mandando dólares digitales. Lo que ya espera se cobra igual. */
+export const AJUSTE_PACKS_DEPOSITO_CERRADO = "packs_deposito_cerrado";
 /** Los ajustes en caliente del regalo (`PUT /v1/patrocinio/ajustes`). Con `1`, `bienvenida_cerrada` cierra el regalo sin desplegar. */
 export const AJUSTE_BIENVENIDA_CERRADA = "bienvenida_cerrada";
 /**
@@ -732,6 +784,11 @@ const XLM = 10_000_000;
 /** 24 horas, la ventana móvil del tope general. */
 export const DIA_MS = 86_400_000;
 /**
+ * La fecha con que se guarda lo que no vence (un pack con 0 días): el 1 de enero del año 9999. Así el orden de siempre, primero lo que vence
+ * antes, sigue dando bien sin una regla más. Nunca sale del servicio: quien mira lo ve como que no vence (`null`).
+ */
+export const NO_VENCE_MS = Date.UTC(9999, 0, 1);
+/**
  * Cuánto vive la parte guardada para el sorteo de un sello. Pasado ese tiempo el sorteo compite
  * con lo demás por el presupuesto del día (o lo paga el navegador con la cuenta de la persona).
  */
@@ -785,7 +842,7 @@ function soloDigitos(s: string | undefined, porDefecto: number): { valor: number
  * único lugar que lo decide, para lo que se cuenta, los topes, el estado de cada cuenta y Precios: nunca dice eventos quien cuenta sorteos.
  */
 export function segunSusTablas(cfg: Config, listos: boolean): Config {
-  return cfg.eventoCuentaUno && !listos ? { ...cfg, eventoCuentaUno: false, eventoSinTablas: true, apartar: null } : cfg;
+  return cfg.eventoCuentaUno && !listos ? { ...cfg, eventoCuentaUno: false, eventoSinTablas: true, apartar: null, packs: [] } : cfg;
 }
 
 /** Lo que se aparta para quien pagó, o null si falta algo o está mal escrito: no se adivina ningún número. */
@@ -957,6 +1014,10 @@ export function leerConfig(env: Partial<Env>): Config {
   const pideApartar = altas && prende(env.APARTAR_PAGADO);
   const apartar = pideApartar && eventoCuentaUno ? leerApartar(env) : null;
   anotar(pideApartar && apartar === null, "apartar-pagado");
+  // Los packs traen eventos: sin la regla del evento, cada sorteo gastaría uno, y no se venden.
+  const packsTexto = (env.PACKS ?? "").trim();
+  const packs = altas && eventoCuentaUno && packsTexto !== "" ? leerPacks(packsTexto) : null;
+  anotar(altas && packsTexto !== "" && packs === null, "packs");
   // El correo de bienvenida: solo un "1" con el libro, y con un remitente que tenga forma de correo. Sin remitente bueno no
   // sale y se anota. Apagado, nada de esto cambia lo que corre.
   const pideCorreo = altas && prende(env.CORREO_BIENVENIDA);
@@ -997,6 +1058,7 @@ export function leerConfig(env: Partial<Env>): Config {
     cuentaCobros,
     cuentaSorteadora,
     precios,
+    packs: packs ?? [],
     creditosPorSorteo: entero(env.CREDITOS_POR_SORTEO, 40),
     creditosPorAlta: entero(env.CREDITOS_POR_ALTA, 30),
     cargas,

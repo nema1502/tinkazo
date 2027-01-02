@@ -16,6 +16,12 @@ routes = [{ pattern = "p.tinkazo.app", custom_domain = true }]
 [observability]
 enabled = true
 
+# Sin la línea que Cloudflare agrega por cada pedido: guardaría hasta 7 días la dirección de red y el país de quien entra. Las líneas del
+# servicio llevan códigos fijos y nunca un dato de nadie. Cada ambiente lo dice de nuevo.
+[observability.logs]
+enabled = true
+invocation_logs = false
+
 # Un solo objeto por red: el tope de la cuenta y el general se tienen que decidir juntos y de a uno.
 [[durable_objects.bindings]]
 name = "PATROCINIO"
@@ -65,6 +71,13 @@ IDENTIDAD_TOPE_MES = "30"
 name = "tinkazo-patrocinio-mainnet"
 workers_dev = false
 routes = [{ pattern = "pm.tinkazo.app", custom_domain = true }]
+
+[env.mainnet.observability]
+enabled = true
+
+[env.mainnet.observability.logs]
+enabled = true
+invocation_logs = false
 
 [[env.mainnet.durable_objects.bindings]]
 name = "PATROCINIO"
@@ -190,6 +203,45 @@ QR_BANCO = "0"
 QR_BANCO_PRECIOS = ""
 QR_BANCO_DIA = "100"
 QR_BANCO_PILOTO = ""
+# Los packs de eventos: id:usdc:eventos:sorteos:dias, separados por coma. El id dice cuántos eventos trae ("eventos10" son diez) y los
+# sorteos son los que se hacen como mucho entre todos. Con 0 días no vence. Por ejemplo "eventos10:3.99:10:40:0". Vacía, no hay packs y la lista de precios es
+# la de siempre. Mal escrita, o sin EVENTO_CUENTA_UNO, tampoco, y se anota como "packs". Ver docs/operacion.md, Los packs de eventos.
+PACKS = ""
+# Vender un pack con el QR del banco (src/qr-pack/). Lo pagado va a una cuenta de quien compra y de ahí se cobra lo que autorizó con su
+# huella. La llave de paso nace cerrada: solo "1" la abre, y pide todo lo de abajo bien escrito y tres secretos: PACKS_QR_LLAVE (la llave
+# del proveedor, de la app de compras), PACKS_QR_AVISO_SECRETO (con qué firma sus avisos) y PACKS_QR_LLAVE_COBRO (la de la cuenta que
+# cobra). En "0", quien ya tenía su QR lo paga y recibe su pack. En caliente: packs_qr_cerrado en 1 no deja empezar ninguna compra, sin
+# desplegar. Ver docs/operacion.md, El pack con el QR del banco.
+PACKS_QR = "0"
+# El precio de cada pack en bolivianos y lo mínimo que tiene que llegar en dólares: "eventos10:49:3.85". Si ese día llegaría menos, no se vende.
+PACKS_QR_PRECIOS = ""
+# Quiénes pueden comprar así: personas v1:… separadas por coma, o "todos". Vacía, nadie. Va al desplegar y no acá.
+PACKS_QR_PILOTO = ""
+# Cuándo va la huella: "antes" de ver el QR, y el pack llega solo, o "despues" de que llega el pago.
+PACKS_QR_FIRMA = "despues"
+# Los topes, en dólares enteros: lo que se vende en siete días entre todos, lo que paga una persona en siete días, y lo que vale como mucho la
+# primera compra de una persona con la huella después.
+PACKS_QR_SEMANA = "900"
+PACKS_QR_PERSONA_SEMANA = "100"
+PACKS_QR_PRIMERA_HASTA = "20"
+# Hasta cuántos dólares en packs puede entregar quien opera, en total, si el proveedor se corta. Se aprueba antes de cambiarlo.
+PACKS_QR_ENTREGA_MANO = "0"
+# Cuánto XLM se guarda por cada pack sin usar, id:xlm. Va al desplegar y no acá. Sin él, no se vende.
+PACKS_XLM_GUARDAR = ""
+# Con qué empieza el usuario de cada persona en el proveedor, y la cuenta que cobra (0x…, con sus mayúsculas), que solo paga comisiones.
+PACKS_QR_NOMBRE = ""
+PACKS_QR_CUENTA_COBRO = ""
+# Pagar un pack mandando dólares digitales desde cualquier app, por Base o por Polygon (src/qr-pack/config-deposito.ts). Abre sin el QR: usa solo la
+# cuenta que cobra, su llave (PACKS_QR_LLAVE_COBRO) y PACKS_XLM_GUARDAR, y nada del proveedor. Solo "1" lo abre. En "0", lo que alguien ya empezó se
+# cobra y se entrega igual. En caliente: packs_deposito_cerrado en 1 no deja empezar ninguno, sin desplegar. Ver docs/operacion.md, El pack con un
+# depósito.
+PACKS_DEPOSITO = "0"
+# Quiénes pueden: personas v1:… separadas por coma, o "todos". Vacía, nadie. Va al desplegar y no acá.
+PACKS_DEPOSITO_PILOTO = ""
+# Hasta cuántos dólares ponemos nosotros cuando la app de quien paga descuenta su comisión. Salen del fondo (docs/operacion.md). "0": se pide lo que falta. Nunca más de 0.50.
+PACKS_DEPOSITO_PERDONA = "0.25"
+# Con cuántos dólares en la caja de Base se cierra el depósito por Base hasta vaciarla.
+PACKS_DEPOSITO_CAJA_TOPE = "200"
 # Las banderas del patrocinio de Pollar que la vigilancia acepta prendidas: las dos que pide la compra con QR (las líneas y
 # los envíos de cuentas co-firmadas). La lista rige con la venta, los pagos de premios, los retiros o las altas de
 # premio prendidos, y sponsor_trustlines paga la línea del USDC de las cuentas de Google. Van antes de prenderlas en

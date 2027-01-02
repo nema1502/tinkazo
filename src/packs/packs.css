@@ -1,0 +1,96 @@
+/* La compra de un pack de eventos (ventana.ts). Cuelga de la hoja (hoja.css) y toma los colores de la ventana que la viste. */
+.packs-hoja > .dlg-cuerpo { align-items: center; text-align: center; gap: 12px; }
+.packs-hoja [hidden] { display: none; }
+.packs-llama { flex: none; width: clamp(96px, 22vh, 190px); aspect-ratio: 1; margin-inline: auto; }
+.packs-llama > .llg-svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.packs-dice { display: grid; gap: 6px; justify-items: center; max-width: 100%; }
+.packs-dice strong { font-size: 30px; font-weight: 900; line-height: 1.12; letter-spacing: -0.02em; text-wrap: balance; overflow-wrap: anywhere; }
+.packs-dice p { margin: 0; font-size: 18px; line-height: 1.4; color: var(--ink); text-wrap: balance; overflow-wrap: anywhere; }
+.packs-precio { order: 1; margin-top: 6px; font-size: 44px; font-weight: 900; line-height: 1.05; letter-spacing: -0.03em; }
+.packs-hoja[data-fase="elegir"] .packs-dice strong { font-size: 40px; }
+
+/* Varios packs: cada uno es un botón entero, y el recomendado va más grande y con color. */
+.packs-lista { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; width: 100%; }
+.packs-hoja .packs-pack {
+  position: relative; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; width: 100%; min-height: 78px; margin: 0; padding: 10px 16px;
+  border: 0; border-radius: 18px; background: var(--f-tono); color: var(--ink); box-shadow: 0 4px 0 var(--f-tono2); font: inherit; text-align: start; cursor: pointer;
+  transition: transform 90ms linear, box-shadow 90ms linear;
+}
+.packs-hoja .packs-pack:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--f-tono2); }
+.packs-hoja .packs-pack:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+.packs-que, .packs-cuanto { display: grid; gap: 1px; min-width: 0; font-size: 15px; line-height: 1.3; }
+.packs-cuanto { flex: none; justify-items: end; margin-inline-start: auto; text-align: end; }
+.packs-que b { font-size: 21px; font-weight: 900; line-height: 1.15; letter-spacing: -0.01em; }
+.packs-cuanto b { font-size: 27px; font-weight: 900; line-height: 1.1; letter-spacing: -0.02em; }
+.packs-que i { font-style: normal; font-weight: 800; }
+.packs-hoja .packs-recomendado { min-height: 112px; margin-top: 10px; padding-block: 20px 14px; background: var(--magenta); color: #191919; box-shadow: 0 5px 0 var(--t-canto); }
+.packs-hoja .packs-recomendado:active { box-shadow: 0 2px 0 var(--t-canto); }
+.packs-recomendado .packs-que b { font-size: 26px; }
+.packs-recomendado .packs-cuanto b { font-size: 36px; }
+.packs-recomendado > em { position: absolute; inset: -12px auto auto 14px; padding: 3px 12px; border-radius: 99px; background: var(--ink); color: var(--card); font-size: 14px; font-style: normal; font-weight: 800; line-height: 1.35; }
+.packs-hoja[data-fase="packs"] .packs-dice p { font-weight: 700; }
+.packs-hoja:is([data-fase="packs"], [data-fase="confirmar"]) .packs-llama { width: clamp(84px, 15vh, 130px); }
+/* En el celular más angosto, el nombre del pack y su precio en un solo renglón. */
+@media (max-width: 359px) { .packs-recomendado .packs-que b { font-size: 23px; } .packs-recomendado .packs-cuanto b { font-size: 29px; } .packs-cuanto b { font-size: 24px; } }
+/* Los packs van primero: el dibujo está solo si entran los tres con él. */
+@media (max-height: 760px) { .packs-hoja[data-fase="packs"] .packs-llama { display: none; } }
+
+/* El QR va sobre blanco en los dos temas, con su margen: así lo lee la cámara del banco. */
+.packs-qr { flex: none; box-sizing: border-box; width: min(100%, 360px, max(200px, 100vh - 430px)); width: min(100%, 360px, max(200px, 100dvh - 430px)); margin-inline: auto; padding: 10px; border-radius: 18px; background: #fff; }
+/* En el celular se guarda y no se escanea: deja lugar a lo que se lee. */
+@media (max-width: 479px) { .packs-hoja[data-fase="qr"] .packs-qr { width: min(100%, 340px, max(200px, 100vh - 500px)); width: min(100%, 340px, max(200px, 100dvh - 500px)); } }
+.packs-qr img { display: block; width: 100%; height: auto; margin-inline: auto; }
+.packs-tiempo, .packs-chico { margin: 0; font-size: 17px; line-height: 1.35; color: var(--ink2); text-wrap: balance; }
+.packs-hoja > .dlg-pie > .packs-chico { text-align: center; }
+.packs-tiempo { font-weight: 800; color: var(--ink); font-variant-numeric: tabular-nums; }
+.packs-hoja[data-fase="qr"] .packs-dice strong { font-size: 28px; }
+
+.packs-mas { display: flex; flex-direction: column; align-items: stretch; gap: 10px; width: 100%; }
+.packs-mas:empty { display: none; }
+.packs-mas .mini { width: 100%; text-decoration: none; }
+.packs-hoja[data-fase="elegir"] .packs-mas { margin-top: auto; }
+
+/* En fila, también donde las ventanas apilan lo del pie (ventanas.css). */
+.packs-hoja.dlg-card > .dlg-pie > .packs-fila { display: flex; flex-flow: row wrap; align-items: stretch; gap: 10px; width: 100%; }
+.packs-fila .tecla { flex: 3 1 190px; width: auto; }
+.packs-fila .mini { flex: 1 1 110px; min-height: 60px; margin-bottom: 5px; }
+.packs-aviso { margin: 0; font-size: 17px; font-weight: 700; line-height: 1.35; text-align: center; color: var(--ink); text-wrap: balance; overflow-wrap: anywhere; }
+.packs-aviso:empty { display: none; }
+
+/* Mientras se espera: la llama respira. Quieta para quien pidió menos movimiento. */
+@media (prefers-reduced-motion: no-preference) {
+  .packs-hoja:has(.packs-espera) .ll-cuerpo { animation: packs-espera 1.5s ease-in-out infinite alternate; transform-origin: 50% 100%; }
+  @keyframes packs-espera { to { transform: translateY(-2px) scale(1.02, 0.98); } }
+  .packs-hoja[data-fase="listo"] .ll-cuerpo { animation: packs-salta 640ms cubic-bezier(0.34, 1.56, 0.64, 1) 3 alternate; transform-origin: 50% 100%; }
+  @keyframes packs-salta { to { transform: translateY(-7px); } }
+}
+/* Con poco alto (acostado, o la letra al 200 %) el dibujo deja su lugar a lo que hay que leer y tocar. */
+@media (max-height: 480px) {
+  .packs-llama { display: none; }
+  .packs-precio { font-size: 30px; }
+  .packs-hoja[data-fase] .packs-dice strong { font-size: 24px; }
+}
+
+/* El total va arriba, con lo que compra: en un celular chico no queda debajo del botón. */
+.packs-hoja[data-fase="confirmar"] .packs-precio { order: 0; margin-top: 0; }
+@media (max-width: 479px) and (max-height: 620px) {
+  .packs-hoja[data-fase="confirmar"] .packs-llama { display: none; }
+  /* El QR se guarda para abrirlo con el banco: más chico, deja leer lo que falta hacer después. */
+  .packs-hoja[data-fase="qr"] > .dlg-cuerpo { gap: 6px; }
+  .packs-hoja[data-fase="qr"] .packs-dice { gap: 3px; }
+  .packs-hoja[data-fase="qr"] :is(.packs-dice p, .packs-tiempo, .packs-chico) { font-size: 16px; line-height: 1.3; }
+  .packs-hoja[data-fase="qr"] .packs-qr { width: 136px; padding: 8px; }
+}
+
+/* Después de pagar falta un toque: se lee antes de irse al banco. */
+.packs-falta { font-weight: 800; color: var(--ink); }
+/* Mandar lo que quedó (lo-que-quedo.ts). */
+.packs-mandar-dice { margin: 0; font-size: 18px; line-height: 1.45; text-wrap: pretty; }
+.packs-hoja .packs-direccion { box-sizing: border-box; width: 100%; min-height: 56px; padding: 12px 16px; border: 2px solid var(--ink2); border-radius: 14px; background: var(--card); color: var(--ink); font: inherit; font-size: 17px; }
+.packs-hoja .packs-direccion:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+/* Su línea en Tu cuenta, debajo de los eventos. */
+.packs-quedaron { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 14px; padding: 12px 16px; }
+.packs-quedaron > p { flex: 1 1 200px; margin: 0; font-size: 17px; font-weight: 700; line-height: 1.35; }
+.packs-quedaron > .packs-fila { display: flex; flex: 1 1 240px; flex-wrap: wrap; gap: 10px; }
+.packs-quedaron .mini { margin: 0; }
+.packs-hoja .tecla[disabled] { cursor: default; opacity: 0.55; }

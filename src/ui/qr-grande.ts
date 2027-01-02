@@ -124,7 +124,9 @@ export function abrirEnGrande({ desde: tocado, para, dibujo: suyo, enlace: prime
   img.alt = "";
   cuadro.append(img);
   h2.id = "qr-grande-t";
-  h2.textContent = tx.frase[comoSeDice(para)];
+  /** Uno puede traer su propia frase (`data-qr-dice`): la de pagar no alcanza cuando además importa por dónde y cuánto. */
+  const decir = (): void => void (h2.textContent = desde.dataset.qrDice ?? tx.frase[comoSeDice(para)]);
+  decir();
   botones.className = "qr-grande-botones";
   const cerrar = boton("ghost", "cerrar", "cerrar", tx.cerrar), mandar = manda ? boton("primary", "mandar", "compartir", tx.mandar) : null;
   if (mandar) botones.append(mandar);
@@ -172,6 +174,7 @@ export function abrirEnGrande({ desde: tocado, para, dibujo: suyo, enlace: prime
       if (!igual) return irse();
       desde = igual;
       dibujo = loMarcado(igual)?.dibujo ?? igual;
+      decir();
     }, POR_SI_VUELVE_MS);
   });
   const soltar = new AbortController(), en = { signal: soltar.signal }, soltarPuntero = ocultarPunteroQuieto(d);

@@ -971,6 +971,11 @@ async function selloConLaLlave(cuenta: string | null): Promise<boolean> {
 export async function abrirSumarSorteos(o: { producto?: string | null; desde?: import("./sumar-sorteos-vista").DesdeDeLaHoja; sigue?: () => boolean; cantidad?: number | null } = {}): Promise<boolean> {
   if (!aplica() || tocaronLaCuentaQueSalio()) return false;
   const desde = o.desde ?? "ficha";
+  // Un pack de eventos (#486), desde Tu cuenta y si el servicio lo vende ahora. Si no, o con un cupón, la hoja de siempre.
+  if ((import.meta.env.VITE_PACKS_QR === "1" || import.meta.env.VITE_PACKS_QR === "piloto") && desde === "cuenta" && o.producto === undefined && o.cantidad === undefined) {
+    const pack = await import("../packs/arranque").then((m) => m.comprarUnPack()).catch(() => null);
+    if (pack !== null) return pack;
+  }
   const volverA = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
   let mods: [
     typeof import("./pago-paquete"),

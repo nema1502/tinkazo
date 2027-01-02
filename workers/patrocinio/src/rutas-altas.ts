@@ -106,6 +106,7 @@ import {
   grupoDeIp,
   mesDelGratis,
   segunSusTablas,
+  loQueSeVende,
   unidadDe,
 } from "./config";
 import { type Cupos, type FilaAlta, GANADORES_POR_SORTEO, type Quedan } from "./cupos";
@@ -128,6 +129,8 @@ import type { DependenciasDeComprado } from "./llave/comprado";
 import { ES_PERSONA_DE_LA_LLAVE } from "./llave/mismo-correo";
 import { limitesDeTitular, llaveEnPausa } from "./llave/topes-llave";
 import type { QuienCompra } from "./qr-banco/qr-banco";
+import { desdeDonde, formasDePagar } from "./qr-pack/formas";
+import type { OfertaDePacks } from "./qr-pack/venta";
 
 /** Códigos fallidos por persona y por hora. Pasado esto, 429 hasta que pase la hora. */
 export const FALLIDOS_POR_USUARIO_HORA = 5;
@@ -1865,7 +1868,7 @@ export class PuertaAltas {
    * los de una orden en dólares (la venta pausada, el piloto, la pausa y el piso de créditos). Los créditos se leen recién al pedir
    * el freno: preguntar cómo va una compra no los necesita. `piloto` es la lista propia del QR: con ella, la de los dólares no se mira.
    */
-  async paraElQr(token: string | null, ip: string, piloto: ReadonlySet<string> | null = null): Promise<QuienCompra> {
+  async paraElQr(token: string | null, ip: string, piloto: Pick<ReadonlySet<string>, "has"> | null = null): Promise<QuienCompra> {
     const no = this.apagado();
     if (no) return { ok: false, r: no };
     const ses = await this.sesion(token, ip);
@@ -2201,7 +2204,7 @@ export class PuertaAltas {
     const { usuario } = ses.s;
     const cuerpo = p.cuerpo && typeof p.cuerpo === "object" ? (p.cuerpo as { producto?: unknown; cantidad?: unknown }) : {};
     const pedido = cuerpo.producto;
-    const elegido = typeof pedido === "string" ? cfg.precios?.find((x) => x.id === pedido) : undefined;
+    const elegido = typeof pedido === "string" ? loQueSeVende(cfg).find((x) => x.id === pedido) : undefined;
     if (!elegido) return r(400, { motivo: "producto" });
     // Por unidad, el monto lo arma el servidor con la cantidad: de `UNIDAD_MINIMO` a `UNIDAD_MAXIMO`, de a `UNIDAD_PASO` (hoy de 1 a 50, de a uno). Lo demás es `400 forma`.
     const producto = elegido.id === "sorteo" ? productoPorUnidad(elegido, cuerpo.cantidad) : elegido;
@@ -2337,9 +2340,32 @@ export function preciosPublicos(cfg: Config): Record<string, unknown> {
     recargoQr: cfg.comprasQr && cfg.recargoQr ? { primera: cfg.recargoQr.primeraUsdc, siguientes: cfg.recargoQr.siguientesUsdc } : null,
     bienvenida: cfg.bienvenida ? cfg.bienvenidaSorteos : 0,
     ...(porUnidad ? { unidad: porUnidad } : {}),
+    // Los packs de eventos. Sin la variable no viene el campo, y la respuesta es la de siempre.
+    ...(cfg.packs.length ? { packs: cfg.packs.map((p) => ({ id: p.id, eventos: p.sorteos, sorteos: p.tope, dias: p.dias, usdc: p.usdc })) } : {}),
     // El evento entero cuenta como uno: la regla, para que las páginas la digan. Sin la regla no viene y dicen lo de siempre.
     ...(cfg.eventoCuentaUno ? { evento: { horas: EVENTO_MS / 3_600_000, tandas: TANDAS_CON_LLAVE, tandasSinLlave: TANDAS_SIN_LLAVE, premios: GANADORES_POR_SORTEO } } : {}),
   };
+}
+
+/**
+ * La lista de precios cuando hay packs: dice además si el QR del banco está abierto (`qr`) y, si lo está, los bolivianos de cada pack
+ * (`bs`). Con la sesión de la persona, es lo que vale para ella, con los packs que ya tiene (`tuyos`), y no se guarda en ninguna memoria
+ * del camino. Si el objeto falla, el QR se dice cerrado: la lista sale igual.
+ *
+ * Con `?pagar=1` dice además qué formas de pagar hay y desde qué país se conecta quien pregunta. Esa respuesta es de una sola persona y nunca se
+ * guarda en el camino. Sin eso es la de siempre, que leen otras páginas.
+ */
+async function preciosConPacks(request: Request, cfg: Config, cabeceras: Record<string, string>, consultar: (token: string | null, ip: string) => Promise<OfertaDePacks>): Promise<Response> {
+  const token = /^Bearer (\S{1,8192})$/.exec(request.headers.get("Authorization") ?? "")?.[1] ?? null;
+  const o = await consultar(token, request.headers.get("CF-Connecting-IP") ?? "0.0.0.0").catch((): OfertaDePacks => ({ qr: { abierto: false, motivo: "apagado" }, bs: {}, dolares: false, tuyos: null }));
+  const lista = preciosPublicos(cfg);
+  const packs = (lista.packs as Array<Record<string, unknown>>).map((p) => {
+    const bs = o.bs[String(p.id)];
+    return bs === undefined ? p : { ...p, bs };
+  });
+  const paraPagar = new URL(request.url).searchParams.get("pagar") === "1";
+  const guardar = token === null && !paraPagar ? "public, max-age=60" : "private, no-store";
+  return json({ ...lista, packs, qr: o.qr, ...(o.tuyos ? { tuyos: o.tuyos } : {}), ...(paraPagar ? { formas: formasDePagar(o.qr, o.dolares), desde: desdeDonde(request) } : {}) }, 200, { ...cabeceras, Vary: "Origin, Authorization", "Cache-Control": guardar });
 }
 
 /**
@@ -2384,6 +2410,7 @@ export async function atenderAlta(
   llamarCompra?: (accion: AccionCompra, p: PedidoAlta) => Promise<Respuesta>,
   consultarBienvenida?: () => Promise<number>,
   consultarEventos?: () => Promise<boolean>,
+  consultarPacks?: (token: string | null, ip: string) => Promise<OfertaDePacks>,
 ): Promise<Response | null> {
   if (cfg.red !== "mainnet") return null;
   const url = new URL(request.url);
@@ -2413,6 +2440,7 @@ export async function atenderAlta(
       if (!abierto) cfg = { ...cfg, bienvenida: false };
     }
     if (cfg.eventoCuentaUno && consultarEventos) cfg = segunSusTablas(cfg, await consultarEventos().catch(() => false));
+    if (cfg.packs.length && consultarPacks) return preciosConPacks(request, cfg, abiertas, consultarPacks);
     return json(preciosPublicos(cfg), 200, { ...abiertas, "Cache-Control": "public, max-age=300" });
   }
   if (request.method !== "POST") return json({ motivo: "metodo" }, 405, cabeceras);

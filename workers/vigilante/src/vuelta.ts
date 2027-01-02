@@ -30,6 +30,7 @@ import { estadoDe } from "./errores";
 import { pulso } from "./errores-mensaje";
 import { olvidarMemoriaDeLaRuta } from "./memoria-ruta";
 import { type Contexto, type Mensaje, mensajeDeAlerta, mensajeDeArreglo, mensajeDeCuentas, mensajeDeResumen } from "./mensaje";
+import { problemasDeLosPacks } from "./packs-qr";
 import type { Registrar } from "./registro";
 
 export { RESUMEN_HORAS_POR_DEFECTO } from "./config";
@@ -69,6 +70,9 @@ export interface Entorno {
   /** El enlace al servicio que junta los errores de la gente (issue 525) y la clave con que se leen. */
   ENLACES?: { fetch(pedido: Request): Promise<Response> };
   ERRORES_TOKEN?: string;
+  /** El puente a Stellar y la clave que deja leer su estado. Sin las dos, no se mira. */
+  PUENTE_URL?: string;
+  PUENTE_CLAVE_LEER?: string;
 }
 
 export interface Dependencias {
@@ -307,6 +311,11 @@ export async function vuelta(env: Entorno, dep: Dependencias): Promise<Resultado
   if (lectura.ok) {
     m.sinRespuesta = 0;
     ({ claves, problemas } = revisarPortero(lectura.estado));
+    // La venta de packs con el QR del banco (issue 486), si está configurada.
+    for (const p of problemasDeLosPacks(lectura.estado)) {
+      claves = [...claves, p.clave];
+      problemas = [...problemas, p.problema];
+    }
     // Un conteo que no se pudo hacer vuelta tras vuelta es un problema como el de las firmas: una ola de cuentas no se vería.
     const sinConteo = bloqueDeCuentas !== undefined && cuentasDelEstado({ cuentas: bloqueDeCuentas }) === null;
     m.cuentasSinConteo = sinConteo ? m.cuentasSinConteo + 1 : 0;

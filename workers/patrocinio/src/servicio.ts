@@ -20,6 +20,8 @@ import {
   AJUSTE_CORREO_CERRADO,
   AJUSTE_CORREO_DIA,
   AJUSTE_GRATIS_MES_TOPE,
+  AJUSTE_PACKS_DEPOSITO_CERRADO,
+  AJUSTE_PACKS_QR_CERRADO,
   AJUSTE_RESERVA_REGALO,
   AJUSTES_BIENVENIDA_TOPE,
   type Config,
@@ -1241,6 +1243,9 @@ export class Portero {
     // El tope del gratis por mes, en personas: de 1 a su techo manda; 0 lo saca y vuelve a valer el de la variable.
     const esTopeMes = clave === AJUSTE_GRATIS_MES_TOPE;
     if (esTopeMes && !(Number.isInteger(valor) && valor >= 0 && valor <= TECHO_GRATIS_MES_TOPE)) return false;
+    // Los packs, con el QR del banco o mandando dólares: 1 no deja empezar ninguna compra nueva, 0 vuelve a lo que diga la variable.
+    const dePacks = clave === AJUSTE_PACKS_QR_CERRADO || clave === AJUSTE_PACKS_DEPOSITO_CERRADO;
+    if (dePacks && valor !== 0 && valor !== 1) return false;
     // El correo de bienvenida: su freno (0 lo deja salir, 1 lo apaga) y su tope por día (0 vuelve al de por defecto), sin desplegar.
     const deCorreo = clave === AJUSTE_CORREO_CERRADO || clave === AJUSTE_CORREO_DIA;
     const techoCorreo = clave === AJUSTE_CORREO_CERRADO ? 1 : TECHO_CORREO_DIA;
@@ -1252,7 +1257,7 @@ export class Portero {
     const deEmpresa = this.cfg.apartar !== null && clave === AJUSTE_TOPE_EMPRESA;
     const deLlave = this.cfg.llave.activa && esAjusteDeLlave(clave);
     if (deLlave && !ajusteDeLlaveValido(clave, valor)) return false;
-    if (!deBienvenida && !deGeneral && !esReserva && !esTopeMes && !deCorreo && !deLlave && !deEmpresa && !["max_sellos_mes", "tope_general_stroops", "tope_tx_stroops"].includes(clave)) return false;
+    if (!deBienvenida && !deGeneral && !esReserva && !esTopeMes && !deCorreo && !dePacks && !deLlave && !deEmpresa && !["max_sellos_mes", "tope_general_stroops", "tope_tx_stroops"].includes(clave)) return false;
     if (!Number.isFinite(valor) || valor < 0) return false;
     // Un techo duro en el código: con la clave de administración filtrada no se sube el tope general a lo que sea.
     if ((clave === "tope_general_stroops" || deEmpresa) && valor > TECHO_TOPE_GENERAL_STROOPS) return false;

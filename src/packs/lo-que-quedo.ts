@@ -1,0 +1,172 @@
+/**
+ * Lo que a alguien le quedó en su cuenta para pagar (#486): la línea de Tu cuenta, y mandarlo a otra billetera suya. Mandarlos es pegar la
+ * dirección y confirmar que es ella. La dirección se pega y no se escribe: una letra mal y lo que se manda se pierde.
+ *
+ * La huella es lo primero que pasa al tocar Mandar: lo que hay que firmar se pide apenas la dirección está bien.
+ */
+import "../ui/hoja.css";
+import "./packs.css";
+import type { PorFirmar } from "../cuenta-para-pagar/contrato";
+import { direccionBienEscrita } from "../cuenta-para-pagar/direccion";
+import { getLang } from "../i18n";
+import { AVISO_MOMENTO } from "../ingreso/tecla";
+import { abrirDialogo } from "../ui/dialogo";
+import type { LoQueQuedo, LugarConAlgo } from "./contrato";
+import { type EsperaDeLaHuella, esperaDeLaHuella } from "./huella";
+import { nombreDeRed } from "./lugar";
+import type { QuienCompra } from "./quien";
+import type { ServicioDePacks } from "./servicio";
+import { type ClaveDePacks, type Idioma, dolaresDichos, textoDePacks } from "./textos";
+import { plataDicha } from "./vista";
+
+const nodo = <K extends keyof HTMLElementTagNameMap>(etiqueta: K, clase = "", texto = ""): HTMLElementTagNameMap[K] => {
+  const x = document.createElement(etiqueta);
+  if (clase) x.className = clase;
+  x.textContent = texto;
+  return x;
+};
+const boton = (clase: string, texto: string, accion: string, alTocar: () => void): HTMLButtonElement => {
+  const b = nodo("button", clase, texto);
+  b.type = "button";
+  b.dataset.accion = accion;
+  b.addEventListener("click", alTocar);
+  return b;
+};
+
+/** La línea de Tu cuenta. Usarlos va solo si alcanza para algún pack. */
+export function lineaDeLoQueQuedo(l: LoQueQuedo, idioma: Idioma, al: { usarlos: () => void; mandarlos: () => void }): HTMLElement {
+  const linea = nodo("section", "packs-quedaron");
+  const fila = nodo("div", "packs-fila");
+  if (l.alcanza.length) fila.append(boton("mini solid", textoDePacks("usarlos", idioma), "usarlos", al.usarlos));
+  fila.append(boton("mini ghost", textoDePacks("mandarlos", idioma), "mandarlos", al.mandarlos));
+  linea.append(nodo("p", "", textoDePacks("quedaron", idioma, { usd: dolaresDichos(l.usd, idioma) })), fila);
+  return linea;
+}
+
+/** Una dirección, corta: el principio y el final alcanzan para reconocerla. */
+const corta = (c: string): string => `${c.slice(0, 6)}...${c.slice(-4)}`;
+
+type Firma = NonNullable<Awaited<ReturnType<EsperaDeLaHuella["pedir"]>>>;
+
+/** La ventana de mandarlos. `de`: de cuál de sus cuentas y de qué red, una por vez. Con un sorteo que arranca se cierra sola. */
+export function abrirMandar(q: QuienCompra, s: Pick<ServicioDePacks, "sacar" | "sacarFirmar">, alMandar: () => void, credenciales?: Pick<CredentialsContainer, "get">, de: Pick<LugarConAlgo, "cual" | "red"> | null = null): void {
+  const idioma: Idioma = getLang() === "en" ? "en" : "es";
+  const tx = (clave: ClaveDePacks, vars: Record<string, string> = {}): string => textoDePacks(clave, idioma, vars);
+  let aca: { rpId: string; mias: string[] } = { rpId: location.hostname, mias: [] };
+  void q.huellas().then((h) => void (aca = h), () => undefined);
+  let pedido: PorFirmar | null = null;
+  let destino = "";
+  let ocupada = false;
+  const espera = esperaDeLaHuella();
+  let pregunta = 0;
+
+  const dlg = abrirDialogo({ titulo: tx("mandarT"), forma: "hoja", onCerrar: () => (espera.cortar(), document.removeEventListener(AVISO_MOMENTO, cerrar)) });
+  const cerrar = (): void => dlg.cerrar();
+  document.addEventListener(AVISO_MOMENTO, cerrar);
+  dlg.card.classList.add("packs-hoja");
+  dlg.card.dataset.hoja = "mandar";
+  const dice = nodo("p", "packs-mandar-dice", de ? tx("redDe", { red: nombreDeRed(de.red) }) : tx("mandarL"));
+  const campo = nodo("input", "packs-direccion");
+  campo.type = "text";
+  campo.autocomplete = "off";
+  campo.spellcheck = false;
+  campo.setAttribute("autocapitalize", "off");
+  campo.setAttribute("aria-label", tx("direccion"));
+  campo.placeholder = "0x";
+  const aviso = nodo("p", "packs-aviso");
+  aviso.setAttribute("role", "status");
+  const b = boton("tecla", tx("pegar"), "pegar", () => void (pedido ? mandar() : pegar()));
+  const fila = nodo("div", "packs-fila");
+  fila.append(b);
+  dlg.cuerpo.append(dice, campo);
+  dlg.pie.append(aviso, fila);
+  b.focus({ preventScroll: true });
+  campo.addEventListener("input", () => void revisar(campo.value));
+
+  const dormir = (si: boolean): void => {
+    b.disabled = si;
+    b.toggleAttribute("aria-busy", si);
+  };
+  const poner = (p: PorFirmar | null): void => {
+    pedido = p;
+    b.dataset.accion = p ? "mandar" : "pegar";
+    b.textContent = p ? tx("mandarUsd", { usd: plataDicha(p.monto, idioma) }) : tx("pegar");
+  };
+
+  async function pegar(): Promise<void> {
+    let texto = "";
+    try {
+      texto = (await navigator.clipboard.readText()).trim();
+    } catch {
+      // El navegador no dejó leer lo copiado: se pega a mano en el campo.
+      return campo.focus();
+    }
+    campo.value = texto.slice(0, 100);
+    await revisar(campo.value);
+  }
+
+  async function revisar(texto: string): Promise<void> {
+    const esta = ++pregunta;
+    destino = texto.trim();
+    poner(null);
+    aviso.textContent = "";
+    if (!destino) return;
+    // A medio escribir no es un error todavía.
+    const aMedias = destino.length < 42 && /^0x[0-9a-f]*$/i.test(destino);
+    if (!direccionBienEscrita(destino)) return void (aviso.textContent = aMedias ? "" : tx("malEscrita"));
+    dormir(true);
+    const t = await q.token();
+    const r = t ? await (de ? s.sacar(t, destino, de) : s.sacar(t, destino)) : { ok: false as const, motivo: "sesion" };
+    if (esta !== pregunta) return;
+    dormir(false);
+    if (r.ok) {
+      poner(r.datos);
+      return b.focus({ preventScroll: true });
+    }
+    aviso.textContent = tx(r.motivo === "destino" ? "malEscrita" : r.motivo === "nada" || r.motivo === "en-curso" ? "noHayQueMandar" : "sinRedT");
+  }
+
+  function mandar(): Promise<void> {
+    if (!pedido || (ocupada && !espera.tardo())) return Promise.resolve();
+    ocupada = true;
+    const puesta = espera.pedir(pedido, { persona: q.persona, ...aca, usdc: null, destino, ...(de ? { red: de.red } : {}), ahora: Date.now(), ...(credenciales ? { credenciales } : {}) }, () => {
+      dormir(false);
+      b.focus({ preventScroll: true });
+      aviso.textContent = tx("noAparecio");
+    });
+    dormir(true);
+    campo.disabled = true;
+    aviso.textContent = "";
+    const soltar = (): void => {
+      ocupada = false;
+      dormir(false);
+      campo.disabled = false;
+    };
+    return puesta
+      .then(async (f) => {
+        // La pidió otra vez: sigue ese pedido.
+        if (f === null) return;
+        try {
+          await seguirMandando(f);
+        } finally {
+          soltar();
+        }
+      })
+      .catch(soltar);
+  }
+
+  async function seguirMandando(f: Firma): Promise<void> {
+    if (!f.ok) return void (aviso.textContent = tx("noSalioLaHuella"));
+    dormir(true);
+    aviso.textContent = "";
+    const t = await q.token();
+    const r = t ? await s.sacarFirmar(t, f.firmado) : { ok: false as const, motivo: "sesion" };
+    if (!r.ok) return void (aviso.textContent = tx(r.motivo === "huella" ? "noSalioLaHuella" : "sinRedT"));
+    alMandar();
+    dice.textContent = tx("mandados", { cuenta: corta(destino) });
+    dice.setAttribute("role", "status");
+    campo.remove();
+    fila.replaceChildren(boton("tecla", tx("entendido"), "cerrar", cerrar));
+    fila.querySelector("button")?.focus({ preventScroll: true });
+  }
+}

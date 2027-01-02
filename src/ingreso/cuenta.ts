@@ -108,6 +108,8 @@ export function abrirTuCuenta(d: DatosDeTuCuenta): void {
   let fallo: "entrar" | "sin-respuesta" | null = null;
   /** Cómo salió pedir los gratis, si no llegaron. */
   let aviso: { aviso: string | null; codigo?: string } | null = null;
+  /** Lo que dice el botón de los packs de eventos (#486), si hoy se ofrecen. Nulo, Tu cuenta es la de siempre. */
+  let delPack: string | null = null;
   /** Los gratis ya llegaron y falta volver a leer: lo de antes no sabe de ellos, y ofrecerlos otra vez confunde. */
   let recibidos = false;
 
@@ -226,6 +228,7 @@ export function abrirTuCuenta(d: DatosDeTuCuenta): void {
       : enPlenoMomento() || v === "esperando" ? null
       : v === "entrar" ? "entrar"
       : v.regalo ? "recibir"
+      : (import.meta.env.VITE_PACKS_QR === "1" || import.meta.env.VITE_PACKS_QR === "piloto") && delPack ? "pack"
       : v.quedan === 0 && !v.sigueAbierto ? ((import.meta.env.VITE_PEDIR_EVENTOS === "1" || !!import.meta.env.VITE_WHATSAPP_EVENTOS) && cuando ? "pedir" : "sumar")
       : import.meta.env.VITE_COMPRA_CON_DOLARES === "1" && compraConDolaresActiva() ? "sumar"
       : null;
@@ -235,7 +238,7 @@ export function abrirTuCuenta(d: DatosDeTuCuenta): void {
       const linea = que === "pedir" ? lineaParaPedir(idioma, mesRecibido(persona, Date.now())) : "";
       if (cuando.textContent !== linea) cuando.textContent = linea;
     }
-    if ((lugarDelBoton.dataset.que ?? "") === (que ?? "")) return;
+    if ((lugarDelBoton.dataset.que ?? "") === (que ?? "") && !((import.meta.env.VITE_PACKS_QR === "1" || import.meta.env.VITE_PACKS_QR === "piloto") && que === "pack" && lugarDelBoton.textContent !== delPack)) return;
     const teniaElFoco = lugarDelBoton.contains(document.activeElement);
     lugarDelBoton.dataset.que = que ?? "";
     const primero = typeof v === "object" && v.regalo === "primero";
@@ -243,6 +246,10 @@ export function abrirTuCuenta(d: DatosDeTuCuenta): void {
       que === "otra-vez" ? boton("mini solid", tx("inProbar"), () => void preguntar())
       : que === "entrar" ? boton("mini solid", tx("inPlataEntrar"), confirmarQuienEs)
       : que === "recibir" ? boton("mini solid", primero ? tx("inRecibirPrimeros") : (teclaDelMes(idioma) ?? tx("inTeclaRecibir")), () => void recibir())
+      : (import.meta.env.VITE_PACKS_QR === "1" || import.meta.env.VITE_PACKS_QR === "piloto") && que === "pack" ? boton("mini solid", delPack ?? "", () => fueraDelMomento(() => {
+          dlg.cerrar();
+          hacerDeLaTecla("abrir-sumar");
+        }))
       : que === "sumar" ? boton("mini solid", tx("inTeclaSumar"), () => fueraDelMomento(() => {
           dlg.cerrar();
           hacerDeLaTecla("abrir-sumar");
@@ -496,6 +503,15 @@ export function abrirTuCuenta(d: DatosDeTuCuenta): void {
   document.addEventListener(AVISO_LEIDO, alLeer);
   // Sumar abre su hoja en el acto: baja con Tu cuenta abierta (#725).
   if (import.meta.env.VITE_COMPRA_CON_DOLARES === "1" && compraConDolaresActiva()) void import("../ui/comprar-flujo").catch(() => undefined);
+  if (import.meta.env.VITE_PACKS_QR === "1" || import.meta.env.VITE_PACKS_QR === "piloto") void import("../packs/arranque").then((m) => m.botonDeTuCuenta()).then((dice) => {
+    delPack = dice;
+    if (dice && dlg.card.isConnected) pintarEventos();
+  }).catch(() => undefined);
+  // Lo que le quedó en su cuenta para pagar, debajo de sus eventos y solo si quedó algo.
+  if (import.meta.env.VITE_PACKS_QR === "1" || import.meta.env.VITE_PACKS_QR === "piloto") void import("../packs/arranque").then((m) => m.loQueQuedoEnTuCuenta((f) => fueraDelMomento(() => {
+    dlg.cerrar();
+    f();
+  }))).then((linea) => void (linea && dlg.card.isConnected && eventos.after(linea))).catch(() => undefined);
   ver("inicio");
   void preguntar();
 }

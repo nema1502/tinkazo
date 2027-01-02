@@ -262,6 +262,7 @@ Las dos nacen apagadas en el código. En `[env.mainnet.vars]` de `workers/patroc
 | `ALTAS_PAGO` | `"1"` | Con `"1"`, las órdenes nuevas. Pide `CUENTA_COBROS`. Con `"0"` las órdenes que ya existen se siguen leyendo y pagando. Mientras `ORDEN_USDC_PILOTO` no esté puesta y haya una lista del piloto puesta, la orden nueva pide la cuenta en la lista (`503 fuera-del-piloto`): la lista está puesta con cuentas en `COMPRAS_QR_PILOTO` y también, con la variable vacía, con una sola cuenta sumada con `cupones.mjs piloto`. Sin ninguna lista (la variable vacía y nadie sumado a mano), cualquier sesión puede pedir una orden: así va la venta por unidad, prendida desde el 13 de diciembre de 2026, y con la compra con QR `"1"` no va sin la lista. Una orden nueva no nace por debajo del piso, de lo reservado por las compras cargadas y de `RESERVA_CARGA_CREDITOS` |
 | `CUENTA_COBROS` | `"GDMIGGM2J7GL24JL3UB5DLSTMMWFP5XTE3SDTTDZSPUFH7VMKFINKAO6"` | La cuenta nueva que recibe los pagos. Si repite `CUENTA_PATROCINADORA` o `CUENTA_SORTEADORA`, el pago queda apagado, nadie lee sus pagos y el registro dice `error-config` con `faltaAltas: ["cuenta-cobros-repetida"]` |
 | `PRECIOS` | `"sorteo:0.49:1:365"` | La venta por unidad, desde el 13 de diciembre de 2026: 0,49 USDC por sorteo, de 1 a 50 por pago, que valen un año (La venta por unidad, más abajo). Antes iban el primer paquete, 3 sorteos por 4 USDC para 90 días, y 10 sorteos por 10 USDC para un año, sin el de 50. Vacía, valen esos paquetes |
+| `PACKS` | `""` | Los packs de eventos, `id:usdc:eventos:sorteos:dias` (Los packs de eventos, más abajo). Vacía, no hay. Mal escrita, o sin `EVENTO_CUENTA_UNO`, no se vende ninguno y el registro dice `faltaAltas: ["packs"]` |
 | `SORTEO_SERVIDOR` | `"0"` | En el archivo, `"0"` a propósito. En el servicio de la red principal está en `"1"` desde el 30 de noviembre de 2026, desplegado desde la rama principal tal cual, con `CUENTA_SORTEADORA`: los dos se ponen al desplegar, y un despliegue con el archivo tal cual lo apaga. Prendido, el sorteo de una cuenta de Google lo manda la sorteadora, y el sitio lo usa solo con `VITE_SORTEO_SERVIDOR=1` en su build. Se apaga primero acá, desplegando con `"0"`, y después el sitio sin `VITE_SORTEO_SERVIDOR` (El sorteo por el servicio, en el sitio). Con el servicio apagado, el sitio sigue por el camino de siempre sin que nadie lo note |
 | `CARGAS` | `"0"` | Con `"1"`, la carga con QR, mientras las altas no estén pausadas y los créditos pasen el piso, lo reservado por las compras con QR en curso y `RESERVA_CARGA_CREDITOS` |
 | `RESERVA_CARGA_CREDITOS` | `"400"` | Los créditos libres por encima del piso que tiene que haber para que la carga siga abierta, para que empiece una compra y para que nazca una orden nueva. Va en 400: ninguna compra ni orden se come ese margen, y el canje de una tarjeta sí puede usarlo. Un valor mucho más alto que lo cargado cierra la venta sin que el sitio diga por qué, así que se sube solo si se carga de más. **Solo dígitos**, sin punto ni espacio: `"400"`. Mal escrita (`"4.000"`, `"4 000"`, `"4,000"`) cierra la venta entera (ni orden nueva, ni carga, ni compra) y el estado dice `faltaAltas: ["reserva-carga-creditos"]`, también con la venta cerrada |
@@ -829,6 +830,7 @@ Las funciones del sitio se prenden con variables `VITE_` que se leen al construi
 | `VITE_GRATIS_MES_SORTEOS` | sin valor, de 1 a 10 | `5` | Cuántos sorteos gratis por mes dicen las páginas. Igual a `BIENVENIDA_SORTEOS` del portero. Con `VITE_GRATIS_MES=1`, sin ella o fuera de 1 a 10 el build no sale |
 | `VITE_PEDIR_EVENTOS` | apagada, solo con `1` | `sin definir` | El botón Quiero más eventos para quien se quedó sin eventos (#775): abre un mensaje ya escrito para Tinkazo, por correo. Si no se abre, el mismo mensaje va por correo con otro toque. Es un puente hasta que la compra esté a la vista de todos, y no aparece desde el toque de Sellar. Sin ella y sin número, el armado se frena si algo del botón viaja en el sitio |
 | `VITE_WHATSAPP_EVENTOS` | sin número | `sin definir` | El número de WhatsApp con su país: prende el mismo botón, y el mensaje va por WhatsApp. Si no tiene forma de número con su país, el armado no sale. La fila dice `definida` y nunca el número |
+| `VITE_PACKS_QR` | apagada, `piloto` o `1` | `sin definir` | Comprar un pack de eventos (#486). Con el QR del banco, a nombre de quien compra, y con Mis dólares donde se atienden. Pide `VITE_LLAVE=1` y `VITE_INGRESO_PROPIO=1`. `piloto`: la ve solo el navegador que abrió con `?piloto=packs`, por 30 días, y se saca con `?piloto=no`. `1`: todos. Además el servicio tiene que decir que está abierto para esa persona. Exige `VITE_ALTA` y el portero oficial, y no va junto con `VITE_COMPRA_QR`. Con otro valor el armado no sale. Ver Los packs de eventos |
 | `VITE_VISITAS` | apagada, solo con `1` | `sin definir` | Contar visitas en nuestro contador, además de la analítica (#855). Sin ella el sitio no lleva el código, no manda nada y no guarda la fecha. Va después de desplegar el servicio de enlaces, y no cuenta antes del día que dicen los Términos (`src/visitas-desde.ts`). El orden, en el [README de los enlaces](../workers/enlaces/README.md) |
 | `VITE_MEDIR_SELLO` | apagada, solo con `1` | `sin definir` | Dejar en el navegador de quien sella una marca con cuánto tardó el sello con la llave (#677, [ux.md](ux.md)). No se manda ni se guarda |
 | `VITE_CUENTA_AL_SORTEO` | apagada, solo con `1` | `1` | El paso de la cuenta se abre antes del primer sello oficial y no al entrar |
@@ -1768,6 +1770,267 @@ node scripts/cupones.mjs pagada --orden <orden> --metodo qr-bs --ref <pago>
 
 Con `--metodo a-mano`, o con otra referencia, ese pago queda `repetido` aunque sea el mismo: antes de dar otro evento o de devolver, se mira en el banco si llegaron uno o dos.
 
+## Los packs de eventos
+
+Un pack son varios eventos juntos para quien organiza con su gente. Se describe en `PACKS`: `eventos10:3.99:10:40:0` son diez eventos, hasta 40 sorteos entre los diez, que no vencen, a 3,99 dólares digitales. Van los que se quieran, separados por coma. Un evento sigue siendo lo de siempre: los sorteos de 12 horas, con su máximo (El evento que cuenta como uno, más arriba).
+
+- **El tope se cuida al hacer cada sorteo**, en la misma jugada que gasta el evento (`src/packs.ts`). Cada sorteo de un evento que pagó un pack ocupa uno de los 40, gaste o no un evento. Al llegar, el pack queda usado aunque le sobren eventos, y el evento que estaba abierto con él no recibe más: el sorteo que sigue sale de otro derecho de la persona, si tiene. Uno que la red rechazó devuelve su lugar.
+- **Lo que ve la persona** sale de la misma cuenta: nunca dice más eventos que los sorteos que quedan.
+- **Se gasta primero lo que vence antes**: lo gratis del mes, y después el pack. Lo gratis, los cupones y lo comprado antes no cambian.
+- **En dólares digitales** se compra con la orden de siempre (`producto: "eventos10"`), con la misma nota y los mismos frenos. Lo que llega de más o dos veces queda en los pagos sueltos.
+- **Lo que se compra no vence**: eso dice el 0 del final, y es lo que prometen los Términos. Por dentro el derecho lleva una fecha lejanísima (`NO_VENCE_MS`), que no sale nunca del servicio: `tuyos` y la compra dicen `null`. La cuenta de quien compró se mantiene despierta en la red hasta un año después de la compra o de su último sello. Pasado eso se la deja dormir, y el sello con que vuelve la despierta. Un pack con días (`…:90`) también se puede vender, pero entonces hay que cambiar antes `src/packs/terminos.ts`.
+- **Cambiar `PACKS` no cambia lo que ya se vendió** ni lo que alguien está pagando: cada orden guarda su precio, sus eventos y su tope.
+
+### El pack con el QR del banco
+
+Nace apagado. Quien compra confirma que es ella con su huella, paga un QR con su banco, y el pack se da solo.
+
+**Por dónde va la plata.** Cada compra va en el proveedor a nombre de quien compra. Los dólares entran a **su cuenta para pagar**: una cuenta de Polygon que abre solo su huella, la misma con que entra a Tinkazo. De ahí a la cuenta de paso los lleva un pago que esa persona autorizó, por ese monto, con un número que sirve una sola vez. La comisión la paga el servicio. De la cuenta de paso a Stellar los lleva el puente (El puente a Stellar, más abajo).
+
+**Ninguna cuenta nuestra se enlaza nunca en el proveedor.** Lo cuida el código (`enlazar`, en `workers/patrocinio/src/qr-pack/proveedor.ts`): si la cuenta no sale de las huellas de esa persona, o es una nuestra, no sale ningún pedido.
+
+**El pack sale con la prueba de la red, no con la palabra del proveedor.** Se entrega cuando un bloque firme, visto por dos servidores, muestra que se usó el número de esa compra y que ese monto entró a la cuenta de paso. Que el proveedor diga que se completó solo cambia lo que ve la persona.
+
+No tiene que ver con La compra con QR ni con El cobro con el QR de un banco, que siguen apagadas.
+
+| Variable | De fábrica | Qué hace |
+|---|---|---|
+| `PACKS` | `""` | Los packs que se venden. Sin ella no hay packs de ninguna forma |
+| `PACKS_QR` | `"0"` | La llave de paso. Solo `"1"` la abre |
+| `PACKS_QR_PRECIOS` | `""` | `id:bolivianos:mínimo`, por ejemplo `eventos10:49:3.85`, separados por coma, uno por cada pack de `PACKS` que se paga con QR. Si ese día llegarían menos dólares que el mínimo, no se vende. El mínimo puede pasar del precio en dólares hasta un cuarto: más es un número corrido |
+| `PACKS_QR_PILOTO` | `""` | Personas `v1:…` separadas por coma, o `todos`. Vacía, nadie. Va en la orden de desplegar, no en el archivo |
+| `PACKS_QR_FIRMA` | `"despues"` | Cuándo va la huella. Con `antes`, antes de ver el QR: lo comprado llega solo, también con la página cerrada. Con `despues`, cuando llegó el pago: falta un toque, y quien no vuelve a la página recibe un correo a los dos minutos |
+| `PACKS_QR_SEMANA` | `"900"` | Lo más que se vende en siete días entre todos, en dólares enteros. Cuenta todo lo pagado. Los QR sin pagar ocupan como mucho un décimo. El proveedor tiene su propio límite por semana: este va por debajo |
+| `PACKS_QR_PERSONA_SEMANA` | `"100"` | Lo más que paga una persona en siete días, en dólares |
+| `PACKS_QR_PRIMERA_HASTA` | `"20"` | Con `despues`, lo más que vale la primera compra de una persona. Lo que vale más se ofrece desde la segunda |
+| `PACKS_QR_ENTREGA_MANO` | `"0"` | Hasta cuántos dólares en packs puede entregar quien opera, en total, si el proveedor se corta. Se aprueba por escrito antes de cambiarlo |
+| `PACKS_XLM_GUARDAR` | `""` | `id:xlm`, cuánto XLM se guarda por cada pack sin usar. Va en la orden de desplegar. Sin él no se vende |
+| `PACKS_QR_NOMBRE` | `""` | Con qué empieza el usuario de cada persona en el proveedor. Lo que sigue es un resumen que no dice quién es |
+| `PACKS_QR_CUENTA_COBRO` | `""` | La cuenta que cobra, con sus mayúsculas tal cual. Solo paga comisiones |
+| `PACKS_QR_LLAVE` (secreto) | no está | La llave del proveedor, de la aplicación de compras. Nunca se usa la de las altas en su lugar |
+| `PACKS_QR_AVISO_SECRETO` (secreto) | no está | Con qué firma el proveedor sus avisos (`whsec_…`) |
+| `PACKS_QR_LLAVE_COBRO` (secreto) | no está | La llave de la cuenta que cobra |
+
+Con cualquiera mal escrita la venta queda cerrada entera, nunca a medias, y el registro del servicio dice cuál en `faltaPacksQr`. Pide también la huella prendida (`LLAVE`).
+
+**Los packs y sus precios**, decididos el 1 de enero de 2027. Viven solo en las variables:
+
+```toml
+PACKS = "eventos3:1.49:3:12:0,eventos10:3.99:10:40:0,eventos20:6.99:20:75:0"
+PACKS_QR_PRECIOS = "eventos3:19:1.50,eventos10:49:3.85,eventos20:79:6.20"
+```
+
+Con `PACKS` puesta y desplegada, `GET /v1/alta/precios` trae los packs con su precio en dólares, y cada uno se compra con la orden de siempre. Con `PACKS` vacía nada cambia.
+
+#### Cómo se prende
+
+1. **El código, apagado.** El servicio con `PACKS_QR = "0"` y el sitio sin la bandera. Nada cambia.
+2. **La cuenta que cobra.** Nace en memoria, se guarda cifrada en el respaldo, se abre esa copia y se comprueba que da la misma dirección. Se le pasan unos POL de la cuenta de paso (Sacar algo de la cuenta de paso, más abajo).
+3. **La cuenta de paso.** Si cambió, `CAJA` (`src/cuenta-para-pagar/red.ts`) y `PUENTE_CUENTA` (`workers/puente/wrangler.toml`) cambian en el mismo commit, antes de la primera venta. Una prueba las compara.
+4. **La red.** `node scripts/comprobar-cuenta-para-pagar.mjs`: solo lee, y dice si la fábrica, la dirección y la firma siguen siendo como las calcula el código.
+5. **Los tres secretos**, con `wrangler secret put`.
+6. **El servicio**, con las variables de arriba. El registro no tiene que decir `faltaPacksQr`.
+7. **El vigilante**, que es otro servicio y se publica después: sin ese paso nadie se entera de un pago trabado. Dos vueltas sin correos, y uno forzado para ver que llega.
+8. **El sitio, en piloto**: `VITE_PACKS_QR=piloto`. Unas compras de verdad, con la página cerrada, con el QR vencido, y una con `despues` que no confirma y se manda la plata: esa no tiene que recibir ningún pack.
+9. **Para todos**, en una sola publicación: `PACKS_QR_PILOTO = "todos"`, `VITE_PACKS_QR=1` y la fecha de los Términos (`tmMore4`).
+
+#### Cómo se cierra en un minuto
+
+Sin desplegar. Nadie más empieza una compra. Quien tiene su QR lo paga y recibe su pack, y mandarse lo que quedó sigue andando.
+
+```bash
+curl -fsS -X PUT -H "Authorization: Bearer $T" -d '{"clave":"packs_qr_cerrado","valor":1}' $P/v1/patrocinio/ajustes
+```
+
+Con `"valor":0` se vuelve a abrir. `ventas/pausar` cierra el QR y también las órdenes en dólares.
+
+**Volver atrás.** `PACKS_QR = "0"` y desplegar. Los secretos y la cuenta que cobra **no se sacan** hasta que `enCurso`, `porResolver` y `sinCobrar` digan 0 en `packsConQr`: sin ellos no se puede terminar lo que alguien pagó. Sacar `PACKS` deja de vender packs y no toca los vendidos. Una versión anterior del servicio no conoce estas tablas y no las borra.
+
+#### Por qué está cerrado
+
+`GET /v1/alta/precios` lo dice en `qr.motivo` antes de ofrecerlo, y `preparar` con la misma palabra:
+
+| Palabra | Qué pasa | Qué se hace |
+|---|---|---|
+| `apagado` | La llave de paso, el ajuste en caliente o algo mal escrito. También para quien entró con la cuenta del proveedor, que no ve el QR | Mirar `faltaPacksQr` en el registro del servicio |
+| `venta-pausada`, `altas-pausadas` | Alguien pausó la venta o las altas | Reanudar cuando corresponda |
+| `fuera-del-piloto` | Esa persona no está en la lista | |
+| `credito` | A la aplicación de compras le quedan menos de 100 créditos, o no se pudieron leer | Cargar créditos. El correo sale a los 500 |
+| `tope-semanal` | Se llenó `PACKS_QR_SEMANA` | Se libera solo, a medida que pasan los siete días. Sale un correo al 60 % y otro al 85 % |
+| `bolsa` | Hoy no hay lugar para más sorteos con la llave, y el pack vence. Lo que no vence se vende igual | Se libera en el día |
+| `cambio` | Llegaría menos que el mínimo | Revisar el precio en bolivianos. Ese pack se vuelve a probar a los 5 minutos, y los demás se siguen vendiendo |
+| `proveedor` | El proveedor no contesta o rechazó el pedido, la cuenta que cobra tiene menos de 1 POL, el puente dice que no se cobre, o alguien usó la cuenta que cobra | Mirar `packsConQr` y `error-qr-pack` en el registro del servicio. Si es el proveedor, se abre sola cuando lleva diez minutos andando bien |
+| `guardado` | El XLM guardado no cubre lo vendido | Comprar XLM (La compra de XLM del mes) |
+
+#### Qué mirar
+
+En `GET /v1/patrocinio/estado`, `packsConQr` dice cifras y ninguna persona: si vende y por qué no, las compras en curso, las que hay que mirar, la semana contra su tope, los créditos, la comisión que queda, el turno que está en camino, lo que está sin cobrar y desde cuándo, lo que espera un toque hace más de media hora, lo adelantado, los pagados sin recibir, los pagos de hoy que terminaron sin pack y el XLM guardado. El exporte suma las tablas `qr_*`, sin la imagen del QR ni el correo de nadie.
+
+Cuando algo no sale como tenía que salir, la persona ve que su pago está seguro y que lo estamos viendo, con el número de su compra para escribirnos, y sale un correo a la dirección de `CORREO_DE`. La lista:
+
+```bash
+curl -fsS -H "Authorization: Bearer $C" $P/v1/admin/packs-qr
+```
+
+| `motivo` | Qué pasó | Qué se hace |
+|---|---|---|
+| `retenida`, `demorada` | El proveedor vio el pago y los dólares no terminan de llegar | Casi siempre se destraba, y el pack se cobra y se da solo. Si pasa un día, escribirle con `remota` |
+| `no-coincide` | La orden no es la que se pidió | No se da nada hasta entenderlo |
+| `cuenta-distinta` | El proveedor ya tenía otra cuenta para esa persona | No se insiste. Se le escribe al proveedor |
+| `cobro-raro` | Lo que se iba a firmar no dice lo que dice la base, el pago se canceló, o se cobró y no se pudo dar el pack | Mirar `cobro` en un explorador de Polygon. Si el monto entró a la cuenta de paso, se da |
+
+Dar el pack de una de esas, después de comprobar que se pagó:
+
+```bash
+curl -fsS -X POST -H "Authorization: Bearer $C" -d '{"orden":"ABCD2345","ref":"lo-vi-0001"}' $P/v1/admin/packs-qr/dar
+```
+
+Anotar que se devolvió la plata de una que no dio su pack: lo mismo con `/devolver`. Desde ahí esa compra no da nada.
+
+**El adelanto.** Con `antes`, si el proveedor dice que vio el pago y a los diez minutos los dólares no llegaron, el pack se da igual. Solo si la persona ya autorizó el pago, si dos servidores dicen que a su cuenta no entró nada de esa compra, si no se devolvió y si nunca tuvo otro sin cobrar. Cinco por día entre todos, ninguno de más de 20 dólares. Cuando llega la plata se cobra, y no se da de nuevo. Si a los ocho días no llegó, sale un correo.
+
+**Quien se mandó la plata de una compra sin terminar** no recibe pack y por siete días no puede pedir otro QR. La plata es suya: puede usar lo que le quede o mandarlo a otra cuenta.
+
+#### Si alguien usa la cuenta que cobra
+
+El correo dice Alguien usó la cuenta que cobra: un turno de esa cuenta lo gastó una transacción que no es nuestra, así que alguien tiene su llave. Los cobros se frenan solos. Con esa llave no se puede mover la plata de nadie: cada pago dice a dónde va y lo autorizó su dueña. Se hace una cuenta nueva, se cambian `PACKS_QR_CUENTA_COBRO` y su secreto en el mismo despliegue, y los cobros siguen donde estaban.
+
+#### Sacar algo de la cuenta de paso con el puente andando
+
+El puente toma cualquier salida que no firmó él por un robo, también apagado, y eso cierra esta venta. Se hace **antes de desplegarlo**, o así:
+
+1. `pausar` el puente y esperar que no haya ningún pase a la mitad.
+2. Mandar lo que haga falta, y esperar que el puente lo vea.
+3. Marcarlo con `visto`, comprobar que `https://puente.tinkazo.app/` dice `cobrar: true`, y `seguir`.
+
+#### La compra de XLM del mes
+
+Un pack se cumple con XLM y no vence, así que por cada uno se guarda lo suyo. Una vez por mes, o cuando llega el correo: mirar `packsConQr.guardado`, comprar lo que falta para el mes y mandarlo a la cuenta que paga las comisiones. Ese día se vuelven a hacer las cuentas con el precio del XLM de ese momento. Si un pack ya no cierra, se cambia su precio en la variable.
+
+#### Si el proveedor se corta
+
+Sin el proveedor no hay venta nueva, y no hay otra forma de cobrar el QR. **Lo que ya se compró anda igual:** los packs, sus sorteos, lo que quedó en cada cuenta y mandarlo.
+
+1. **Qué se ve.** La venta se cierra sola y llega un correo. Pasa con tres lecturas seguidas sin respuesta, o con más de tres pagos que vio hace más de quince minutos y no llegaron.
+2. **Cuánto se espera.** Una hora. Casi siempre vuelve, y lo que estaba en camino se completa y se da solo.
+3. **A quién se le escribe.** Al proveedor, con los números de orden de la lista. De cada pago que dijo haber visto hay una prueba guardada con nosotros.
+4. **El botón.** Si no vuelve, `pagadosSinRecibir` en la lista de arriba dice quiénes pagaron y no recibieron. Con `PACKS_QR_ENTREGA_MANO` en el monto aprobado, esto les da lo suyo a todos, del que espera hace más al que menos. Repetirlo no da dos veces:
+
+```bash
+curl -fsS -X POST -H "Authorization: Bearer $C" -d '{}' $P/v1/admin/packs-qr/entregar-pagados
+```
+
+`quedan` dice a cuántos no se les dio y por qué: `tope` (falta aprobar más), `adelanto` (ya tienen uno sin cobrar) o `red` (entró algo a su cuenta, o la red no contestó). Lo que se arriesga es que después lleguen los dólares a la cuenta de alguien y no los mande: por eso tiene tope.
+
+5. **Lo demás que depende de ellos:** los créditos cargados y los premios en dólares.
+
+#### Del lado del sitio
+
+`VITE_PACKS_QR`, `src/packs/`. El pack se ofrece en Sumar eventos: desde Tu cuenta, desde la tecla de quien se quedó sin eventos y desde `/?sumar=1#sortear`, que pide entrar primero si hace falta. Con varios packs se ven todos juntos, del más chico al más grande, con el del medio recomendado. Lo que sale cada evento y lo que se ahorra se calculan en la página: cambiar un precio es cambiar las variables del servicio y nada más. La página de precios lee los mismos.
+
+- **Qué forma de pagar se ve primero** lo decide la página (`src/precios/primera-forma.ts`), con lo último que usó esa persona en ese aparato, el idioma, la hora y el país desde donde se conecta, que dice `GET /v1/alta/precios?pagar=1`. Ordena y nunca cierra: la otra queda a un toque. El país no se guarda ni se anota, y por eso el servicio no deja una línea por pedido (`invocation_logs = false`).
+- **El número que se toca es el que se cobra.** Viaja con el pedido, y si ya no es ese el servicio contesta `precio`, no hay QR, y la página muestra el de ahora.
+- **Si el servicio está cerrado para esa persona, o no contesta, Sumar eventos es el de siempre.** Cerrarlo en caliente alcanza para que nadie más empiece una compra, sin publicar el sitio. Quien ya tiene una en marcha la sigue viendo.
+- **Los dólares** se mandan desde cualquier app si el servicio los recibe (El pack con un depósito, más abajo). Quien entró con la cuenta del proveedor, que no tiene huella, los paga por Stellar. Si no los recibe, van por el camino de Mis dólares, solo con `VITE_COMPRA_CON_DOLARES`.
+- **Si la persona cierra, recarga o va a su banco**, la compra queda anotada en ese navegador hasta nueve días y se abre sola donde está. En otro aparato aparece al tocar Sumar eventos. Lo que decide es siempre el servicio.
+- **La página revisa lo que firma** (`src/packs/huella.ts`): calcula ella la cuenta, y no pide la huella si el pago va a otro lado, pasa del precio o dura de más.
+- **En el momento del sorteo no aparece nada.** Un pago que llega con la sala mirando espera a que se arme la lista siguiente.
+- **El nombre que se ve en el banco** está en un solo lugar, `NOMBRES_EN_EL_BANCO` (`src/packs/textos.ts`).
+- **Los Términos** cuentan la compra solos en todo armado con la bandera, también en piloto (`src/packs/terminos.ts`). A mano queda solo la fecha de ese día en `tmMore4`, en el mismo cambio que la prende.
+
+### El pack con un depósito
+
+Pagar un pack mandando USDC desde cualquier app, por Base o por Polygon. Nace apagado. **Abre sin el QR y sin nada del proveedor:** no lo llama, no gasta sus créditos, no cuenta en su tope de la semana y no se cierra con sus frenos.
+
+**Por dónde va la plata.** Quien compra confirma que es ella con su huella y recién ahí ve una dirección: la de **la segunda cuenta de su misma huella**, igual en las dos redes. La primera es la del QR, y lo que manda otra persona nunca entra ahí. Con esa huella ya autorizó el precio del pack, ni un centavo más. Cuando el saldo alcanza, visto igual por dos servidores, el servicio lo cobra a la cuenta de paso, paga la comisión y da el pack. Si su app descontó hasta `PACKS_DEPOSITO_PERDONA`, lo pone **el fondo en la misma transacción**, que se deshace entera si el precio no entra completo.
+
+**El fondo** es una cuenta nuestra de la misma fábrica que las de la gente, y su única dueña es la cuenta que cobra (`workers/patrocinio/src/qr-pack/fondo.ts`). Es la misma dirección en Base y en Polygon, y la dice `cuentaDelFondo` en la lista de administración. Está aparte por una razón: una autorización firmada por la cuenta que cobra la podría mandar cualquiera que la viera, aunque nuestra transacción se hubiera deshecho. Al fondo solo lo mueve esa cuenta, y nada de lo que se publica sirve para sacarle algo. El servicio lo abre solo la primera vez que hace falta en cada red, con una transacción aparte.
+
+| Variable | De fábrica | Qué hace |
+|---|---|---|
+| `PACKS_DEPOSITO` | `"0"` | La llave de paso. Solo `"1"` la abre |
+| `PACKS_DEPOSITO_PILOTO` | `""` | Personas `v1:…` separadas por coma, o `todos`. Vacía, nadie. Va en la orden de desplegar, no en el archivo |
+| `PACKS_DEPOSITO_PERDONA` | `"0.25"` | Lo más que ponemos cuando la app descuenta su comisión. Con `"0"` se pide lo que falta. Nunca más de 0.50. Los Términos dicen este número (`LO_QUE_PONEMOS`, en `src/packs/terminos.ts`), y una prueba los compara |
+| `PACKS_DEPOSITO_CAJA_TOPE` | `"200"` | Con cuántos dólares en la caja de Base se cierra el depósito por Base hasta vaciarla |
+
+Usa `PACKS`, `PACKS_XLM_GUARDAR` (con todos los packs de `PACKS`), `PACKS_QR_CUENTA_COBRO` y su secreto `PACKS_QR_LLAVE_COBRO`. Con algo mal escrito queda cerrado entero, y el registro dice qué en `faltaPacksDeposito`. El sitio no necesita ninguna variable nueva: con `VITE_PACKS_QR` y el servicio abierto, aparece solo.
+
+| | Base | Polygon |
+|---|---|---|
+| Cuándo se da el pack | 10 segundos hasta 20 dólares. Más, cuando el bloque es seguro, uno o dos minutos | Cuando el bloque es firme, unos segundos |
+| Comisión en la cuenta que cobra: avisa y cierra | 0,0005 y 0,0002 ETH | 5 y 1 POL |
+| USDC en el fondo para completar: avisa | 2 | 1 |
+| Lo más que se acepta por unidad de gas: cierra | 0,05 gwei | 1.000 gwei |
+| Quién vacía la caja | Una persona (más abajo) | El puente |
+
+Sin fondo para completar no se corta nada: la persona confirma otra vez y su pack sale igual. En Base, cuando el bloque queda firme se vuelve a mirar, y si se deshizo, o volvió a entrar sin mover la plata, se cobra otra vez con la misma autorización.
+
+**Con una red cara** no se dan direcciones de esa red, y lo que ya llegó ahí espera a que baje: la persona lo lee en su pantalla. Pasada media hora en Base se acepta hasta 0,2 gwei. **Con el puente diciendo que no se cobre** (`cobrar: false`, Si salió plata y no fue el puente) no empieza ningún depósito nuevo por ninguna red.
+
+Con `PACKS_DEPOSITO = "0"` y sin nada empezado no se le pregunta nada a Base, no sale ningún correo de los depósitos y `redes` va vacía.
+
+#### Cómo se prende
+
+1. **El código, apagado**, el servicio y el sitio. Nada cambia.
+2. **La cuenta que cobra** ya nació y tiene su respaldo (El pack con el QR del banco, paso 2). Para Base se le carga comisión en ETH. Los USDC para completar van **al fondo, que es otra dirección**: la que dice `cuentaDelFondo` en `GET /v1/admin/packs-qr`. Primero uno, y mirar que `fondo` lo diga. Lo que se mande por error a la cuenta que cobra no se usa para completar, y no se pierde: es de esa llave.
+3. **El ensayo sin dinero**, entero y sin nada raro: `node scripts/ensayo-deposito.mjs`. Corre el motor de verdad en Base de prueba y Polygon de prueba: paga justo, de menos, la mitad, de más y dos veces. Pide dos llaves hechas para eso. `--cuentas` dice las tres direcciones que hay que cargar, con la del fondo. **No se saltea:** es la primera vez que el fondo se abre y completa un pago en una red de verdad.
+4. **El servicio**: `PACKS_DEPOSITO = "1"` y una persona en el piloto. El registro no tiene que decir `faltaPacksDeposito`.
+5. **El vigilante**, que se publica aparte y después.
+6. **El sitio, en piloto**: `VITE_PACKS_QR=piloto`. Dos compras de verdad seguidas por Base, copiando la dirección y el monto y cerrando la página. La primera abre la cuenta (y el fondo, si la app descontó algo), y la segunda la encuentra abierta: hay que ver que la app la acepte igual.
+7. **Para todos**: `PACKS_DEPOSITO_PILOTO = "todos"`, `VITE_PACKS_QR=1` y la fecha de los Términos (`tmMore4`), en una sola publicación. Antes, alguien tiene que saber vaciar la caja de Base.
+
+#### Cómo se cierra en un minuto
+
+```bash
+curl -fsS -X PUT -H "Authorization: Bearer $T" -d '{"clave":"packs_deposito_cerrado","valor":1}' $P/v1/patrocinio/ajustes
+```
+
+Nadie más empieza. Quien ya tenía su dirección la paga y recibe su pack, también con `PACKS_DEPOSITO = "0"`. No cierra el QR. Lo que alguien tiene en su cuenta lo puede mandar siempre. Los secretos no se sacan hasta que `esperan`, en `packsConQr.deposito`, diga 0.
+
+**No se vuelve a una versión del servicio de antes de los depósitos.** Esa versión no los distingue: no llega a armar la venta con QR si alguien miró las dos formas del mismo pack, y si llega, toma los depósitos autorizados como cobros del QR. Se apaga con `packs_deposito_cerrado` o con `PACKS_DEPOSITO = "0"`, y si hay que arreglar algo, se publica una versión nueva.
+
+#### Vaciar la caja de Base
+
+El puente todavía no llega a Base. Lo cobrado ahí se junta en la cuenta de paso y la vacía, a mano, **quien tiene el respaldo de la llave de esa cuenta**. Con `PACKS_DEPOSITO_CAJA_TOPE` adentro sale un correo y el depósito por Base se cierra hasta que se vacía. Lo que ya se esperaba se cobra igual.
+
+1. Mirar cuánto dice `caja` en `packsConQr.deposito.redes`.
+2. Con esa cuenta, **en la red Base**, mandar ese USDC a la cuenta de la empresa. Hace falta un poco de ETH para la comisión. Antes, una prueba con un dólar: una dirección de otra red, o de una app que no recibe por Base, lo pierde.
+3. Anotarlo apenas sale, con el monto exacto y una referencia que no se repita:
+
+```bash
+curl -fsS -X POST -H "Authorization: Bearer $C" -d '{"red":"base","monto":"198.50","ref":"vaciada-0001"}' $P/v1/admin/packs-qr/vaciada
+```
+
+`409 de-mas` es que se anota más de lo que se cobró. **Sin el paso 3 sale el correo En la caja de Base falta dinero**, que es el mismo que sale si alguien se la lleva: el servicio compara lo que hay con la suma de lo cobrado. En Polygon no se saca nada a mano: eso es del puente.
+
+#### Qué mirar
+
+En `packsConQr.deposito`: si vende y por qué no, cuántos esperan, lo ajeno, los cobros de más, lo que pusimos en la semana y, por cada red, si está abierta, la comisión, el fondo y la caja. La lista de administración (`GET /v1/admin/packs-qr`) suma `ajenas`, `cobrosDeMas` y `cuentaDelFondo`.
+
+| Qué pasó | Qué se hace |
+|---|---|
+| **Una `ajena`**: mandó otra moneda (USDT, el USDC de antes), o USDC por BNB Smart Chain, Ethereum, Arbitrum, Optimism o Avalanche | No se cobra y no da ningún pack. Está en la cuenta de esa persona, en esa red, y solo su huella la abre. Ella ve qué llegó y un botón para escribirnos. No se promete cuándo se recupera: por BNB Smart Chain no está probado que se pueda. Resuelta, `POST /v1/admin/packs-qr/ajena-resuelta` con `{"orden":"…"}` |
+| **Un cobro de más**: alguien usó una autorización que esa persona ya había cambiado, y los avisos de la red prueban que ese monto entró a la caja. Una cancelada no cuenta | Devolver `devolver`, en USDC y por esa red, a la cuenta de la persona. La cuenta es la que dice el exporte en `qr_firmas_viejas` |
+| **`cobro-raro` de un depósito**: no se pudo cobrar, o se cobró y no se pudo dar | `POST /v1/admin/packs-qr/devolver` mira la red y contesta cuánto mandar, sin lo que pusimos nosotros. Con `devolver: "0"` y `enSuCuenta`, la plata nunca salió de la cuenta de la persona: **no se manda nada**. `409 sin-saber` es que no se encontró qué pasó: se mira en un explorador, y si no se cobró se repite con `"sinCobro": true`. Si se cobró y falta el pack, `dar` |
+| **`cobro-perdido`**: se entregó, Base deshizo el bloque y la plata ya no está | La persona tiene su pack, así que no hay nada que devolver (`409 ya-dio`). Se mira la cuenta en un explorador. Si fue a propósito, se quita el pack. Con `dar` queda cerrada, y no suma otro |
+| **Alguien manda y saca más de 100 dólares en una semana sin comprar** | No ve la dirección por unos días (`de-paso`). Lo que tiene lo saca igual |
+
+**Devolver.** Se quita el pack como cualquiera (Devolver un pack). La respuesta dice cuánto, en USDC. Va por la misma red a la cuenta para pagar de esa persona, **nunca a la dirección desde donde mandó**: casi siempre es de una app, que no sabría de quién es. Desde ahí lo usa o lo manda ella.
+
+**El precio que baja.** Quien tenía una orden de un pack por Stellar sin pagar la ve al precio de hoy cuando la vuelve a pedir, si hoy cuesta menos y todavía no llegó nada.
+
+### Devolver un pack
+
+Un pack sin usar se devuelve entero dentro de los 7 días, pagado como se haya pagado. Primero se quita y después se manda la plata, nunca al revés:
+
+```bash
+curl -fsS -X POST -H "Authorization: Bearer $C" -d '{"orden":"ABCD2345","ref":"devolucion-0001"}' $P/v1/admin/packs/quitar
+```
+
+La respuesta dice cuánto y en qué moneda. Con `repetido: true` ya se había quitado: no se manda otra vez. `409 usado` es que ya se hizo un sorteo con él, y `409 fuera-de-plazo`, que pasaron los 7 días. Queda una línea `admin-pack` en el registro de sucesos, y el `ref`, guardado con el pack. Lo pagado en bolivianos lo devuelve una persona desde su banco, a la misma cuenta que pagó: el servicio no sabe cuál es, hay que pedirle el comprobante a quien compró.
+
+El exporte suma también `packs`, `packs_ordenes` y `packs_sorteos`.
+
 ## La llave de quien organiza: cómo se prende y qué guarda
 
 La llave (quien organiza sella con una passkey propia, sin la cuenta del proveedor) está prendida en producción desde el 16 de diciembre de 2026: en el sitio con `VITE_LLAVE=1`, y en el Worker del portero de la red principal, donde `LLAVE` y `LLAVE_MAINNET` en `"1"` las pone su herramienta de despliegue al desplegar. En `[env.mainnet.vars]` de `workers/patrocinio/wrangler.toml` van en `"0"`: en el archivo va apagada a propósito, y la herramienta las exige así. Por eso un despliegue con wrangler directo la apagaría: el portero de la red principal se despliega solo con su herramienta. El aviso por correo (`LLAVE_AVISO_CORREO`) está apagado, en el archivo y en el Worker. Que el portero la tenga prendida lo mira `pnpm check:banderas` en vivo, con un `GET /v1/llave/estado` sin sesión: contesta `401` con la llave prendida y `404` con la llave apagada. El código nace apagado: con la llave apagada, toda ruta `/v1/llave/*` contesta el mismo `404` que una ruta que no existe. Lo que pide para prender y sus rutas están en [workers/patrocinio/README.md](../workers/patrocinio/README.md), en La llave de quien organiza. Lo que importa para operar es el regalo de bienvenida: es uno por correo entre la llave y el proveedor, y para eso cada regalo del proveedor necesita la huella del correo de su persona en la tabla `regalos_unicos`. Los que se dieron con la llave apagada no la tienen, y sin ella la misma persona podría recibir otro regalo por la llave.
@@ -2148,6 +2411,191 @@ Quedan pegadas en páginas de otros, impresas o adentro de un archivo que alguie
 - `/sorteo-en-clase.html?lang=en`
 - `/blog/amigo-secreto` y `/en/blog/secret-santa`: están impresas en los papelitos
 
+## El puente a Stellar
+
+El servicio `tinkazo-puente-mainnet` lleva los dólares de la cuenta de paso de Polygon a la cuenta de cobros en Stellar. Qué es y cómo funciona, desde cero: [`workers/puente/README.md`](../workers/puente/README.md). **Nace apagado y desplegarlo pide la palabra de quien mantiene el proyecto.**
+
+**`main` dice lo que está vivo.** Cada cambio de una variable de acá abajo se une a `main`: antes de desplegar o, si es una urgencia, apenas se desplegó. Si no, el despliegue que sigue, por cualquier otra cosa, apaga el puente, baja los topes o saca un corte sin avisar. Y antes de **cualquier** despliegue se compara lo que se va a subir con lo que está andando:
+
+```bash
+curl -fsS -H "Authorization: Bearer $LEER" https://puente.tinkazo.app/v1/estado | jq .variables    # lo que está vivo
+sed -n '/^\[env.mainnet.vars\]/,$p' workers/puente/wrangler.toml                                    # lo que se va a subir
+```
+
+Si no dicen lo mismo y nadie lo cambió a propósito, no se despliega: primero se corrige `main`.
+
+**El servicio o un guion a mano, nunca los dos.** Dos programas que mandan desde la misma cuenta se pisan. Mientras el servicio esté prendido, nadie manda nada desde la cuenta de paso. Si hay que hacerlo, primero se pausa.
+
+### Sus variables
+
+Van en `workers/puente/wrangler.toml`, en `[env.mainnet.vars]`. Con una sola mal escrita, o vacía si hace falta, el puente no mueve nada y el estado dice cuál es.
+
+| Variable | Para arrancar | Qué es |
+|---|---|---|
+| `PUENTE` | `"0"` | `"1"` empieza pases. En `"0"` no empieza ninguno y termina el que esté a la mitad |
+| `PUENTE_ENSAYO` | `"0"` | `"1"` hace todo menos mandar y deja dicho lo que haría. Tampoco manda lo que esté a la mitad |
+| `PUENTE_CORTE` | `"0"` | `"1"` es el corte total: no manda nada |
+| `RED` | `"mainnet"` | De Polygon a Stellar |
+| `PUENTE_DESTINO` | La cuenta de cobros | La misma que `CUENTA_COBROS` del portero. Con otra no arranca |
+| `PUENTE_CUENTA` | La cuenta de paso | Tiene que ser la de `PUENTE_LLAVE_ORIGEN` |
+| `PUENTE_PAGADORA` | La cuenta que paga las llegadas | Tiene que ser la de `PUENTE_LLAVE_LLEGADA`. Una cuenta chica, solo para eso |
+| `PUENTE_JUNTA` | `"50"` | Con cuántos dólares juntos sale un pase |
+| `PUENTE_HORAS` | `"24"` | Cuántas horas espera lo que no llega a la junta |
+| `PUENTE_MINIMO` | `"1"` | Con menos de esto no sale nunca |
+| `PUENTE_TOPE` | `"100"` | Lo más que lleva un pase, y el permiso que se le da a Circle. Nunca más de 1.000 |
+| `PUENTE_TOPE_DIA` | `"300"` | Lo más que sale en 24 horas, salvo al vaciar la cuenta por un robo |
+| `PUENTE_TOPE_GWEI` | `""` | Lo más que se ofrece de comisión en Polygon. Vacía: el de `src/redes.ts` |
+
+Los cuatro secretos, desde `workers/puente`. Cada comando pide el valor en la terminal y nunca se escribe en el comando:
+
+| Secreto | Qué es |
+|---|---|
+| `PUENTE_LLAVE_ORIGEN` | La llave de la cuenta de paso. `npx wrangler@4.160.0 secret put PUENTE_LLAVE_ORIGEN --env mainnet` |
+| `PUENTE_LLAVE_LLEGADA` | La semilla de la cuenta que paga las llegadas. `npx wrangler@4.160.0 secret put PUENTE_LLAVE_LLEGADA --env mainnet` |
+| `PUENTE_CLAVE_LEER` | Una clave nueva de 32 caracteres o más (por ejemplo `openssl rand -hex 32`). Solo deja ver el estado. `npx wrangler@4.160.0 secret put PUENTE_CLAVE_LEER --env mainnet` |
+| `PUENTE_CLAVE_OPERAR` | Otra, distinta. Con ella se pausa, se corta y se pasa ahora, pero no se puede mandar dinero a otro lado. Conviene que la tengan dos personas. `npx wrangler@4.160.0 secret put PUENTE_CLAVE_OPERAR --env mainnet` |
+
+Un secreto de Cloudflare no se puede volver a leer. Antes de cargar las dos llaves tiene que haber una copia cifrada de cada una, **abierta y comprobada**: sin esa copia, perder el secreto es perder lo que haya en la cuenta.
+
+### Cómo se prende, en orden
+
+1. **Desplegarlo apagado**, desde una copia limpia de `main`, en `workers/puente`: `npx wrangler@4.160.0 deploy --config wrangler.toml --env mainnet`. Crea el dominio `puente.tinkazo.app`.
+2. **Cargar los cuatro secretos** y mirar el estado. `mal` y `falta` tienen que estar vacíos, `como` tiene que decir `apagado`, y las tres cuentas, el saldo y la comisión tienen que ser los que se ven en la red.
+3. **El vigilante, después del puente**: desplegarlo desde la misma copia y cargarle `PUENTE_CLAVE_LEER` con el mismo valor (sección "El vigilante"). Al revés, el primer correo es una falsa alarma. Esperar dos vueltas, veinte minutos, sin que llegue nada.
+4. **Un ensayo con dinero en la cuenta de paso**, más que el mínimo: `PUENTE = "1"` y `PUENTE_ENSAYO = "1"`, unirlo a `main`, desplegar y pedir `pasar`. El estado muestra `ensayo`. Con `que` en `pase`, `monto` tiene que ser todo el saldo (o el tope), `destino` la cuenta de cobros, y `pase` tiene que seguir vacío. Con `que` en `permiso`, falta el permiso: `monto` es el tope, lo que llevaría el pase está en `despues`, y ese pase se armó, se firmó y se releyó, pero **la red todavía no lo simuló**. La primera prueba entera en ese caso es el pase chico que sigue.
+5. **Un pase chico**: `PUENTE_ENSAYO = "0"`, unirlo a `main`, desplegar y pedir `pasar`. En menos de un minuto `ultimos` dice `llegado`. Comprobar en la red que entró justo ese monto en la cuenta de cobros, y en el portero que no aparece como el pago de una orden.
+6. **Dejarlo solo**, con 100 por pase y 300 por día.
+7. **Después de diez pases sin ningún aviso**, subir los topes a `"300"` y `"600"`, unirlo a `main` y desplegar.
+
+### Mirarlo y operarlo
+
+```bash
+curl -fsS https://puente.tinkazo.app/                                                        # vive, última vuelta, cobrar
+curl -fsS -H "Authorization: Bearer $LEER" https://puente.tinkazo.app/v1/estado              # todo lo demás
+curl -sS -X POST -H "Authorization: Bearer $OPERAR" https://puente.tinkazo.app/v1/operar/pasar
+#   y en lugar de pasar: pausar, seguir, cortar, reintentar, cerrar, visto
+```
+
+Cada pedido contesta con una frase que dice qué pasó y qué hacer. Apagado, el puente igual mira la cuenta: un robo no espera a que lo prendan.
+
+### Cómo se corta en un minuto
+
+| Cómo | Qué hace |
+|---|---|
+| `POST /v1/operar/pausar` | No empieza pases y termina el que esté a la mitad. Es lo que se usa casi siempre |
+| `POST /v1/operar/cortar` | Para todo, también lo que esté a la mitad. Lo que ya se quemó queda esperando y no se pierde |
+| `PUENTE = "0"` y desplegar | Lo mismo que pausar, sin la clave de operar. Se une a `main` enseguida |
+| `PUENTE_CORTE = "1"` y desplegar | Lo mismo que cortar, sin la clave de operar. Se une a `main` enseguida: si no, otro despliegue lo saca y el pase que estaba a la mitad sale |
+
+`POST /v1/operar/seguir` saca la pausa y el corte a mano, pero no cambia lo que dicen las variables. Para volver a la versión anterior del servicio se despliega esa versión: el libro queda.
+
+En pausa, cortado, apagado o en ensayo los cobros siguen cayendo en la cuenta de paso. Si a las seis horas hay con qué hacer un pase, llega "Hay plata quieta en la cuenta de paso". Mientras tanto el vigilante no da por arreglado lo que trababa al puente: eso se sabe recién al seguir.
+
+Si se pierde o se roba la llave de la cuenta de **cobros**, lo primero es pausar el puente: si no, sigue mandando ahí.
+
+### Recuperar a mano un pase trabado
+
+Lo que se quemó no se pierde nunca: la quema es pública y el comprobante se puede usar cuando sea. Hace falta el número del envío. Está en el estado (`quema`, o el último de `envios`, del pase en `pase` o en `ultimos`, y en `anteriores` si era de otra cuenta de paso), en el correo del vigilante o en la página de la cuenta de paso en un explorador de Polygon.
+
+1. **Mirar dónde está**, sin ninguna llave: `node scripts/puente.mjs ver 0x...`. Lo mismo se ve en la página de Circle: `https://iris-api.circle.com/v2/messages/7?transactionHash=0x...` contesta `complete` cuando el comprobante está listo.
+2. **Terminarlo**, si dice que falta la llegada: `node scripts/puente.mjs terminar 0x...` muestra a quién le va a llegar y cuánto. Con `--si` lo manda. Pide en el entorno `PUENTE_LLAVE_LLEGADA`, la semilla de una cuenta de Stellar cualquiera con 1 XLM libre: solo paga la comisión. Si el comprobante venció, el guion pide otro y espera.
+3. **Avisarle al puente**: si está andando lo nota solo, y queda anotado que lo mandó otro. Si el pase estaba a mano, `reintentar`.
+
+Sirve aunque el servicio no exista más, y con un envío que no hizo el puente. Para uno que salió de otra red se agrega `--dominio`, con el número que le da Circle.
+
+**Si Circle o Polygon rechazan los envíos más de una hora** (`no-simula`), la plata sigue en la cuenta de paso. Mirar, en este orden: si Circle empezó a cobrar (`https://iris-api.circle.com/v2/burn/USDC/fees/7/27` tiene que decir 0 para la firmeza 2000), si puso sus contratos en pausa y si frenó la cuenta de paso.
+
+### Si salió plata y no fue el puente
+
+El correo "Salió plata de la cuenta de paso y no la sacó el puente" quiere decir que alguien usó la llave. En la ruta pública `cobrar` pasa a `false`. La venta de packs lo lee y deja de empezar compras. **Ningún otro cobro se cierra solo.**
+
+1. **¿Fuiste vos, o alguien del equipo?** Si sí, `POST /v1/operar/visto` y nada más. Si después sale otra cosa, avisa de nuevo.
+2. **Si no: cerrar el cobro que cae en esa cuenta.** Es lo que corta la pérdida, porque lo que entre se lo pueden llevar. Se cierra donde se crea. La venta del portero, con QR o sin él, se pausa con su clave de operar (`$T`), y lo que ya estaba abierto se puede seguir pagando:
+
+   ```bash
+   curl -fsS -X POST -H "Authorization: Bearer $T" https://pm.tinkazo.app/v1/admin/ventas/pausar      # {"ventaPausada":true}
+   ```
+
+   La venta de packs, con el QR del banco y con un depósito, cobra hacia la cuenta de paso. `ventas/pausar` frena las dos. Además leen solas el `cobrar` de la ruta pública y dejan de empezar compras nuevas, pero no hay que esperarlas. Lo que alguien ya había autorizado se cobra igual. Si el cobro se creó en el panel de un proveedor, se cierra en ese panel.
+3. **Pedir `pasar`, una sola vez**, para sacar lo que quede. Con una salida sin ver, el puente saca todo: un pase atrás de otro, cada uno hasta `PUENTE_TOPE`, sin esperar la junta y sin el tope del día. El pedido queda anotado aunque conteste que ya hay uno en camino o que la red no responde, y vale también para lo que caiga después, hasta que alguien dé la salida por vista. Mirar el estado hasta que `hay` quede en cero. En pausa, cortado o en ensayo no queda anotado: primero `seguir`.
+
+   ```bash
+   curl -sS -X POST -H "Authorization: Bearer $OPERAR" https://puente.tinkazo.app/v1/operar/pasar
+   ```
+
+   Si contesta que otra transacción está usando la cuenta, o que no alcanza la comisión, no insistir.
+4. **Cambiar la cuenta de paso** (abajo), sin esperar al pase que esté a la mitad.
+5. Si quedó un envío que ya había salido de la cuenta vieja, el puente lo termina solo: no necesita esa llave. Se ve en `anteriores`, con su número, y no se puede cerrar hasta que llegue. Si tarda más de una hora llega un correo, y `scripts/puente.mjs` lo termina igual. Uno que no había salido se cierra con `cerrar`.
+6. Recién con la cuenta nueva andando, volver a abrir el cobro (`ventas/reanudar` en el portero) y dar la salida por vista:
+
+   ```bash
+   curl -sS -X POST -H "Authorization: Bearer $OPERAR" https://puente.tinkazo.app/v1/operar/visto
+   ```
+
+### Cambiar la llave de la cuenta de paso
+
+Una cuenta no puede cambiar de llave: se cambia la cuenta entera.
+
+1. Crear la llave nueva sin escribirla en ningún archivo sin cifrar.
+2. Guardar la copia cifrada, **abrirla y comprobar que da la misma dirección**.
+3. `pausar` y esperar a que termine el pase que esté andando. Si ya había salido de la cuenta, termina igual después del cambio. Si no, la cuenta nueva no arranca y el estado dice `cuenta-anterior`. La única excepción es un robo ya anotado: ahí no se espera.
+4. Pasarle a la cuenta nueva el POL de la comisión.
+5. Cargar `PUENTE_LLAVE_ORIGEN` con la llave nueva, poner la dirección en `PUENTE_CUENTA`, unirlo a `main` y desplegar. Entre una cosa y la otra el estado dice `mal-configurado`, no se mueve nada y tampoco se miran las salidas: es lo esperado, y conviene que dure poco. Lo que ya estaba avisado sigue a la vista.
+6. Mirar el estado: la cuenta nueva, `mal` vacío y ningún pase. Recién ahí, hacer que el cobro mande a la cuenta nueva.
+7. `seguir`, y ver llegar un pago chico a la cuenta nueva y después a la de cobros.
+8. Mirar la vieja unos días. Lo que caiga en ella no lo mueve nadie.
+
+### Qué hacer con cada aviso del puente
+
+Los manda el vigilante, con las mismas reglas que los del portero: una vez, un recordatorio a las 23 horas y uno corto cuando se arregla. Una salida de plata no se arregla sola: cuando alguien la da por vista llega "Dieron por vista la plata que salió de la cuenta", y si la dieron por vista antes de que saliera el primer correo, llega uno que dice las dos cosas. Lo que se arregla solo casi siempre avisa recién si dura más de una hora.
+
+| Asunto | Qué quiere decir | Qué se hace |
+|---|---|---|
+| **Salió plata de la cuenta de paso y no la sacó el puente** | Alguien sacó plata de la cuenta donde caen los pagos con QR. Si no fuiste vos, tiene la llave. | Si no fuiste vos: primero cerrá el cobro con QR, que es lo que corta la pérdida. Después pedile al puente pasar ahora, una sola vez: saca todo lo que haya y lo que siga cayendo, un pase atrás de otro. Si no sale, no insistas y cambiá la cuenta de paso. Si fuiste vos, dalo por visto. |
+| **Salió plata de la cuenta de paso y ya la dieron por vista** | La plata no la sacó el puente, y alguien con la clave de operar la dio por vista antes de este aviso. | Si no fue nadie del equipo, alguien tiene la llave y la clave: cerrá el cobro con QR, cambiá la cuenta de paso y cambiá la clave de operar. |
+| **Hay plata quieta en la cuenta de paso** | Hace horas que alcanza para un pase y no sale ninguno. No se pierde, pero ahí no conviene que se junte. | Mirá el estado del puente. En pausa o cortado, pedile seguir. Apagado o en ensayo, se cambia en sus variables. Si está andando, el estado dice qué lo frena. |
+| **La cuenta de paso tiene menos plata que antes** | Falta plata y todavía no se sabe por qué. Puede ser la red que muestra algo viejo. | Esperá el próximo correo, en diez minutos. Si dice que salió plata, seguí esos pasos. |
+| **El puente no puede ver si sale plata por afuera** | Hace más de dos horas que Polygon no le deja leer las salidas de la cuenta de paso. Un robo no se vería. | Mirá vos la cuenta de paso en un explorador de Polygon. Si sigue mañana, hay que cambiar los servidores en workers/puente/src/redes.ts. |
+| **Polygon deshace los pases del puente** | Salieron tres o más seguidos, entraron y la red los deshizo. Cada uno gasta comisión. La plata sigue en la cuenta de paso. | Pausá el puente. Mirá la última transacción de la cuenta de paso en un explorador de Polygon: dice por qué. Si es por Circle, docs/operacion.md dice qué comprobar. Con eso arreglado, seguir. |
+| **El puente dio un permiso y Polygon no lo muestra** | El pase no puede salir sin ese permiso. No da otro para no gastar de más. La plata sigue en la cuenta de paso. | Pedile al puente pasar ahora: da un permiso nuevo y sigue. Si vuelve a pasar, hay que cambiar los servidores en workers/puente/src/redes.ts. |
+| **Un pase del puente lleva más de una hora** | Lo normal es menos de un minuto. No se pierde nada. Si el puente no está cortado ni en ensayo, lo sigue intentando. | Mirá dónde está con node scripts/puente.mjs ver y el número del envío. |
+| **Quedó un pase a la mitad con la cuenta de paso anterior** | Se cambió la cuenta de paso antes de que terminara el último pase. Si ya salió de la cuenta, el puente lo termina solo. | Mirá dónde está con node scripts/puente.mjs ver y el número del envío. Si no salió, volvé a poner la cuenta anterior y esperá. Si la cambiaste por un robo y no salió, pedile al puente cerrar. |
+| **Al puente le queda poca comisión en Polygon** | Alcanza para menos de cinco pases. | Mandá POL a la cuenta de paso. |
+| **Al puente le quedan pocos XLM** | Alcanza para menos de cinco llegadas. | Mandá XLM a la cuenta que paga las llegadas. |
+| **El puente no tiene comisión en Polygon** | No puede mandar nada. La plata sigue en la cuenta de paso. | Mandá POL a la cuenta de paso. Si no lo gastó el puente, tratalo como un robo: cerrá el cobro con QR y cambiá la cuenta. |
+| **El puente se quedó sin XLM** | No puede pagar la llegada. | Mandá XLM a la cuenta que paga las llegadas. Sigue solo. |
+| **La cuenta que paga las llegadas no existe** | El puente no manda nada hasta que exista. | Creala con 5 XLM. Sigue solo. |
+| **La comisión de Polygon está muy cara** | El puente espera a que baje. La plata sigue en la cuenta de paso. | No hay que hacer nada: sigue solo cuando se pueda. Si mañana sigue igual, mirá el estado del puente. |
+| **La cuenta de cobros no existe en Stellar** | El puente no tiene a dónde mandar. | Pausá el puente y mirá la cuenta de cobros antes de seguir. |
+| **La cuenta de cobros no acepta dólares** | Alguien le sacó el permiso de recibir dólares. | Volvé a agregarle el dólar de Circle. Sigue solo. |
+| **La cuenta de cobros está frenada por Circle** | No puede recibir dólares. | Pausá el puente y escribile a Circle. |
+| **La cuenta de cobros llegó a su tope de dólares** | No entra un pase más. | Subile el tope del dólar o sacá lo que tiene. Sigue solo. |
+| **Circle o Polygon rechazan los envíos del puente** | Hace más de una hora que no se puede armar un pase. La plata sigue en la cuenta de paso. | Mirá en docs/operacion.md qué comprobar: si Circle empezó a cobrar, si está en pausa o si frenó la cuenta. |
+| **Los servidores de Polygon no coinciden** | Hace más de una hora que uno no está al día o dice otra cosa que los demás, y el puente espera. La plata sigue en la cuenta de paso. | Casi siempre se arregla solo. Si mañana sigue igual, hay que cambiar ese servidor en workers/puente/src/redes.ts. |
+| **Otra transacción está usando la cuenta de paso** | Hace más de una hora que hay una que no es del puente y no termina. | Si no la mandaste vos, tiene la llave otra persona: cerrá el cobro con QR y cambiá la cuenta de paso. |
+| **Circle puso el puente en pausa** | Es de ellos y pasa pocas veces. No se pierde nada. | No hay que hacer nada: sigue solo cuando se pueda. Si mañana sigue igual, mirá el estado del puente. |
+| **El puente llegó al tope del día** | Ya salió lo más que puede salir en 24 horas y queda plata esperando. La plata sigue en la cuenta de paso. | Lo que falta sale solo cuando pase el día. Si se repite, subí PUENTE_TOPE_DIA. Si además salió plata y no fuiste vos, pedile al puente pasar ahora: ahí no cuenta ese tope. |
+| **El puente no puede hablar con la red** | Hace más de una hora que no le contestan. | No hay que hacer nada: sigue solo cuando se pueda. Si mañana sigue igual, mirá el estado del puente. |
+| **Polygon no toma el envío del puente** | Hace más de una hora que lo intenta. La plata sigue en la cuenta de paso. | No hay que hacer nada: sigue solo cuando se pueda. Si mañana sigue igual, mirá el estado del puente. |
+| **Circle tarda en confirmar un pase** | La plata no se pierde: el envío ya está hecho y solo falta la llegada. | No hay que hacer nada: sigue solo cuando se pueda. Si mañana sigue igual, mirá el estado del puente. |
+| **Un pase no puede entrar en Stellar** | La plata no se pierde: el envío ya está hecho y solo falta la llegada. | Mirá qué dice node scripts/puente.mjs ver con el número del envío. |
+| **La llegada a Stellar está muy cara** | La plata no se pierde: el envío ya está hecho y solo falta la llegada. | No hay que hacer nada: sigue solo cuando se pueda. Si mañana sigue igual, mirá el estado del puente. |
+| **Otro usó el lugar de un pase del puente** | La cuenta de paso hizo algo que no pidió el puente, y no se sabe si el pase va a entrar. | Si no fuiste vos, cerrá el cobro con QR y cambiá la cuenta de paso. Mirá el pase con node scripts/puente.mjs ver y su número. Si está bien, pedile al puente reintentar. Si ya lo resolviste por otro lado, cerrar. |
+| **Un pase del puente quedó a mano** | La red no muestra el envío anterior. La plata sigue en la cuenta de paso. | Mirá el pase con node scripts/puente.mjs ver y su número. Si está bien, pedile al puente reintentar. Si ya lo resolviste por otro lado, cerrar. |
+| **Un envío del puente no dice lo que tenía que decir** | La red muestra otra cosa que lo que firmó el puente. Quedó frenado. | Mirá el pase con node scripts/puente.mjs ver y su número. Si está bien, pedile al puente reintentar. Si ya lo resolviste por otro lado, cerrar. |
+| **Un pase del puente quedó a mano** | La red dice que falló y Circle dice que salió. | Mirá el pase con node scripts/puente.mjs ver y su número. Si está bien, pedile al puente reintentar. Si ya lo resolviste por otro lado, cerrar. |
+| **El comprobante de Circle no es el del pase** | Dice otro monto u otra cuenta. El puente no lo usó. | Mirá el pase con node scripts/puente.mjs ver y su número. Si está bien, pedile al puente reintentar. Si ya lo resolviste por otro lado, cerrar. |
+| **Venció el comprobante de un pase** | No se perdió nada. Hay que pedirle otro a Circle, y no tiene fecha límite. | Corré node scripts/puente.mjs terminar con el número del envío: pide otro y lo trae. Después pedile al puente reintentar, y lo cierra solo. |
+| **Un pase llegó y no se pudo leer cuánto** | Entró en Stellar, pero falta comprobar el monto. | Mirá el pase con node scripts/puente.mjs ver y su número. Si está bien, pedile al puente reintentar. Si ya lo resolviste por otro lado, cerrar. |
+| **Un pase llegó con otro monto** | No es lo que salió. | Pausá el puente antes que nada. Mirá el pase con node scripts/puente.mjs ver y su número. Si está bien, pedile al puente reintentar. Si ya lo resolviste por otro lado, cerrar. |
+| **Algo cambió un envío guardado del puente** | Lo guardado no es lo que se firmó, y no se mandó. | Pausá el puente y avisale a quien mantiene el proyecto. |
+| **El puente está apagado: algo mal escrito** | Con una sola variable mal escrita no mueve nada. | Corregila en workers/puente/wrangler.toml o con secret put, y volvé a desplegar. |
+| **El puente está prendido y le falta algo** | Sin eso no mueve nada. | Cargalo, o poné PUENTE en 0 hasta tenerlo. |
+| **El puente contesta pero no está trabajando** | Hace más de media hora que no da una vuelta. | Mirá el registro del servicio en Cloudflare. Volver a desplegarlo lo despierta. |
+| **El puente no contesta** | No contestó dos vueltas seguidas. Lo que estaba en camino queda guardado. | Abrí https://puente.tinkazo.app. Si no anda, mirá el servicio en Cloudflare. |
+| **El puente no acepta la clave del vigilante** | No se puede saber cómo está. | Cargá en el vigilante la misma PUENTE_CLAVE_LEER que tiene el puente. |
+| **No se entiende lo que contesta el puente** | Puede ser una versión nueva del puente con el vigilante viejo. | Desplegá los dos desde la misma versión. |
+
 ## El vigilante
 
 El vigilante (`workers/vigilante`, en `vigilante.tinkazo.app`) es un Worker propio y aparte del portero: un error ahí no lo tumba. Cada diez minutos le pide `estado` al portero de mainnet y, si hay algo, avisa por correo, con las cifras (los créditos, el piso, el margen, el saldo de la cuenta que paga) y qué hacer. Usa la misma revisión que el flujo de GitHub (`scripts/lib/revision-portero.mjs`), que queda de respaldo. Todo el detalle de cómo funciona está en [workers/vigilante/README.md](../workers/vigilante/README.md).
@@ -2168,6 +2616,7 @@ Hace falta la palabra de quien mantiene el proyecto. Desplegar el vigilante no t
    | `PORTERO_ADMIN_TOKEN` | La clave de operar del portero de mainnet: el mismo valor que su `ADMIN_TOKEN` (el que el flujo de GitHub guarda como `PORTERO_MAINNET_ADMIN_TOKEN`). `npx wrangler@4.160.0 secret put PORTERO_ADMIN_TOKEN` |
    | `AVISAR_A` | La dirección verificada del paso 1. Si son varias, separadas por comas. `npx wrangler@4.160.0 secret put AVISAR_A` |
    | `ERRORES_TOKEN` | Opcional, y solo después de desplegar el servicio de enlaces con la suya: la clave con que se leen los errores de la gente, el mismo valor en los dos. `npx wrangler@4.160.0 secret put ERRORES_TOKEN` |
+   | `PUENTE_CLAVE_LEER` | Opcional, y solo después de que el puente a Stellar conteste: el mismo valor que tiene el puente. Sin ella no se lo mira y lo demás sigue igual. `npx wrangler@4.160.0 secret put PUENTE_CLAVE_LEER` |
    | `TELEGRAM_BOT_TOKEN` | Opcional. El bot que se crea hablando con BotFather en Telegram. `npx wrangler@4.160.0 secret put TELEGRAM_BOT_TOKEN` |
    | `TELEGRAM_CHAT_ID` | Opcional. El número del chat al que escribe el bot (se le manda un mensaje al bot y se mira en `getUpdates`). `npx wrangler@4.160.0 secret put TELEGRAM_CHAT_ID` |
 
@@ -2231,6 +2680,14 @@ El asunto es lo que se ve en la pantalla bloqueada del celular. Cada correo trae
 | **Muchas activaciones en una hora** | Hoy no sale: el aviso por activaciones está apagado hasta confirmar el nombre de ese cobro contra una lectura real de Pollar. Si se prendiera, vale lo mismo que el de cuentas nuevas | Pausar las altas del portero no frena esto: frena el canje de cupones y el alta de quien ganó, pero las cuentas las crea Pollar cuando alguien entra con Google. Mirar en el panel de Pollar quién entró en esa hora y cuántos créditos bajaron (cada cuenta nueva gasta unos 15 créditos, y 100 créditos son 1 dólar). Si no es una ola de gente de un evento, avisar a quien mantiene el proyecto: lo único que corta la creación está en el panel de Pollar (la aplicación de mainnet deja de crear la billetera al entrar, o se le sacan los dominios permitidos) y frena también a quien entra de verdad, así que lo decide quien mantiene el proyecto y se anota el valor de antes. Quien ya tiene cuenta sigue sellando y sorteando |
 | **Muchas cuentas nuevas y activaciones en una hora** | Los dos motivos a la vez. Hoy no sale, por lo mismo | Pausar las altas del portero no frena esto: frena el canje de cupones y el alta de quien ganó, pero las cuentas las crea Pollar cuando alguien entra con Google. Mirar en el panel de Pollar quién entró en esa hora y cuántos créditos bajaron (cada cuenta nueva gasta unos 15 créditos, y 100 créditos son 1 dólar). Si no es una ola de gente de un evento, avisar a quien mantiene el proyecto: lo único que corta la creación está en el panel de Pollar (la aplicación de mainnet deja de crear la billetera al entrar, o se le sacan los dominios permitidos) y frena también a quien entra de verdad, así que lo decide quien mantiene el proyecto y se anota el valor de antes. Quien ya tiene cuenta sigue sellando y sorteando |
 | **No se están contando las cuentas nuevas** | El portero contesta, pero dos vueltas seguidas (unos 20 minutos) no pudo contar las cuentas nuevas con la consulta de uso de Pollar (tardó de más, falló o contestó algo que no se entiende). Mientras tanto una ola de cuentas no avisa | Mirar `estado` y las cuentas nuevas en el panel de Pollar. Si hay un evento, vigilar las altas a mano hasta que vuelva el conteo |
+| **Alguien usó la cuenta que cobra los packs** | La cuenta que cobra mandó algo que no salió del servicio. Los cobros y la venta con QR se frenaron solos | Hacer una cuenta nueva y cambiar las dos variables (Si alguien usa la cuenta que cobra, más arriba) |
+| **La venta de packs con QR está cerrada** | El proveedor no contesta, falta comisión, el puente dice que no, o hay pagos que vio y no llegaron | Se abre sola. Con pagados sin recibir, Si el proveedor se corta, más arriba |
+| **Un cobro de packs no entra** | La transacción que cobra lleva más de 10 minutos en camino | Se reemplaza sola con más comisión. Si sigue, mirar si los servidores de Polygon contestan y cuánta comisión pide la red |
+| **Hay un pack pagado que no se cobra** | Un pago autorizado y con la plata adentro lleva más de 10 minutos sin cobrarse | Lo mismo, y la comisión de la cuenta que cobra |
+| **La cuenta que cobra los packs tiene poca comisión** | Le quedan menos de 5 POL. Con menos de 1 la venta se cierra | Cargarle (Sacar algo de la cuenta de paso con el puente andando, más arriba) |
+| **Falta XLM para cubrir los packs vendidos** | El XLM guardado no cubre lo vendido, o alcanza para menos de diez packs más | La compra de XLM del mes, más arriba |
+| **Varios pagos de hoy terminaron sin pack** | Más de tres en un día: quien pagó se mandó la plata, o lo que llegó no alcanzó | Mirar si se repite. Si alguien compra dólares sin comprar packs, bajar `PACKS_QR_PERSONA_SEMANA` |
+| **Hay packs pagados que esperan un toque** | Con la huella después, alguien pagó hace más de media hora y no confirmó | Nada: ya le salió un correo |
 | **Al vigilante le falta la clave del portero** | No tiene la clave, o el portero ya no la acepta (rotada, o la de solo lectura se cargó en el vigilante antes que en el portero) | Si hay una clave de solo lectura cargada que el portero no conoce: borrarla del vigilante (`npx wrangler@4.160.0 secret delete PORTERO_TOKEN_LECTURA`) y seguir el orden de «La clave de solo lectura del portero: en qué orden se carga». Si no: cargar de nuevo la de operar, `npx wrangler@4.160.0 secret put PORTERO_ADMIN_TOKEN` |
 | **Error urgente** | A alguien le falló algo grave, que toca dinero o en pleno sorteo oficial. El asunto dice el código y cuántos avisos llegaron | Leer Qué hacer ahora en el correo. Son señal y no prueba: confirmarlo en la red o en el portero antes de actuar |
 | **Puede ser inventado** | Algo urgente que dice una versión que no es ninguna publicada: alguien lo inventó o es una pestaña muy vieja. Uno por día de cada código | Mirar la red o el portero. Si no hay nada raro, seguir: el de verdad llega aparte |

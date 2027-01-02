@@ -26,6 +26,7 @@
  */
 import { DIA_MS } from "./config";
 import { type Sql, deLasCuentasDeAntes, sorteosDeUnSello } from "./cupos";
+import type { Packs } from "./packs";
 
 /** Cuánto dura un evento desde su primer sello. En la hora 12 justa ya terminó. */
 export const EVENTO_MS = 12 * 3_600_000;
@@ -69,6 +70,8 @@ export interface Abierto {
   cortesias: number;
   /** Los sorteos que gastaron sus sellos, también los que fallaron. */
   pagado: number;
+  /** Solo si lo pagó un pack (`packs.ts`): cuántos sorteos más le deja su tope. */
+  quedanDelPack?: number;
 }
 
 /** Qué hace un sello con los eventos: entra en uno (gastando nada, o uno más si lo pasa de 50 premios), abre otro o va suelto. */
@@ -116,7 +119,7 @@ const premiosDe = (ganadores: number | null | undefined): number =>
   typeof ganadores === "number" && Number.isInteger(ganadores) && ganadores >= 1 ? ganadores : PREMIOS_MAXIMO;
 
 /** Cuántas tandas más acepta ese evento por ese camino, sin mirar los premios. */
-const lugaresDe = (ev: Abierto, llave: boolean): number => Math.max(0, Math.min(TANDAS_CON_LLAVE - ev.tandas, llave ? TANDAS_CON_LLAVE : ev.maxSinLlave - ev.sinLlave));
+const lugaresDe = (ev: Abierto, llave: boolean): number => Math.max(0, Math.min(TANDAS_CON_LLAVE - ev.tandas, llave ? TANDAS_CON_LLAVE : ev.maxSinLlave - ev.sinLlave, ev.quedanDelPack ?? TANDAS_CON_LLAVE));
 
 /** Lo que gastaría esta tanda en ese evento, o null si no entra. */
 function gastoEn(ev: Abierto, premios: number, llave: boolean): number | null {
@@ -147,7 +150,7 @@ export function planDe(abiertos: readonly Abierto[], ganadores: number | null | 
 export function cortesiaDe(abiertos: readonly Abierto[], llave: boolean): { evento: number; quedan: number } | null {
   const ultimo = abiertos[abiertos.length - 1];
   if (!llave || !ultimo) return null;
-  const quedan = TANDAS_DE_CORTESIA - abiertos.reduce((n, ev) => n + ev.cortesias, 0);
+  const quedan = Math.min(TANDAS_DE_CORTESIA - abiertos.reduce((n, ev) => n + ev.cortesias, 0), ultimo.quedanDelPack ?? TANDAS_DE_CORTESIA);
   return quedan > 0 ? { evento: ultimo.id, quedan } : null;
 }
 
@@ -161,7 +164,11 @@ export class Eventos {
   /** Si alguna de las dos tablas no se pudo crear al arrancar: vale la regla de antes. */
   private sinTablas = false;
 
-  constructor(private readonly sql: Sql) {
+  /** `packs`: el tope de sorteos de los packs, para saber cuántos más entran en el evento que pagó uno. */
+  constructor(
+    private readonly sql: Sql,
+    private readonly packs: Packs | null = null,
+  ) {
     try {
       for (const q of [
         [
@@ -210,6 +217,8 @@ export class Eventos {
       ev.premios += Number(t.premios);
       if (!Number(t.llave)) ev.sinLlave++;
     }
+    const delPack = this.packs?.lugarEnElEvento(id) ?? null;
+    if (delPack !== null) ev.quedanDelPack = delPack;
     return ev;
   }
 

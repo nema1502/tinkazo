@@ -49,6 +49,20 @@ export function xlm(x: unknown): string {
   return `${miles(Number(enteros))},${decimas} XLM`;
 }
 
+const delDeposito = (e: Objeto): Objeto => objeto(objeto(e.packsConQr).deposito);
+/** Una cifra de cada red de los depósitos, las que están en `cual`: `Base US$ 210.00`. Solo lo que tiene forma de número. */
+function porRed(e: Objeto, que: string, antes = "", cual = que, conMoneda = false): string {
+  const redes = (Array.isArray(delDeposito(e).redes) ? (delDeposito(e).redes as unknown[]) : []).map(objeto);
+  const dicho = (r: Objeto): string | null => {
+    const x = r[que];
+    if (r[cual] !== true && !(typeof r[cual] === "string" && Number(r[cual]) > 0)) return null;
+    const moneda = conMoneda && typeof r.moneda === "string" && /^[A-Z]{2,5}$/.test(r.moneda) ? ` ${r.moneda}` : "";
+    const red = typeof r.red === "string" && /^[a-z]{2,12}$/.test(r.red) ? r.red[0]?.toUpperCase() + r.red.slice(1) : "una red";
+    return `${red} ${typeof x === "string" && /^\d{1,12}(?:\.\d+)?$/.test(x) ? `${antes}${x}${moneda}` : SIN_LEER}`;
+  };
+  return redes.flatMap((r) => dicho(r) ?? []).join(", ") || SIN_LEER;
+}
+
 const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 
 /** La hora en Bolivia, que son cuatro menos que la universal: «14 de noviembre, 10:20 (hora de Bolivia)». */
@@ -249,6 +263,114 @@ const CATALOGO: Record<string, Entrada> = {
     frase: () => "El portero no pudo contar las cuentas nuevas en las últimas dos vueltas, unos 20 minutos. Mientras tanto, una ola de cuentas no avisaría.",
     hacer: () => "Mirá el estado a mano y las cuentas nuevas en el panel de Pollar. Si hay un evento, vigilá las altas a mano hasta que vuelva el conteo.",
   },
+  "packs-turno-ajeno": {
+    asunto: () => "Alguien usó la cuenta que cobra los packs",
+    gravedad: () => 95,
+    frase: () => "La cuenta que cobra los packs mandó algo que no salió del portero: alguien tiene su llave. Los cobros están frenados y la venta con QR, cerrada.",
+    hacer: () => "Hacé una cuenta nueva con su llave y cambiá las dos (docs/operacion.md, El pack con el QR del banco). Lo que ya pagó la gente se cobra con la nueva.",
+  },
+  "packs-proveedor": {
+    asunto: () => "La venta de packs con QR está cerrada",
+    gravedad: () => 78,
+    frase: (_c, e) => `La venta con QR se cerró sola: el proveedor no contesta, falta comisión, o hay pagos que vio y no llegaron. Pagados sin recibir: ${miles(objeto(e.packsConQr).sinRecibir)}.`,
+    hacer: () => "Se abre sola cuando vuelva a andar bien. Si hay pagados sin recibir, seguí la hoja Si el proveedor se corta, en docs/operacion.md.",
+  },
+  "packs-turno-trabado": {
+    asunto: () => "Un cobro de packs no entra",
+    gravedad: () => 72,
+    frase: () => "El cobro de packs que está en camino lleva más de 10 minutos sin entrar en la red.",
+    hacer: () => "El portero lo reemplaza solo con más comisión. Si sigue así, mirá en docs/operacion.md, El pack con el QR del banco, qué mirar.",
+  },
+  "packs-sin-cobrar": {
+    asunto: () => "Hay un pack pagado que no se cobra",
+    gravedad: () => 74,
+    frase: (_c, e) => `Un pago que su dueña autorizó, con la plata adentro, lleva más de 10 minutos sin cobrarse. Sin cobrar: ${miles(objeto(e.packsConQr).sinCobrar)}.`,
+    hacer: () => "Mirá la comisión de la cuenta que cobra y si los servidores de la red contestan (docs/operacion.md, El pack con el QR del banco).",
+  },
+  "packs-comision": {
+    asunto: () => "La cuenta que cobra los packs tiene poca comisión",
+    gravedad: () => 62,
+    frase: (_c, e) => `A la cuenta que cobra los packs le quedan ${typeof objeto(e.packsConQr).comision === "string" ? textoLimpio(objeto(e.packsConQr).comision, 12) : SIN_LEER} POL. Con menos de 1, la venta con QR se cierra.`,
+    hacer: () => "Cargale POL. Si sale de la cuenta de paso, con el puente en pausa (docs/operacion.md, El pack con el QR del banco).",
+  },
+  "packs-xlm": {
+    asunto: () => "Falta XLM para cubrir los packs vendidos",
+    gravedad: () => 64,
+    frase: (_c, e) => `El XLM guardado alcanza para ${miles(objeto(objeto(e.packsConQr).guardado).packs)} packs más. Cuando no cubre lo vendido, la venta con QR se cierra. Lo ya comprado anda igual.`,
+    hacer: () => "Comprá XLM y mandalo a la cuenta que paga las comisiones (docs/operacion.md, La compra de XLM del mes).",
+  },
+  "packs-sin-pack": {
+    asunto: () => "Varios pagos de hoy terminaron sin pack",
+    gravedad: () => 48,
+    frase: (_c, e) => `En las últimas 24 horas, ${miles(objeto(e.packsConQr).sinPackHoy)} pagos con QR terminaron sin pack: quien pagó se mandó la plata, o no alcanzó.`,
+    hacer: () => "Mirá si se repite. Si alguien compra dólares sin comprar packs, bajá PACKS_QR_PERSONA_SEMANA (docs/operacion.md).",
+  },
+  "packs-toque": {
+    asunto: () => "Hay packs pagados que esperan un toque",
+    gravedad: () => 40,
+    frase: (_c, e) => `Compras con la plata adentro que llevan más de 30 minutos sin que su dueña confirme: ${miles(objeto(e.packsConQr).enToque30)}.`,
+    hacer: () => "A cada una ya le salió un correo. No hay nada que hacer, salvo que alguien escriba diciendo que no puede.",
+  },
+  "packs-caja-falta": {
+    asunto: () => "Falta dinero en la caja de los depósitos",
+    gravedad: () => 94,
+    frase: (_c, e) => `En la caja hay menos que lo cobrado: ${porRed(e, "cajaFalta", "US$ ")}.`,
+    hacer: () => "Si la vaciaste, anotalo. Si nadie la vació, alguien tiene su llave: cerrá los depósitos y mirá la cuenta en un explorador (docs/operacion.md, El pack con un depósito).",
+  },
+  "packs-cobro-de-mas": {
+    asunto: () => "Hay un cobro de más para devolver",
+    gravedad: () => 70,
+    frase: (_c, e) => `Pagos que entraron a la caja y no eran de ninguna compra: ${miles(delDeposito(e).cobrosDeMas)}. Alguien usó una autorización vieja.`,
+    hacer: () => "Devolvé ese monto a la misma cuenta. La lista de administración dice cuál es (docs/operacion.md, El pack con un depósito).",
+  },
+  "packs-cobro-perdido": {
+    asunto: () => "Un cobro de packs no quedó firme",
+    gravedad: () => 66,
+    frase: (_c, e) => `Packs ya entregados cuyo cobro se deshizo y no se pudo repetir: ${miles(delDeposito(e).cobrosPerdidos)}.`,
+    hacer: () => "La persona ya tiene lo suyo. Mirá qué pasó con esa cuenta (docs/operacion.md, El pack con un depósito).",
+  },
+  "packs-deposito-cerrado": {
+    asunto: () => "No se puede pagar mandando dólares digitales",
+    gravedad: () => 68,
+    frase: () => "Nadie puede empezar un depósito: falta comisión, la red está cara, sus servidores no contestan, hay que vaciar la caja, o el puente dice que no se cobre.",
+    hacer: () => "Mirá la comisión y la caja de cada red, y el estado del puente. Vuelve solo cuando haya (docs/operacion.md, El pack con un depósito).",
+  },
+  "packs-caja-llena": {
+    asunto: () => "Hay que vaciar la caja de los depósitos",
+    gravedad: () => 60,
+    frase: (_c, e) => `La caja llegó a su tope, y los depósitos por esa red están cerrados: ${porRed(e, "caja", "US$ ", "cajaLlena")}.`,
+    hacer: () => "Vaciala y anotalo. Los depósitos vuelven solos (docs/operacion.md, El pack con un depósito).",
+  },
+  "packs-deposito-trabado": {
+    asunto: () => "El cobro de un depósito no entra",
+    gravedad: () => 71,
+    frase: () => "El cobro de un depósito lleva más de 10 minutos sin entrar en la red.",
+    hacer: () => "El portero lo reemplaza solo con más comisión. Si sigue así, docs/operacion.md, El pack con un depósito, qué mirar.",
+  },
+  "packs-comision-red": {
+    asunto: () => "Poca comisión en una red de los depósitos",
+    gravedad: () => 61,
+    frase: (_c, e) => `A la cuenta que cobra le queda poca comisión: ${porRed(e, "comision", "", "comisionBaja", true)}.`,
+    hacer: () => "Cargale. Sin comisión, los depósitos por esa red se cierran solos (docs/operacion.md, El pack con un depósito).",
+  },
+  "packs-fondo": {
+    asunto: () => "Poco fondo para completar los depósitos",
+    gravedad: () => 45,
+    frase: (_c, e) => `Queda poco para poner lo que descuentan las apps: ${porRed(e, "fondo", "US$ ", "fondoBajo")}.`,
+    hacer: () => "Cargale USDC al fondo, que es otra cuenta que la que cobra: cuentaDelFondo en la lista de administración. Sin eso los packs salen igual, con un toque más (docs/operacion.md, El pack con un depósito).",
+  },
+  "packs-ajenas": {
+    asunto: () => "Alguien mandó otra moneda o usó otra red",
+    gravedad: () => 52,
+    frase: (_c, e) => `Pagos que llegaron y no se pueden cobrar: ${miles(delDeposito(e).ajenas)}. Están en la cuenta de quien los mandó.`,
+    hacer: () => "Esperá a que escriba, o mirá la lista de administración (docs/operacion.md, El pack con un depósito).",
+  },
+  "packs-pusimos": {
+    asunto: () => "Estamos poniendo mucho en los depósitos",
+    gravedad: () => 38,
+    frase: (_c, e) => `En siete días pusimos US$ ${textoLimpio(String(delDeposito(e).pusimosSemana), 12)} por lo que descuentan las apps.`,
+    hacer: () => "Mirá si cambió la comisión de alguna app. Se baja con PACKS_DEPOSITO_PERDONA (docs/operacion.md, El pack con un depósito).",
+  },
   "vigilante-sin-clave": {
     asunto: () => "Al vigilante le falta la clave del portero",
     gravedad: () => 88,
@@ -284,6 +406,24 @@ const ARREGLOS: Record<string, { corto: string; frase: string }> = {
   "respuesta-invalida": { corto: "respuesta del portero", frase: "El portero volvió a contestar algo que se entiende." },
   "sin-lectura": { corto: "el portero vuelve a contestar", frase: "El portero volvió a contestar." },
   "cuentas-sin-conteo": { corto: "conteo de cuentas", frase: "El portero volvió a contar las cuentas nuevas." },
+  "packs-turno-ajeno": { corto: "cuenta que cobra packs", frase: "Los packs se cobran con una cuenta que nadie más usa." },
+  "packs-proveedor": { corto: "venta de packs con QR", frase: "La venta de packs con QR volvió a abrirse y no queda nadie sin recibir." },
+  "packs-turno-trabado": { corto: "cobro de packs", frase: "El cobro de packs que estaba trabado entró." },
+  "packs-sin-cobrar": { corto: "packs sin cobrar", frase: "Ya no hay packs pagados sin cobrar." },
+  "packs-comision": { corto: "comisión de los packs", frase: "La cuenta que cobra los packs volvió a tener comisión." },
+  "packs-xlm": { corto: "XLM de los packs", frase: "El XLM guardado vuelve a cubrir lo vendido." },
+  "packs-sin-pack": { corto: "pagos sin pack", frase: "Hoy casi no hubo pagos sin pack." },
+  "packs-toque": { corto: "packs sin confirmar", frase: "Ya no hay packs pagados esperando un toque." },
+  "packs-caja-falta": { corto: "caja de los depósitos", frase: "La caja de los depósitos vuelve a tener lo cobrado." },
+  "packs-cobro-de-mas": { corto: "cobros de más", frase: "Ya no hay cobros de más para devolver." },
+  "packs-cobro-perdido": { corto: "cobros que no quedaron firmes", frase: "Ya no hay cobros de packs sin quedar firmes." },
+  "packs-deposito-cerrado": { corto: "depósitos de packs", frase: "Se puede pagar otra vez mandando dólares digitales." },
+  "packs-caja-llena": { corto: "caja de los depósitos por vaciar", frase: "La caja de los depósitos ya se vació." },
+  "packs-deposito-trabado": { corto: "cobro de un depósito", frase: "El cobro del depósito que estaba trabado entró." },
+  "packs-comision-red": { corto: "comisión de los depósitos", frase: "La cuenta que cobra volvió a tener comisión en todas las redes." },
+  "packs-fondo": { corto: "fondo de los depósitos", frase: "Volvió a haber con qué completar los depósitos." },
+  "packs-ajenas": { corto: "pagos en otra moneda", frase: "Ya no hay pagos en otra moneda o por otra red sin resolver." },
+  "packs-pusimos": { corto: "lo que ponemos en los depósitos", frase: "Volvimos a poner poco en los depósitos." },
   "vigilante-sin-clave": { corto: "clave del vigilante", frase: "El vigilante volvió a entrar al portero." },
 };
 
