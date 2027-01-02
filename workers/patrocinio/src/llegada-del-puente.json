@@ -1,0 +1,82 @@
+{
+  "nota": "Una llegada del puente a Stellar, tal como la da Horizon en la lista de pagos de la cuenta que la recibe. Es de la red de prueba, del 1 de enero de 2027. Se recortaron los bytes del comprobante y los sobres, que no se leen.",
+  "registro": {
+    "id": "28175436433403905",
+    "paging_token": "28175436433403905",
+    "transaction_successful": true,
+    "source_account": "GCXTTDYDYSU6WE7AB2N4TLWX5Q4BDRGLVRFZECHPXHXKRX6KCG42BF2M",
+    "type": "invoke_host_function",
+    "type_i": 24,
+    "created_at": "2027-01-01T17:23:08Z",
+    "transaction_hash": "f6a7b11642d7d0ab7b3265e6ea371b4d3fe127fca4f6e7e2fe22cd5c03859ae8",
+    "transaction": {
+      "id": "f6a7b11642d7d0ab7b3265e6ea371b4d3fe127fca4f6e7e2fe22cd5c03859ae8",
+      "paging_token": "28175436433403904",
+      "successful": true,
+      "hash": "f6a7b11642d7d0ab7b3265e6ea371b4d3fe127fca4f6e7e2fe22cd5c03859ae8",
+      "ledger": 6560105,
+      "created_at": "2027-01-01T17:23:08Z",
+      "source_account": "GCXTTDYDYSU6WE7AB2N4TLWX5Q4BDRGLVRFZECHPXHXKRX6KCG42BF2M",
+      "source_account_sequence": "28175397778620420",
+      "fee_account": "GCXTTDYDYSU6WE7AB2N4TLWX5Q4BDRGLVRFZECHPXHXKRX6KCG42BF2M",
+      "fee_charged": "56349",
+      "max_fee": "153980",
+      "operation_count": 1,
+      "memo_type": "none",
+      "preconditions": {
+        "timebounds": {
+          "min_time": "0",
+          "max_time": "1798824304"
+        }
+      }
+    },
+    "function": "HostFunctionTypeHostFunctionTypeInvokeContract",
+    "parameters": [
+      {
+        "value": "AAAAEgAAAAE96GrFC0fq8oQP4j5IF5VRZg/RBy+6b0RdSmvXr0q5Pg==",
+        "type": "Address"
+      },
+      {
+        "value": "AAAADwAAABBtaW50X2FuZF9mb3J3YXJk",
+        "type": "Sym"
+      },
+      {
+        "value": "AAAADQAAAdAAAAABAAAAGgAAABv0KBI9TMOJ1PogNmSlL5Ico32Qgbj1XL1/cDWpxmWiBgAAAAAAAAAA...",
+        "type": "Bytes"
+      },
+      {
+        "value": "AAAADQAAAIJPUQGFHaYOLNFEvWQCg2id2CG36yl0fhdqYScSU53saTBXbqayxO3+mfrDHSoLOYL+H4VA...",
+        "type": "Bytes"
+      }
+    ],
+    "address": "",
+    "salt": "",
+    "asset_balance_changes": [
+      {
+        "asset_type": "credit_alphanum12",
+        "asset_code": "USDCALLCCTP",
+        "asset_issuer": "GBKCGIEERYEW2XE3KWVI3AS2NZD3HWJWF5LI7HIYZ4KMCULPS4GXQLVZ",
+        "type": "burn",
+        "from": "CDNG7HXAPBWICI2E3AUBP3YZWZELJLYSB6F5CC7WLDTLTHVM74SLRTHP",
+        "amount": "2.0000000"
+      },
+      {
+        "asset_type": "credit_alphanum4",
+        "asset_code": "USDC",
+        "asset_issuer": "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+        "type": "mint",
+        "to": "CA66Q2WFBND6V4UEB7RD4SAXSVIWMD6RA4X3U32ELVFGXV5PJK4T4VSZ",
+        "amount": "2.0000000"
+      },
+      {
+        "asset_type": "credit_alphanum4",
+        "asset_code": "USDC",
+        "asset_issuer": "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+        "type": "transfer",
+        "from": "CA66Q2WFBND6V4UEB7RD4SAXSVIWMD6RA4X3U32ELVFGXV5PJK4T4VSZ",
+        "to": "GC7VK73RAE7YPGC4EPWKRY3UDXTL5VJ7VK5T2Y7VWECSGLFDDA5HCD3W",
+        "amount": "2.0000000"
+      }
+    ]
+  }
+}

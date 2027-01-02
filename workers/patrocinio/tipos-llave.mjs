@@ -35,9 +35,8 @@ const DE_LA_LLAVE = ["workers/patrocinio/src/llave/", "src/llave/"];
 
 /**
  * Los errores de tipos que el portero (fuera de la carpeta de la llave) tenía en b93271aa, antes de la llave, uno por uno: son
- * los únicos que pueden quedar. Son de antes y ajenos a la llave: `Buffer` sin los tipos de Node, el almacenamiento del objeto
- * sin `transactionSync` en los tipos, el `DurableObjectStub` que en los tipos no es genérico, un `memo` de solo lectura, dos
- * uniones que la bitácora no acepta y un `liberaEn` que se lee sin angostar la unión.
+ * los únicos que pueden quedar. Son de antes y ajenos a la llave: `Buffer` sin los tipos de Node, el `DurableObjectStub` que en los
+ * tipos no es genérico, un `memo` de solo lectura, dos uniones que la bitácora no acepta y un `liberaEn` que se lee sin angostar la unión.
  */
 const BUFFER = "Cannot find name 'Buffer'. Do you need to install type definitions for node? Try `npm i --save-dev @types/node` and then add 'node' to the types field in your tsconfig.";
 export const BASE = Object.freeze([
@@ -50,7 +49,6 @@ export const BASE = Object.freeze([
     texto:
       "Argument of type '{ producto: string; motivo?: undefined; cuantos?: undefined; } | { producto?: undefined; motivo: MotivoSuelto; cuantos?: undefined; } | { producto?: undefined; motivo?: undefined; cuantos: number; } | { ...; }' is not assignable to parameter of type 'Record<string, string | number> | undefined'.",
   },
-  { archivo: "workers/patrocinio/src/index.ts", codigo: "TS2339", texto: "Property 'transactionSync' does not exist on type 'DurableObjectStorage'." },
   {
     archivo: "workers/patrocinio/src/rutas-altas.ts",
     codigo: "TS2345",
