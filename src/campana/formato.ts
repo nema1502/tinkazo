@@ -41,6 +41,9 @@ export function montoConCentavos(unidades: bigint, idioma: Lang, redondeo: Redon
   return new Intl.NumberFormat(local, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(numero);
 }
 
+/** La clave de un texto que dice un monto ya escrito: con un dólar justo es la que va en singular. */
+export const claveDelMonto = (clave: string, monto: string): string => (/^1(?:[.,]00)?$/.test(monto) ? `${clave}Uno` : clave);
+
 /**
  * El premio de una campaña como se pone en el cuadro del sorteo: siempre en español y sin separador de miles, con coma para
  * los centavos. Quien paga el premio lee el monto de ese texto, y "1.000" se leería como 1.
@@ -79,18 +82,19 @@ function listaDeMontos(montos: readonly string[], idioma: Lang): string {
 
 /**
  * Arma el texto del premio según la cantidad y si todos los montos coinciden. Con "conCentavos" cada monto lleva dos decimales,
- * como los demás montos de plata del panel del servicio. Sin él, como siempre: un monto entero no lleva decimales.
+ * como los demás montos de plata del panel del servicio. Sin él, como siempre: un monto entero no lleva decimales. Un dólar justo
+ * va en singular. Lo que se sella sale de `premioParaElCuadro` y no cambia.
  */
 export function premiosTexto(premios: readonly bigint[], idioma: Lang, conCentavos = false): string {
   const montos = premios.map((premio) => (conCentavos ? montoConCentavos(premio, idioma) : montoTexto(premio, idioma)));
   const lista = listaDeMontos(montos, idioma);
+  const monto = montos[0] ?? "";
   const clave = premios.length === 1
-    ? "cpPremio1"
+    ? claveDelMonto("cpPremio1", monto)
     : premios.every((premio) => premio === premios[0])
-      ? "cpPremioIguales"
+      ? claveDelMonto("cpPremioIguales", monto)
       : "cpPremioDistintos";
   const texto = TEXTOS_DEL_PREMIO[idioma][clave] ?? "";
-  const monto = montos[0] ?? "";
   return texto.replace("{monto}", monto).replace("{montos}", lista).replace("{n}", String(premios.length));
 }
 

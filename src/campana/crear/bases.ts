@@ -75,6 +75,8 @@ export const CLAVES_DE_LAS_BASES = [
   "ccBase6Mano",
   "ccBase4Persona",
   "ccBaseTamano",
+  "ccDolar",
+  "ccDolares",
 ] as const;
 
 /**
@@ -93,6 +95,7 @@ function renglonesSinTamano(d: DatosDeLasBases, dic: Diccionario, idioma: Lang):
     marca: d.marca,
     n: String(d.ganan),
     monto: montoTexto(BigInt(d.monto) * UNIDADES_POR_DOLAR, idioma),
+    dolares: dic(idioma, d.monto === 1 ? "ccDolar" : "ccDolares"),
     hora: horaTexto(d.sorteoMs, d.zona, idioma),
     premio: d.premioEnMano ?? "",
   };

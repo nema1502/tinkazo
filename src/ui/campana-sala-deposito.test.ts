@@ -119,6 +119,11 @@ describe("la línea del premio en la vista previa", () => {
     expect(linea(p)).toBe(dice("es", "cpoDepFalta", { falta: "15,00" }));
   });
 
+  it("si falta un dólar justo lo dice en singular", async () => {
+    const { m } = armar({ tipo: "saldo", saldo: "39.0000000" });
+    expect(linea(await previa(m))).toBe("Falta 1,00 dólar digital en tu cuenta.");
+  });
+
   it("con una cuenta sin dólares digitales dice que falta todo el premio", async () => {
     const { m } = armar({ tipo: "sin-linea" });
     const p = await previa(m);

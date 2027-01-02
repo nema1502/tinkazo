@@ -157,7 +157,7 @@ function enDolares(seccion: HTMLElement, cuerpo: HTMLElement, f: Readonly<Formul
     b.addEventListener("click", () => document.getElementById("cr-elegir")?.focus({ preventScroll: true }));
   }
   const premio = f.monto === null ? null : "usdc";
-  cuerpo.prepend(losQueGanan(f.ganan, premio), renglon(premio, f.monto === null ? "" : `${f.monto} ${texto("ccDolares")}`, () => abrirPremios?.()));
+  cuerpo.prepend(losQueGanan(f.ganan, premio), renglon(premio, f.monto === null ? "" : `${f.monto} ${texto(f.monto === 1 ? "ccDolar" : "ccDolares")}`, () => abrirPremios?.()));
   abrirPremios = ventana(seccion, rotulo.textContent ?? "", otro ? [montos, otro] : [montos]).abrir;
   rotulo.remove();
   // Lo que ya dicen la gente y el renglón, acá lo oye el lector de pantalla.

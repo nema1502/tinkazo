@@ -60,7 +60,9 @@ import { blobDeLogo, logoConPlaca, logoEsClaro, type LogoAchicado } from "./logo
 import { guardarElSuelto, leerElSuelto } from "./logo-suelto";
 import {
   GANAN_MAXIMO_CON_ENVIO,
+  direccionesDeModo,
   modoDelFormulario,
+  pedidoConArchivo,
   pedidoDeModo,
   type ModoDelArmado,
   type PasarDeModo,
@@ -326,8 +328,8 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
   const fmt = (clave: string, valores: Record<string, string> = {}): string => sustituir(tx(clave), valores);
   const manana = (): string => sumarDias(hoyEn(deps.ahora(), deps.zona), 1);
   /** Lo que se pidió armar: lo que dice `modo` y, sin él, lo de siempre (cuentas, o premio en mano con la identidad de personas). */
-  const pedido: PedidoDeModo = deps.modo ?? pedidoDeModo({ sinBilletera: true, conGoogle: false, identidad: deps.identidad ?? null });
-  /** El modo de un formulario: el archivo abierto manda, y sin archivo vale lo pedido. */
+  let pedido: PedidoDeModo = deps.modo ?? pedidoDeModo({ sinBilletera: true, conGoogle: false, identidad: deps.identidad ?? null });
+  /** El modo de un formulario: el archivo abierto manda, y sin archivo vale lo pedido, que cambia si se abre uno a medio armar. */
   const modoDe = (g: FormularioDeCampana): ModoDelArmado => modoDelFormulario(g, pedido, deps.demo);
   /** Una campaña de personas con el premio en dólares: la gente se anota con Google y quien organiza manda cada premio. */
   const conDolares = (g: FormularioDeCampana): boolean => modoDe(g) === "personas-dolares";
@@ -337,8 +339,8 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
   const bajoDeGanan = (g: FormularioDeCampana): boolean => conDolares(g) && !g.conservado && g.ganan > GANAN_MAXIMO_CON_ENVIO;
   /** Lo que paga cada sorteo y hasta cuántas personas, o null si el sitio no lo cobra. */
   const cobroDelEvento: CobroDelEvento | null = deps.evento ?? null;
-  /** Si lo que se arma paga: una campaña de personas, con el premio en mano o en dólares. */
-  const pagaEvento = (g: FormularioDeCampana): boolean => cobroDelEvento !== null && !deps.demo && modoDe(g) !== "cuentas";
+  /** Si lo que se arma paga: una campaña de personas, con el premio en mano o en dólares. La demostración dice lo mismo, y no activa nada. */
+  const pagaEvento = (g: FormularioDeCampana): boolean => cobroDelEvento !== null && modoDe(g) !== "cuentas";
   /** El tamaño se pone solo en una campaña nueva y en un archivo sin firma. Uno firmado se puede bajar tal cual. */
   const llevaTamano = (g: FormularioDeCampana): boolean => pagaEvento(g) && (g.origen === null || g.origen.firma === null);
   /** Lo que paga lo que se arma, con la misma cuenta que el panel y la sala. */
@@ -349,6 +351,11 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
       cobroDelEvento,
     );
   };
+  /** La unidad de un monto, en singular con uno solo. */
+  const dolares = (valor: number | null): string => tx(valor === 1 ? "ccDolar" : "ccDolares");
+  /** Lo que suman los premios, y de dónde sale. */
+  const totalDeLosPremios = (monto: number): string =>
+    fmt("ccTotal", { total: String(monto * f.ganan), dolares: dolares(monto * f.ganan), n: String(f.ganan), monto: String(monto) });
   /** Un monto en dólares digitales: entero sin decimales, y con centavos siempre dos (1,50 y no 1,5). */
   const dinero = (valor: number): string => {
     const escrito = Number.isInteger(valor) ? String(valor) : valor.toFixed(2);
@@ -363,7 +370,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
   /**
    * El modo de la campaña que se arma. Con el premio en mano, una campaña nueva escribe lo que se lleva cada persona en lugar de
    * montos. Un archivo abierto manda: uno de cuentas sigue siendo de cuentas aunque la dirección pida personas, y un borrador de
-   * personas abierto sin pedirlas deja de serlo. La demostración queda como está. Hasta cuántas personas entran no se elige: es lo que se
+   * personas abierto sin pedirlas deja de serlo. El premio de la demostración queda como está. Hasta cuántas personas entran no se elige: es lo que se
    * vende, y se pone solo. Donde no se cobra y sin un archivo abierto el tamaño se saca, y en una campaña de cuentas se saca siempre.
    */
   const alModo = (g: FormularioDeCampana): FormularioDeCampana => {
@@ -1097,7 +1104,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
           { menos: "ccp-otro-menos", mas: "ccp-otro-mas", numero: "ccp-otro-numero" },
           OTRO_MONTO,
         ),
-        el("span", "ccp-unidad", tx("ccDolares")),
+        el("span", "ccp-unidad", dolares(f.monto)),
       );
       b.append(filaOtro);
     }
@@ -1109,7 +1116,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     resumen.setAttribute("aria-live", "polite");
     b.append(resumen);
     if (f.monto !== null) {
-      b.append(el("p", "ccp-total", fmt("ccTotal", { total: String(f.monto * f.ganan), n: String(f.ganan), monto: String(f.monto) })));
+      b.append(el("p", "ccp-total", totalDeLosPremios(f.monto)));
     }
     const pasar = enlaceDeModo() ?? enlaceDelProducto();
     if (pasar) b.append(pasar);
@@ -1377,14 +1384,14 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
       premio.append(el("strong", "", textoDelPremio({ premios: premiosEnCero, premioEnMano: { es: escrito, en: escrito } }, idioma)));
       // Con premio en mano lo único que se paga es organizarlo.
       const costo = costoDeAhora();
-      if (costo?.comision) premio.append(el("span", "ccp-total", `${tx("ccCostoComision")}: ${dinero(costo.comision)} ${tx("ccDolares")}`));
+      if (costo?.comision) premio.append(el("span", "ccp-total", `${tx("ccCostoComision")}: ${dinero(costo.comision)} ${dolares(costo.comision)}`));
       if (import.meta.env.VITE_PRECIOS_LOCALES === "1" && costo?.comision) enSuMoneda(premio, costo.comision);
     } else premio.append(el("strong", "", premiosTexto(premios(), idioma)));
     if (f.monto !== null && f.premioEnMano === undefined) {
-      premio.append(el("span", "ccp-total", fmt("ccTotal", { total: String(f.monto * f.ganan), n: String(f.ganan), monto: String(f.monto) })));
+      premio.append(el("span", "ccp-total", totalDeLosPremios(f.monto)));
       const costo = costoDeAhora();
       if (costo !== null && costo.comision !== null) {
-        const renglon = (clave: string, valor: number): HTMLElement => el("span", "ccp-total", `${tx(clave)}: ${dinero(valor)} ${tx("ccDolares")}`);
+        const renglon = (clave: string, valor: number): HTMLElement => el("span", "ccp-total", `${tx(clave)}: ${dinero(valor)} ${dolares(valor)}`);
         premio.append(renglon("ccCostoComision", costo.comision));
         if (costo.envios !== undefined) premio.append(renglon("ccCostoEnvios", costo.envios));
         premio.append(renglon("ccCostoTotal", costo.total));
@@ -1417,10 +1424,6 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     else if (conDolares(f)) {
       modo = el("div", "ccp-resumen ccp-resumen-modo", aforo ? fmt("ccResumenConGoogleTamano", aforo) : tx("ccResumenConGoogle"));
     }
-    // Lo que conviene saber antes de pagar va en el mismo recuadro, donde se paga.
-    const sePaga = puedeActivar() ? (costoDeAhora()?.comision ?? null) : null;
-    // Lo que se devuelve es lo que se le paga a Tinkazo, y no el total: los premios nunca salen de la cuenta de quien organiza.
-    if (modo && sePaga !== null) modo.append(el("p", "", fmt("ccAntesDePagar", { precio: dinero(sePaga), dias: String(DIAS_PARA_DEVOLVER) })));
     if (modo) b.append(modo);
     // En el camino, lo que no hace falta para tener el código se abre desde acá y vuelve acá.
     const enCamino = deps.camino;
@@ -1903,8 +1906,18 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     soltarElLogo();
     revisados = new Set();
     confirmandoBorrar = false;
+    seguirAlArchivo(abierto);
     cambiar({ t: "abrir", estado: abierto });
     void mirarElLogoDeAntes();
+  }
+
+  /** El archivo manda sobre la dirección: si es del otro modo, se sigue en el suyo, y la dirección se acomoda para que al recargar siga igual. */
+  function seguirAlArchivo(abierto: FormularioDeCampana): void {
+    const suyo = pedidoConArchivo(abierto, pedido);
+    if (deps.demo || suyo === pedido) return;
+    pedido = suyo;
+    const { aEnMano, aDolares } = direccionesDeModo(location.search);
+    history.replaceState(history.state, "", suyo.nueva === "personas-en-mano" ? aEnMano : aDolares);
   }
 
   function bajarLoQueLlevo(): void {
@@ -1940,6 +1953,15 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
 
   /* --- la barra de abajo --- */
 
+  /**
+   * Cuándo se devuelve lo que se paga, o null si no se paga. Lo que se devuelve es lo que se le paga a Tinkazo, y no el total: los premios
+   * nunca salen de la cuenta de quien organiza.
+   */
+  function loQueSeDevuelve(): string | null {
+    const precio = puedeActivar() || (deps.demo && pagaEvento(f)) ? (costoDeAhora()?.comision ?? null) : null;
+    return precio === null ? null : fmt("ccAntesDePagar", { precio: dinero(precio), dias: String(DIAS_PARA_DEVOLVER) });
+  }
+
   function pintarAccion(): void {
     barra.replaceChildren();
     const lineas = el("div", "ccp-lineas");
@@ -1968,6 +1990,10 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
         const dia = f.fecha === hoyEn(deps.ahora(), f.zona) ? "" : fechaTexto(t.abreMs, f.zona, deps.idioma());
         dicho.push({ texto: cuesta && deps.camino ? deps.camino.despues("codigo", { cuesta, enMano: f.premioEnMano !== undefined, abre, dia }) : fmt(clave, { abre }), error: false });
       }
+      // Va en la misma línea del total, arriba del botón: ahí se lee sin bajar en cualquier pantalla.
+      const devuelve = loQueSeDevuelve(), ultima = dicho[dicho.length - 1];
+      if (devuelve && ultima && !ultima.error) ultima.texto += ` ${devuelve}`;
+      else if (devuelve) dicho.push({ texto: devuelve, error: false });
     } else if (deps.camino && !esAparte(f.paso) && dicho.length === 0) {
       dicho.push({ texto: deps.camino.despues(estacionDe(f.paso), { cuesta: loQueCuesta(), enMano: f.premioEnMano !== undefined, abre: "", dia: "" }), error: false });
     }

@@ -76,6 +76,16 @@ describe("premiosTexto", () => {
     );
   });
 
+  it("un dólar justo va en singular, con centavos o sin ellos, y lo que se sella no cambia", () => {
+    const uno = 10_000_000n;
+    expect(premiosTexto([uno], "es")).toBe("1 dólar digital");
+    expect(premiosTexto([uno], "en", true)).toBe("1.00 digital dollar");
+    expect(premiosTexto([uno, uno, uno], "es", true)).toBe("3 premios de 1,00 dólar digital");
+    expect(premiosTexto([uno, uno, uno], "en")).toBe("3 prizes of 1 digital dollar");
+    for (const otro of [15_000_000n, 110_000_000n, 210_000_000n]) expect(premiosTexto([otro], "es")).toMatch(/dólares digitales$/);
+    expect(premioParaElCuadro(uno)).toBe("1 dólares digitales");
+  });
+
   it("lista premios distintos en inglés sin coma antes de and", () => {
     const premios = [400000000n, 200000000n, 100000000n];
     expect(premiosTexto(premios, "en")).toBe("Prizes for 3 people: 40, 20 and 10 digital dollars.");

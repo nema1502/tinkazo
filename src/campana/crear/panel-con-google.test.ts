@@ -433,7 +433,7 @@ describe("el resumen de una campaña de personas con dólares", () => {
     const dicho = renglones();
     expect(dicho).toHaveLength(5);
     expect(dicho[3]).toBe("Hackathon. Sin pedidos.");
-    expect(dicho[4]).toBe("La gente se anota con Google. Después del sorteo le mandás el premio a cada persona que gana." + antesDePagar("es"));
+    expect(dicho[4]).toBe("La gente se anota con Google. Después del sorteo le mandás el premio a cada persona que gana.");
     expect(document.querySelectorAll(".ccp-resumen-modo")).toHaveLength(1);
     expect(texto(".ccp-resumen-modo")).toBe(dicho[4]);
   });
@@ -446,7 +446,8 @@ describe("el resumen de una campaña de personas con dólares", () => {
       "Sending the prizes: 1.50 digital dollars",
       "Total to put in: 123.90 digital dollars",
     ]);
-    expect(renglones()[4]).toBe("People sign up with Google. After the draw you send the prize to each winner." + antesDePagar("en"));
+    expect(renglones()[4]).toBe("People sign up with Google. After the draw you send the prize to each winner.");
+    expect(texto(".ccp-lineas")).toContain(` ${antesDePagar("en")}`);
   });
 
   it("con un premio de 5 son 2,40 por organizar, 0,50 de envío y 7,90 en total", () => {
@@ -729,7 +730,8 @@ describe("un archivo abierto manda sobre el modo", () => {
       expect(botones(), modo.nueva).toEqual(["ccp-activar", "ccp-descargar"]);
       expect(costos(), modo.nueva).toContain("Envío de los premios: 1,50 dólares digitales");
       expect(costos(), modo.nueva).toContain("Total a poner: 123,90 dólares digitales");
-      expect(texto(".ccp-resumen-modo"), modo.nueva).toBe("La gente se anota con Google. Después del sorteo le mandás el premio a cada persona que gana." + antesDePagar("es"));
+      expect(texto(".ccp-resumen-modo"), modo.nueva).toBe("La gente se anota con Google. Después del sorteo le mandás el premio a cada persona que gana.");
+      expect(texto(".ccp-lineas"), modo.nueva).toContain(antesDePagar("es"));
       clic("ccp-descargar");
       await asentar();
       const archivo = JSON.parse(bajadas[0] ?? "{}") as Record<string, unknown>;
@@ -892,19 +894,20 @@ describe("lo que pide la dirección con los dos interruptores prendidos", () => 
     expect(archivo.premio_en_mano).toEqual({ es: "Auriculares", en: "Auriculares" });
   });
 
-  it("la demostración es de cuentas: sin renglón del modo, sin envío, y su archivo no lleva identidad", async () => {
+  it("la demostración se arma como una de verdad con dólares: con su renglón, el envío sumado y la identidad en su archivo", async () => {
     crear({ modo: CON_DOLARES, ...COBRO, demo: true });
     clic("ccp-ir-6");
-    expect(existe(".ccp-resumen-modo")).toBe(false);
-    expect(document.body.textContent).not.toContain("Envío de los premios");
-    expect("identidad" in ultimoMensaje().campana).toBe(false);
+    expect(texto(".ccp-resumen-modo")).toBe("La gente se anota con Google. Después del sorteo le mandás el premio a cada persona que gana.");
+    expect(costos()).toContain("Envío de los premios: 1,50 dólares digitales");
+    expect(costos()).toContain("Total a poner: 123,90 dólares digitales");
+    expect(ultimoMensaje().campana.identidad).toBe("persona");
     clic("ccp-ir-5");
-    expect(q<HTMLTextAreaElement>("#ccp-bases").value).toContain("El premio llega a tu cuenta de Tinkazo.");
+    expect(q<HTMLTextAreaElement>("#ccp-bases").value).not.toContain("El premio llega a tu cuenta de Tinkazo.");
     clic("ccp-ir-6");
     clic("ccp-descargar");
     await asentar();
     expect(bajadas).toHaveLength(1);
-    expect("identidad" in (JSON.parse(bajadas[0] ?? "{}") as Record<string, unknown>)).toBe(false);
+    expect((JSON.parse(bajadas[0] ?? "{}") as Record<string, unknown>).identidad).toBe("persona");
   });
 });
 

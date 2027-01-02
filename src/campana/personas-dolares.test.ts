@@ -194,6 +194,11 @@ describe("los textos del modo en el panel", () => {
       "You need {falta} more digital dollars for the prizes and sending each one. Add them and it goes live.",
     ],
     [
+      "cpoAcFondosEnvioLUno",
+      "Falta {falta} dólar digital para los premios y el envío de cada uno. Cargalo y se activa.",
+      "You need {falta} more digital dollar for the prizes and sending each one. Add it and it goes live.",
+    ],
+    [
       "cpoAcFondosEnvioSinMontoL",
       "Cargá lo que falta para los premios y el envío de cada uno, y se activa.",
       "Add what the prizes and sending each one still need, and it goes live.",

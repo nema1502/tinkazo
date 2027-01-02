@@ -115,7 +115,7 @@ describe("crear-campana.html con los dos interruptores prendidos", () => {
     expect(deps.activar).toBeUndefined();
   });
 
-  it("la demostración recibe el mismo pedido: el panel la arma siempre de cuentas", async () => {
+  it("la demostración recibe el mismo pedido: el panel la arma como una campaña con dólares", async () => {
     conLosDos();
     conCobro();
     const deps = await depsAl("?demo=1");

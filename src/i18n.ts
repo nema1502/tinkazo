@@ -2759,7 +2759,7 @@ export const T: Record<Lang, Dict> = {
     tmComisionT: "Si organizás un sorteo con tu empresa",
     tmComisionB:
       "Organizar un sorteo con tu marca cuesta {p} dólares digitales{b}, siempre lo mismo, hasta {q} personas y {t} premios, {d} si son en dólares. " +
-      "Lo paga la empresa antes de abrir la inscripción, directo desde su cuenta.{x} Incluye el sorteo oficial de ese evento, se suma a los premios y no sale de ellos. " +
+      "Lo paga la empresa antes de abrir la inscripción, directo desde su cuenta.{x} Incluye el evento en la red de verdad para ese sorteo. Los premios van aparte. " +
       "Mandar cada premio en dólares digitales desde Tinkazo cuesta {c} más, y también lo paga la empresa. La gente se anota en las {o} horas antes del sorteo, con el QR en una pantalla: impreso o en Instagram todavía no sirve. Por ahora no damos factura. Participar es gratis, siempre.",
     tmComisionDevuelve:
       'Si no cerraste tu lista te devolvemos todo: escribinos a <a href="mailto:hola@tinkazo.app">hola@tinkazo.app</a> dentro de los {v} días de pagar. ' +
@@ -6330,7 +6330,7 @@ export const T: Record<Lang, Dict> = {
     tmComisionT: "If you organize a draw with your company",
     tmComisionB:
       "Organizing a draw with your brand costs {p} digital dollars{b}, always the same, for up to {q} people and {t} prizes, {d} if they are in dollars. " +
-      "The company pays it before sign-up opens, straight from its own account.{x} It includes the Live draw for that event, is added to the prizes and never comes out of them. " +
+      "The company pays it before sign-up opens, straight from its own account.{x} It includes the event on the real network for that draw. The prizes are separate. " +
       "Sending each prize in digital dollars from Tinkazo costs {c} more, also paid by the company. People sign up within the {o} hours before the draw, with the QR code on a screen: it does not work printed or on Instagram yet. We do not issue invoices for now. Taking part is always free.",
     tmComisionDevuelve:
       'If you did not close your list, you get everything back: write to us at <a href="mailto:hola@tinkazo.app">hola@tinkazo.app</a> within {v} days of paying. ' +

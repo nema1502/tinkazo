@@ -197,6 +197,12 @@ describe("los textos", () => {
     expect(T.es.prNoteComision).toMatch(/Participar y comprobar es gratis, siempre/);
   });
 
+  it("los Términos dicen qué incluye el pago con palabras simples, también en el HTML", () => {
+    expect(T.es.tmComisionB).toContain("Incluye el evento en la red de verdad para ese sorteo. Los premios van aparte.");
+    expect(T.en.tmComisionB).toContain("It includes the event on the real network for that draw. The prizes are separate.");
+    expect(readFileSync("terminos.html", "utf8")).toContain("Incluye el evento en la red de verdad para ese sorteo. Los premios van aparte.");
+  });
+
   it("cada lugar que dice el precio en bolivianos dice también cómo se paga así, y sin ese precio no dice nada", () => {
     const dicho = (l: "es" | "en", k: string, bolivianos: string): string => conLaComision(String(T[l][k]), comisionTexto(l, { ...CONFIGURADA, VITE_EVENTO_EMPRESA_BS: bolivianos })!).replaceAll(DURO, " ");
     expect(dicho("es", "prCardCompanyLine", "80")).toBe("O Bs 80 si nos escribís. Hasta 250 personas, más enviar premios.");

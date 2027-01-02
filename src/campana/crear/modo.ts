@@ -87,12 +87,26 @@ export function depsDelEvento(
 /**
  * El modo de lo que se está armando. Un archivo abierto manda sobre todo: sin la identidad de personas es de cuentas, con su
  * premio escrito es en mano, y con montos es de personas con dólares si el pedido lo deja y, si no, pide el premio escrito. Sin
- * archivo abierto vale lo pedido, salvo en la demostración, cuya campaña es siempre de cuentas.
+ * archivo abierto vale lo pedido, salvo en la demostración: su muestra tiene premios en dólares, así que se arma como una de verdad
+ * con dólares, pida lo que pida la dirección, y donde esas campañas no se arman es de cuentas.
  */
 export function modoDelFormulario(f: Pick<FormularioDeCampana, "conservado">, pedido: PedidoDeModo, demo: boolean): ModoDelArmado {
   const abierto = f.conservado;
-  if (!abierto) return demo ? "cuentas" : pedido.nueva;
+  if (!abierto && demo) return pedido.archivoConDolares ? "personas-dolares" : "cuentas";
+  if (!abierto) return pedido.nueva;
   if (abierto.identidad !== "persona") return "cuentas";
   if (abierto.premioEnMano !== undefined) return "personas-en-mano";
   return pedido.archivoConDolares ? "personas-dolares" : "personas-en-mano";
+}
+
+/**
+ * Lo pedido después de abrir un archivo, que manda sobre la dirección: con el premio escrito es en mano, y con montos es en dólares.
+ * También uno a medio armar, que se bajó antes de terminar. Uno de cuentas, o sin premio todavía, deja lo que pedía la dirección.
+ */
+export function pedidoConArchivo(f: Pick<FormularioDeCampana, "conservado" | "premioEnMano" | "monto">, pedido: PedidoDeModo): PedidoDeModo {
+  if (!pedido.archivoConDolares) return pedido;
+  let modo = modoDelFormulario(f, pedido, false);
+  if (!f.conservado && f.premioEnMano?.trim()) modo = "personas-en-mano";
+  else if (!f.conservado && f.premioEnMano === undefined && f.monto !== null) modo = "personas-dolares";
+  return modo === "cuentas" || modo === pedido.nueva ? pedido : { ...pedido, nueva: modo };
 }

@@ -1260,6 +1260,14 @@ describe("sin fondos con el servicio ya pagado, en una campaña de personas con 
     expect(c.hecho).not.toContain("pagar");
   });
 
+  it("si falta un dólar justo lo dice en singular", async () => {
+    const m = mundo();
+    pagado(m).respuestas.push({ ok: false, motivo: "sin-fondos", falta: d(1) });
+    const p = nuevoPanel(m);
+    await eligiendo(m, p, borradorDe(CON_DOLARES));
+    await vi.waitFor(() => expect(texto(p, "#cpo-linea")).toBe("Falta 1,00 dólar digital para los premios y el envío de cada uno. Cargalo y se activa."));
+  });
+
   it("lo que falta se dice al centavo y hacia arriba: con un stroop de menos pide 0,01", async () => {
     const m = mundo();
     const c = pagado(m);

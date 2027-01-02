@@ -121,6 +121,10 @@ describe("lo que se pide cargar en una campaña de personas con premios en dóla
     expect(linea(a)).toBe("Tenés 122,40. Son 120,00 de premio, 1,50 de envío y 2,40 del servicio.");
   });
 
+  it("si falta un dólar justo, el título va en singular", async () => {
+    expect(titulo(await armar(conDolares(), { saldo: d(122.9) }))).toBe("Cargá 1,00 dólar digital más");
+  });
+
   it("la ventana de cargar recibe lo que falta con el envío sumado", async () => {
     const sin = await armar(conDolares(), { saldo: 0n });
     sin.control.cargar();

@@ -6,7 +6,9 @@
 export const TEXTOS_DEL_PREMIO: { es: Record<string, string>; en: Record<string, string> } = {
   es: {
     cpPremio1: "{monto} dólares digitales",
+    cpPremio1Uno: "{monto} dólar digital",
     cpPremioIguales: "{n} premios de {monto} dólares digitales",
+    cpPremioIgualesUno: "{n} premios de {monto} dólar digital",
     cpPremioDistintos: "Premios para {n} personas: {montos} dólares digitales.",
     cpPremioMano1: "{premio}",
     cpPremioManoVarios: "{premio}, para {n} personas",
@@ -20,7 +22,9 @@ export const TEXTOS_DEL_PREMIO: { es: Record<string, string>; en: Record<string,
   },
   en: {
     cpPremio1: "{monto} digital dollars",
+    cpPremio1Uno: "{monto} digital dollar",
     cpPremioIguales: "{n} prizes of {monto} digital dollars",
+    cpPremioIgualesUno: "{n} prizes of {monto} digital dollar",
     cpPremioDistintos: "Prizes for {n} people: {montos} digital dollars.",
     cpPremioMano1: "{premio}",
     cpPremioManoVarios: "{premio}, for {n} people",

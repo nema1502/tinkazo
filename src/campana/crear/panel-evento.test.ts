@@ -190,9 +190,13 @@ describe("con premio en mano", () => {
     expect(document.body.textContent).toContain("Organizar tu sorteo: 7 dólares digitales");
     expect(document.body.textContent).not.toMatch(/Total a poner|Envío de los premios/);
     expect(texto(".ccp-resumen-modo")).toBe(
-      "Hasta 250 personas, con tu QR en una pantalla. El premio se entrega en mano." +
-        "Si no cerrás tu lista, pedí tus 7 hasta 7 días desde el pago.",
+      "Hasta 250 personas, con tu QR en una pantalla. El premio se entrega en mano.",
     );
+    // Cuándo se devuelve se lee arriba del botón, en la misma línea: la lista de arriba corre y no se sabe que hay más.
+    expect([...q(".ccp-lineas").children].map((e) => e.textContent)).toEqual([
+      "Se activa con tu cuenta de Google. Antes de las 10:00. Si no cerrás tu lista, pedí tus 7 hasta 7 días desde el pago.",
+    ]);
+    expect(texto(".ccp-cuerpo")).not.toContain("pedí tus");
     expect(botones()).toEqual(["ccp-activar", "ccp-descargar"]);
     expect(q("#ccp-activar").className).toBe("primary");
   });
@@ -214,9 +218,9 @@ describe("con premio en mano", () => {
     hastaElPaso3();
     delPaso3AlFinal();
     expect(texto(".ccp-resumen-modo")).toBe(
-      "Up to 250 people, with your QR code on a screen. The prize is handed over in person." +
-        "List not closed? Ask for your 7 back within 7 days of paying.",
+      "Up to 250 people, with your QR code on a screen. The prize is handed over in person.",
     );
+    expect(texto(".ccp-lineas")).toContain("List not closed? Ask for your 7 back within 7 days of paying.");
     expect(document.body.textContent).toContain("Organizing your draw: 7 digital dollars");
   });
 
@@ -242,12 +246,55 @@ describe("con premio en mano", () => {
     }
   });
 
-  it("la demostración no trae el enlace ni el tope", () => {
-    conElCobro({ demo: true });
-    clic("ccp-ir-2");
-    expect(existe("#ccp-pasar-modo")).toBe(false);
-    clic("ccp-ir-6");
-    expect(texto("#ccp")).not.toContain("250 personas");
+  it("la demostración no trae el enlace, y su última parada suma y dice lo mismo que una campaña de verdad", async () => {
+    const DICE = {
+      es: ["En total 120 dólares digitales (3 por 40)", "Organizar tu sorteo: 7 dólares digitales", "Envío de los premios: 1,50 dólares digitales", "Total a poner: 128,50 dólares digitales"],
+      en: ["120 digital dollars in total (3 x 40)", "Organizing your draw: 7 digital dollars", "Sending the prizes: 1.50 digital dollars", "Total to put in: 128.50 digital dollars"],
+    };
+    for (const modo of [EN_MANO, CON_DOLARES]) for (const idioma of ["es", "en"] as const) {
+      conElCobro({ demo: true, modo }, idioma);
+      clic("ccp-ir-2");
+      expect(existe("#ccp-pasar-modo")).toBe(false);
+      clic("ccp-ir-6");
+      expect([...document.querySelectorAll(".ccp-resumen .ccp-total")].map((e) => e.textContent)).toEqual(DICE[idioma]);
+      expect(texto(".ccp-resumen-modo")).toMatch(idioma === "es" ? /^Hasta 250 personas.*le mandás el premio/ : /^Up to 250 people.*send the prize/);
+      expect(texto(".ccp-lineas")).toContain(idioma === "es" ? "pedí tus 7 hasta 7 días desde el pago." : "Ask for your 7 back within 7 days of paying.");
+      // No activa nada ni guarda nada.
+      expect(existe("#ccp-activar")).toBe(false);
+      await asentar();
+      expect(activadas).toEqual([]);
+      expect(localStorage.length).toBe(0);
+    }
+  });
+});
+
+describe("un dólar justo va en singular", () => {
+  it("en la parada del premio, en la última y en las bases, en los dos idiomas", () => {
+    const sembrar = (ganan: number): void => {
+      const otro = crear({ modo: CON_DOLARES, evento: COBRO });
+      hastaElPaso3();
+      otro.desmontar();
+      montados = [];
+      const guardado = JSON.parse(localStorage.getItem("tinkazo.crear-campana.v1") ?? "{}") as Record<string, unknown>;
+      localStorage.setItem("tinkazo.crear-campana.v1", JSON.stringify({ ...guardado, monto: 1, ganan, visitado: 6 }));
+    };
+    for (const [idioma, mal, uno, tres, total] of [
+      ["es", /(?:^|\D)1 dólares digitales/, "1 dólar digital", "3 premios de 1 dólar digital", "En total 1 dólar digital (1 por 1)"],
+      ["en", /(?:^|\D)1 digital dollars/, "1 digital dollar", "3 prizes of 1 digital dollar", "1 digital dollar in total (1 x 1)"],
+    ] as const) for (const ganan of [1, 3]) {
+      sembrar(ganan);
+      const creador = crear({ modo: CON_DOLARES, evento: COBRO }, idioma);
+      for (const paso of [2, 5, 6]) {
+        clic(`ccp-ir-${paso}`);
+        expect(texto("#ccp"), `${idioma} ${paso}`).not.toMatch(mal);
+        expect(document.querySelector<HTMLTextAreaElement>("#ccp-bases")?.value ?? "", idioma).not.toMatch(mal);
+      }
+      expect(texto(".ccp-resumen:not(.ccp-resumen-marca) strong")).toBe(ganan === 1 ? uno : tres);
+      if (ganan === 1) expect(texto(".ccp-resumen .ccp-total")).toBe(total);
+      creador.desmontar();
+      montados = [];
+      localStorage.clear();
+    }
   });
 });
 
@@ -297,6 +344,41 @@ describe("los archivos", () => {
       montados = [];
       localStorage.clear();
     }
+  });
+
+  it("uno a medio armar manda sobre la dirección: con montos sigue en dólares y con el premio escrito en mano, y la dirección se acomoda", async () => {
+    /** El borrador de una campaña sin terminar, como lo baja Bajar lo que llevo. */
+    const borrador = (modo: PedidoDeModo): string => {
+      const otro = crear({ modo, evento: COBRO });
+      hastaElPaso3();
+      const llevo = JSON.stringify(otro.formulario());
+      otro.desmontar();
+      montados = [];
+      localStorage.clear();
+      return llevo;
+    };
+    const dolares = borrador(CON_DOLARES), enMano = borrador(EN_MANO);
+    for (const [traido, modo, estaba, queda, total] of [
+      [dolares, EN_MANO, "/crear-campana.html?lang=es&identidad=persona", "/crear-campana.html?lang=es", "Total a poner: 128,50 dólares digitales"],
+      [enMano, CON_DOLARES, "/crear-campana.html?lang=es", "/crear-campana.html?lang=es&identidad=persona", "Organizar tu sorteo: 7 dólares digitales"],
+    ] as const) {
+      history.replaceState({ parada: "premio" }, "", estaba);
+      const creador = crear({ modo, evento: COBRO, pasarDeModo: PASAR });
+      elegirArchivo(traido);
+      await asentar();
+      expect(location.pathname + location.search).toBe(queda);
+      expect(history.state).toEqual({ parada: "premio" });
+      clic("ccp-ir-2");
+      expect(existe("#ccp-premio-mano")).toBe(modo === CON_DOLARES);
+      if (modo === CON_DOLARES) expect(q<HTMLInputElement>("#ccp-premio-mano").value).toBe("Auriculares");
+      clic("ccp-seguir");
+      delPaso3AlFinal();
+      expect(texto("#ccp")).toContain(total);
+      creador.desmontar();
+      montados = [];
+      localStorage.clear();
+    }
+    history.replaceState(null, "", "/");
   });
 
   it("donde no se cobra, uno con tamaño lo conserva y lo dice en el resumen", async () => {

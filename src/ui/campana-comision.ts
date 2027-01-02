@@ -4,7 +4,7 @@ import { enlaceDePago, notaDeLaComision, totalDePremios, umbralPagado } from "..
 import { costoQueSeDescuenta } from "../campana/comision-cuenta";
 import { type EstadoDeComision, type PorteroDeComision, RECHAZOS_QUE_SE_AGUANTAN, estadoDeComision, loQueSale } from "../campana/comision-panel";
 import type { BusquedaDeComision, LecturaDeComision } from "../campana/comision-red";
-import { horaTexto, montoConCentavos } from "../campana/formato";
+import { claveDelMonto, horaTexto, montoConCentavos } from "../campana/formato";
 import type { Campana } from "../campana/modelo";
 import { enviosDe } from "../campana/personas-dolares";
 import { HASTA_MS, esPagoDeAntes, umbralDeAntes } from "../campana/precio-de-antes";
@@ -803,6 +803,7 @@ export function crearControlDeComision(deps: DepsDeComision, ctx: ContextoDeComi
         // Con premio en mano no hay premio en dólares: lo que se carga es el servicio del evento. Con una parte ya pagada (se
         // agrandó después de pagar), lo que sale no es el precio del servicio: la línea no lo nombra.
         const llegado = red !== null && red.tipo !== "sin-consulta" ? red.suma : 0n;
+        const falta = montoSale(e.falta, idioma);
         const delEvento = !esEventoEnMano(c)
           ? null
           : sinSaldo || llegado > 0n
@@ -811,7 +812,7 @@ export function crearControlDeComision(deps: DepsDeComision, ctx: ContextoDeComi
         return {
           titulo: sinSaldo
             ? fmt("cpoCmCargarT", { total: montoSale(e.cargar, idioma) })
-            : fmt("cpoCmCargarFaltaT", { falta: montoSale(e.falta, idioma) }),
+            : fmt(claveDelMonto("cpoCmCargarFaltaT", falta), { falta }),
           linea:
             delEvento ??
             conEnvio ??

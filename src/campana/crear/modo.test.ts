@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { MAXIMO_DE_GANAN, formularioInicial, type ConservadoDelArchivo, type FormularioDeCampana } from "./estado";
-import { GANAN_MAXIMO_CON_ENVIO, modoDelFormulario, pedidoDeModo, type ModoDelArmado, type PedidoDeModo } from "./modo";
+import { GANAN_MAXIMO_CON_ENVIO, modoDelFormulario, pedidoConArchivo, pedidoDeModo, type ModoDelArmado, type PedidoDeModo } from "./modo";
 
 /**
  * Cómo decide el armador qué campaña arma: de cuentas (la de siempre), de personas con el premio en mano o de personas con el
@@ -133,8 +133,8 @@ describe("modoDelFormulario: el archivo abierto manda", () => {
 });
 
 describe("modoDelFormulario: la demostración", () => {
-  it("la campaña de la demostración es siempre de cuentas, se pida lo que se pida", () => {
-    for (const pedido of PEDIDOS) expect(modoDelFormulario(nuevo(), pedido, true), JSON.stringify(pedido)).toBe("cuentas");
+  it("se arma con dólares como una de verdad, pida lo que pida la dirección, y sin esas campañas es de cuentas", () => {
+    for (const pedido of PEDIDOS) expect(modoDelFormulario(nuevo(), pedido, true), JSON.stringify(pedido)).toBe(pedido.archivoConDolares ? "personas-dolares" : "cuentas");
   });
 
   it("un archivo abierto manda también ahí, como hoy", () => {
@@ -143,6 +143,28 @@ describe("modoDelFormulario: la demostración", () => {
       expect(modoDelFormulario(enMano(), pedido, true)).toBe("personas-en-mano");
       expect(modoDelFormulario(dePersonasConMontos(), pedido, true)).toBe(pedido.archivoConDolares ? "personas-dolares" : "personas-en-mano");
     }
+  });
+});
+
+describe("pedidoConArchivo: lo que trae el archivo manda sobre la dirección", () => {
+  const EN_MANO: PedidoDeModo = { nueva: "personas-en-mano", archivoConDolares: true };
+  const DOLARES: PedidoDeModo = { nueva: "personas-dolares", archivoConDolares: true };
+
+  it("con montos queda en dólares y con el premio escrito queda en mano, terminado o a medio armar", () => {
+    for (const pedido of [EN_MANO, DOLARES]) {
+      for (const f of [{ ...nuevo(), monto: 1 }, dePersonasConMontos()]) expect(pedidoConArchivo(f, pedido).nueva).toBe("personas-dolares");
+      for (const f of [{ ...nuevo(), monto: 20, premioEnMano: "Auriculares" }, enMano()]) expect(pedidoConArchivo(f, pedido).nueva).toBe("personas-en-mano");
+    }
+  });
+
+  it("sin premio todavía, o de cuentas, sigue lo que pedía la dirección", () => {
+    for (const pedido of [EN_MANO, DOLARES]) {
+      for (const f of [nuevo(), { ...nuevo(), monto: 20, premioEnMano: "" }, deCuentas()]) expect(pedidoConArchivo(f, pedido)).toBe(pedido);
+    }
+  });
+
+  it("donde no se arman campañas con dólares no cambia nada", () => {
+    for (const pedido of PEDIDOS.filter((p) => !p.archivoConDolares)) expect(pedidoConArchivo({ ...nuevo(), monto: 20 }, pedido)).toBe(pedido);
   });
 });
 

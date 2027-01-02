@@ -20,7 +20,7 @@ import { anotarDuenaDelBorrador, borradorEsDeOtra, borrarBorrador, eventoDelBorr
 import { conAforo, eventoDeLaCampana, mismoEvento, type CobroDelEvento, type EventoDeLaCampana } from "../campana/cobro-evento";
 import { DOLAR, dolaresEnTexto, esDeCentavosJustos, notaDeLaComision, totalDePremios } from "../campana/comision";
 import { campanasConGoogleActivo } from "../campana/con-google-bandera";
-import { fechaTexto, horaTexto, montoConCentavos, premiosTexto, textoDelPremio } from "../campana/formato";
+import { claveDelMonto, fechaTexto, horaTexto, montoConCentavos, premiosTexto, textoDelPremio } from "../campana/formato";
 import { type Campana, type LecturaDeCampana, leerCampana } from "../campana/modelo";
 import { clienteDeGoogleDelSitio } from "../campana/persona-bandera";
 import { DIAS_PARA_RETOMAR, esDeCuentasConDolares, reglaQueFalla } from "../campana/reglas-de-activar";
@@ -778,6 +778,9 @@ const nombreDeRed = (red: string | null): string => (red === "mainnet" ? "cpoMod
 export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLElement; pintar: () => void; detener: () => void } {
   const tx = (clave: string): string => deps.tx(clave);
   const fmt = (clave: string, valores: Record<string, string | number>): string => rellenar(tx(clave), valores);
+  /** Un texto que dice un monto, en singular con un dólar justo. */
+  const conMonto = (clave: string, hueco: string, monto: string, valores: Record<string, string> = {}): string =>
+    fmt(claveDelMonto(clave, monto), { ...valores, [hueco]: monto });
 
   const raiz = document.createElement("section");
   raiz.id = "cpo-panel";
@@ -2782,7 +2785,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
           linea:
             a.falta === undefined
               ? tx("cpoAcFondosEnvioSinMontoL")
-              : fmt("cpoAcFondosEnvioL", { falta: montoConCentavos(a.falta, deps.idioma(), "arriba") }),
+              : conMonto("cpoAcFondosEnvioL", "falta", montoConCentavos(a.falta, deps.idioma(), "arriba")),
         };
       }
       case "sesion":
@@ -2843,7 +2846,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     const nota = campana !== null ? notaDeLaComision(campana.evento) : "";
     return {
       titulo: tx("cpoAcCuentasT"),
-      linea: parte === null ? fmt("cpoAcCuentasPagadaL", { nota }) : fmt("cpoAcCuentasParteL", { nota, monto: montoConCentavos(parte, deps.idioma()) }),
+      linea: parte === null ? fmt("cpoAcCuentasPagadaL", { nota }) : conMonto("cpoAcCuentasParteL", "monto", montoConCentavos(parte, deps.idioma()), { nota }),
       principal: { texto: tx("cpoAcEscribir"), accion: "escribir", apagado: false },
     };
   }
@@ -5208,7 +5211,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
         if (bueno !== null && vigenteElDeposito(ahora - bueno.de)) {
           texto =
             bueno.estado.tipo === "falta"
-              ? fmt("cpoDepFalta", { falta: dolaresEnTexto(bueno.estado.falta, deps.idioma()) })
+              ? conMonto("cpoDepFalta", "falta", dolaresEnTexto(bueno.estado.falta, deps.idioma()))
               : tx("cpoDepAlcanza");
         } else if (d !== null && d.inicial && vigenteElDeposito(ahora - d.inicio)) {
           texto = "";
