@@ -355,6 +355,8 @@ if (network.name === "testnet") limpiarPasoDelCupon();
 ingresarSiLoPidio();
 // Sumar eventos, desde la página de precios (`ui/sumar-desde-un-enlace.ts`).
 if (import.meta.env.VITE_PRECIO_EMPRESA === "1" && params.has("sumar")) void conSalida(import("./ui/sumar-desde-un-enlace"), (m) => m.sumarDesdeUnEnlace(enPlenoSorteo), () => (enPlenoSorteo() ? undefined : avisarQueNoCargo()));
+// Los packs de eventos (`packs/arranque.ts`, #486): retoma una compra a medias y se ofrece en Sumar eventos.
+if (import.meta.env.VITE_PACKS_QR === "1" || import.meta.env.VITE_PACKS_QR === "piloto") void cargaOpcional(import("./packs/arranque").then((m) => m.arrancarPacks(params, enPlenoSorteo)));
 iniciarFeedback(
   () => app.game,
   () => origenDelResultado(new URLSearchParams(location.search).has("demo"), enEnsayo()),
