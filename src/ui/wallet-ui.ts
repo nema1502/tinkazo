@@ -453,7 +453,8 @@ function puenteDelIngreso(): import("../ingreso/entrada").PuenteDelSitio {
     },
     entrarConElProveedor: () => void seguirPorElProveedor(),
     entrarConLaDeSiempre: () => void openPicker({ cuenta: "proveedor" }),
-    formas: (para) => formasDeEntrar(false, false, para),
+    // Donde hace falta la cuenta de Tinkazo (la empresa que cierra su lista), ni el correo ni una billetera sirven: queda solo Google.
+    formas: (para) => ((import.meta.env.VITE_EMPRESA_PROPIA === "1" || import.meta.env.VITE_EMPRESA_PROPIA === "piloto") && para?.cuenta === "tinkazo" ? {} : formasDeEntrar(false, false, para)),
     anotarTerminos: () => anotarTerminos(),
     enApp: () => enNavegadorDeApp(),
     // El correo es del proveedor: va donde está su llave.
@@ -2586,8 +2587,11 @@ export interface Pedido {
   volverA?: HTMLElement;
   /** El paso con que se abre: la persona ya eligió con qué entra. */
   paso?: "correo" | "billetera";
-  /** La cuenta tiene que ser la del proveedor, donde están los dólares: Google es el suyo, con nuestro botón. */
-  cuenta?: "proveedor";
+  /**
+   * `proveedor`: la cuenta tiene que ser la del proveedor, donde están los dólares: Google es el suyo, con nuestro botón. `tinkazo`: tiene que
+   * ser la nuestra, también si ya hay una adentro (el servicio dijo que su sesión no vale más): se entra de nuevo, nunca por el proveedor.
+   */
+  cuenta?: "proveedor" | "tinkazo";
   /** Hace falta una cuenta con dirección (la sala de equipos): el Google de Tinkazo no la tiene, así que van el del proveedor, el correo y la billetera. */
   conDireccion?: boolean;
   /** Entra para usar el cupón que trajo un enlace. Con una billetera propia no se puede, así que no se ofrece. */
@@ -2601,6 +2605,14 @@ let laVentana: VentanaDeEntrar | null = null;
 export async function openPicker(pedido: Pedido = {}): Promise<void> {
   // Con un motivo propio (sellar la lista), quien entre no entra para guardar el sorteo de antes.
   if (pedido.motivo) olvidarQueEntraParaElAviso();
+  if ((import.meta.env.VITE_EMPRESA_PROPIA === "1" || import.meta.env.VITE_EMPRESA_PROPIA === "piloto") && pedido.cuenta === "tinkazo" && sesionPropiaAdentro()) {
+    if (noEstaQuieta()) return;
+    // Solo de esta página: la guardada la cambia la que entre.
+    ingresoPropio?.salir(true);
+    session = null;
+    render();
+    refreshFreezeLabel();
+  }
   // Con el ingreso propio, Google es el de Tinkazo.
   if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && ingresoPropioAca() && pedido.cuenta !== "proveedor" && !pedido.conDireccion && !session && !alPremioPorElProveedor()) {
     // Quien tiene su sesión guardada no ve la ventana de entrar mientras se retoma.

@@ -184,6 +184,13 @@ a.ccp-enlace { display: inline-flex; align-items: center; }
 /* Ocho redes en tres columnas: cada nombre entra entero en un celular de 320. */
 .ccp-agregar { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .ccp-dias { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.ccp-donde { grid-template-columns: repeat(2, minmax(0, 1fr)); overflow-wrap: anywhere; }
+.ccp-campo[hidden] { display: none; }
+a.ccp-secundario { display: inline-flex; align-items: center; align-self: flex-start; text-decoration: none; }
+.ccp-cambiar-horas { align-self: flex-start; }
+/* Las horas que salen de la del sorteo, con su botón al lado donde entra. */
+.ccp-se-anotan { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.ccp-se-anotan > .ccp-linea { flex: 1 1 260px; }
 .ccp-monto {
   min-height: 56px;
   padding: 4px;
@@ -433,6 +440,7 @@ a.ccp-enlace { display: inline-flex; align-items: center; }
   .ccp-red { min-height: 52px; }
   .ccp-red[aria-pressed="true"]::after { top: 5px; right: 10px; font-size: 18px; }
   .ccp-dias { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .ccp-donde { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ccp-entrada, .ccp-bases { min-height: 56px; font-size: 20px; }
   .ccp .ccp-bases { min-height: 120px; }
   .ccp input.ccp-entrada { font-size: 20px; }

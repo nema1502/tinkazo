@@ -11,6 +11,7 @@
  * Una sola corrida a la vez: si llega otra llamada mientras corre, queda una pendiente y se corre al terminar. Reabrir o
  * dejar la campaña cancela la que está en curso, que no toca nada de lo que ya no le corresponde.
  */
+import { finDeLaCuenta } from "../campana/de-quien";
 import { formaDeLista } from "../campana/forma-de-lista";
 import { type DatosDeAnotada, listaYEtiquetas } from "../campana/lista";
 import {
@@ -174,7 +175,7 @@ export function crearPaso(d: DepsDelPaso): PasoDeLaCampana {
     if (quienSella !== null && d.cuenta() !== quienSella) {
       // Con otra cuenta no se ofrece sellar: la lista que hubiera en el cuadro se suelta (si no está sellándose).
       soltarCuadro();
-      return decir({ paso: "otra-cuenta", fin: quienSella.slice(-4) }, "otra-cuenta");
+      return decir({ paso: "otra-cuenta", fin: finDeLaCuenta(quienSella) }, "otra-cuenta");
     }
 
     const enCurso = new Set(ctx.quitasEnCurso());

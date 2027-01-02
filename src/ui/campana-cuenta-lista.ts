@@ -8,6 +8,7 @@
  * toque hasta el show no se abre ninguna ventana.
  */
 import { entradaDelEvento, salaDeCampanaActiva } from "../campana/en-curso";
+import type { PorQueNoCierra } from "../sala/campana-org";
 import { consultarAcceso } from "../stellar/acceso-oficial";
 import type { DetalleDelPatrocinio } from "../stellar/chequeo-red";
 import { cobroPorUso } from "../stellar/cobro-oficial";
@@ -20,9 +21,10 @@ import { leerPendiente } from "./sello-seguro";
 /**
  * Lo que falta para sellar: `entrar` con la cuenta del evento (no hay ninguna puesta, es otra o su sesión venció), un `paso` de la
  * cuenta en esta compu, `sorteos` que alcancen, o `sin-ver` si no se pudo mirar. Las otras no son de la cuenta, las dice el servicio:
- * `sin-lugar` por hoy, `cerrado`, o el `tope` de sellos.
+ * `sin-lugar` por hoy, `cerrado`, o el `tope` de sellos. `escribir` es solo de una empresa con su cuenta de Tinkazo: su evento ya no se
+ * cierra solo, y hay que escribirnos.
  */
-export type LoQueFalta = "entrar" | "paso" | "sorteos" | "sin-ver" | "sin-lugar" | "cerrado" | "tope";
+export type LoQueFalta = "entrar" | "paso" | "sorteos" | "sin-ver" | "sin-lugar" | "cerrado" | "tope" | "escribir";
 
 /** Si el botón de esa falta la arregla. Solo entonces el panel lo ofrece en lugar de Sellar: con las otras, Sellar queda a la vista. */
 export const seArreglaAca = (falta: LoQueFalta): boolean => falta === "entrar" || falta === "paso" || falta === "sorteos";
@@ -30,7 +32,36 @@ export const seArreglaAca = (falta: LoQueFalta): boolean => falta === "entrar" |
 /** Para qué evento se mira: la cuenta que nombra (null si no nombra a nadie) y cuántas personas ganan. */
 export interface ParaElEvento {
   duena: string | null;
+  /** Qué evento es, si lo que se mira es de ese evento y no de la cuenta: lo que se supo de uno no se dice de otro. */
+  evento?: string;
   ganadores: number;
+  /** Solo de una empresa con su cuenta de Tinkazo: si el servicio pagaría ahora cerrar su lista. De la cuenta del proveedor no se mira nada. */
+  suya?: () => Promise<LoQueDiceElCierre>;
+}
+
+/** Lo que dice el servicio de cerrar ahora la lista de una empresa con su cuenta de Tinkazo. `caro`: la red cuesta más de lo que paga. */
+export type LoQueDiceElCierre = "si" | "caro" | PorQueNoCierra | "red";
+const FALTA_DEL_CIERRE: Record<LoQueDiceElCierre, LoQueFalta | null> = {
+  si: null,
+  // Ya tiene su sello, o está en camino: no falta nada.
+  usado: null,
+  red: "sin-ver",
+  caro: "cerrado",
+  pausa: "cerrado",
+  bolsa: "sin-lugar",
+  "sin-permiso": "escribir",
+  intentos: "escribir",
+};
+
+/** Lo más que se espera a medir cuánto cuesta ahora: sin ese dato, lo que dijo el servicio alcanza. */
+const TOPE_DEL_COSTO_MS = 6_000;
+/**
+ * Si ahora se pagaría cerrar la lista de una empresa: lo que dice el servicio y, si dice que sí, lo que cuesta la red contra lo más que paga.
+ * Se mide con o sin la lista en el cuadro, para que se sepa antes de cerrarla.
+ */
+export async function siSePagaria(d: { dice: () => Promise<"si" | PorQueNoCierra | "red">; costo: () => Promise<number | null>; tope: number | null }): Promise<LoQueDiceElCierre> {
+  const [dice, costo] = await Promise.all([d.dice(), d.tope === null ? null : conTope(d.costo(), TOPE_DEL_COSTO_MS)]);
+  return dice === "si" && d.tope !== null && costo !== null && costo > d.tope ? "caro" : dice;
 }
 
 /** Lo más que espera cada lectura: con la página quieta sobra, y en el toque nunca lo deja colgado. */
@@ -55,6 +86,7 @@ export const TEXTOS_DE_LA_CUENTA = {
     "sin-lugar": "Hoy no entra otro sorteo. No es por tu cuenta. Probá más tarde.",
     cerrado: "Ahora no podemos grabar sorteos. No es por tu cuenta. Probá en unos minutos.",
     tope: "Tu cuenta llegó a su tope de sorteos por ahora.",
+    escribir: "Este sorteo no se puede cerrar solo. Escribinos y lo vemos con vos.",
     boton: "Dejar mi cuenta lista",
     alSellar: "Todavía no se selló nada.",
   },
@@ -66,6 +98,7 @@ export const TEXTOS_DE_LA_CUENTA = {
     "sin-lugar": "No room for another draw today. It is not your account. Try later.",
     cerrado: "We cannot record draws now. It is not your account. Try in a few minutes.",
     tope: "Your account has reached its limit of draws for now.",
+    escribir: "This draw cannot be closed on its own. Write to us and we will look into it with you.",
     boton: "Get my account ready",
     alSellar: "Nothing has been sealed yet.",
   },
@@ -113,6 +146,7 @@ let delServicio: DetalleDelPatrocinio | null = null;
 
 /** Mira, sin abrir nada y sin pedir ninguna firma. Nunca lanza. */
 async function mirar(e: ParaElEvento): Promise<LoQueFalta | null> {
+  if (e.suya) return FALTA_DEL_CIERRE[(await conTope(e.suya())) ?? "red"];
   const w = activeWallet() as (DelProveedor & { address: string | null }) | null;
   const cuenta = w?.address ?? null;
   if (cuenta === null || laCuentaYaSalio() || (e.duena !== null && e.duena !== cuenta)) return "entrar";
@@ -157,7 +191,7 @@ let noContesto = false;
 let pasoDelFallo: string | null = null;
 let enCurso: { clave: string; p: Promise<LoQueFalta | null> } | null = null;
 const oyentes = new Set<() => void>();
-const claveDe = (e: ParaElEvento): string => `${activeWallet()?.address ?? ""}|${e.duena ?? ""}|${e.ganadores}`;
+const claveDe = (e: ParaElEvento): string => `${activeWallet()?.address ?? ""}|${e.duena ?? ""}|${e.ganadores}|${e.evento ?? ""}`;
 
 /** Avisa cada vez que se supo algo de la cuenta. Devuelve con qué dejar de escuchar. */
 export function alSaberDeLaCuenta(f: () => void): () => void {

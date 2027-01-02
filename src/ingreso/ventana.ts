@@ -65,6 +65,8 @@ export interface OpcionesDeLaVentana {
   volverA?: HTMLElement;
   /** Quién renueva: su personaje espera en el medio. */
   quien?: { de: Clave; nombre: string };
+  /** Se cerró sin entrar. */
+  alCerrarSinEntrar?: () => void;
   /** Ahora no (solo al renovar). */
   alSaltear?: () => void;
   /** Si lo de la llave no llegó: cómo pedirlo otra vez, para Probar de nuevo. */
@@ -172,6 +174,7 @@ export function abrirVentanaDeEntrar(o: OpcionesDeLaVentana): { cerrar: (entro?:
       if (modo === "renovar" && !entro) o.alSaltear?.();
       // Se cerró sin entrar: quien entre después por otro lado no entra para guardar el sorteo de antes (issue 740).
       if (modo !== "renovar" && !entro) olvidarQueEntraParaElAviso();
+      if (!entro) o.alCerrarSinEntrar?.();
     },
   });
   return { cerrar: (entro = false) => v.cerrar(entro) };

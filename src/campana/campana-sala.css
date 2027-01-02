@@ -296,12 +296,18 @@ body:has(#cpo-panel:is([data-vista="sellada"], [data-vista="sorteada"])) #btn-ag
 }
 /* Hacer otro sorteo, cuando la principal de la barra de abajo es usar una campaña: el enlace del final de la lista. */
 .cpo-tus-otro { padding: 12px 0 0; }
+.cpo-de-antes > summary { min-height: 44px; display: inline-flex; align-items: center; cursor: pointer; color: var(--ink2); font-weight: 700; }
 .cpo-tus-otro .enlace, .cpo-tus-buscar .enlace { min-height: 44px; display: inline-flex; align-items: center; }
 /* Ver tus campañas en la vista de siempre: un renglón de la página, no de la barra de abajo. */
 .cpo-tus-buscar { margin: 0 0 12px; }
 .cpo-tus-buscar[hidden] { display: none; }
 /* En la vista de siempre el aviso de lo que pasó va dentro de la barra, arriba del botón: es lo único que se ve en una pantalla chica. */
 .cpo-acciones > .cpo-aviso { flex: 1 1 100%; margin: 0; }
+/* Lo que le falta a este aparato y seguir en otro, en un renglón: el código que escanea la gente casi no baja. */
+.cpo-acciones > .cpo-dos { display: flex; flex-wrap: wrap; flex: 1 1 100%; gap: 10px; }
+/* El código para seguir en otro: en su renglón, con los botones debajo. */
+.cpo-acciones > .cpo-seguir { flex: 1 1 100%; }
+.cpo-acciones > .cpo-dos > button { flex: 1 1 130px; min-width: 0; min-height: 48px; padding-inline: 8px; line-height: 1.15; text-align: center; justify-content: center; }
 
 /* La lista: cada fila se toca con el dedo, 44 px como mínimo, y lo mismo los botones de los motivos. */
 .cpo-ul { list-style: none; margin: 0; padding: 0; }

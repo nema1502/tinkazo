@@ -50,6 +50,29 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
+describe("si se pagaría cerrar la lista de una empresa con su cuenta de Tinkazo", () => {
+  it("lo que se supo de una campaña no se dice de otra con la misma cantidad de premios", async () => {
+    const m = await montar();
+    const suya = (evento: string, dice: "si" | "intentos") => ({ duena: "tk:ana", evento, ganadores: 1, suya: async () => dice });
+    expect(await m.queFaltaParaSellar(suya("evento-uno", "intentos"))).toBe("escribir");
+    expect(m.loUltimoVisto(suya("evento-uno", "intentos"))).toBe("escribir");
+    expect(m.loUltimoVisto(suya("evento-dos", "si"))).toBeUndefined();
+    expect(await m.queFaltaParaSellar(suya("evento-dos", "si"))).toBeNull();
+  });
+
+  it("con la red cara lo dice aunque la lista todavía no esté cerrada, y sin poder medir vale lo que dice el servicio", async () => {
+    const { siSePagaria } = await montar();
+    const con = (dice: "si" | "bolsa" | "red", costo: number | null, tope: number | null = 0.9) => siSePagaria({ dice: async () => dice, costo: async () => costo, tope });
+    expect(await con("si", 0.95)).toBe("caro");
+    expect(await con("si", 0.5)).toBe("si");
+    expect(await con("si", null)).toBe("si");
+    expect(await con("si", 5, null)).toBe("si");
+    expect(await con("bolsa", 5)).toBe("bolsa");
+    expect(await con("red", 5)).toBe("red");
+    expect(await siSePagaria({ dice: async () => "si", costo: async () => Promise.reject(new Error("rpc")), tope: 0.9 })).toBe("si");
+  });
+});
+
 describe("qué le falta a la cuenta", () => {
   it("con todo listo, nada", async () => expect(await (await montar()).queFaltaParaSellar(E)).toBeNull());
 

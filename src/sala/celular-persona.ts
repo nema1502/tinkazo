@@ -116,6 +116,8 @@ export async function anotarPersonaEnCampana(
  * fija la sala para que una sala de cuentas, una borrada y una que nunca existió no se distingan por esta ruta. Por eso, solo
  * cuando la sala contesta 400, se mira lo público, que sí dice si la sala existe: 404 ahí es que terminó. Una consulta que no
  * tuvo respuesta no pregunta nada más, para no sumar pedidos cuando la conexión está cargada.
+ *
+ * Con `con=mira` dice que esta página entiende lo que contesta el celular que alguien dejó por otro.
  */
 export async function miEstadoDePersona(
   servicio: string,
@@ -126,7 +128,7 @@ export async function miEstadoDePersona(
   let sinForma = false;
   const pedir = dep.fetch ?? fetch;
   const mirar: typeof fetch = async (url, init) => {
-    const r = await pedir(url, init);
+    const r = await pedir(`${String(url)}?con=mira`, init);
     if (r.status === 400) sinForma = true;
     return r;
   };

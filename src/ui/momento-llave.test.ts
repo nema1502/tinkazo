@@ -32,6 +32,8 @@ const h = vi.hoisted(() => ({
   desenlace: { tipo: "fallo", fallo: "F5b-perdida" } as Record<string, unknown>,
   /** Qué pantalla de la llave se abrió. */
   pantallas: [] as string[],
+  /** La lista que recibió la llave al tocar Sellar. */
+  lista: null as unknown,
   /** La guardia de turno: el simulacro de la llave y el ingreso del proveedor le avisan. */
   guardia: null as null | { anotar: Guardia["anotar"] },
   /** Quién está adentro: la cuenta del proveedor con Google, o la sesión del ingreso propio. */
@@ -168,7 +170,8 @@ async function moduloDeLaLlave(): Promise<unknown> {
       vigilar: () => undefined,
       estadoDelBoton: () => "listo",
       sinRevision: () => false,
-      tocarSellar: (_lista: unknown, _alDesbloquear: () => void, _alPreguntar?: () => void, alPedirDesbloqueo?: () => void) => {
+      tocarSellar: (lista: unknown, _alDesbloquear: () => void, _alPreguntar?: () => void, alPedirDesbloqueo?: () => void) => {
+        h.lista = lista;
         const pedido = navigator.credentials.get({ publicKey: { challenge: new Uint8Array(32), allowCredentials: [], userVerification: "required" } }).catch(() => null);
         alPedirDesbloqueo?.();
         return pedido.then(() => ({ tipo: "enviado" }));
@@ -584,5 +587,93 @@ describe("con el ingreso propio y la sesión propia, como en producción", () =>
     expect(document.querySelector(".modal-back")).toBeNull();
     expect($("btn-freeze").textContent).toBe("Preparar esta compu");
     expect(document.getElementById("llave-espera")?.textContent).toBe("Esta compu ya no puede sellar. Podés prepararla otra vez.");
+  });
+});
+
+/**
+ * La lista de una empresa que organiza con su cuenta de Tinkazo (#557): la cierra con la misma llave, y entre el toque y el sello no aparece
+ * nada más que su desbloqueo. Si algo falta se dijo antes, en su panel, y acá tampoco se ofrece la cuenta del proveedor.
+ */
+describe("la lista de una campaña que se cierra con la cuenta de Tinkazo", () => {
+  const ANA = `tk:${"a".repeat(64)}`;
+
+  async function conLaCampana(premios: number): Promise<void> {
+    const { listHash } = await import("../protocol/canonical");
+    const { bytesToHex } = await import("../protocol/quicknet");
+    const huella = bytesToHex(listHash(h.nombres));
+    localStorage.setItem("tinkazo.campana.org", JSON.stringify({ mainnet: { sala: { id: "AbCd1234", evento: "cafe-nora-k3f9", vence: Date.now() + 3_600_000 }, fase: "cerrada", cuenta: ANA } }));
+    localStorage.setItem("tinkazo.campana.sorteos", JSON.stringify([{ evento: "cafe-nora-k3f9", red: "mainnet", contrato: "CREAL", huella, premios, organizadora: ANA, pasadaEn: Date.now() }]));
+  }
+
+  async function conLaPersona(aparato: "sirve" | "sin-bloqueo"): Promise<void> {
+    const tecla = await import("../ingreso/tecla");
+    // Sin ningún evento propio y con el tope del mes lleno: cerrar su campaña no sale de ahí.
+    tecla.anotarDelMomento({ aparato, tipo: "compu", quedan: 0, delMes: true, ahoraNo: true, redCaida: false, leida: true, de: ANA });
+    const anotar = (que: "preparar-aparato" | "proveedor", detalle: string) => () => h.guardia?.anotar({ que, detalle });
+    tecla.ponerAcciones({
+      "abrir-preparar": anotar("preparar-aparato", "abrir-preparar"),
+      "preparar-empresa": () => void h.pantallas.push("preparar-empresa"),
+      "abrir-proveedor": anotar("proveedor", "abrir-proveedor"),
+      "ofrecer-proveedor": anotar("proveedor", "ofrecer-proveedor"),
+      "ofrecer-campana": anotar("proveedor", "ofrecer-campana"),
+    });
+  }
+
+  /** La bandera se lee al cargar los módulos: con ella puesta se cargan de nuevo, también los que otra prueba dejó bajando. */
+  async function conLaBandera(valor: "1" | ""): Promise<void> {
+    vi.stubEnv("VITE_EMPRESA_PROPIA", valor);
+    vi.resetModules();
+    h.cargado = null;
+    h.modulo = await moduloDeLaLlave();
+  }
+
+  beforeEach(async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    vi.stubEnv("VITE_CAMPANAS", "1");
+    h.sesion = { address: ANA, label: "Tinkazo" };
+    h.lista = null;
+    await conLaBandera("1");
+  });
+
+  it("solo su desbloqueo: se sella con los premios de la campaña y dice de qué evento es", async () => {
+    await conLaCuentaDeEsteAparato();
+    await conLaCampana(2);
+    await conLaPersona("sirve");
+    h.desenlace = { tipo: "sellado", raffleId: 7n, hash: "ab".repeat(32), sello: { ronda: 123, cuenta: "CCUENTADEESTEAPARATO" } };
+    await paginaQuieta("llave");
+    expect($("btn-freeze").dataset.momento).toBeUndefined();
+    const r = await tocarSellar({ llavePreparada: true });
+    comprobarElMomento("cerrar la lista de una empresa con su cuenta", r.apariciones);
+    expect(r.sellada).toBe(true);
+    expect(h.pantallas).toEqual([]);
+    expect(h.lista).toMatchObject({ ganadores: 2, evento: "cafe-nora-k3f9" });
+    expect(h.sealOnChain).not.toHaveBeenCalled();
+  });
+
+  it("sin la bandera esa lista no va por la llave, como antes", async () => {
+    await conLaBandera("");
+    await conLaCuentaDeEsteAparato();
+    await conLaCampana(2);
+    await conLaPersona("sirve");
+    const f = await import("./freeze");
+    await vi.waitFor(() => {
+      f.refreshFreezeLabel();
+      expect($("btn-freeze").dataset.momento).toBe("campana");
+    }, { timeout: 20_000, interval: 20 });
+    expect(h.lista).toBeNull();
+  });
+
+  it("con el aparato sin preparar la tecla lleva a prepararlo, nunca a la cuenta del proveedor", async () => {
+    await conLaCampana(2);
+    await conLaPersona("sin-bloqueo");
+    const f = await import("./freeze");
+    await vi.waitFor(() => {
+      f.refreshFreezeLabel();
+      expect($("btn-freeze").dataset.momento).toBe("preparar");
+    }, { timeout: 20_000, interval: 20 });
+    const r = await tocarSellar({ llavePreparada: false });
+    expect(r.apariciones).toEqual([]);
+    expect(r.sellada).toBe(false);
+    expect(h.pantallas).toEqual(["preparar-empresa"]);
   });
 });

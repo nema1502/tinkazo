@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { caraDelCreador, ponerCaraDelCreador } from "../campana/crear/cara";
+import { HORAS_DEL_COMIENZO, crearArmadorDeEmpresa } from "../campana/crear/de-empresa";
 import { formularioInicial, type FormularioDeCampana } from "../campana/crear/estado";
 import { montarCreador, type Creador, type DepsDelCreador } from "../campana/crear/panel";
 import { TEXTOS_CAMPANA } from "../campana/textos";
@@ -222,6 +223,17 @@ describe("el premio en mano", () => {
     expect(JSON.parse(guardado.at(-1) ?? "{}").premioEnMano).toBe("Mochila");
     // Los dólares digitales no se entregan en mano.
     expect([...document.querySelectorAll(".cr-cosa")].map((b) => b.textContent)).not.toContain("USDC");
+  });
+
+  it("con los montos de un toque de una empresa, Otro premio abre derecho los dibujados", () => {
+    creador({}, true, { empresa: { crear: crearArmadorDeEmpresa, comienzo: HORAS_DEL_COMIENZO } });
+    expect(ventana().open).toBe(false);
+    $("#ccp-mano-otro").click();
+    expect(ventana().open).toBe(true);
+    [...document.querySelectorAll<HTMLButtonElement>(".cr-cosa")].find((b) => b.textContent === "Mochila")?.click();
+    expect(ventana().open).toBe(false);
+    expect($<HTMLInputElement>("#ccp-premio-mano").value).toBe("Mochila");
+    expect($("#ccp-premio-mano").closest("[hidden]")).toBeNull();
   });
 });
 

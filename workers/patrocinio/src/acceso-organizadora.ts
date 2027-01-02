@@ -20,10 +20,13 @@
  * Nunca anota la cuenta ni el evento en el registro.
  */
 import { StrKey } from "@stellar/stellar-sdk/base";
-import { type Config, SALA_SECRETO_MINIMO } from "./config";
+import type { Config } from "./config";
 import { largoDeclarado, leerCuerpoConTope } from "./cuerpo";
 import { json } from "./http";
+import { SALA_SECRETO_MINIMO, esLaSala } from "./secreto-de-la-sala";
 import type { Respuesta } from "./servicio";
+
+export { esLaSala };
 
 /** El cuerpo ya leído: la cuenta G de quien organiza y el id del evento de la campaña. */
 export interface PedidoDeOrganizadora {
@@ -60,22 +63,6 @@ function leerPremios(cuerpo: unknown): number | undefined {
 }
 
 /**
- * Si `dado` es el secreto de la sala, en tiempo constante: se comparan las huellas SHA-256 de los dos (siempre de 32 bytes, así no
- * importa cuánto del texto coincide) juntando todas las diferencias en lugar de cortar en la primera. No usa `timingSafeEqual` de
- * Cloudflare para que se pueda probar en Node. Sin secreto cargado (o corto) o sin dato, siempre false.
- */
-export async function esLaSala(dado: string | null, secreto: string | undefined): Promise<boolean> {
-  if (!dado || !secreto || secreto.length < SALA_SECRETO_MINIMO) return false;
-  const huella = (s: string) => crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
-  const [a, b] = await Promise.all([huella(dado), huella(secreto)]);
-  const x = new Uint8Array(a);
-  const y = new Uint8Array(b);
-  let diferencia = x.length ^ y.length;
-  for (let i = 0; i < x.length; i++) diferencia |= (x[i] ?? 0) ^ (y[i] ?? 0);
-  return diferencia === 0;
-}
-
-/**
  * Lo que las rutas de la sala piden antes de mirar el cuerpo: que estén prendidas (apagada, con el mismo orden de siempre), el
  * método, el secreto y un cuerpo JSON de poco peso. Devuelve la respuesta que corta, o el cuerpo ya leído.
  */
@@ -83,8 +70,10 @@ export async function leerPedidoDeLaSala(
   request: Request,
   cfg: Config,
   secreto: string | undefined,
+  /** Si las rutas que preguntan están prendidas: por defecto, las del acceso de quien organiza. */
+  prendida: boolean = cfg.altas && cfg.organizadoras !== null,
 ): Promise<{ respuesta: Response } | { cuerpo: unknown }> {
-  if (!cfg.altas || !cfg.organizadoras || !secreto || secreto.length < SALA_SECRETO_MINIMO) return { respuesta: json({ motivo: "apagada" }, 503) };
+  if (!prendida || !secreto || secreto.length < SALA_SECRETO_MINIMO) return { respuesta: json({ motivo: "apagada" }, 503) };
   if (request.method !== "POST") return { respuesta: json({ motivo: "metodo" }, 405) };
   if (!(await esLaSala(request.headers.get("x-sala-secreto"), secreto))) return { respuesta: json({ motivo: "secreto" }, 401) };
   if ((largoDeclarado(request) ?? 0) > MAX_CUERPO) return { respuesta: json({ motivo: "forma" }, 400) };

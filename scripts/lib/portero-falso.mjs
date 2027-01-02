@@ -32,6 +32,7 @@ import {
   LARGO_LLAVE,
   MAX_CREDENCIAL_BYTES,
   PREFIJO_RUTAS,
+  RAZONES_EVENTO,
   RAZONES_FIRMA,
   RAZONES_NO_PERMITIDA,
   RAZONES_POLLAR,
@@ -131,6 +132,8 @@ function variantesDe(ruta, motivo) {
       return RAZONES_POLLAR;
     case "firma":
       return RAZONES_FIRMA;
+    case "evento":
+      return RAZONES_EVENTO;
     case "no-permitida":
       return RAZONES_NO_PERMITIDA[ruta] ?? null;
     case "freno":
@@ -238,6 +241,7 @@ function camposDeError(ruta, motivo, variante, ahora, pedido) {
     case "token":
     case "sesion":
     case "firma":
+    case "evento":
     case "pollar":
     case "no-permitida":
       return { razon: variante };

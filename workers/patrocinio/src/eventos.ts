@@ -110,6 +110,11 @@ export interface EventoParaElSitio {
 
 /** Los estados de una fila de `uso` que cuentan. */
 const CUENTAN = "('reservado','enviado','ok','fallo')";
+/**
+ * Lo que va en `uso.mes` en lugar del mes cuando lo paga el permiso de un evento de empresa (`empresa/permisos.ts`): no cuenta en los
+ * topes de la persona, ni del mes ni del día, y devolverlo no le suma nada.
+ */
+export const MES_DE_EMPRESA = "empresa";
 
 /** Cuántos premios sortea un sello. Los que no se pueden leer cuentan como lo más caro, igual que `sorteosDeUnSello`. */
 const premiosDe = (ganadores: number | null | undefined): number =>
@@ -424,7 +429,7 @@ export class Eventos {
     const donde = [...(d.persona !== null ? ["titular = ?", `cuenta IN (${CUENTAS_UNIDAS})`] : []), ...(d.cuenta !== null ? ["cuenta = ?"] : [])];
     const enlaces = [...(d.persona !== null ? [d.persona, d.persona, d.persona, d.persona] : []), ...(d.cuenta !== null ? [d.cuenta] : [])];
     const leer = (cual: string, valores: unknown[]) =>
-      this.filas(`SELECT creado FROM uso WHERE metodo = 'seal' AND ${filtro} AND estado IN ${CUENTAN} AND hash NOT IN (SELECT hash FROM devoluciones WHERE sorteos > 0) AND (${cual}) ORDER BY creado`, desde, ...valores);
+      this.filas(`SELECT creado FROM uso WHERE metodo = 'seal' AND ${filtro} AND mes <> '${MES_DE_EMPRESA}' AND estado IN ${CUENTAN} AND hash NOT IN (SELECT hash FROM devoluciones WHERE sorteos > 0) AND (${cual}) ORDER BY creado`, desde, ...valores);
     try {
       return leer(donde.join(" OR "), enlaces);
     } catch {

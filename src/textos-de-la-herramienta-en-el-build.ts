@@ -47,7 +47,7 @@ export const ES_EL_DICCIONARIO = /[\\/]src[\\/]i18n\.ts$/;
 export const SE_RECORTA = /[\\/]src[\\/](?:i18n|i18n-modo-oficial|marca-creadores-textos|campana[\\/]textos|campana[\\/]textos-crear|equipos[\\/]textos)\.ts$/;
 
 /** Dónde pide un texto el HTML: los atributos que pintan `idioma.ts` y el armado. */
-const PEDIDAS = /\bdata-(?:i|i-html|i-ph|i-title|i-aria|i-alt|i-con-comision|i-con-evento|i-con-retiro|label-i|titulo-clave|desc-clave)="([^"]+)"/g;
+const PEDIDAS = /\bdata-(?:i|i-html|i-ph|i-title|i-aria|i-alt|i-con-comision|i-con-retiro|label-i|titulo-clave|desc-clave)="([^"]+)"/g;
 
 /** Los archivos que definen textos: ahí `clave:` es la definición y no un uso. */
 const ES_DE_TEXTOS = /(?:textos|i18n)[^/\\]*\.ts$/;

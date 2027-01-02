@@ -80,7 +80,7 @@ async function montar(variables: Record<string, string> = PRENDIDA, cambios: Rec
   const cuenta = (cuerpo: Record<string, unknown>, deAntes = false) => pedir(`/v1/sala/${m.sala.id}/campana/cuenta${deAntes ? "" : "?con=sesion"}`, cuerpo);
   const misPremios = (cuerpo: Record<string, unknown>) => pedir("/v1/mis-premios", cuerpo);
   const entrar = (usuario: string, llave: string) => pedir(`/v1/sala/${m.sala.id}/campana/alta`, { google: sesionDePrueba(usuario), d: "A".repeat(60), llave });
-  const yo = async (llave: string) => (await pedir(`/v1/sala/${m.sala.id}/campana/yo`, { llave })).cuerpo;
+  const yo = async (llave: string) => (await pedir(`/v1/sala/${m.sala.id}/campana/yo?con=mira`, { llave })).cuerpo;
   const panel = async () => {
     const r = await m.pedir("/campana/premios");
     return { estado: r.status, cuerpo: (await r.json()) as { premios: Record<string, unknown>[]; desde: number; hasta?: number } };
@@ -360,7 +360,7 @@ describe("la cuenta donde se recibe", () => {
 describe("en otro celular, con el mismo Google", () => {
   const NUEVO = "celular-nuevo".padEnd(22, "n");
 
-  it("con la lista cerrada muestra el mismo resultado y el mismo código, y el primero sigue andando", async () => {
+  it("con la lista cerrada muestra el mismo resultado y el mismo código, y el primero sigue diciendo que ganó, sin el código", async () => {
     const m = await montar();
     const [primera] = (await m.sortear()) as [string];
     const deAntes = await m.yo(m.llaveDeLinea(primera));
@@ -368,7 +368,8 @@ describe("en otro celular, con el mismo Google", () => {
     expect(await m.entrar(m.usuarioDe(primera), NUEVO)).toEqual({ estado: 200, cuerpo: { anotada: true, ya: true } });
     expect(await m.yo(NUEVO)).toEqual(deAntes);
     expect(deAntes).toMatchObject({ anotada: true, gano: true, puesto: 0, codigo: expect.stringMatching(/^\d{4}$/) });
-    expect(await m.yo(m.llaveDeLinea(primera))).toEqual(deAntes);
+    const { puesto: _p, codigo: _c, visto: _v, ...sinElCodigo } = deAntes;
+    expect(await m.yo(m.llaveDeLinea(primera))).toEqual({ ...sinElCodigo, mira: true });
   });
 
   it("entre el cierre y el sorteo también vuelve a su lugar, sin pedir el pase del evento", async () => {
@@ -449,7 +450,8 @@ describe("a las 24 horas, y a los 7 días", () => {
     expect(cuerpo).toMatchObject({ desde: AHORA, hasta: AHORA + 7 * VIDA });
     expect(cuerpo.premios[1]).toMatchObject({ estado: "mandado", tx: TX });
     expect(await m.paso({ paso: "apartar", puesto: 1, tx: "b2".repeat(32), destino: cuenta, quien: "11".repeat(16), cuenta: null })).toBe(409);
-    await m.mandar(0, m.llaveDeLinea(primera), "c3".repeat(32), true);
+    // El código está en el celular donde entró último.
+    await m.mandar(0, nuevo, "c3".repeat(32), true);
     // Con el último mandado y visto en la red no queda nada, sin esperar los 7 días.
     expect(await m.mundo.sala(m.sala.id).viva()).toBe(false);
     expect(m.mundo.alarmaDe(m.sala.id)).toBeNull();
@@ -495,6 +497,28 @@ describe("a las 24 horas, y a los 7 días", () => {
       expect((await m.entrar(m.usuarioDe(primera), suyo)).estado).toBe(200);
       expect(await m.yo(suyo)).toMatchObject({ gano: true, puesto: 0, codigo: expect.stringMatching(/^\d{4}$/) });
     }
+  });
+
+  it("el celular que quien ganó dejó por otro sigue diciendo que ganó, sin su código ni su premio, hasta que entre ahí con su Google", async () => {
+    const m = await montar();
+    const suyo = (linea: string): string => m.usuarioDe(linea).padEnd(22, "m");
+    for (const linea of m.lineas) expect((await m.entrar(m.usuarioDe(linea), suyo(linea))).cuerpo).toEqual({ anotada: true, ya: true });
+    const [primera] = (await m.sortear()) as [string];
+    const dejado = m.llaveDeLinea(primera);
+    const nada = async (): Promise<void> => {
+      const dice = await m.yo(dejado);
+      expect(dice).toMatchObject({ anotada: true, gano: true });
+      for (const c of ["puesto", "codigo", "visto"]) expect(dice).not.toHaveProperty(c);
+      expect((await m.cuenta({ llave: dejado, cuenta: cuentaNueva() })).cuerpo).toEqual({ error: "no-gano" });
+      // Tampoco le dice con qué correo entrar.
+      expect((await m.cuenta({ sesion: m.sesion("otra-persona"), celular: dejado })).cuerpo).toEqual({ error: "otro-correo" });
+      expect(await m.yo(suyo(primera))).toMatchObject({ gano: true, puesto: 0, codigo: expect.stringMatching(/^\d{4}$/) });
+    };
+    await nada();
+    await m.alarma();
+    await nada();
+    expect((await m.entrar(m.usuarioDe(primera), dejado)).estado).toBe(200);
+    expect(await m.yo(dejado)).toMatchObject({ gano: true, puesto: 0, codigo: expect.stringMatching(/^\d{4}$/) });
   });
 
   it("quien ya había entrado con su Google en ese celular compartido lo conserva, y si el último en entrar fue otra persona no", async () => {

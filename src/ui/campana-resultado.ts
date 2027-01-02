@@ -14,6 +14,7 @@
  * un error, ni al detalle de un evento, ni al paso que dibuja el panel.
  */
 import { CAMINO_DEL_COMPROBANTE } from "../campana/camino-comprobante";
+import { esDePersona, finDeLaCuenta } from "../campana/de-quien";
 import { type SorteoDeCampana, conSorteoSinResolver } from "../campana/en-curso";
 import { formaDeLista } from "../campana/forma-de-lista";
 import {
@@ -132,6 +133,8 @@ const VIDA_DEL_PEDIDO_MS = 25_000;
 const DECISION_TRAS_LA_RONDA_MS = VIDA_DEL_PEDIDO_MS - 3_000;
 const ESPERA_DE_ESTADO_MS = 5_000;
 const PREGUNTAS_DE_ESTADO = 12;
+/** Seis minutos: el portero insiste cada pocos segundos y después cada cinco minutos. */
+const PREGUNTAS_SI_LO_TRAE_EL_PORTERO = 72;
 /** Lo máximo que se espera a que se retome la sesión antes de decir que es otra billetera: lo mismo que la cabecera. */
 const ESPERA_DE_LA_SESION_MS = 12_000;
 /** Cuántas veces seguidas la sala puede decir que el pedido está mal formado antes de dejar de insistir: no mejora solo. */
@@ -219,6 +222,19 @@ function cambiarLaEntrada(d: DepsDelResultado, cambio: (e: SorteoDeCampana) => S
 /* ------------------------------------------------------------ el sello */
 
 /**
+ * La sala de una empresa con su cuenta de Tinkazo ya quedó sellada y esta página no anotó con qué sorteo: el portero le lleva el sello él
+ * mismo, y pudo llegar antes que la respuesta a esta página. Se avisa igual: la sala contesta que ya está, y acá queda el número, que es
+ * lo que después manda el resultado.
+ */
+const loTrajoElPortero = (d: DepsDelResultado, e: SorteoDeCampana): boolean => d.faseDeLaSala() === "sellada" && esDePersona(e.organizadora) && e.sorteo === undefined;
+
+/**
+ * La de una empresa con su cuenta de Tinkazo: aunque la ronda ya haya salido, el portero le trae ese mismo sello a la sala, y por ahí vale
+ * (`workers/sala/src/como-quedo.ts`). Llegar tarde desde acá no lo rechaza: se espera a que la sala lo diga.
+ */
+const loTraeElPortero = (d: DepsDelResultado): boolean => esDePersona(d.entrada()?.organizadora);
+
+/**
  * Le avisa a la sala que el sorteo quedó sellado, apenas la red lo confirma. Todas las comprobaciones son síncronas y el
  * primer pedido sale dentro de este mismo turno: entre la confirmación y el `fetch` no hay ningún `await` ni `import()`.
  */
@@ -238,7 +254,7 @@ export function publicarSellada(d: DepsDelResultado): void {
     return;
   }
   if (!s || !e || !f || f.raffleId === undefined || f.sinSello) return;
-  if (d.faseDeLaSala() !== "cerrada" || e.evento !== s.evento || e.red !== s.red || e.contrato !== (d.contrato() ?? "")) return;
+  if ((d.faseDeLaSala() !== "cerrada" && !loTrajoElPortero(d, e)) || e.evento !== s.evento || e.red !== s.red || e.contrato !== (d.contrato() ?? "")) return;
   const sorteo = String(f.raffleId);
   // Una lista ya avisada o con un sorteo sin resolver no vuelve a publicarse: la sala queda atada a un solo sorteo.
   if (e.aviso === "hecho") return;
@@ -398,6 +414,7 @@ async function resolver(d: DepsDelResultado, s: SalaDeCampana, sorteo: string, r
     return est.fase === "abierta" || est.fase === "lista" ? rechazar(d, sorteo, "lista-distinta") : "seguir";
   }
   if (r === "red" || r === "sin-sorteo" || r === "forma") return "seguir";
+  if (r === "ronda-pasada" && loTraeElPortero(d)) return "seguir";
   return rechazar(d, sorteo, r);
 }
 
@@ -431,7 +448,7 @@ async function rechazar(d: DepsDelResultado, sorteo: string, motivo: MotivoDeRec
         : motivo === "ganadores-distintos"
           ? { paso: "ganadoras", n: e?.premios ?? 1 }
           : motivo === "organizador-distinto"
-            ? { paso: "otra-cuenta", fin: e?.organizadora?.slice(-4) ?? "" }
+            ? { paso: "otra-cuenta", fin: finDeLaCuenta(e?.organizadora) }
             : motivo === "token"
               ? { paso: "tomada" }
               : { paso: "sala-borrada" };
@@ -461,10 +478,16 @@ async function rechazar(d: DepsDelResultado, sorteo: string, motivo: MotivoDeRec
 
 /** Pasado el plazo de los pedidos: ahora sí se pregunta en qué quedó la sala, y se sigue preguntando si no contesta. */
 async function alVencerElPlazo(d: DepsDelResultado, s: SalaDeCampana, sorteo: string): Promise<void> {
-  for (let i = 0; i < PREGUNTAS_DE_ESTADO; i++) {
+  const veces = loTraeElPortero(d) ? PREGUNTAS_SI_LO_TRAE_EL_PORTERO : PREGUNTAS_DE_ESTADO;
+  for (let i = 0; i < veces; i++) {
     const est = await d.estado(s);
     if (typeof est === "object") {
       if (est.fase === "sellada" || est.fase === "sorteada") return quedoSellada(d, s, sorteo);
+      if (est.fase === "cerrada" && loTraeElPortero(d)) {
+        ponerPaso({ paso: "comprobando" });
+        await d.esperar(ESPERA_DE_ESTADO_MS);
+        continue;
+      }
       await rechazar(d, sorteo, est.fase === "cerrada" ? "ronda-pasada" : "lista-distinta");
       return;
     }
@@ -476,7 +499,7 @@ async function alVencerElPlazo(d: DepsDelResultado, s: SalaDeCampana, sorteo: st
     ponerPaso({ paso: "comprobando" });
     await d.esperar(ESPERA_DE_ESTADO_MS);
   }
-  // La sala no contestó en todo el minuto: la entrada sigue pendiente y quien organiza tiene una acción, no un cartel sin salida.
+  // La sala no contestó en todo ese rato: la entrada sigue pendiente y quien organiza tiene una acción, no un cartel sin salida.
   ponerPaso({ paso: "no-comprobo" });
 }
 
@@ -519,6 +542,9 @@ export async function alRevelar(enlace: Promise<string>, d: DepsDelResultado): P
   const f = d.sellado();
   if (!f || f.raffleId === undefined) return;
   const sorteo = String(f.raffleId);
+  const sinAnotar = d.entrada();
+  // Si la página se recargó en el medio y nadie anotó el sello, se anota ahora: sin eso el resultado no saldría nunca.
+  if (sinAnotar && loTrajoElPortero(d, sinAnotar)) publicarSellada(d);
   const antes = d.entrada();
   if (!antes || (antes.sorteo !== sorteo && !(antes.mandados ?? []).includes(sorteo))) return;
   const url = await enlace.catch(() => "");
@@ -821,7 +847,9 @@ export function retomarAlArrancar(d: DepsDelResultado): void {
       return;
     }
     // La sala está sellada y el sorteo todavía no se hizo en esta pestaña: se retoma desde Mis sorteos.
-    if (e.ronda !== undefined && d.ahora() >= roundTime(e.ronda) * 1000 && e.comprobante === undefined) ponerPaso({ paso: "sorteo-pendiente" });
+    // Con ese mismo sello en la mesa no hay nada que buscar en Mis sorteos.
+    const enLaMesa = d.sellado()?.raffleId;
+    if (e.ronda !== undefined && d.ahora() >= roundTime(e.ronda) * 1000 && e.comprobante === undefined && !(enLaMesa !== undefined && String(enLaMesa) === e.sorteo)) ponerPaso({ paso: "sorteo-pendiente" });
     else ponerPaso({ paso: "avisada" });
   }
 }

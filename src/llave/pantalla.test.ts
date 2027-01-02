@@ -40,7 +40,7 @@ describe("el código de lo que falló", () => {
     const { codigoDeLaClave } = await import("../../workers/enlaces/src/errores");
     for (const c of Object.values(CODIGO_DEL_FALLO)) expect(codigoDeLaClave(c ?? "")).toBe(c);
     const sinCodigo = Object.keys(FALLOS).filter((f) => !(f in CODIGO_DEL_FALLO));
-    expect(sinCodigo.sort()).toEqual(["F1", "F2a", "F2b", "F4a", "F4b-mes", "F4c", "F5b-perdida", "F6", "F7", "F8", "otra-cuenta", "sin-almacen"]);
+    expect(sinCodigo.sort()).toEqual(["F1", "F2a", "F2b", "F4a", "F4b-mes", "F4c", "F5b-perdida", "F6", "F7", "F8", "otra-cuenta", "sin-almacen", "ya-sellada"]);
   });
 
   it("va junto a la línea del fallo, se queda al cambiar el idioma y se va con la pantalla siguiente", async () => {

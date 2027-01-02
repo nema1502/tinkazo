@@ -68,10 +68,12 @@ export type Fallo =
   /** El navegador no deja guardar nada. */
   | "sin-almacen"
   /** Este aparato tiene a medias la preparación de otra cuenta de Google. */
-  | "otra-cuenta";
+  | "otra-cuenta"
+  /** La lista de una empresa que ya tiene su sello, de otro aparato suyo: no se paga otro, y el panel sigue con ese. */
+  | "ya-sellada";
 
-/** Lo que se dice de la lista: no se selló, no se sabe todavía, o pudo quedar sellada por otro envío. */
-export type LaLista = "no-sellada" | "no-se-sabe" | "pudo-quedar";
+/** Lo que se dice de la lista: no se selló, no se sabe todavía, pudo quedar sellada por otro envío, o ya está sellada desde otro aparato. */
+export type LaLista = "no-sellada" | "no-se-sabe" | "pudo-quedar" | "sellada";
 
 /**
  * La acción principal de un fallo. `probar-de-nuevo` repite lo último que hizo la persona (otro toque de sellar, o preparar
@@ -116,6 +118,7 @@ export const FALLOS: Readonly<Record<Fallo, DefinicionDeFallo>> = {
   ayuda: { lista: "no-sellada", principal: "otra-forma", otraForma: "no" },
   "sin-almacen": { lista: "no-sellada", principal: "otra-forma", otraForma: "no" },
   "otra-cuenta": { lista: "no-sellada", principal: "otra-forma", otraForma: "no" },
+  "ya-sellada": { lista: "sellada", principal: "volver-a-la-lista", otraForma: "no" },
 };
 
 /**
@@ -137,7 +140,7 @@ export const CODIGO_DEL_FALLO: Readonly<Partial<Record<Fallo, string>>> = {
 };
 
 /** Un motivo del portero, en las rutas que mandan algo a la red, como fallo. */
-export function falloDelMotivo(motivo: Motivo | "perdida" | "alterada" | "rechazada" | "fallo" | "devuelto", detalle: { que?: unknown } = {}): Fallo {
+export function falloDelMotivo(motivo: Motivo | "perdida" | "alterada" | "rechazada" | "fallo" | "devuelto", detalle: { que?: unknown; razon?: unknown } = {}): Fallo {
   switch (motivo) {
     case "sin-sorteos":
       return "F8";
@@ -183,6 +186,10 @@ export function falloDelMotivo(motivo: Motivo | "perdida" | "alterada" | "rechaz
       return "F3";
     case "bolsa":
       return "F4b";
+    case "evento":
+      // La lista de una empresa (`RAZONES_EVENTO`). Sin su permiso, sin intentos o con otros premios, probar de nuevo no la cierra nunca.
+      if (detalle.razon === "usado") return "ya-sellada";
+      return detalle.razon === "sin-permiso" || detalle.razon === "intentos" || detalle.razon === "premios" ? "ayuda" : "no-se-pudo";
     default:
       // bloqueada, de-otra-persona, ajena, sin-llave, fallaria, no-permitida, origen, metodo, cuerpo, forma: no lo arregla
       // la persona.
@@ -262,7 +269,7 @@ export function falloDelToque(r: ResultadoDelToque): Fallo | null {
     case "ajeno":
       return "ajeno";
     case "rechazado":
-      return falloDelMotivo(r.motivo);
+      return falloDelMotivo(r.motivo, { razon: r.razon });
     case "no-entro":
       return "no-se-pudo";
     case "tiempo":

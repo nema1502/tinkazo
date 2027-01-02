@@ -12,7 +12,7 @@ import { avanceDe, esAparte, type Estacion } from "./camino";
 import { DIRECCION_DE_SORTEAR, conIdiomaYTema } from "./direcciones";
 import { crearMapa, tiraDelCamino } from "./mapa";
 import { MAXIMO_DEL_NOMBRE } from "./marca";
-import { tc } from "./textos-camino";
+import { loQueCuestaSinPremio, tc } from "./textos-camino";
 import { irAPagina } from "../se-va";
 
 /**
@@ -152,11 +152,16 @@ export const recorrido: Recorrido = ({ raiz, deps, montar }) => {
     camino: {
       tira: (estado, ahora, ir) => tiraDelCamino(estado, ahora, ir, volver),
       dice: (que) => tc(({ "titulo-codigo": "tituloCodigo", "titulo-cuando": "cuando", "sacar-codigo": "abrirla", listo: "listo", pedir: "pedirSigan", bases: "leerBases" } as const)[que]),
-      despues: (e, { cuesta, enMano, abre, dia }) => {
+      despues: (e, { cuesta, enMano, abre, dia, gratis }) => {
+        if (gratis) return tc(({ marca: "despuesMarcaGratis", premio: "despuesPremioMano", cuando: "despuesCuandoGratis", codigo: "saleCodigo" } as const)[e]);
         if (e === "marca") return tc("despuesMarca");
-        if (e === "premio") return tc(enMano ? "despuesPremioMano" : "despuesPremio");
+        // Desde que elige el premio ve cuánto pone en total. De qué se compone lo dice la última parada: el pie no pasa de dos renglones.
+        if (e === "premio") {
+          if (!cuesta) return tc(enMano ? "despuesPremioMano" : "despuesPremio");
+          return cuesta.total === undefined ? loQueCuestaSinPremio(cuesta) : tc(enMano ? "ponesPremioMano" : "ponesPremio", { total: cuesta.total });
+        }
         if (e === "cuando") return tc("despuesCuando");
-        return tc(dia ? "pagasElDia" : "pagas", { servicio: cuesta?.servicio ?? "", abre, dia });
+        return tc(dia ? "pagasElDia" : "pagas", { total: cuesta?.total ?? cuesta?.servicio ?? "", abre, dia });
       },
       aparte: (abierto) => {
         const x: unknown = history.state;

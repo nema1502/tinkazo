@@ -8,7 +8,7 @@ import { type ActivoDePago, type LecturaDePago, esDireccionG, montoDePago, notaD
 import { type DatosDelPago, type Envio, type MotivoDeRechazo, type MotivoSinPago, mandarPago, prepararPago } from "../stellar/pagos-envio";
 import { type BusquedaDePago, buscarPago } from "../stellar/pagos-red";
 import type { CostoDelRetiro } from "../stellar/pagos-regla";
-import { costoConRespuesta } from "../stellar/costo-vigente";
+import { type PremiosQueQuedan, costoConRespuesta, costoParaElEnvio } from "../stellar/costo-vigente";
 import { costoDelPremio, costosDelBuild } from "../stellar/costos-config";
 import { LLEGA_MINIMO_DEL_RETIRO, cuentaDelRetiro } from "../stellar/retiro-config";
 import { mirarCuenta, usdcDeLaRed } from "../stellar/usdc-cuenta";
@@ -89,9 +89,9 @@ export interface PagoSolo {
   costo: CostoDelRetiro;
   /**
    * Solo mientras cambian los costos: pregunta cuál vale, y es `null` si no se pudo saber. Hasta que conteste no se dice ninguno ni se
-   * paga.
+   * paga. `quedan` son los premios de ese sorteo que faltan pagar: con lo que hay en la cuenta se elige cuál de los dos va.
    */
-  confirmarCosto?(): Promise<CostoDelRetiro | null>;
+  confirmarCosto?(quedan?: PremiosQueQuedan): Promise<CostoDelRetiro | null>;
   /** Lo que tiene la cuenta en dólares digitales, en stroops, o `null` si no se pudo leer. */
   saldo(): Promise<bigint | null>;
   /** Paga el pago armado. Nunca lanza: lo que sale mal es un resultado. */
@@ -492,13 +492,17 @@ export interface EntornoDeLaBilletera {
 /**
  * El costo con que arranca el pago de un premio, sin esperar a la red. Mientras cambian los costos el build trae dos y cuál vale lo dice
  * el servicio de comisiones: se empieza con el de ahora y `confirmarCosto` lo pregunta. Con uno solo no hay nada que preguntar.
+ *
+ * Quien cargó sus premios con el costo de antes los manda con ese: es la misma regla que en una campaña (`costoParaElEnvio`). Sin poder leer
+ * el saldo, o sin saber cuánto suman los premios, va el menor.
  */
-function costoSinEsperar(direccion: string): Pick<PagoSolo, "confirmarCosto"> & { costo: CostoDelRetiro | null } {
+function costoSinEsperar(direccion: string, saldo: () => Promise<bigint | null>): Pick<PagoSolo, "confirmarCosto"> & { costo: CostoDelRetiro | null } {
   const env = entornoDelBuild();
   const costo = costoDelEnvioDelBuild(env);
   if (costo === null || costosDelBuild(env, "premio").length < 2) return { costo };
-  const confirmarCosto = async (): Promise<CostoDelRetiro | null> => {
-    const vale = await costoConRespuesta(env, "premio", direccion);
+  const confirmarCosto = async (quedan?: PremiosQueQuedan): Promise<CostoDelRetiro | null> => {
+    const tiene = quedan === undefined ? null : await saldo().catch(() => null);
+    const vale = await costoConRespuesta(env, "premio", direccion, (costos) => costoParaElEnvio(costos, { saldo: tiene ?? 0n, llega: 0n, quedan }));
     return vale.dicho && vale.costo !== null ? { ...costo, stroops: vale.costo } : null;
   };
   return { costo, confirmarCosto };
@@ -538,9 +542,9 @@ export async function billeteraActiva(entorno: Partial<EntornoDeLaBilletera> = {
   };
   if (paga === undefined || red !== "mainnet" || !hayBandera()) return base;
   // Acá no se le pregunta nada al servicio: mirar si hay un pago en camino, o abrir el formulario, no espera a la red.
-  const { costo, confirmarCosto } = entorno.costo ? { costo: await entorno.costo(), confirmarCosto: undefined } : costoSinEsperar(direccion);
-  if (costo === null) return base;
   const saldo = (): Promise<bigint | null> => leerSaldo(red, direccion);
+  const { costo, confirmarCosto } = entorno.costo ? { costo: await entorno.costo(), confirmarCosto: undefined } : costoSinEsperar(direccion, saldo);
+  if (costo === null) return base;
   // La marca del premio que pone la billetera al pedir la firma, y que vive mientras ese pago pueda entrar.
   const enCamino = (nota: string): boolean => {
     const hasta = pollar.leerMarcaDeLaCuenta(pollar.MARCA_DEL_PREMIO + nota);
@@ -726,6 +730,8 @@ export interface ContextoDePago {
    * sorteo, otra lista, un puesto que no es una cuenta). Es lo que paga la cuenta que paga sola: sin esto, esa cuenta no paga.
    */
   destinoDe?: (puesto: number) => string | null;
+  /** Los otros puestos de este sorteo que todavía no tienen su pago. Solo cuenta mientras cambia lo que cuesta mandar un premio. */
+  faltan?: () => readonly number[];
 }
 
 /** Lo que queda de un formulario cerrado, para reabrirlo tal cual si un pago está en camino, en duda o ya hecho. */
@@ -774,7 +780,8 @@ export function pagarPremioEn(ctx: ContextoDePago): ManejadorDePagar {
     form.noValidate = true;
     // El monto sale del premio del lugar de esta fila (`puesto` cuenta desde 0, el lugar desde 1): con un premio por
     // lugar, nunca del de otro lugar, y si el suyo quedó sin premio no hay monto que ofrecer. Sin lugares, el de todos.
-    const premioDeLaFila = puedeEstarCortado(ctx.premio) ? "" : premioDeLugarEn(ctx.premio, fila.puesto + 1) ?? ctx.premio;
+    const premioDe = (puesto: number): string => (puedeEstarCortado(ctx.premio) ? "" : premioDeLugarEn(ctx.premio, puesto + 1) ?? ctx.premio);
+    const premioDeLaFila = premioDe(fila.puesto);
 
     const montoL = el("label", "gan-campo");
     const montoT = el("span", "kicker");
@@ -1074,11 +1081,23 @@ export function pagarPremioEn(ctx: ContextoDePago): ManejadorDePagar {
       void leerSaldo();
     };
 
+    /** Cuánto suman los premios que faltan pagar, con el de esta fila, o `undefined` si alguno no dice su monto. */
+    const losQueQuedan = (): PremiosQueQuedan | undefined => {
+      if (sinElegir) return undefined;
+      const montos = (ctx.faltan?.() ?? []).filter((p) => p !== fila.puesto).map((p) => montoFijoDelPremio(premioDe(p)));
+      let total = cuanto;
+      for (const m of montos) {
+        if (m === null) return undefined;
+        total += m;
+      }
+      return { total, cuantos: montos.length + 1 };
+    };
+
     /** Pregunta qué costo vale, con el formulario de la cuenta ya puesto. Si no se puede saber, el de ahora: la billetera lo mira de nuevo. */
-    const confirmarElCosto = async (preguntar: () => Promise<CostoDelRetiro | null>): Promise<void> => {
+    const confirmarElCosto = async (preguntar: NonNullable<PagoSolo["confirmarCosto"]>): Promise<void> => {
       mirandoCosto = true;
       progreso = "pgGoogleUnMomento";
-      const vale = await preguntar().catch(() => null);
+      const vale = await preguntar(losQueQuedan()).catch(() => null);
       mirandoCosto = false;
       if (progreso === "pgGoogleUnMomento") progreso = null;
       faltaConfirmar = vale === null;

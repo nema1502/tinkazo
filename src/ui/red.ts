@@ -432,6 +432,8 @@ async function medirDeVerdad(): Promise<Diagnostico> {
 }
 
 const chequeo = crearChequeo(medirDeVerdad);
+/** Lo que cuesta sellar ahora, en XLM, o null si no se pudo medir. No mira la lista ni muestra nada: una medida reciente alcanza. */
+export const costoDeSellarAhora = async (): Promise<number | null> => (await chequeo.verificar()).costoXlm;
 
 /**
  * Hasta cuándo vale para el toque de Sellar lo que se midió con la página quieta (#576). La red se vuelve a medir sola cada

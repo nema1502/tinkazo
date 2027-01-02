@@ -8,6 +8,10 @@ import { CENTAVO, DOLAR } from "./comision-cuenta";
 
 /** Lo más lejos que puede cerrar la inscripción de una campaña que se activa sola. */
 export const DIAS_PARA_CERRAR = 7;
+/** Los días que tiene una empresa para pedir que se le devuelva, si no cerró su lista. Lo cumple a mano quien opera (docs/operacion.md). */
+export const DIAS_PARA_DEVOLVER = 7;
+/** En cuántas horas antes del sorteo se anota la gente, como mucho: la sala vive 24 y el evento es de un solo rato. */
+export const HORAS_HASTA_EL_SORTEO = 12;
 /**
  * Hasta cuántos días después de su cierre se puede seguir, con otro día, un evento que no llegó a abrir. El pago se busca en la red en
  * los últimos 30 días y se paga hasta 7 antes de cerrar: con más que esto, lo que ya se pagó podría no verse.

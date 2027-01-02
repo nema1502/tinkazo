@@ -315,6 +315,7 @@ function mundo(o: OpcionesDelMundo = {}) {
         if (caso === "tope-dia") return json({ motivo: "tope-persona", que: "dia", liberaEn: T0 + 20 * 3600_000 }, 429);
         if (caso === "token-viejo") return json({ motivo: "token", razon: "viejo" }, 401);
         if (caso === "token-firma") return json({ motivo: "token", razon: "firma" }, 401);
+        if (caso === "apagado") return json({ motivo: "apagado", detalle: "config" }, 503);
         if (caso === "nacimiento-falso") {
           const p = JSON.parse(cuerpo) as { credentialId: string; publicKey: string };
           // Una creación con el sobre de otra cosa: no se comprueba (F5).
@@ -342,6 +343,7 @@ function mundo(o: OpcionesDelMundo = {}) {
         if (caso === "sin-saber") return json({ motivo: "red", detalle: "sin-saber", nonce }, 502);
         if (caso === "ajeno") return json({ estado: "ajeno", hash: HASH, nonce });
         if (caso === "ajeno-con-numero") return json({ estado: "ajeno", hash: HASH, nonce, sorteo: "9" });
+        if (caso === "en-curso") return json({ motivo: "en-curso", nonce: "7", hash: HASH, estado: "enviado" }, 409);
         if (caso === "ok") return json({ estado: "ok", hash: HASH, nonce, sorteo: "42" });
         return json({ estado: "enviado", hash: HASH, nonce });
       }
@@ -2220,6 +2222,16 @@ describe("la vuelta 4 de la revisión", () => {
     expect(m.pedidos.filter((p) => p.ruta === "sellar")).toHaveLength(1);
   });
 
+  it("el sello que el servicio dice que está en curso se sigue avisando que el hash no es el de este toque", async () => {
+    const m = await listo({ guion: { sellar: ["en-curso"] } });
+    const r = await m.lp.tocarSellar(LISTA, () => undefined);
+    expect(r).toMatchObject({ tipo: "en-curso" });
+    const buscados: unknown[] = [];
+    const fin = await m.lp.seguirSello(r as never, LISTA, async (i) => (buscados.push(i), { estado: "no-entro" }));
+    expect(buscados).toMatchObject([{ hashDeOtro: true, listHash: LISTA.huellaHex }]);
+    expect(fin).toEqual({ tipo: "fallo", fallo: "no-se-pudo" });
+  });
+
   it("si la ruta 9 no contesta y la red dice que entró, queda sellada con ese número, sin firmar otro", async () => {
     const { m, resuelto, cuenta } = await sinRespuesta();
     const fin = await m.lp.seguirSello(resuelto, LISTA, async () => ({ estado: "entro", raffleId: "77", hash: HASH }));
@@ -2856,6 +2868,79 @@ describe("preparar al entrar con el ingreso propio (#557)", () => {
     } finally {
       vi.unstubAllEnvs();
     }
+  });
+
+  it.each([true, false])("para cerrar la lista de una empresa (%s), sin sorteos propios: queda listo y no dice que se quedó sin", async (soloLlave) => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    try {
+      const m = mundo({ quedan: 0, regalo: "otro-camino" });
+      const listo = vi.fn();
+      m.lp.prepararConSesion?.({ ...m.acciones, alQuedarListo: listo, ...(soloLlave ? { soloLlave } : {}) }, { sesion: SESION, sujeto: SUJETO, nombre: "Ana" });
+      await calma();
+      principal()?.dispatchEvent(clic());
+      await calma(200);
+      expect(listo.mock.calls).toEqual(soloLlave ? [[null]] : []);
+      expect(pantalla()).toBe(soloLlave ? undefined : "F8");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  describe("las salidas de una empresa, tocadas de verdad", () => {
+    beforeEach(() => {
+      vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+      vi.stubEnv("VITE_EMPRESA_PROPIA", "piloto");
+      // El aviso al panel es del mismo documento que la página de la prueba.
+      vi.stubGlobal("CustomEvent", (dom.window as unknown as { CustomEvent: unknown }).CustomEvent);
+    });
+    afterEach(() => {
+      vi.unstubAllEnvs();
+      vi.unstubAllGlobals();
+    });
+    const secundaria = (): HTMLButtonElement | null | undefined => armazon()?.querySelector<HTMLButtonElement>(".ll-secundario");
+
+    it("al preparar, Probar de nuevo con el servicio apagado vuelve a empezar", async () => {
+      const m = mundo({ guion: { crear: ["apagado"] } });
+      const listo = vi.fn();
+      m.lp.prepararConSesion?.({ ...m.acciones, soloLlave: true, alQuedarListo: listo }, { sesion: SESION, sujeto: SUJETO, nombre: "Ana" });
+      await calma();
+      principal()?.dispatchEvent(clic());
+      await calma(200);
+      expect(pantalla()).toBe("apagada");
+      expect([principal()?.textContent, secundaria()?.textContent]).toEqual(["Escribir a Tinkazo", "Probar de nuevo"]);
+      secundaria()?.dispatchEvent(clic());
+      await calma(200);
+      // El toque hace algo: confirma con Google y, con el servicio de vuelta, el aparato queda listo.
+      expect(pantalla()).toBe("F7");
+      m.entregar();
+      await calma();
+      principal()?.dispatchEvent(clic());
+      await calma(200);
+      expect(pantalla()).toBeUndefined();
+      expect(listo).toHaveBeenCalledTimes(1);
+      expect(m.pedidos.filter((p) => p.ruta === "crear")).toHaveLength(2);
+    });
+
+    it("seguir en otro cierra la pantalla solo si el panel muestra el código, y si no, queda escribirnos", async () => {
+      const m = mundo();
+      const tocar = (): void => {
+        m.lp.mostrarFallo("F5", { ...m.acciones, soloLlave: true });
+        expect(principal()?.dataset.accion ?? principal()?.textContent).toMatch(/seguir/iu);
+        principal()?.dispatchEvent(clic());
+      };
+      tocar();
+      expect(pantalla()).toBe("ayuda");
+      expect(principal()?.textContent).toBe("Escribir a Tinkazo");
+      pantallaAbierta()?.cerrar();
+      const panel = (e: Event): void => e.preventDefault();
+      document.addEventListener("tinkazo:seguir-en-otro", panel);
+      try {
+        tocar();
+        expect(pantalla()).toBeUndefined();
+      } finally {
+        document.removeEventListener("tinkazo:seguir-en-otro", panel);
+      }
+    });
   });
 
   it("si Preparar se toca cuando la sesión recién hecha ya no sirve para crear, la misma pantalla pide Google con la línea de por qué, sin registrar nada", async () => {

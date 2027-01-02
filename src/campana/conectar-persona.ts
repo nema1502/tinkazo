@@ -21,6 +21,7 @@
  *    que se guarda lo que no se va a guardar, y el alta lo manda solo si la sala sigue diciendo que guarda.
  */
 
+import type { Lang } from "../idioma";
 import { cifrarEquipo } from "../equipos/datos";
 import { hayLlaveDelCelular, llaveDelCelular, olvidarLlaveDelCelular } from "../equipos/celular";
 import { estadoPublico, type DependenciasDeCampana, type SosiegoDelAlta } from "../sala/campana";
@@ -48,7 +49,7 @@ import {
 } from "./conectar";
 import { borrarMemoria, conCandado, leerMemoria, SIN_CUENTA } from "./memoria";
 import { PANTALLAS_DE_PERSONA } from "./pantallas-persona";
-import { paraSeguir } from "./piezas";
+import { boton, paraSeguir } from "./piezas";
 import { permisoDePerfil } from "./persona-bandera";
 import { sustituir } from "./sustituir";
 import { TEXTOS_DEL_PERFIL, claveConPerfil, enlaceALosTerminos } from "./textos-perfil";
@@ -148,6 +149,39 @@ function temaOscuro(): boolean {
   return typeof window.matchMedia === "function" && window.matchMedia("(prefers-color-scheme: dark)").matches;
 }
 
+/**
+ * Lo que se le dice a quien tiene más de un celular, o salió de la lista y puede volver. Los del código y los que empiezan con `quien` son para
+ * el celular que alguien dejó por otro: lo puede estar mirando ella o quien se lo prestó, y sirven para los dos.
+ */
+type TextoDeSusCelulares =
+  | "puedeVolver" | "cerroAntes" | "escanea" | "codigoEnOtro" | "codigoOStand" | "quienSalio" | "quienMotivo" | "quienPuede" | "quienCerro" | "quienEscanea";
+export const TEXTOS_DE_SUS_CELULARES: Record<Lang, Record<TextoDeSusCelulares, string>> = {
+  es: {
+    puedeVolver: "Ya podés volver a la lista. Anotate de nuevo.",
+    cerroAntes: "La lista cerró antes de que te anotaras de nuevo.",
+    escanea: "Todavía no estás en la lista. Escaneá el QR del stand para anotarte de nuevo.",
+    codigoEnOtro: "Si sos vos, tu código está en el otro celular donde entraste.",
+    codigoOStand: "Si sos vos, tu código está en el otro celular donde entraste. Si no lo tenés, acercate a quien atiende el stand.",
+    quienSalio: "Quien se anotó acá salió de la lista",
+    quienMotivo: "Si sos vos, mirá el motivo en el otro celular donde entraste.",
+    quienPuede: "Quien se anotó acá puede volver a la lista. Si sos vos, anotate de nuevo.",
+    quienCerro: "La lista cerró antes de que se anotara de nuevo.",
+    quienEscanea: "Quien se anotó acá todavía no está en la lista. Para anotarte, escaneá el QR del stand.",
+  },
+  en: {
+    puedeVolver: "You can get back on the list. Sign up again.",
+    cerroAntes: "The list closed before you signed up again.",
+    escanea: "You're not on the list yet. Scan the QR at the booth to sign up again.",
+    codigoEnOtro: "If that's you, your code is on the other phone you signed in on.",
+    codigoOStand: "If that's you, your code is on the other phone you signed in on. If you don't have it, go to the person at the booth.",
+    quienSalio: "Whoever signed up here is off the list",
+    quienMotivo: "If that's you, see the reason on the other phone you signed in on.",
+    quienPuede: "Whoever signed up here can get back on the list. If that's you, sign up again.",
+    quienCerro: "The list closed before they signed up again.",
+    quienEscanea: "Whoever signed up here is not on the list yet. To sign up, scan the QR at the booth.",
+  },
+};
+
 /** Las dependencias del celular de una campaña de personas, con lo de verdad. */
 export function depsDePersona(p: PiezasDeLaPersona): DepsDelCelular {
   const dep: DependenciasDeCampana = p.dep ?? {};
@@ -200,7 +234,7 @@ export function depsDePersona(p: PiezasDeLaPersona): DepsDelCelular {
       if (noDiceNada(pantalla) ? enVivo.mirando() : fase === "sellada" && pantalla !== "cerrada") return null;
       return entra ? "abajo-y-sacar" : ["adentro", "gano", "otra", "salio"].includes(pantalla) ? "sacar" : "sacar-otra";
     }
-    if (entra) return "abajo";
+    if (entra || (pantalla === "gano" && salaDejaVolver && codigoEnOtro())) return "abajo";
     return salaDejaVolver && (pantalla === "gano" || pantalla === "otra") && !p.base.enApp ? "pie" : null;
   }
 
@@ -249,6 +283,7 @@ export function depsDePersona(p: PiezasDeLaPersona): DepsDelCelular {
         tx: p.base.tx,
         idioma: p.base.idioma,
         soloPremios: () => salaDejaVolver === "premio",
+        faltaElCodigo: codigoEnOtro,
         textoDelMotivo: (motivo) => textoDeErrorDeAlta({ tx: p.base.tx, persona: true }, motivo),
         // En el navegador de una app Google no deja entrar: se ofrece abrir la página afuera.
         ...(p.base.enApp ? { enApp: { enlace: p.enlace } } : {}),
@@ -311,6 +346,7 @@ export function depsDePersona(p: PiezasDeLaPersona): DepsDelCelular {
    * un token que llegue tarde.
    */
   let entradaDesde: number | null = null;
+  const entrando = (): boolean => Math.abs(ahora() - (entradaDesde ?? -Infinity)) < ENTRADA_EN_CURSO_MS;
   /** El permiso de quien entró por esta página, fijado cuando llegó su token. Null mientras nadie entró, o desde que salió. */
   let permisoDeLaEntrada: boolean | null = null;
 
@@ -425,7 +461,10 @@ export function depsDePersona(p: PiezasDeLaPersona): DepsDelCelular {
 
   async function loPropio(): Promise<EstadoPropio | "red" | "terminada"> {
     const r = await miEstadoDePersona(p.servicio, p.sala, llave(), dep);
-    if (typeof r !== "string") laSalaDijo(r);
+    if (typeof r !== "string") {
+      laSalaDijo(r);
+      anotarLoSuyo(r);
+    }
     recuerdoSuelto = false;
     if (typeof r === "string" || r.anotada || r.fase !== "sorteada" || !loQueRecuerda()) return r;
     // Este celular ya sabía cómo le fue, y la sala no la reconoce. Si es porque la lista ya se borró, para ella el sorteo terminó. A quien le
@@ -436,9 +475,100 @@ export function depsDePersona(p: PiezasDeLaPersona): DepsDelCelular {
     return "terminada";
   }
 
+  /** La dejaron volver y todavía no se anotó: con la lista abierta puede hacerlo, y `tarde`, la lista cerró antes. Lo dice la sala. */
+  let vuelta: "puede" | "tarde" | null = null;
+  /**
+   * La sala dice que quien se anotó acá entró después en otro celular: este solo `mira`, y pudo ser prestado. `gano`: además ganó, y su
+   * código está en el otro. Se recuerda, porque al recargar la pantalla se pinta antes de preguntar.
+   */
+  let dejado: "" | "mira" | "gano" = "";
+  const claveDelDejado = `tinkazo.dejado.${p.sala}`;
+  try {
+    const guardado = almacenDeLlaves.getItem(claveDelDejado);
+    if (guardado === "mira" || guardado === "gano") dejado = guardado;
+  } catch {
+    /* sin almacenamiento se sabe al preguntar */
+  }
+  const codigoEnOtro = (): boolean => dejado === "gano";
+  function anotarDejado(x: typeof dejado): void {
+    if (x === dejado) return;
+    dejado = x;
+    try {
+      almacenDeLlaves.setItem(claveDelDejado, x);
+    } catch {
+      /* lo mismo */
+    }
+  }
+  function anotarLoSuyo(r: EstadoPropio): void {
+    vuelta = r.volvio ? "puede" : r.tarde ? "tarde" : null;
+    anotarDejado(!r.mira ? "" : r.gano ? "gano" : "mira");
+  }
+  /** Lo que cambia en los textos de la página según lo que la sala dijo de este celular, o `undefined` si va el de siempre. */
+  function textoSuyo(clave: string): string | undefined {
+    const t = TEXTOS_DE_SUS_CELULARES[p.base.idioma()];
+    const pudoSerPrestado = dejado !== "";
+    if (clave === "cpSaliste" && pudoSerPrestado) return t.quienSalio;
+    if (clave === "cpTeSacaron" && vuelta === "tarde") return pudoSerPrestado ? t.quienCerro : t.cerroAntes;
+    if (clave === "cpTeSacaron" && pudoSerPrestado) return t.quienMotivo;
+    if (clave === "cpPaseVencido" && vuelta === "puede") return pudoSerPrestado ? t.quienEscanea : t.escanea;
+    // Donde no se puede volver a entrar acá, quien no tiene el otro celular igual sabe a dónde ir.
+    if (clave === "cpEntregaL" && codigoEnOtro()) return salaDejaVolver ? t.codigoEnOtro : t.codigoOStand;
+    return undefined;
+  }
+  /**
+   * El celular que alguien dejó por otro dice que salió de la lista: si era prestado, su dueño toca No soy yo y se anota. No pregunta antes,
+   * porque ahí no se pierde nada: quien salió vuelve a entrar con su Google. Con alguien que volvió a entrar acá ya hay otro botón.
+   */
+  function ofrecerNoSoyYo(raiz: HTMLElement): void {
+    const hero = raiz.querySelector<HTMLElement>("#cmp-estado .cmp-hero");
+    if (dejado === "" || !hero || hero.querySelector(".cmp-olvidar") || hayAlguienQueVolvio(almacenDeLlaves, p.sala)) return;
+    boton(hero, p.base.tx("cpNoSoyYo"), "cmp-otra-cuenta cmp-olvidar", () => {
+      soltarElCelular();
+      empezarDeNuevo();
+    });
+  }
+  /** Este celular ya no es de quien se anotó: la próxima persona no hereda su llave ni lo que la sala dijo de ella. */
+  function soltarElCelular(): void {
+    vuelta = null;
+    anotarDejado("");
+    olvidarLlaveDelCelular(p.sala, almacenDeLlaves);
+  }
+  /** Con la previa a la vista, a quien puede volver se le dice que todavía no está: la página que tenía abierta decía que sí. */
+  function decirQueVuelva(raiz: HTMLElement): void {
+    const accion = vuelta === "puede" ? raiz.querySelector("#cmp-saber .cmp-accion") : null;
+    if (!accion || accion.querySelector(".cmp-olvidar-aviso")) return;
+    const linea = document.createElement("p");
+    linea.className = "cmp-apoyo cmp-olvidar-aviso";
+    linea.setAttribute("role", "status");
+    const t = TEXTOS_DE_SUS_CELULARES[p.base.idioma()];
+    linea.textContent = dejado === "" ? t.puedeVolver : t.quienPuede;
+    accion.prepend(linea);
+  }
+
   p.base.alVolver(() => {
     if (p.base.visible()) mirarAlVolver?.();
   });
+  /** La última pantalla que se pintó. */
+  let pintada = "";
+  /** Lo propio que se acaba de leer al preguntar por lo público: la página lo pide enseguida, y es la misma respuesta. */
+  let recienLeido: EstadoPropio | null = null;
+  /**
+   * La página está por ofrecer anotarse y este celular ya se anotó alguna vez: puede que la persona ya haya entrado, desde otro de sus
+   * celulares. Si está en la lista, la página lo dice en lugar de ofrecerlo. Con una entrada con Google en curso no se mira.
+   */
+  async function yaEstaDesdeOtroLado(r: EstadoPublico): Promise<boolean> {
+    if (r.fase !== "abierta" || credencial !== null || entrando() || !hayLlaveDelCelular(p.sala, almacenDeLlaves)) return false;
+    // Al abrir la página con un recuerdo ya se va a preguntar. Con la previa a la vista, el recuerdo lo dejó otra pestaña.
+    if (pintada !== "previa" && leerMemoria(p.memoria, p.sala, ahora())) return false;
+    const propio = await loPropio();
+    if (typeof propio === "string" || !propio.anotada) return false;
+    recienLeido = propio;
+    // Vale para la pregunta que sigue en este mismo turno, y nada más.
+    setTimeout(() => {
+      recienLeido = null;
+    });
+    return true;
+  }
   // Quien volvió se fue de este celular sin conexión, y su cuenta quedó abierta.
   if (!hayAlguienQueVolvio(almacenDeLlaves, p.sala)) void cerrarSuCuenta(almacenDeLlaves, p.sala);
 
@@ -449,6 +579,8 @@ export function depsDePersona(p: PiezasDeLaPersona): DepsDelCelular {
     // celular tiene un tope de peso y esto solo lo necesita una campaña de personas. Por lo mismo, los textos del perfil vienen de
     // su propio diccionario, que se baja con esta conexión.
     tx: (clave) => {
+      const suyo = textoSuyo(clave);
+      if (suyo !== undefined) return suyo;
       const c = salaGuardaPerfil && permisoDeLaEntrada !== false ? claveConPerfil(clave) : clave;
       if (clave === "cpEntrarNotaPersona") pintarNota(c !== clave);
       return c === clave ? p.base.tx(c) : (TEXTOS_DEL_PERFIL[p.base.idioma()][c] ?? p.base.tx(clave));
@@ -458,6 +590,8 @@ export function depsDePersona(p: PiezasDeLaPersona): DepsDelCelular {
     campana: p.campana,
     publico: async () => {
       const r = await consultarPublico();
+      // Con la lista abierta la página no pregunta por lo propio a quien no recuerda. Dicho cerrada, pregunta, y vale lo que eso contesta.
+      if (typeof r !== "string" && (await yaEstaDesdeOtroLado(r))) return { ...r, fase: "cerrada" };
       // Con la lista ya borrada, primero se ve si la sala reconoce a quien este celular recuerda: si no, su premio no llega a la pantalla.
       return typeof r !== "string" && r.vuelve === "premio" && loQueRecuerda() && (await loPropio()) === "terminada" ? "terminada" : r;
     },
@@ -468,11 +602,17 @@ export function depsDePersona(p: PiezasDeLaPersona): DepsDelCelular {
     persona: {
       pantallas: PANTALLAS_DE_PERSONA,
       visto: () => miCodigoVisto(p.servicio, p.sala, llave(), dep),
+      codigoEnOtro,
       alPintar: (raiz, pantalla) => {
         // Quien miraba Ganaste cuando la sala terminó lo conserva: esa pantalla es otra.
         const recuerda = raiz.querySelector<HTMLElement>("#cmp-estado.cmp-termino");
         if (pantalla === "termino" && recuerda && (recuerdoSuelto || hayAlguienQueVolvio(almacenDeLlaves, p.sala))) taparElRecuerdo(raiz);
+        // Probar de nuevo no lo traería: el código no está por llegar, está en el otro celular.
+        if (pantalla === "gano" && codigoEnOtro()) raiz.querySelector("#cmp-estado > .cmp-accion")?.remove();
         ofrecerVolver(raiz, pantalla);
+        if (pantalla === "previa") decirQueVuelva(raiz);
+        if (pantalla === "salio") ofrecerNoSoyYo(raiz);
+        pintada = pantalla;
       },
       google: {
         montar: (contenedor, alEntrar, alFallar, textoDeEspera) => {
@@ -506,11 +646,15 @@ export function depsDePersona(p: PiezasDeLaPersona): DepsDelCelular {
     // toque viejo ya no cuenta: quien cerró la ventana sin entrar no deja la previa sin ponerse al día.
     // Sin entrada la resta da infinito. Un reloj del equipo que se corrige unos segundos hacia atrás no corta la entrada en
     // curso, y uno que retrocede más que el plazo la da por abandonada: nunca queda en curso para siempre.
-    entradaEnCurso: () => Math.abs(ahora() - (entradaDesde ?? -Infinity)) < ENTRADA_EN_CURSO_MS,
+    entradaEnCurso: entrando,
     // El toque se cuenta desde que este celular tiene el candado: esperar a que otra pestaña termine no gasta el tiempo del toque.
     anotar: (nombre, alReintentar) =>
       bloquear(`tinkazo.campana.alta.${p.sala}`, () => anotarEnLaSala(nombre, alReintentar, ahora())),
-    yo: () => loPropio(),
+    yo: async () => {
+      const leido = recienLeido;
+      recienLeido = null;
+      return leido ?? loPropio();
+    },
     llaveGuardada: () => hayLlaveDelCelular(p.sala, almacenDeLlaves),
     // La ventana rápida del resultado, como en `conectar.ts`: con su interruptor y con el azar que reparte el primer pedido.
     ...(VENTANA_RAPIDA_ENCENDIDA ? { ventanaRapida: true } : {}),
@@ -530,7 +674,7 @@ export function depsDePersona(p: PiezasDeLaPersona): DepsDelCelular {
       permisoDeLaEntrada = null;
       toque = null;
       entradaDesde = null;
-      olvidarLlaveDelCelular(p.sala, almacenDeLlaves);
+      soltarElCelular();
     },
     // Sin cuenta que mover no hay costo de retiro que decir.
     costoDelRetiro: () => null,

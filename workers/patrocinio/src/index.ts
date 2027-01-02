@@ -125,7 +125,7 @@ import { type EnvLlave, secretoDeCorreo } from "./llave/config-llave";
 import type { EnvIdentidad } from "./identidad/config-identidad";
 import { atenderIdentidad } from "./identidad/index-identidad";
 import { ParteDeIdentidad, type PedidoIdentidad } from "./identidad/objeto-identidad";
-import { type EstadoDeTablasLlave, type PedidoLlave, atenderLlave, atenderLlaveEnElObjeto, crearTablasDeLlave } from "./llave/index-llave";
+import { type ContextoLlave, type EstadoDeTablasLlave, type PedidoLlave, atenderLlave, atenderLlaveEnElObjeto, crearTablasDeLlave } from "./llave/index-llave";
 import type { DependenciasDeComprado } from "./llave/comprado";
 import { huellaDeCorreo } from "./llave/personas";
 import { TABLAS_DEL_RELLENO, rellenarHuellas } from "./llave/relleno-huellas";
@@ -159,6 +159,10 @@ import { atenderQrBanco } from "./qr-banco/puerta-qr";
 import { type PedidoQr, QrBanco } from "./qr-banco/qr-banco";
 import { quienCompraConLaLlave } from "./qr-banco/quien-qr";
 import { Sorteadora, atenderSorteo, leerSorteo } from "./sorteadora";
+import { correoDeEmpresaSinShow, llevarElSello, llevarLosSellos, preguntarComoQuedo } from "./empresa/a-la-sala";
+import type { EnvEmpresa } from "./empresa/config-empresa";
+import { Permisos } from "./empresa/permisos";
+import { type PedidoDeEmpresa, atenderEmpresa, atenderEmpresaEnElObjeto, empresaAtiende } from "./empresa/puerta-empresa";
 
 /**
  * El registro del portero: una línea de JSON por hecho clave. Los `error-…` salen como error. Nunca lleva IP, nombres,
@@ -181,7 +185,7 @@ const ALARMA_MS = 20_000;
 /** La más temprana de dos horas (ms), cualquiera de las dos null si no hay. */
 const masTemprana = (a: number | null, b: number | null): number | null => (a === null ? b : b === null ? a : Math.min(a, b));
 
-interface EnvPortero extends Env, EnvLlave, EnvCorreoPropio, EnvQrBanco, EnvIdentidad {
+interface EnvPortero extends Env, EnvLlave, EnvCorreoPropio, EnvQrBanco, EnvIdentidad, EnvEmpresa {
   /** La cuenta patrocinadora (G…): la que paga y reparte el peso de sus llaves. Pública. */
   CUENTA_PATROCINADORA?: string;
   /** El enlace de envío de correo de Cloudflare (`[[env.mainnet.send_email]]`), para el correo de bienvenida. */
@@ -287,6 +291,10 @@ export class Patrocinio extends DurableObject<EnvPortero> {
   private readonly frenoDeUnir = new FrenoDeSellar();
   /** Mostrar que uno es quien dice (`identidad/`): sus rutas y su parte de la alarma. */
   private readonly identidad: ParteDeIdentidad;
+  /** Si ahora mismo se le están llevando sellos a la sala (`vueltaDeEmpresa`): una vuelta por vez. */
+  private llevandoSellos = false;
+  /** Entró otro sello mientras se llevaban los de antes: al terminar se da otra vuelta. */
+  private otraVueltaDeSellos = false;
 
   constructor(ctx: DurableObjectState, env: EnvPortero) {
     super(ctx, env);
@@ -357,7 +365,54 @@ export class Patrocinio extends DurableObject<EnvPortero> {
       ...(unir ? { unir } : {}),
       ...(comprado && comprado !== "falla" ? { comprado } : {}),
       ...(compradoConFalla ? { compradoConFalla } : {}),
+      ...(sellar ? this.paraCerrarUnEvento(cfg) : {}),
     });
+  }
+
+  /** Las preguntas de la sala sobre una empresa con su cuenta (`empresa/puerta-empresa.ts`). El secreto ya lo miró el Worker. */
+  async empresa(pedido: PedidoDeEmpresa): Promise<Respuesta> {
+    const claves = { sesion: this.env.SESION_SECRETO ?? "", persona: this.env.PERSONA_SECRETO_V1 ?? "", correo: this.env.CORREO_SECRETO_V1 ?? "" };
+    return atenderEmpresaEnElObjeto(pedido, { sql: this.sql, tablas: this.tablasLlave, cfg: leerConfig(this.env), reloj: () => Date.now(), cupos: this.cupos, claves, registrar });
+  }
+
+  private salaDe(cfg: Config) {
+    return { sala: cfg.empresa.sala ?? "", secreto: this.env.SALA_SECRETO ?? "", f: (u: string, i: RequestInit) => fetch(u, i) };
+  }
+
+  /** Lo que cerrar la lista de un evento de empresa necesita del objeto. Nada si está apagado. */
+  private paraCerrarUnEvento(cfg: Config): Pick<ContextoLlave, "empresa"> {
+    if (!empresaAtiende({ cfg, tablas: this.tablasLlave, cupos: this.cupos })) return {};
+    return { empresa: { preguntar: (evento) => preguntarComoQuedo(this.salaDe(cfg), evento), alEntrar: () => void this.vueltaDeEmpresa() } };
+  }
+
+  /**
+   * Le lleva a la sala los sellos de eventos de empresa que entraron en la red, apenas entran y en la alarma, y pide la próxima vuelta si
+   * la sala no contestó (`empresa/a-la-sala.ts`). Apagado no hace nada. Nunca lanza.
+   */
+  private async vueltaDeEmpresa(): Promise<void> {
+    const cfg = leerConfig(this.env);
+    if (!empresaAtiende({ cfg, tablas: this.tablasLlave, cupos: this.cupos })) return;
+    if (this.llevandoSellos) return void (this.otraVueltaDeSellos = true);
+    this.llevandoSellos = true;
+    try {
+      const enlace = this.env.CORREO;
+      const de = cfg.correoDe;
+      const cuando = await llevarLosSellos({
+        permisos: new Permisos(this.sql),
+        llevar: (evento, sorteo) => llevarElSello(this.salaDe(cfg), evento, sorteo),
+        reloj: () => Date.now(),
+        avisar: esEnlaceDeCorreo(enlace) && de ? (evento, que) => mensajeroDeCloudflare(enlace, de).mandar(de, correoDeEmpresaSinShow(evento, que)) : null,
+        registrar,
+      });
+      if (cuando !== null) await this.adelantarAlarma(Math.max(cuando, Date.now() + 1_000));
+    } catch (e) {
+      registrar("error-interno", { donde: "empresa-sellos", error: e instanceof Error ? e.name : "desconocido" });
+    } finally {
+      this.llevandoSellos = false;
+    }
+    if (!this.otraVueltaDeSellos) return;
+    this.otraVueltaDeSellos = false;
+    await this.vueltaDeEmpresa();
   }
 
   /** Entrar con el correo y un código (`llave/rutas-correo.ts`): con `CORREO_PROPIO` apagado no llega ningún pedido acá. */
@@ -863,6 +918,7 @@ export class Patrocinio extends DurableObject<EnvPortero> {
     if (falta.length) console.error(JSON.stringify({ evento: "error-config", falta }));
     // Lo que se prendió de las altas y no se puede usar (nombres fijos, sin valores): no apaga al portero, solo eso.
     if (cfg.faltaAltas.length) console.error(JSON.stringify({ evento: "error-config", faltaAltas: cfg.faltaAltas }));
+    if (cfg.empresa.falta.length) console.error(JSON.stringify({ evento: "error-config", faltaEmpresa: cfg.empresa.falta }));
     // Una columna nueva que no se pudo sumar al arrancar: el objeto sigue (sellos, sorteos y cupones) y la venta queda cerrada.
     const columnas = this.cupos.columnasQueFaltan();
     if (columnas.length) console.error(JSON.stringify({ evento: "error-config", faltaAltas: ["columnas-nuevas"], columnas, error: this.cupos.errorDeColumnas() }));
@@ -1311,6 +1367,8 @@ export class Patrocinio extends DurableObject<EnvPortero> {
     // Las revisiones abiertas y los borrados pendientes de `identidad/`, al final de todo. Nunca lanza. Sin nada pendiente, no hace nada.
     await this.identidad.vuelta();
     await this.limpiarGanadoras();
+    // Los sellos de eventos de empresa que la sala todavía no sabe, al final de todo: con la sala colgada no demoran a nada de lo de arriba.
+    await this.vueltaDeEmpresa();
   }
 
   /**
@@ -1668,7 +1726,13 @@ export class Patrocinio extends DurableObject<EnvPortero> {
         const base = await p.estado();
         const sinDecidir = this.tablasLlave.sinCierre ? 0 : sellosSinDecidir(this.sql, Date.now());
         const passkey = this.estadoPasskey();
-        const extra = { ...(sinDecidir > 0 ? { sellosSinDecidir: sinDecidir } : {}), ...(passkey ? { passkey } : {}), ...estadoDelCorreoPropio(this.env, leerConfig(this.env), this.sql, this.cupos, Date.now()) };
+        const { empresa: deEmpresa } = leerConfig(this.env);
+        // `piloto`: cuántas personas pueden abrir sin pagar, nunca cuáles. `faltaEmpresa`: lo que no deja prenderla, o un piloto mal escrito.
+        const empresa = {
+          ...(empresaAtiende({ cfg: leerConfig(this.env), tablas: this.tablasLlave, cupos: this.cupos }) ? { empresa: { ...new Permisos(this.sql).resumen(Date.now()), piloto: deEmpresa.piloto.size } } : {}),
+          ...(deEmpresa.falta.length > 0 ? { faltaEmpresa: deEmpresa.falta } : {}),
+        };
+        const extra = { ...empresa, ...(sinDecidir > 0 ? { sellosSinDecidir: sinDecidir } : {}), ...(passkey ? { passkey } : {}), ...estadoDelCorreoPropio(this.env, leerConfig(this.env), this.sql, this.cupos, Date.now()) };
         const e = Object.keys(extra).length > 0 ? { ...base, cuerpo: { ...base.cuerpo, ...extra } } : base;
         if (!this.puerta) return e;
         const pagos = this.estadoDePagos();
@@ -1768,6 +1832,10 @@ const rutas = {
     // Mostrar que uno es quien dice (`/v1/identidad*`): apagado, tampoco atiende nada.
     const identidad = await atenderIdentidad(request, env, (pedido) => objeto.mostrarQuienEs(pedido), ctx ? (p) => ctx.waitUntil(p) : undefined);
     if (identidad) return identidad;
+
+    // Las empresas con su cuenta (`/v1/empresa/*`): las llama la sala, con su secreto. Apagadas contestan 503.
+    const empresa = await atenderEmpresa(request, env, (pedido) => objeto.empresa(pedido));
+    if (empresa) return empresa;
 
     // El acceso de quien organiza una campaña, también solo en mainnet y con el secreto de la sala: va antes del resto de `/v1/alta/`
     // porque no es una ruta del navegador (sin origen, sin sesión de Pollar), y si no atiende, sigue de largo al 404 de siempre.

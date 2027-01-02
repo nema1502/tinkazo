@@ -21,10 +21,14 @@ export interface Avance {
   sigue: Estacion;
 }
 
-/** Cuánto se paga al abrir la campaña, ya escrito. `desde`: todavía falta elegir algo que lo cambia. */
+/**
+ * Cuánto pone la empresa, ya escrito: lo de organizar (`servicio`), siempre igual, y el `total` desde que se sabe el premio. Antes de
+ * elegir de cuánto es un premio en dólares trae `envio`, lo de mandar cada uno.
+ */
 export interface LoQueCuesta {
   servicio: string;
-  desde: boolean;
+  total?: string;
+  envio?: string;
 }
 
 /** Lo que el mapa sabe de la campaña que se arma. */
@@ -35,6 +39,8 @@ export interface EstadoDelCamino extends Avance {
   /** Lo que ya se eligió en cada parada, para leerlo en el mapa. */
   dice: Partial<Record<Estacion, string>>;
   cuesta: LoQueCuesta | null;
+  /** La empresa organiza con su cuenta de Tinkazo y el premio en mano: no paga nada, y ninguna parada habla de plata. */
+  gratis?: true;
 }
 
 /** `falta` dice si a un paso del formulario le falta algo. `abierta`: la campaña ya se abrió y el código existe. */

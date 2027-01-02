@@ -226,7 +226,13 @@ export interface IntentoDeSello {
    * el contrato.
    */
   hash?: string;
+  /** El hash lo dijo el servicio y no es de lo que mandó este intento: su sorteo vale solo si es este mismo (`esElDelIntento`). */
+  hashDeOtro?: true;
 }
+
+/** Si ese sorteo de la red es el que quiso sellar este intento: la misma cuenta, la misma lista, la misma ronda y los mismos ganadores. */
+export const esElDelIntento = (r: { organizer: string; listHash: string; round: number; count: number; numWinners: number }, i: IntentoDeSello): boolean =>
+  r.organizer === i.organizer && r.listHash === i.listHash && r.round === i.round && r.count === i.count && r.numWinners === i.numWinners;
 
 /**
  * Se mandó un sello y no se sabe si entró: un corte de red, un tope de tiempo,
@@ -263,6 +269,8 @@ export interface FuentesDelSello {
   buscarSello: (intento: IntentoDeSello) => Promise<{ id?: string; secuencia: number }>;
   /** El estado de una transacción por su hash y, si entró, el número del sorteo que devolvió. */
   consultarHash?: (hash: string) => Promise<{ status: string; raffleId?: string }>;
+  /** Si el sorteo con ese número es el del intento. Lanza si la red no lo muestra todavía. */
+  esDelIntento?: (raffleId: string, intento: IntentoDeSello) => Promise<boolean>;
   ahora?: () => number;
   dormir?: (ms: number) => Promise<void>;
   /** Cuánto se espera sin poder hablar con la red (20 s). */
@@ -322,6 +330,8 @@ export async function resolverSello(intento: IntentoDeSello, f: FuentesDelSello)
         const c = await f.consultarHash(intento.hash);
         if (c.status === "FAILED") return { estado: "no-entro" };
         if (c.status === "SUCCESS") {
+          // El de otro intento no se adopta: mostraría ganadores de una ronda que no es la que se selló.
+          if (c.raffleId && intento.hashDeOtro && f.esDelIntento && !(await f.esDelIntento(c.raffleId, intento))) return { estado: "no-entro" };
           if (c.raffleId) return { estado: "entro", raffleId: c.raffleId, hash: intento.hash };
           // Entró, pero no se pudo leer el número: lo dice el contrato.
           entroPorHash = true;

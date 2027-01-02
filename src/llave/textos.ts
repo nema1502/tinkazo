@@ -201,6 +201,9 @@ const ES = {
   llSinAlmacenLinea: "Probá sin la ventana privada, o sellá de otra forma.",
   llOtraCuentaTitulo: "Este aparato se está preparando para otra cuenta",
   llOtraCuentaLinea: "Entrá con esa cuenta para terminar, o sellá de otra forma.",
+  // La lista de una empresa que ya se selló desde otro aparato suyo: el panel sigue con ese sorteo.
+  llYaSelladaTitulo: "Tu lista ya se está sellando",
+  llYaSelladaLinea: "Volvé a la lista. En un momento seguís con el sorteo.",
   // Mis sorteos: buscando los que se sellaron con otro aparato (la línea que lo ofrece está en `src/ui/llave-historia.ts`).
   llBuscando: "Buscando tus sorteos…",
   // El panel de la cuenta.
@@ -403,6 +406,8 @@ const EN: Record<keyof typeof ES, string> = {
   llSinAlmacenLinea: "Try outside private browsing, or seal another way.",
   llOtraCuentaTitulo: "This device is being set up for another account",
   llOtraCuentaLinea: "Sign in with that account to finish, or seal another way.",
+  llYaSelladaTitulo: "Your list is already being sealed",
+  llYaSelladaLinea: "Go back to the list. The draw continues in a moment.",
   llBuscando: "Looking for your draws...",
   llPanelCelular: "This phone is ready to run draws",
   llPanelCompu: "This computer is ready to run draws",

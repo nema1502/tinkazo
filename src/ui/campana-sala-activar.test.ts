@@ -41,7 +41,7 @@ import { cabeAbrirYa } from "./campana-sala";
 
 const d = (dolares: number): bigint => BigInt(Math.round(dolares * 100)) * CENTAVO;
 const ORIGEN = cuentaDePrueba(5);
-const CONFIG: ConfigDeComision = { pb: 200n, minimo: d(1.5), cuenta: cuentaDePrueba(2), costo: d(0.5), cobros: cuentaDePrueba(1) };
+const CONFIG: ConfigDeComision = { precio: d(2.4), personas: 300, cuenta: cuentaDePrueba(2), costo: d(0.5), cobros: cuentaDePrueba(1) };
 const FIRMA = "F".repeat(86);
 
 /**

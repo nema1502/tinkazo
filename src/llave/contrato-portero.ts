@@ -188,6 +188,8 @@ export interface PedidoSellar {
   func: string;
   /** XDR en base64 de la SorobanAuthorizationEntry ya firmada. */
   auth: string;
+  /** El evento de empresa de esa lista: se paga con el permiso de ese evento y no gasta nada de la persona. */
+  evento?: string;
 }
 /**
  * Abrir o renovar el permiso por horas (issue 850, ruta 15): la llamada a la cuenta (`llamadaDelPermiso` de `permiso.ts`) y su
@@ -476,6 +478,8 @@ export const ERRORES = {
   "nonce-repetido": { estado: 409, reintentable: false, pudoSalir: false, salida: "reintentar" },
   "en-curso": { estado: 409, reintentable: false, pudoSalir: true, salida: "esperar" },
   "cupo-mes": { estado: 429, reintentable: false, pudoSalir: false, salida: "esperar" },
+  /** La lista de un evento de empresa que no se paga (`RAZONES_EVENTO`). Solo si el pedido trae `evento`. */
+  evento: { estado: 409, reintentable: false, pudoSalir: false, salida: "reintentar" },
   // Unir (18-dic).
   /** La cuenta del proveedor es de otro correo (o no tiene uno que leer): no se une nada. */
   "otra-cuenta": { estado: 409, reintentable: false, pudoSalir: false, salida: "ayuda" },
@@ -554,6 +558,7 @@ export const RUTAS: Record<RutaLlave, DefinicionDeRuta> = {
       "nonce-repetido",
       "en-curso",
       "cupo-mes",
+      "evento",
       "bolsa",
       "ocupado",
       "archivado",
@@ -631,6 +636,11 @@ export const RAZONES_NO_PERMITIDA: Partial<Record<RutaLlave, readonly string[]>>
   // `regla`: el permiso que se quiere renovar no está, o esa llave ya tiene uno. `lleno`: la cuenta llegó a su tope de permisos.
   permiso: ["funcion", "raiz", "subllamadas", "credencial", "huella", "recursos", "regla", "lleno"],
 };
+/**
+ * Por qué no se paga la lista de un evento de empresa: no hay permiso de esa persona, sus premios son otros, ya se selló, ya se pagaron
+ * los intentos que no entraron, la lista no es la que cerró su sala, o la sala no contesta y está lejos de su hora.
+ */
+export const RAZONES_EVENTO = ["sin-permiso", "premios", "usado", "intentos", "lista", "sala"] as const;
 export const TOPES_PERSONA = ["activas", "dia", "30d"] as const;
 export const TOPES_CREAR = ["hora", "ip"] as const;
 /** `ip`: el de una misma conexión. `mes`: el tope de personas que renuevan los gratis en un mes, entre la llave y el proveedor. */
@@ -664,6 +674,8 @@ function problemaDeCampos(ruta: RutaLlave, motivo: Motivo, o: Campos): string | 
       return solo(["razon"]) ?? (de(RAZONES_TOKEN, o.razon) ? null : "razon");
     case "sesion":
       return solo(["razon"]) ?? (de(RAZONES_SESION, o.razon) ? null : "razon");
+    case "evento":
+      return solo(["razon"]) ?? (de(RAZONES_EVENTO, o.razon) ? null : "razon");
     case "firma":
       return solo(["razon"]) ?? (de(RAZONES_FIRMA, o.razon) ? null : "razon");
     case "pollar":
@@ -762,10 +774,11 @@ function validarPedidoSinTipo(ruta: RutaLlave, c: unknown): Validado<unknown> {
       return esCuentaC(c.cuenta) ? bien({ token: c.token, cuenta: c.cuenta }) : mal("cuenta");
     case "sellar":
     case "permiso":
-      if (!esObjeto(c) || !soloClaves(c, ["cuenta", "func", "auth"])) return mal("campos");
+      if (!esObjeto(c) || !soloClaves(c, ["cuenta", "func", "auth"], ruta === "sellar" ? ["evento"] : [])) return mal("campos");
       if (!esCuentaC(c.cuenta)) return mal("cuenta");
       if (!esBase64(c.func, 1, MAX_CUERPO)) return mal("func");
-      return esBase64(c.auth, 1, MAX_CUERPO) ? bien({ cuenta: c.cuenta, func: c.func, auth: c.auth }) : mal("auth");
+      if (c.evento !== undefined && !(typeof c.evento === "string" && /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/.test(c.evento))) return mal("evento");
+      return esBase64(c.auth, 1, MAX_CUERPO) ? bien({ cuenta: c.cuenta, func: c.func, auth: c.auth, ...(c.evento === undefined ? {} : { evento: c.evento }) }) : mal("auth");
     case "estado":
     case "comprado":
       return c === null ? bien(null) : mal("sin-cuerpo");

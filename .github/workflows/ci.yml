@@ -251,6 +251,14 @@ jobs:
           node scripts/peso-participar.mjs --dist dist-nombres
           node scripts/peso-paginas.mjs dist-nombres
           node scripts/check-politica-de-guiones.mjs dist-nombres
+      # La empresa con su cuenta de Tinkazo (VITE_EMPRESA_PROPIA, issue 557), armada con todo lo que se publica (sin la llave ese armado se frena
+      # solo): las mismas guardias, así lo que no cumpla se ve acá y no el día en que se prenda.
+      - name: Armado y guardias con la empresa y su cuenta
+        run: |
+          sh scripts/recorrido-empresa.sh --solo-armar
+          node scripts/peso-participar.mjs --dist dist-empresa --cara-nueva
+          node scripts/check-politica-de-guiones.mjs dist-empresa
+          node scripts/check-armado.mjs dist-empresa
       # La portada y las páginas de lectura también tienen tope: lo que pesaban al anotarlo más un 3 % (scripts/lib/peso-paginas.mjs).
       - name: Peso de la portada y las páginas de lectura
         run: node scripts/peso-paginas.mjs

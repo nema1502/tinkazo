@@ -14,6 +14,7 @@ import { textoDePersonas } from "./activar-cupos";
 import type { FichaDeCampana, FilaDeLaLista, PreparacionDeToma } from "./activar-cupos";
 import type { EventoSinAbrir } from "./lugares-sql";
 import { ESPERA_RESERVA_MS, ES_EVENTO_CAMPANA, VIDA_CAMPANA_MS } from "./campana";
+import { esPersona } from "./quien-organiza";
 import type { Fase } from "./campana";
 import { VIDAS_DE_ESPERA } from "./premio-siete-dias";
 
@@ -39,6 +40,7 @@ const esObjeto = (x: unknown): x is Record<string, unknown> => typeof x === "obj
 /** Lo que dice la sala de sí misma cuando se le pregunta por la lista. Sin el texto, el id ni el token. */
 export type ResumenDeSala =
   | { viva: false }
+  /** `organizadora`: la cuenta que nombra su texto o, si no nombra ninguna, la persona que la activó. */
   | { viva: true; fase: Fase; total: number; organizadora: string | null };
 
 /** Lo que la lista le pide a una sala. */
@@ -125,6 +127,8 @@ export interface CampanaDeLaLista {
   abreMs: number;
   cierraMs: number;
   sorteoMs: number;
+  /** Solo de quien entró con su cuenta de Tinkazo: es de una cuenta suya de antes, y se sigue entrando con esa. */
+  deAntes?: true;
   estado: EstadoDeLaCampana;
   fase?: Fase;
   total?: number;
@@ -151,11 +155,13 @@ export async function listarCampanas(sesion: string, d: DepsDeTus): Promise<Resp
   const quien = await verificarCuentaDeCampanas(sesion, "listado", d.verificar);
   if (!quien.ok) return quien.respuesta;
   await d.barrer();
-  const filas = await d.cupos.campanasDeCuenta(quien.cuenta);
+  const filas = (
+    await Promise.all([quien.cuenta, ...(quien.antes ?? [])].map(async (duena) => (await d.cupos.campanasDeCuenta(duena)).map((f) => ({ ...f, duena }))))
+  ).flat();
   // Una sala vive 24 horas, y una ya sorteada puede esperar un premio 7 días más (`premio-siete-dias.ts`): se miran, en paralelo, las 20 más
   // nuevas y todas las que todavía pueden estar esperando. Una cuenta tiene hasta 50 campañas.
   const conSala = filas
-    .filter((f): f is FilaDeLaLista & { sala: string } => f.sala !== null)
+    .filter((f): f is FilaDeLaLista & { sala: string; duena: string } => f.sala !== null)
     .sort((a, b) => (b.salaEnMs ?? 0) - (a.salaEnMs ?? 0))
     .filter((f, i) => i < MAX_CAMPANAS_EN_LA_LISTA || (f.salaEnMs ?? 0) > d.verificar.ahora - LO_MAS_QUE_VIVE_UNA_SALA_MS);
   const resumenes = new Map<string, ResumenDeSala>();
@@ -166,11 +172,11 @@ export async function listarCampanas(sesion: string, d: DepsDeTus): Promise<Resp
   );
   const lista: CampanaDeLaLista[] = [];
   for (const f of filas) {
-    const base = { evento: f.evento, empresa: f.empresa, zona: f.zona, abreMs: f.abreMs, cierraMs: f.cierraMs, sorteoMs: f.sorteoMs };
+    const base = { evento: f.evento, empresa: f.empresa, zona: f.zona, abreMs: f.abreMs, cierraMs: f.cierraMs, sorteoMs: f.sorteoMs, ...(f.duena === quien.cuenta ? {} : { deAntes: true as const }) };
     const resumen = resumenes.get(f.evento);
     if (resumen?.viva) {
       // Una sala viva de otra organizadora, o de ninguna, no es de esta cuenta: ni se nombra.
-      if (resumen.organizadora === quien.cuenta) lista.push({ ...base, estado: "viva", fase: resumen.fase, total: resumen.total });
+      if (resumen.organizadora === f.duena) lista.push({ ...base, estado: "viva", fase: resumen.fase, total: resumen.total });
       continue;
     }
     // Activado es pagado: para firmarlo la sala vio su pago.
@@ -203,6 +209,8 @@ export interface AvisoDeToma {
   empresa: string;
   zona: string;
   ahora: number;
+  /** La persona dueña, si entró con su cuenta de Tinkazo: su correo lo tiene la sala (`correoDeLaCampana`) y no el proveedor. */
+  persona?: string;
 }
 
 export interface ResultadoDeRecuperar {
@@ -235,6 +243,8 @@ export async function recuperarCampana(sesion: string, evento: string, d: DepsDe
   const cuenta = quien.cuenta;
   const ficha = await d.cupos.campanaDeCuenta(cuenta, evento);
   if (ficha === null) {
+    // Una de su cuenta de antes se cierra con esa cuenta: se sigue entrando con ella.
+    for (const otra of quien.antes ?? []) if ((await d.cupos.campanaDeCuenta(otra, evento)) !== null) return sinAviso(error(409, "de-antes"));
     const suyo = (await d.cupos.sinAbrir?.(cuenta))?.find((e) => e.evento === evento);
     if (suyo !== undefined && (await d.devuelto?.(evento, suyo.texto))) return sinAviso(error(409, "evento-devuelto"));
     return sinAviso(suyo === undefined ? error(404, "no-existe") : { estado: 200, cuerpo: { estado: "por-abrir", texto: suyo.texto } });
@@ -302,7 +312,7 @@ async function tomar(cuenta: string, evento: string, ficha: FichaDeCampana, id: 
   if (!(await d.cupos.confirmarToma(evento, preparada.gen))) return sinAviso(error(409, "ocupado"));
   const respuesta: RespuestaDeActivar = { estado: 200, cuerpo: { estado: "viva", id, token, vence: r.vence, fase: r.fase } };
   if (d.avisoDeTomaPrendido && (await d.cupos.reservarCorreoDeToma(evento))) {
-    return { respuesta, aviso: { evento, empresa: ficha.empresa, zona: ficha.zona, ahora: d.verificar.ahora } };
+    return { respuesta, aviso: { evento, empresa: ficha.empresa, zona: ficha.zona, ahora: d.verificar.ahora, ...(esPersona(cuenta) ? { persona: cuenta } : {}) } };
   }
   return { respuesta };
 }

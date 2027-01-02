@@ -8,7 +8,7 @@ import { equiposActivo } from "../../equipos/bandera";
 import type { Lang } from "../../idioma";
 import { network } from "../../stellar/config";
 import type { ValidacionDeCampana } from "../../sala/validar-campana";
-import { AFOROS_CON_PRECIO, eventoDeLaCampana, type CobroDelEvento, type EventoDeLaCampana } from "../cobro-evento";
+import { eventoDeLaCampana, type CobroDelEvento, type EventoDeLaCampana } from "../cobro-evento";
 import { fechaTexto, horaTexto, premiosTexto, textoDelPremio } from "../formato";
 import type { Bilingue, ColorDeCampana, TipoDePaso } from "../modelo";
 import { direccionDeEquipos, direccionDelPanel } from "../direccion-del-panel";
@@ -32,7 +32,8 @@ import {
 import { basesAutomaticas, basesFinales, llevaLaEntregaDeAntes, type DatosDeLasBases } from "./bases";
 import { caraDelCreador } from "./cara";
 import { UNIDADES_POR_DOLAR } from "./constantes";
-import { costoDeLaCampana, type ComisionDelArmado } from "./costo";
+import { DIAS_PARA_DEVOLVER } from "../reglas-de-activar";
+import { costoDeLaCampana, type ComisionDeLaCampana, type CostoDeLaCampana } from "./costo";
 import {
   CLAVE_DE_GUARDADO,
   COLORES_EN_ORDEN,
@@ -49,11 +50,13 @@ import {
   reducir,
   type Accion,
   type FormularioDeCampana,
+  type HorasDelDia,
   type LogoDelFormulario,
   type NumeroDePaso,
   type TipoDeLogo,
 } from "./estado";
-import { hoyEn, instantesDe, nombreCortoDeZona, sumarDias } from "./horas";
+import type { ArmadorDeEmpresa, PiezasDelPanel } from "./de-empresa";
+import { fechaYHoraDe, hoyEn, hoyNoAlcanza, instantesDe, nombreCortoDeZona, sumarDias, type InstantesDelEvento } from "./horas";
 import { blobDeLogo, logoConPlaca, logoEsClaro, type LogoAchicado } from "./logo";
 import { guardarElSuelto, leerElSuelto } from "./logo-suelto";
 import {
@@ -157,13 +160,13 @@ export interface DepsDelCreador {
    */
   envio?: number | null;
   /**
-   * Lo que cobra Tinkazo por activar la campaña, según sus premios (`comisionDelArmado`, la misma cuenta con que cobra el
-   * panel). Sin esto, el resumen no tiene renglón del servicio ni del total.
+   * Lo que cuesta organizar un sorteo (`comisionDelArmado`), el mismo precio que cobra el panel. Sin esto, el resumen no tiene renglón
+   * del servicio ni del total.
    */
-  comision?: ComisionDelArmado | null;
+  comision?: ComisionDeLaCampana | null;
   /**
-   * El cobro del evento del sitio (`eventoDelBuild`). Con el interruptor de su modo prendido, una campaña de personas que lo paga
-   * elige en el paso 3 cuánta gente se anota, ve el precio y se activa desde acá, también con el premio en mano. Sin esto, o en
+   * El cobro del evento del sitio (`eventoDelBuild`). Con él, una campaña de personas ve el total desde
+   * que elige los premios, lleva su máximo de gente y se activa desde acá, también con el premio en mano. Sin esto, o en
    * null, la página es la de siempre.
    */
   evento?: CobroDelEvento | null;
@@ -172,6 +175,8 @@ export interface DepsDelCreador {
    * en mano prendido. Sin esto no hay enlaces.
    */
   pasarDeModo?: PasarDeModo;
+  /** La empresa que organiza con su cuenta de Tinkazo (`de-empresa.ts`): el premio, el día y la hora en un toque. Sin esto, los de siempre. */
+  empresa?: { crear: (p: PiezasDelPanel) => ArmadorDeEmpresa; comienzo: HorasDelDia };
   /** Agenda un envío al próximo cuadro: varios cambios en el mismo cuadro salen en un solo mensaje. */
   cuadro: (f: () => void) => void;
   /** Espera antes de guardar: devuelve cómo cancelar. */
@@ -186,8 +191,8 @@ export interface CaminoDelCreador {
   tira: (estado: EstadoDelCamino, ahora: Estacion, ir: (e: Estacion) => void) => HTMLElement;
   /** El título de la última parada, los nombres de sus botones y el de la barra. */
   dice: (que: "titulo-codigo" | "titulo-cuando" | "sacar-codigo" | "listo" | "pedir" | "bases") => string;
-  /** Qué pasa después de esta parada, en una frase, con lo que se paga. `dia` va vacío si abre hoy. */
-  despues: (e: Estacion, c: { cuesta: LoQueCuesta | null; enMano: boolean; abre: string; dia: string }) => string;
+  /** Qué pasa después de esta parada, en una frase, con lo que se paga. `dia` va vacío si abre hoy. `gratis`: acá no se paga nada. */
+  despues: (e: Estacion, c: { cuesta: LoQueCuesta | null; enMano: boolean; abre: string; dia: string; gratis?: true }) => string;
   /** Se abrió o se cerró Pedir que te sigan o Leer las bases: el Atrás del teléfono vuelve de ahí a la última parada. */
   aparte?: (abierto: boolean) => void;
   /** El logo cambió sin que nadie lo toque: terminó de achicarse, o de ponerse sobre su placa. */
@@ -333,29 +338,19 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
   const maximoDeGanan = (g: FormularioDeCampana): number => (conDolares(g) ? GANAN_MAXIMO_CON_ENVIO : MAXIMO_DE_GANAN);
   /** Si un borrador sin archivo abierto se ajusta al tope de dólares al entrar al modo. */
   const bajoDeGanan = (g: FormularioDeCampana): boolean => conDolares(g) && !g.conservado && g.ganan > GANAN_MAXIMO_CON_ENVIO;
-  /** El cobro del evento del sitio, o null: sin él, nada de lo del tamaño aparece. */
+  /** Lo que paga cada sorteo y hasta cuántas personas, o null si el sitio no lo cobra. */
   const cobroDelEvento: CobroDelEvento | null = deps.evento ?? null;
-  /** Si el modo de un formulario paga el evento: premio en mano con el primer cobro, o personas con dólares con el segundo. */
-  const pagaEvento = (g: FormularioDeCampana): boolean => {
-    if (cobroDelEvento === null || deps.demo) return false;
-    const modo = modoDe(g);
-    if (modo === "personas-en-mano") return cobroDelEvento.enMano;
-    return modo === "personas-dolares" && cobroDelEvento.conDolares;
-  };
-  /** El tamaño se pide en una campaña nueva y en un archivo sin firma. Uno firmado se puede bajar tal cual. */
-  const pideAforo = (g: FormularioDeCampana): boolean => pagaEvento(g) && (g.origen === null || g.origen.firma === null);
-  /** Lo que paga por el evento lo que se arma, con la misma cuenta que el panel y la sala. */
+  /** Si lo que se arma paga: una campaña de personas, con el premio en mano o en dólares. */
+  const pagaEvento = (g: FormularioDeCampana): boolean => cobroDelEvento !== null && !deps.demo && modoDe(g) !== "cuentas";
+  /** El tamaño se pone solo en una campaña nueva y en un archivo sin firma. Uno firmado se puede bajar tal cual. */
+  const llevaTamano = (g: FormularioDeCampana): boolean => pagaEvento(g) && (g.origen === null || g.origen.firma === null);
+  /** Lo que paga lo que se arma, con la misma cuenta que el panel y la sala. */
   const cobraEvento = (g: FormularioDeCampana): EventoDeLaCampana => {
     const modo = modoDe(g);
     return eventoDeLaCampana(
       { ...(modo === "cuentas" ? {} : { identidad: "persona" as const }), enMano: modo === "personas-en-mano", aforo: g.aforo },
       cobroDelEvento,
     );
-  };
-  /** El precio del evento en dólares digitales, o cero si lo que se arma no lo paga. */
-  const eventoEnDolares = (g: FormularioDeCampana): number => {
-    const evento = cobraEvento(g);
-    return evento.tipo === "evento" ? Number(evento.precio) / Number(UNIDADES_POR_DOLAR) : 0;
   };
   /** Un monto en dólares digitales: entero sin decimales, y con centavos siempre dos (1,50 y no 1,5). */
   const dinero = (valor: number): string => {
@@ -371,11 +366,12 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
   /**
    * El modo de la campaña que se arma. Con el premio en mano, una campaña nueva escribe lo que se lleva cada persona en lugar de
    * montos. Un archivo abierto manda: uno de cuentas sigue siendo de cuentas aunque la dirección pida personas, y un borrador de
-   * personas abierto sin pedirlas deja de serlo. La demostración queda como está. Nadie queda con un tope que no eligió a la vista:
-   * sin el selector del tamaño y sin un archivo abierto, el tamaño se saca, y en una campaña de cuentas se saca siempre.
+   * personas abierto sin pedirlas deja de serlo. La demostración queda como está. Hasta cuántas personas entran no se elige: es lo que se
+   * vende, y se pone solo. Donde no se cobra y sin un archivo abierto el tamaño se saca, y en una campaña de cuentas se saca siempre.
    */
   const alModo = (g: FormularioDeCampana): FormularioDeCampana => {
     const h = alModoSinTamano(g);
+    if (cobroDelEvento !== null && llevaTamano(h)) return h.aforo === cobroDelEvento.personas ? h : { ...h, aforo: cobroDelEvento.personas };
     if (h.aforo === undefined) return h;
     const abierto = h.conservado !== null || h.origen !== null;
     if (modoDe(h) !== "cuentas" && (pagaEvento(h) || abierto)) return h;
@@ -406,6 +402,8 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     ? formularioDeDemostracion(manana(), deps.zona)
     : retomada ?? conMiMarca(formularioInicial(deps.zona, deps.sufijo()));
   let f: FormularioDeCampana = alModo(inicial);
+  // Sin un día elegido todavía no hay horas de nadie que respetar.
+  if (deps.empresa && f.fecha === "" && f.conservado === null && f.origen === null) f = { ...f, ...deps.empresa.comienzo };
   let pestanaManual: PantallaDeVista | null = null;
   let festejar = false;
   let faltaVisible: Falta | null = null;
@@ -464,18 +462,11 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
   let tusHay = deps.tusDisponible === undefined;
 
   /**
-   * Una campaña de personas con el premio en mano no lleva cobro ni comisión, y la activación sola nunca la firma: la firma
-   * Tinkazo. Por eso el armador no calcula el servicio, no muestra el total a poner y no ofrece activar, esté como esté el sitio.
-   * Lo decide la campaña que se arma o se abre, no la dirección: un archivo de premio en mano abierto sin pedirlo no cobra, y uno
-   * de cuentas abierto pidiendo personas sigue cobrando como siempre. La dirección solo manda cuando no hay archivo abierto. Una
-   * campaña de personas con el premio en dólares cobra y se activa como una de cuentas.
-   *
-   * Con el cobro del premio en mano prendido, esa campaña sí se cobra y se activa cuando paga el evento: una nueva o un archivo sin
-   * firma (que piden el tamaño), o uno firmado al que se le eligió un tamaño con precio. Un archivo firmado sin tamaño se baja como
-   * siempre.
+   * Con el premio en mano no se cobra ni se activa desde acá si el sitio no lo cobra, o si es un archivo ya firmado sin su tamaño: se baja
+   * y lo firma Tinkazo. Lo decide la campaña que se arma o se abre, y la dirección solo cuando no hay archivo abierto.
    */
   const sinCobro = (): boolean =>
-    modoDe(f) === "personas-en-mano" && !(pagaEvento(f) && (pideAforo(f) || cobraEvento(f).tipo === "evento"));
+    modoDe(f) === "personas-en-mano" && !(pagaEvento(f) && (llevaTamano(f) || cobraEvento(f).tipo === "evento"));
   /**
    * Se puede activar desde esta página: hay con qué guardar el borrador, no es la demostración (no guarda nada), hay cobro y no es
    * una campaña de cuentas. Una de cuentas (un archivo de cuentas abierto, o el armador sin las campañas con Google) tiene premios
@@ -535,7 +526,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     const deCuentas = basesAutomaticas(datosDeLasBases(f, false), deps.dic);
     return (f.bases.es !== null && f.bases.moldeEs === deCuentas.es) || (f.bases.en !== null && f.bases.moldeEn === deCuentas.en);
   };
-  const faltasDe = (): Falta[] => faltas(f, deps.ahora(), automaticasDe(f), pideAforo(f), maximoDeGanan(f));
+  const faltasDe = (): Falta[] => faltas(f, deps.ahora(), automaticasDe(f), maximoDeGanan(f));
   const premios = (): bigint[] => Array.from({ length: f.ganan }, () => BigInt(f.monto ?? 40) * UNIDADES_POR_DOLAR);
 
   /* --- guardar lo cargado --- */
@@ -813,26 +804,36 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
 
   /* --- el camino de cuatro paradas --- */
 
-  /** Lo que se paga al abrirla, con lo elegido hasta ahora. Mientras falte algo que lo cambia, el menor: por eso dice desde. */
+  /** Con su cuenta de Tinkazo y el premio en mano no se cobra: ni el precio, ni la devolución, ni pagar. Los dólares siguen como siempre. */
+  const noPaga = (): { gratis?: true } => (f.premioEnMano !== undefined && deEmpresa() !== null ? { gratis: true } : {});
+
+  /** Lo que pone la empresa con lo elegido hasta ahora, o null si acá no se cobra. Con dólares y sin el monto elegido, solo lo de organizar. */
+  function costoDeAhora(): CostoDeLaCampana | null {
+    if (sinCobro() || !deps.comision || noPaga().gratis) return null;
+    const premios = f.premioEnMano === undefined && f.monto !== null ? { monto: f.monto, ganan: f.ganan } : null;
+    // Con dólares cada premio se manda desde la cuenta de quien organiza, y eso también lo pone la empresa.
+    return costoDeLaCampana({ premios, comision: deps.comision, ...(conDolares(f) && typeof deps.envio === "number" ? { porEnvio: deps.envio } : {}) });
+  }
+
+  /** Lo mismo, escrito para el camino de la empresa: el mismo total en el mapa, en cada parada y en la última. */
   function loQueCuesta(): LoQueCuesta | null {
-    if (sinCobro()) return null;
-    const sinTamano = pideAforo(f) && cobraEvento(f).tipo !== "evento";
-    const evento = sinTamano && cobroDelEvento ? Number(cobroDelEvento.precios[AFOROS_CON_PRECIO[0]]) / Number(UNIDADES_POR_DOLAR) : eventoEnDolares(f);
-    const enMano = f.premioEnMano !== undefined;
-    const comision = enMano ? 0 : (deps.comision?.({ monto: f.monto ?? MONTOS[0], ganan: f.ganan })?.dolares ?? null);
-    if (comision === null || comision + evento <= 0) return null;
-    return { servicio: dinero(comision + evento), desde: sinTamano || (!enMano && f.monto === null) };
+    const costo = costoDeAhora();
+    if (costo === null || costo.comision === null) return null;
+    const servicio = dinero(costo.comision);
+    if (f.premioEnMano !== undefined) return { servicio, total: servicio };
+    if (f.monto === null) return { servicio, ...(conDolares(f) && typeof deps.envio === "number" ? { envio: dinero(deps.envio) } : {}) };
+    return { servicio, total: dinero(costo.total) };
   }
 
   function camino(): EstadoDelCamino {
     const automaticas = automaticasDe(f);
-    const avance = avanceDe((paso) => faltasDelPaso(f, paso, deps.ahora(), automaticas, pideAforo(f), maximoDeGanan(f)).length > 0);
+    const avance = avanceDe((paso) => faltasDelPaso(f, paso, deps.ahora(), automaticas, maximoDeGanan(f)).length > 0);
     const t = instantesDe(f), idioma = deps.idioma();
     const dice: EstadoDelCamino["dice"] = {};
     if (avance.hechas.includes("marca")) dice.marca = f.nombre.trim();
     if (avance.hechas.includes("premio")) dice.premio = premioDeLaTarjeta().texto;
     if (avance.hechas.includes("cuando") && t) dice.cuando = `${fechaTexto(t.sorteoMs, f.zona, idioma)}, ${horaTexto(t.sorteoMs, f.zona, idioma)}`;
-    return { ...avance, nombre: f.nombre.trim(), logo: f.logo, color: f.color, dice, cuesta: loQueCuesta() };
+    return { ...avance, nombre: f.nombre.trim(), logo: f.logo, color: f.color, dice, cuesta: loQueCuesta(), ...noPaga() };
   }
 
   function irA(e: Estacion): void {
@@ -1026,10 +1027,32 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     return cuantos;
   }
 
+  let armadorDeEmpresa: ArmadorDeEmpresa | null = null;
+  /** Lo de una empresa que organiza con su cuenta de Tinkazo, en una campaña nueva de personas, o null. */
+  function deEmpresa(): ArmadorDeEmpresa | null {
+    if (!deps.empresa || deps.demo || f.conservado !== null || f.origen !== null) return null;
+    armadorDeEmpresa ??= deps.empresa.crear({
+      idioma: deps.idioma,
+      ahora: deps.ahora,
+      boton,
+      campo,
+      entrada,
+      formulario: () => f,
+      poner: (horas) => cambiar({ t: "una-hora", horas }),
+      premio: (valor) => cambiar({ t: "premio-mano", valor }),
+      lugar: (valor, repintar) => cambiar({ t: "lugar", valor }, repintar),
+      repintar: pintarPaso,
+      masUno: () => tx("ccMasUnDia"),
+      maximoDelLugar: MAXIMO_DEL_LUGAR,
+    });
+    return armadorDeEmpresa;
+  }
+
   /** El paso del premio de una campaña de personas: se escribe qué se lleva cada persona, sin montos ni costos. */
   function paso2EnMano(premio: string): HTMLElement {
     const b = el("div", "ccp-cuerpo");
-    b.append(el("p", "ccp-mano-marca", tx("ccManoMarca")));
+    const suyo = deEmpresa();
+    if (!suyo) b.append(el("p", "ccp-mano-marca", tx("ccManoMarca")));
     // El tope del campo es el de la sala: 60 letras, y un emoji cuenta una (`MAXIMO_DEL_PREMIO_EN_MANO`). El maxlength del navegador
     // cuenta unidades de UTF-16, en las que un emoji ocupa dos, así que solo frena lo que no puede ser de 60 letras ni con emojis.
     // El estado corta igual, sin partir un emoji. Lo que se ve es lo que se guarda y se firma: si el texto pasa del tope, el campo se
@@ -1043,8 +1066,9 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
       campoDelPremio.setSelectionRange(Math.min(cursor, cortado.length), Math.min(cursor, cortado.length));
     };
     const campoDelPremio = entrada("ccp-premio-mano", premio, MAXIMO_DEL_PREMIO_EN_MANO * 2, escribir);
-    b.append(campo(tx("ccCadaUno"), "ccp-premio-mano", campoDelPremio));
-    b.append(el("p", "ccp-linea ccp-mano-linea", tx("ccManoLinea")));
+    const delPremio = campo(suyo ? suyo.tx(f.zona === "America/La_Paz" ? "otroPremio" : "queSeLleva") : tx("ccCadaUno"), "ccp-premio-mano", campoDelPremio);
+    b.append(...(suyo ? suyo.premio(delPremio) : [delPremio]));
+    b.append(el("p", "ccp-linea ccp-mano-linea", suyo ? suyo.tx("enLaMano") : tx("ccManoLinea")));
     b.append(cuantosGanan());
     const pasar = enlaceDeModo();
     if (pasar) b.append(pasar);
@@ -1059,7 +1083,8 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     const pasar = deps.pasarDeModo;
     if (!pasar || deps.demo || f.conservado !== null || f.origen !== null) return null;
     const enMano = modoDe(f) === "personas-en-mano";
-    const a = el("a", "ccp-enlace ccp-pasar-modo", enMano ? tx("ccPasarADolares") : tx("ccPasarAEnMano"));
+    const suyo = deEmpresa();
+    const a = el("a", suyo ? "ccp-secundario ccp-pasar-modo" : "ccp-enlace ccp-pasar-modo", enMano ? (suyo?.tx("enDolares") ?? tx("ccPasarADolares")) : tx("ccPasarAEnMano"));
     a.href = enMano ? pasar.aDolares : pasar.aEnMano;
     a.id = "ccp-pasar-modo";
     // Lo cargado se guarda antes de salir: la página del otro modo lo abre tal cual.
@@ -1078,26 +1103,6 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     a.id = "ccp-producto";
     a.addEventListener("click", guardarYa);
     return a;
-  }
-
-  /** Cuánta gente se anota, con botones: solo cuando lo que se arma paga el evento. Dice lo que cuesta cada tamaño. */
-  function selectorDeTamano(cobro: CobroDelEvento): HTMLElement {
-    const bloque = el("div", "ccp-campo ccp-tamano");
-    bloque.append(el("p", "ccp-rotulo", tx("ccTamano")));
-    const botones = el("div", "ccp-dias");
-    botones.id = "ccp-aforo";
-    botones.tabIndex = -1;
-    botones.setAttribute("role", "group");
-    botones.setAttribute("aria-label", tx("ccTamano"));
-    for (const n of AFOROS_CON_PRECIO) {
-      const b1 = boton(fmt("ccTamanoHasta", { n: String(n) }), "ccp-monto ccp-dia", () => cambiar({ t: "aforo", valor: n }), `ccp-aforo-${n}`);
-      b1.setAttribute("aria-pressed", String(f.aforo === n));
-      botones.append(b1);
-    }
-    const precio = (n: (typeof AFOROS_CON_PRECIO)[number]): string => dinero(Number(cobro.precios[n]) / Number(UNIDADES_POR_DOLAR));
-    const linea = el("p", "ccp-linea ccp-tamano-linea", fmt("ccTamanoLinea", { chico: "150", grande: "300", a: precio(150), b: precio(300) }));
-    bloque.append(botones, linea);
-    return bloque;
   }
 
   function paso2(): HTMLElement {
@@ -1136,31 +1141,51 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     resumen.setAttribute("aria-live", "polite");
     b.append(resumen);
     if (f.monto !== null) {
-      const costo = costoDeLaCampana({ premios: { monto: f.monto, ganan: f.ganan }, comision: null });
-      b.append(
-        el("p", "ccp-total", fmt("ccTotal", { total: String(costo.premios), n: String(f.ganan), monto: String(f.monto) })),
-      );
+      b.append(el("p", "ccp-total", fmt("ccTotal", { total: String(f.monto * f.ganan), n: String(f.ganan), monto: String(f.monto) })));
     }
     const pasar = enlaceDeModo() ?? enlaceDelProducto();
     if (pasar) b.append(pasar);
     return b;
   }
 
+  /** El día del sorteo si no es el mismo en que abre, o null. */
+  const otroDiaDelSorteo = (t: InstantesDelEvento): string | null =>
+    fechaYHoraDe(t.sorteoMs, f.zona).fecha === fechaYHoraDe(t.abreMs, f.zona).fecha ? null : fechaTexto(t.sorteoMs, f.zona, deps.idioma());
+
+  /** Qué horas cambiaron solas al elegir Hoy: la de abrir, y las tres si también se corrió la de cerrar o la del sorteo. */
+  const avisoDelAjuste = (hoy: FormularioDeCampana, deAntes: HorasDelDia): string =>
+    hoy.cierra === deAntes.cierra && hoy.sorteo === deAntes.sorteo
+      ? fmt("ccHoraAjustada", { hora: hoy.abre })
+      : fmt("ccHorasAjustadas", { hora: hoy.abre, cierra: hoy.cierra, sorteo: hoy.sorteo });
+
+  /** El renglón debajo de las horas: de dónde son, o que hoy ya no alcanza. */
+  function renglonDeLasHoras(mirarHoy: boolean): HTMLElement {
+    const noAlcanza = mirarHoy && hoyNoAlcanza(f, deps.ahora());
+    const p = el("p", "ccp-linea ccp-zona", noAlcanza ? tx("ccHoyNoAlcanza") : fmt("ccZona", { zona: nombreCortoDeZona(f.zona) }));
+    if (noAlcanza) p.setAttribute("role", "alert");
+    return p;
+  }
+
   function paso3(): HTMLElement {
     const b = el("div", "ccp-cuerpo");
     const hoy = hoyEn(deps.ahora(), deps.zona);
-    const otroDia = verOtroDia || (f.fecha !== "" && f.fecha !== hoy && f.fecha !== manana());
-    const dias = el("div", "ccp-dias");
+    const suyo = deEmpresa();
+    const unaHora = suyo?.unaHora() === true;
+    const viernes = suyo?.viernes(hoy);
+    const otroDia = verOtroDia || (f.fecha !== "" && f.fecha !== hoy && f.fecha !== manana() && f.fecha !== viernes);
+    const dias = el("div", suyo ? "ccp-dias ccp-cuatro-dias" : "ccp-dias");
+    const elegirDia = (valor: string): void => (suyo && unaHora && valor !== "" ? suyo.elegirDia(valor) : cambiar({ t: "fecha", valor, ahora: deps.ahora() }));
     dias.setAttribute("role", "group");
     dias.setAttribute("aria-label", tx("ccDia"));
     const opciones: Array<[string, string, string, boolean]> = [
       ["ccp-hoy", tx("ccHoy"), hoy, f.fecha === hoy && !otroDia],
       ["ccp-manana", tx("ccManana"), manana(), f.fecha === manana() && !otroDia],
+      ...(suyo && viernes !== undefined ? [["ccp-viernes", suyo.tx("viernes"), viernes, f.fecha === viernes && !otroDia] as [string, string, string, boolean]] : []),
     ];
     for (const [id, texto, valor, activo] of opciones) {
       const boton1 = boton(texto, "ccp-monto ccp-dia", () => {
         verOtroDia = false;
-        cambiar({ t: "fecha", valor, ahora: deps.ahora() });
+        elegirDia(valor);
       }, id);
       boton1.setAttribute("aria-pressed", String(activo));
       dias.append(boton1);
@@ -1175,8 +1200,12 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     if (otroDia) {
       const dia = entrada("ccp-dia", f.fecha, 0, () => undefined, "date");
       dia.min = hoy;
-      dia.addEventListener("change", () => cambiar({ t: "fecha", valor: dia.value, ahora: deps.ahora() }));
+      dia.addEventListener("change", () => elegirDia(dia.value));
       b.append(campo(tx("ccDia"), "ccp-dia", dia));
+    }
+    if (suyo && unaHora) {
+      b.append(...suyo.hora(), ...suyo.lugar());
+      return b;
     }
     const t = instantesDe(f);
     const malaHora = horaConError();
@@ -1202,9 +1231,8 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
       error.setAttribute("role", "alert");
       b.append(error);
     }
-    b.append(el("p", "ccp-linea ccp-zona", fmt("ccZona", { zona: nombreCortoDeZona(f.zona) })));
-    b.append(campo(tx("ccLugar"), "ccp-lugar", entrada("ccp-lugar", f.lugar, MAXIMO_DEL_LUGAR, (v) => cambiar({ t: "lugar", valor: v }, false))));
-    if (cobroDelEvento !== null && pagaEvento(f)) b.append(selectorDeTamano(cobroDelEvento));
+    b.append(renglonDeLasHoras(malaHora === null));
+    b.append(...(suyo?.lugar() ?? [campo(tx("ccLugar"), "ccp-lugar", entrada("ccp-lugar", f.lugar, MAXIMO_DEL_LUGAR, (v) => cambiar({ t: "lugar", valor: v }, false)))]));
     return b;
   }
 
@@ -1388,21 +1416,15 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
       const escrito = f.premioEnMano.trim();
       const premiosEnCero = Array.from({ length: f.ganan }, () => 0n);
       premio.append(el("strong", "", textoDelPremio({ premios: premiosEnCero, premioEnMano: { es: escrito, en: escrito } }, idioma)));
-      // Con el evento que se paga, el único costo es el servicio: el precio del tamaño elegido, en su renglón.
-      const evento = eventoEnDolares(f);
-      if (!sinCobro() && evento > 0) premio.append(el("span", "ccp-total", `${tx("ccCostoComision")}: ${dinero(evento)} ${tx("ccDolares")}`));
-      if (import.meta.env.VITE_PRECIOS_LOCALES === "1" && !sinCobro()) enSuMoneda(premio, evento);
+      // Con premio en mano lo único que se paga es organizarlo.
+      const costo = costoDeAhora();
+      if (costo?.comision) premio.append(el("span", "ccp-total", `${tx("ccCostoComision")}: ${dinero(costo.comision)} ${tx("ccDolares")}`));
+      if (import.meta.env.VITE_PRECIOS_LOCALES === "1" && costo?.comision) enSuMoneda(premio, costo.comision);
     } else premio.append(el("strong", "", premiosTexto(premios(), idioma)));
     if (f.monto !== null && f.premioEnMano === undefined) {
-      const premiosElegidos = { monto: f.monto, ganan: f.ganan };
-      // Con dólares cada premio se manda desde la cuenta de quien organiza: lo que cuestan esos envíos va en su renglón y en el total.
-      const envios = conDolares(f) && typeof deps.envio === "number" && deps.envio > 0 ? deps.envio * f.ganan : 0;
-      // Si lo que se arma paga el evento y todavía no tiene su tamaño, el servicio no se dice: sería un número que no se cobra.
-      const sinTamano = pideAforo(f) && cobraEvento(f).tipo !== "evento";
-      const comision = sinCobro() || sinTamano ? null : (deps.comision?.(premiosElegidos) ?? null);
-      const costo = costoDeLaCampana({ premios: premiosElegidos, comision, envios, ...(comision !== null ? { evento: eventoEnDolares(f) } : {}) });
-      premio.append(el("span", "ccp-total", fmt("ccTotal", { total: String(costo.premios), n: String(f.ganan), monto: String(f.monto) })));
-      if (costo.comision !== null) {
+      premio.append(el("span", "ccp-total", fmt("ccTotal", { total: String(f.monto * f.ganan), n: String(f.ganan), monto: String(f.monto) })));
+      const costo = costoDeAhora();
+      if (costo !== null && costo.comision !== null) {
         const renglon = (clave: string, valor: number): HTMLElement => el("span", "ccp-total", `${tx(clave)}: ${dinero(valor)} ${tx("ccDolares")}`);
         premio.append(renglon("ccCostoComision", costo.comision));
         if (costo.envios !== undefined) premio.append(renglon("ccCostoEnvios", costo.envios));
@@ -1418,7 +1440,8 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
         cierra: horaTexto(t.cierraMs, f.zona, idioma),
         sorteo: horaTexto(t.sorteoMs, f.zona, idioma),
       };
-      cuando.append(el("span", "", fmt("ccResumenCuando", valores)));
+      const dia = otroDiaDelSorteo(t);
+      cuando.append(el("span", "", dia ? fmt("ccResumenCuandoOtroDia", { ...valores, dia }) : fmt("ccResumenCuando", valores)));
     }
     const pedidos = f.pasos.length;
     const clavePedidos = pedidos === 0 ? "ccResumenPedidos0" : pedidos === 1 ? "ccResumenPedidos1" : "ccResumenPedidosN";
@@ -1427,13 +1450,19 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     // En el modo de personas, un renglón dice cómo se anota la gente y cómo se entrega el premio. Sin el modo no hay renglón.
     // Con el tamaño en el formulario, el renglón lo dice, se vea o no el selector: así el tope de un archivo abierto está a la vista.
     const aforo = f.aforo === undefined ? null : { aforo: String(f.aforo) };
+    let modo: HTMLElement | null = null;
     if (f.premioEnMano !== undefined) {
-      b.append(el("div", "ccp-resumen ccp-resumen-modo", aforo ? fmt("ccResumenEnManoTamano", aforo) : tx("ccResumenEnMano")));
+      modo = el("div", "ccp-resumen ccp-resumen-modo", aforo ? fmt("ccResumenEnManoTamano", aforo) : tx("ccResumenEnMano"));
     }
     // Con dólares, que quien organiza sepa antes de pagar que después del sorteo manda cada premio.
     else if (conDolares(f)) {
-      b.append(el("div", "ccp-resumen ccp-resumen-modo", aforo ? fmt("ccResumenConGoogleTamano", aforo) : tx("ccResumenConGoogle")));
+      modo = el("div", "ccp-resumen ccp-resumen-modo", aforo ? fmt("ccResumenConGoogleTamano", aforo) : tx("ccResumenConGoogle"));
     }
+    // Lo que conviene saber antes de pagar va en el mismo recuadro, donde se paga.
+    const sePaga = puedeActivar() ? (costoDeAhora()?.comision ?? null) : null;
+    // Lo que se devuelve es lo que se le paga a Tinkazo, y no el total: los premios nunca salen de la cuenta de quien organiza.
+    if (modo && sePaga !== null) modo.append(el("p", "", fmt("ccAntesDePagar", { precio: dinero(sePaga), dias: String(DIAS_PARA_DEVOLVER) })));
+    if (modo) b.append(modo);
     // En el camino, lo que no hace falta para tener el código se abre desde acá y vuelve acá.
     const enCamino = deps.camino;
     if (enCamino) {
@@ -1479,6 +1508,9 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
   }
 
   /** Muestra una falta: lleva al paso, dice qué es y deja el foco en el control. */
+  /** Falta el premio de una empresa con su cuenta, que lo elige con un toque: no hay ningún campo a la vista donde escribirlo. */
+  const premioSinCampo = (falta: Falta): { texto: string; foco: string } | null => (falta.donde === "ccp-premio-mano" ? (deEmpresa()?.faltaElPremio() ?? null) : null);
+
   function mostrar(falta: Falta): void {
     if (falta.paso !== f.paso) cambiar({ t: "ir", paso: falta.paso });
     faltaVisible = falta;
@@ -1486,6 +1518,8 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     pintarPaso();
     pintarAccion();
     caraDelCreador()?.falta(falta.donde, barra.querySelector(".ccp-error")?.textContent ?? "");
+    const elegirlo = document.getElementById(premioSinCampo(falta)?.foco ?? "");
+    if (elegirlo) return elegirlo.focus();
     const destino = document.getElementById(falta.donde ?? "") ?? document.getElementById("ccp-hoy");
     destino?.setAttribute("aria-invalid", "true");
     // La ventana de los premios ya dejó el foco adentro, en algo que se puede tocar.
@@ -1499,6 +1533,12 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
    * lo muestra donde está y devuelve `null`.
    */
   async function campanaLista(): Promise<{ archivo: Record<string, unknown>; texto: string } | null> {
+    // La hora elegida ya no alcanza: se vuelve a Cuándo y dónde, con las próximas a la vista y sin ningún error.
+    if (deEmpresa()?.alDia() === false) {
+      cambiar({ t: "ir", paso: 3 });
+      enfocarTitulo();
+      return null;
+    }
     const primera = faltasDe()[0];
     if (primera) {
       mostrar(primera);
@@ -1524,8 +1564,6 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
 
   /** Activar: la campaña se guarda como borrador y el panel de la portada cobra, activa y abre la inscripción. */
   async function activarCampana(): Promise<void> {
-    // Lo que paga el evento no se activa sin un tamaño con precio, tampoco un archivo firmado: la sala no lo activaría.
-    if (pagaEvento(f) && cobraEvento(f).tipo !== "evento") return mostrar({ paso: 3, clave: "ccFaltaTamano", donde: "ccp-aforo" });
     const hecho = await campanaLista();
     if (!hecho || desmontado) return;
     const pesada = faltaDeTamanoParaActivar(hecho.texto);
@@ -1963,7 +2001,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     if (faltaVisible && horaConError() === null) {
       const valores = { ...(faltaVisible.valores ?? {}) };
       if (valores.red) valores.red = tx(CLAVE_DE_RED[valores.red as TipoDePaso]);
-      dicho.push({ texto: fmt(faltaVisible.clave, valores), error: true });
+      dicho.push({ texto: premioSinCampo(faltaVisible)?.texto ?? fmt(faltaVisible.clave, valores), error: true });
     }
     if (ajustoGanan) dicho.push({ texto: tx("ccAjustoGananDolares"), error: false });
     if (aviso) dicho.push({ texto: aviso, error: false });
@@ -1980,10 +2018,11 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
         const abre = horaTexto(t.abreMs, f.zona, deps.idioma());
         const cuesta = puedeActivar() ? loQueCuesta() : null;
         const dia = f.fecha === hoyEn(deps.ahora(), f.zona) ? "" : fechaTexto(t.abreMs, f.zona, deps.idioma());
-        dicho.push({ texto: cuesta && deps.camino ? deps.camino.despues("codigo", { cuesta, enMano: f.premioEnMano !== undefined, abre, dia }) : fmt(clave, { abre }), error: false });
+        const gratis = puedeActivar() ? noPaga() : {};
+        dicho.push({ texto: (cuesta || gratis.gratis) && deps.camino ? deps.camino.despues("codigo", { cuesta, enMano: f.premioEnMano !== undefined, abre, dia, ...gratis }) : fmt(clave, { abre }), error: false });
       }
     } else if (deps.camino && !esAparte(f.paso) && dicho.length === 0) {
-      dicho.push({ texto: deps.camino.despues(estacionDe(f.paso), { cuesta: loQueCuesta(), enMano: f.premioEnMano !== undefined, abre: "", dia: "" }), error: false });
+      dicho.push({ texto: deps.camino.despues(estacionDe(f.paso), { cuesta: loQueCuesta(), enMano: f.premioEnMano !== undefined, abre: "", dia: "", ...noPaga() }), error: false });
     }
     for (const linea of dicho) lineas.append(el("p", linea.error ? "ccp-error" : "ccp-linea", linea.texto));
     barra.append(lineas);
@@ -2025,7 +2064,8 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
   }
 
   function seguirPaso(): void {
-    const falta = faltasDelPaso(f, f.paso, deps.ahora(), automaticasDe(f), pideAforo(f), maximoDeGanan(f))[0];
+    if (f.paso === 3 && deEmpresa()?.alDia() === false) return;
+    const falta = faltasDelPaso(f, f.paso, deps.ahora(), automaticasDe(f), maximoDeGanan(f))[0];
     if (falta) {
       mostrar(falta);
       return;
@@ -2289,9 +2329,11 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     // Lo que se abre desde la última parada tiene su propio Atrás.
     if (deps.camino && esAparte(f.paso) !== esAparte(antes.paso)) deps.camino.aparte?.(esAparte(f.paso));
     if (a.t !== "seguir" && a.t !== "ir" && a.t !== "llegar") descargada = null;
+    // El lugar que era el nombre del negocio lo sigue.
+    if (deps.empresa && a.t === "nombre" && antes.lugar !== "" && antes.lugar === antes.nombre.trim()) f = { ...f, lugar: f.nombre.trim() };
     if (f.paso !== antes.paso || a.t === "abrir") pestanaManual = null;
     faltaVisible = null;
-    aviso = a.t === "fecha" && f.abre !== antes.abre ? fmt("ccHoraAjustada", { hora: f.abre }) : "";
+    aviso = a.t === "fecha" && f.horasDeAntes && f.abre !== antes.abre ? avisoDelAjuste(f, f.horasDeAntes) : "";
     if (a.t !== "ir") guardarPronto();
     agendarEnvio();
     if (repintar) pintarTodo();

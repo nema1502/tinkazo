@@ -19,7 +19,7 @@ const h = vi.hoisted(() => ({
   lecturas: 0,
   aparato: { enApp: false, puedeSellar: true, tipo: "celular" },
   ventanas: [] as string[],
-  opciones: null as null | { alEntrar: (e: unknown) => void; alSaltear?: () => void; alProveedor?: () => void; correoDeLaSesion?: () => string | null; sujetoDeLaSesion?: string; llave?: unknown },
+  opciones: null as null | { alEntrar: (e: unknown) => void; alSaltear?: () => void; alCerrarSinEntrar?: () => void; alProveedor?: () => void; correoDeLaSesion?: () => string | null; sujetoDeLaSesion?: string; llave?: unknown },
   preparar: vi.fn(),
   abrirAparato: vi.fn(),
   fallos: [] as string[],
@@ -134,7 +134,7 @@ vi.mock("../ui/llave-comprado", () => ({
   },
 }));
 vi.mock("./ventana", () => ({
-  abrirVentanaDeEntrar: (o: { modo: string; alEntrar: (e: unknown) => void; alSaltear?: () => void; alProveedor?: () => void; correoDeLaSesion?: () => string | null; sujetoDeLaSesion?: string; llave?: unknown }) => {
+  abrirVentanaDeEntrar: (o: { modo: string; alEntrar: (e: unknown) => void; alSaltear?: () => void; alCerrarSinEntrar?: () => void; alProveedor?: () => void; correoDeLaSesion?: () => string | null; sujetoDeLaSesion?: string; llave?: unknown }) => {
     h.ventanas.push(o.modo);
     h.opciones = o;
     const d = document.createElement("div");
@@ -2126,6 +2126,47 @@ describe("Ahora no tiene vuelta, y la cuenta del proveedor se dice antes (#694)"
     const acciones = h.abrirAparato.mock.calls[0]?.[0] as Acciones;
     expect(acciones.alQuedarListo).toBeTypeOf("function");
     expect(p.proveedor).toBe(0);
+  });
+
+  it("quien entra desde el panel de su campaña de empresa no recibe la cuenta del proveedor, y vale solo para esa entrada", async () => {
+    vi.stubEnv("VITE_EMPRESA_PROPIA", "1");
+    try {
+      const { anotarAhoraNo } = await import("../llave/sin-resolver");
+      const { anotarQueEntraPorSuCampana, entraPorUnaCampanaSuya } = await import("../campana/con-su-cuenta");
+      anotarAhoraNo("mainnet", Date.now(), TK, localStorage);
+      // Cerrar la ventana sin entrar lo olvida.
+      anotarQueEntraPorSuCampana(true);
+      e.abrirLaVentana(puente());
+      await calma();
+      document.querySelector(".in-ventana")?.remove();
+      h.opciones?.alCerrarSinEntrar?.();
+      expect(entraPorUnaCampanaSuya()).toBe(false);
+      h.ventanas.length = 0;
+      anotarQueEntraPorSuCampana(true);
+      await entrar(puente());
+      expect(h.ventanas).toEqual(["entrar"]);
+      expect(entraPorUnaCampanaSuya()).toBe(false);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("quien entra por la cabecera con una campaña de empresa armada y sin abrir tampoco la recibe, y con una de dólares sí", async () => {
+    vi.stubEnv("VITE_EMPRESA_PROPIA", "1");
+    try {
+      const { anotarAhoraNo } = await import("../llave/sin-resolver");
+      const { CLAVE_DEL_BORRADOR } = await import("../campana/borrador");
+      anotarAhoraNo("mainnet", Date.now(), TK, localStorage);
+      localStorage.setItem(CLAVE_DEL_BORRADOR, JSON.stringify({ evento: "cafe-k3f9", identidad: "persona", premio_en_mano: { es: "Bs 100", en: "Bs 100" } }));
+      await entrar(puente());
+      expect(h.ventanas).toEqual(["entrar"]);
+      h.ventanas.length = 0;
+      localStorage.setItem(CLAVE_DEL_BORRADOR, JSON.stringify({ evento: "cafe-k3f9", identidad: "persona" }));
+      await entrar(puente());
+      expect(h.ventanas).toEqual(["entrar", "proveedor"]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("al abrir la herramienta, con el Ahora no vigente, el toque de la tecla también deja preparar este aparato", async () => {

@@ -67,6 +67,21 @@ describe("leerTodasLasAnotadas con la forma de la lista", () => {
     expect(dePersonas.llamadas).toEqual(deCuentas.llamadas);
   });
 
+  it("la que el portero ya dejó sellada se lee solo si se pide, también si se selló mientras se leía", async () => {
+    const con = (antes: string, despues: string) => {
+      const [a, lista, nada, d, fin] = lecturaDe(DOS_PERSONAS.map((l, i) => fila(i + 1, l))) as [Response, Response, Response, Response, Response];
+      void [a, d];
+      const estado = (fase: string): Response => json({ fase, total: 2, cierraMs: 5, quitadas: {} });
+      return conFetch([estado(antes), lista, nada, estado(despues), fin]).fetch;
+    };
+    const SELLADA = { distinguirMezclada: true, tambienSellada: true } as const;
+    for (const [antes, despues] of [["sellada", "sellada"], ["cerrada", "sellada"]] as const) {
+      expect(await leerTodasLasAnotadas(SALA, { fetch: con(antes, despues) }, SELLADA)).toHaveLength(2);
+      expect(await leerTodasLasAnotadas(SALA, { fetch: con(antes, despues) }, DISTINGUIR)).toBeNull();
+    }
+    expect(await leerTodasLasAnotadas(SALA, { fetch: con("abierta", "abierta") }, SELLADA)).toBeNull();
+  });
+
   it("una línea de persona entre cuentas da mezclada, y solo al final de una lectura estable", async () => {
     const m = conFetch(lecturaDe([fila(1, cuentaDePrueba(1)), fila(2, lineaDePrueba(1)), fila(3, cuentaDePrueba(3))]));
     expect(await leerTodasLasAnotadas(SALA, { fetch: m.fetch }, DISTINGUIR)).toBe("mezclada");

@@ -4,12 +4,12 @@ import { T } from "./i18n";
 import { HAY_MODO_OFICIAL, TEXTOS_MODO_OFICIAL } from "./i18n-modo-oficial";
 import { textoDeLaPortadaConRetiro } from "./costo-del-retiro-portada";
 
-/** La respuesta de la portada con los valores de producción (docs/operacion.md): retirar 0,50 y la comisión del 2 % con mínimo de 1,50. */
-const PORTADA_CON_COSTO = textoDeLaPortadaConRetiro(5_000_000n, { pb: 200n, minimo: 15_000_000n }).es;
+/** La respuesta de la portada con los valores de producción (docs/operacion.md): retirar, el sorteo de una empresa y mandar un premio. */
+const PORTADA_CON_COSTO = textoDeLaPortadaConRetiro(5_000_000n, 69_900_000n, false, 19_900_000n).es;
 
 /** La descripción de Precios de producción, con la comisión que solo se anuncia configurada. */
 const DESCPRECIOS_DE_PRODUCCION =
-  "Participar y comprobar es gratis, siempre. Quien organiza tiene sus primeros 3 sorteos oficiales gratis, y paga una comisión por premios en dólares digitales.";
+  "Participar y comprobar es gratis, siempre. Quien organiza tiene sus primeros 3 sorteos oficiales gratis, y una empresa paga un precio fijo por sorteo.";
 
 const leer = (ruta: string): string => readFileSync(new URL(`../${ruta}`, import.meta.url), "utf8");
 const t = (idioma: "es" | "en", clave: string): string => String(T[idioma][clave]);

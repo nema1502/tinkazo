@@ -2,57 +2,44 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { cuentaDePrueba } from "./campana/cuentas-de-prueba";
 import { depsDelEvento, direccionesDeModo } from "./campana/crear/modo";
-import { eventoDelBuild } from "./stellar/evento-config";
+import { eventoDelBuild } from "./stellar/comision-config";
 
 /**
- * Lo que la página del armador le pasa al panel del cobro del evento: con las variables llegan el cobro y, con el del premio en
- * mano, las dos direcciones para pasar de modo. Sin ellas faltan las dos claves y la página es la de siempre. Los precios de estas
- * pruebas (7 y 12) son números de ejemplo de la configuración, no un precio.
+ * Lo que la página del armador le pasa al panel: lo que paga cada sorteo y las dos direcciones para pasar de premio en dólares a premio en mano.
+ * Sin las variables faltan las dos claves. El 7 de estas pruebas es un número de ejemplo, no un precio.
  */
-const COMISION = {
-  VITE_COMISION_PB: "200",
-  VITE_COMISION_MINIMO: "1.50",
+const COBRO = {
+  VITE_EVENTO_EMPRESA_PRECIO: "7",
+  VITE_EVENTO_EMPRESA_PERSONAS: "250",
   VITE_COMISION_CUENTA: cuentaDePrueba(2),
   VITE_RETIRO_COSTO: "0.50",
   VITE_RETIRO_CUENTA: cuentaDePrueba(1),
 };
-const PRECIOS = { VITE_EVENTO_PRECIO_CHICO: "7", VITE_EVENTO_PRECIO_GRANDE: "12" };
 const PAGINA = { consulta: "?lang=en&theme=dark", sinBilletera: true, demo: false, red: "mainnet" };
 
-describe("las dependencias del cobro del evento", () => {
-  it("con el primer cobro llegan el cobro y las dos direcciones", () => {
-    const deps = depsDelEvento(eventoDelBuild({ ...COMISION, ...PRECIOS, VITE_EVENTO_AL_PAGAR: "1" }), PAGINA);
-    expect(deps.evento).toEqual({ enMano: true, conDolares: false, precios: { 150: 70_000_000n, 300: 120_000_000n } });
+describe("las dependencias del cobro", () => {
+  it("llegan el precio, el tope de personas y las dos direcciones", () => {
+    const deps = depsDelEvento(eventoDelBuild(COBRO), PAGINA);
+    expect(deps.evento).toEqual({ precio: 70_000_000n, personas: 250 });
     expect(deps.pasarDeModo).toEqual({
       aEnMano: "/crear-campana.html?lang=en&theme=dark&identidad=persona",
       aDolares: "/crear-campana.html?lang=en&theme=dark",
     });
   });
 
-  it("con solo el segundo cobro llega el cobro y no los enlaces", () => {
-    const deps = depsDelEvento(eventoDelBuild({ ...COMISION, ...PRECIOS, VITE_EVENTO_CON_DOLARES: "1" }), PAGINA);
-    expect(deps.evento).toMatchObject({ enMano: false, conDolares: true });
-    expect("pasarDeModo" in deps).toBe(false);
-  });
-
   it("sin anotarse sin billetera, o en la demostración, no van los enlaces", () => {
-    const cobro = eventoDelBuild({ ...COMISION, ...PRECIOS, VITE_EVENTO_AL_PAGAR: "1" });
-    expect("pasarDeModo" in depsDelEvento(cobro, { ...PAGINA, sinBilletera: false })).toBe(false);
-    expect("pasarDeModo" in depsDelEvento(cobro, { ...PAGINA, demo: true })).toBe(false);
+    expect("pasarDeModo" in depsDelEvento(eventoDelBuild(COBRO), { ...PAGINA, sinBilletera: false })).toBe(false);
+    expect("pasarDeModo" in depsDelEvento(eventoDelBuild(COBRO), { ...PAGINA, demo: true })).toBe(false);
   });
 
   it("fuera de la red principal, o sin decir la red, faltan las dos claves aunque el cobro esté configurado (issue 347)", () => {
-    const cobro = eventoDelBuild({ ...COMISION, ...PRECIOS, VITE_EVENTO_AL_PAGAR: "1", VITE_EVENTO_CON_DOLARES: "1" });
-    expect(cobro).not.toBeNull();
-    expect(depsDelEvento(cobro, { ...PAGINA, red: "testnet" })).toEqual({});
+    expect(depsDelEvento(eventoDelBuild(COBRO), { ...PAGINA, red: "testnet" })).toEqual({});
     const { red: _sin, ...sinRed } = PAGINA;
-    expect(depsDelEvento(cobro, sinRed)).toEqual({});
+    expect(depsDelEvento(eventoDelBuild(COBRO), sinRed)).toEqual({});
   });
 
-  it("sin las variables, con ellas vacías o sin la comisión, faltan las dos claves", () => {
-    for (const env of [{}, COMISION, { ...COMISION, VITE_EVENTO_AL_PAGAR: "1" }, { ...PRECIOS, VITE_EVENTO_AL_PAGAR: "1" }]) {
-      expect(depsDelEvento(eventoDelBuild(env), PAGINA), JSON.stringify(Object.keys(env))).toEqual({});
-    }
+  it("sin las variables, o sin una, faltan las dos claves", () => {
+    for (const env of [{}, { ...COBRO, VITE_EVENTO_EMPRESA_PRECIO: "" }, { ...COBRO, VITE_COMISION_CUENTA: "" }]) expect(depsDelEvento(eventoDelBuild(env), PAGINA)).toEqual({});
   });
 });
 

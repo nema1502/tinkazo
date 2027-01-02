@@ -4,7 +4,9 @@ import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CLAVE_DE_LA_SALA } from "../campana/en-curso";
 import { comisionDelArmado } from "../campana/crear/costo";
+import { HORAS_DEL_COMIENZO, crearArmadorDeEmpresa } from "../campana/crear/de-empresa";
 import { CLAVE_DE_GUARDADO } from "../campana/crear/estado";
+import { direccionesDeModo, pedidoDeModo } from "../campana/crear/modo";
 import { montarCreador, type Creador, type DepsDelCreador } from "../campana/crear/panel";
 import { TEXTOS_CAMPANA } from "../campana/textos";
 import { TEXTOS_CREAR_CAMPANA } from "../campana/textos-crear";
@@ -15,6 +17,7 @@ import { marcaDelCreador } from "./en-el-creador";
 import { crearMapa } from "./mapa";
 import { guardarMarca, marcaGuardada } from "./marca";
 import { recorrido, viaje } from "./recorrido";
+import { EN, ES } from "./textos-camino";
 
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", OTRO = PNG.replace("Nk+M9", "Nk+N9");
 const h = vi.hoisted(() => ({ lang: "es" as "es" | "en", editor: vi.fn<(d: Destino, imagen?: Blob) => Promise<void>>() }));
@@ -52,7 +55,7 @@ function entrar(consulta = "", mas: Partial<DepsDelCreador> = {}, recarga = fals
   const deps: DepsDelCreador = {
     tx: palabra, dic: (l, k) => TEXTOS_CREAR_CAMPANA[l][k] ?? k, idioma: () => h.lang, ahora: () => ahora, zona: "America/La_Paz", almacen: localStorage, demo: false, sufijo: () => "k3f9", consulta,
     achicar: async () => ({ tipo: "image/png", datos: "AAAA" }), leerArchivo: async () => "", validar: async () => ({ ok: true }) as never, descargar: () => undefined, compartir: null, costo: () => null,
-    activar: (t) => { activadas.push(t); return true; }, comision: comisionDelArmado({ pb: 200n, minimo: 15_000_000n }), envio: 0.5, modo: { nueva: "personas-dolares", archivoConDolares: true },
+    activar: (t) => { activadas.push(t); return true; }, comision: comisionDelArmado({ precio: 69_900_000n }), envio: 1.99, modo: { nueva: "personas-dolares", archivoConDolares: true },
     origen: location.origin, tema: null, cuadro: (f) => f(), esperar: (f) => { f(); return () => undefined; }, escala: () => () => undefined, ...mas,
   };
   return recorrido({ raiz: q("#ccp"), deps, montar: (raiz, d) => { const c = montarCreador(raiz, d); montados.push(c); return c; } });
@@ -94,16 +97,63 @@ function hacerlo(): void {
   escribir("#ccp-lugar", "Feria del barrio");
 }
 
+describe("la empresa que organiza con su cuenta de Tinkazo y el premio en mano", () => {
+  const conSuCuenta: Partial<DepsDelCreador> = {
+    modo: pedidoDeModo({ sinBilletera: true, conGoogle: true, identidad: null, empresa: true }),
+    empresa: { crear: crearArmadorDeEmpresa, comienzo: HORAS_DEL_COMIENZO },
+    pasarDeModo: direccionesDeModo("", true),
+    evento: { precio: 69_900_000n, personas: 300 },
+  };
+  const PLATA = /pag[aáoó]|dólar|6,99|Google|\bpay|dollar|6\.99/iu;
+
+  it.each([
+    ["es", ["Después elegís el premio.", "El premio lo entregás vos, después del sorteo.", "Después sale tu código.", "Sale tu código, para mostrarlo en una pantalla."]],
+    ["en", ["Next you pick the prize.", "You hand over the prize yourself, after the draw.", "Next you get your code.", "You get your code, to show on a screen."]],
+  ] as const)("no paga nada, y ninguna parada habla de plata ni de entrar (%s)", async (lang, dice) => {
+    h.lang = lang;
+    entrar("", conSuCuenta);
+    const visto: string[] = [], mapaDice = (): string => [texto("#mapa-sigue"), texto("#mapa-cuesta")].join(" ");
+    expect(mapaDice()).not.toMatch(PLATA);
+    expect(q("#mapa-cuesta").hidden).toBe(true);
+    clic("#mapa-tecla");
+    visto.push(texto(".ccp-lineas"));
+    escribir("#ccp-nombre", "Café Ana");
+    clic("#ccp-seguir");
+    clic("#ccp-mano-100");
+    visto.push(texto(".ccp-lineas"));
+    clic("#ccp-seguir");
+    clic("#ccp-manana");
+    visto.push(texto(".ccp-lineas"));
+    clic("#ccp-seguir");
+    visto.push(texto(".ccp-lineas"));
+    expect(visto).toEqual(dice);
+    expect(texto(".ccp-cuerpo")).not.toMatch(PLATA);
+    clic("#tira-volver");
+    await vi.waitFor(() => expect(q("#mapa").hidden).toBe(false));
+    expect(mapaDice().trim()).toBe(dice[3]);
+    clic("#mapa-tecla");
+    clic("#ccp-activar");
+    await vi.waitFor(() => expect(activadas).toHaveLength(1));
+  });
+
+  it("con premios en dólares el precio sigue a la vista, con o sin la bandera", () => {
+    entrar("", { ...conSuCuenta, modo: pedidoDeModo({ sinBilletera: true, conGoogle: true, identidad: "dolares", empresa: true }) });
+    expect(texto("#mapa-cuesta")).toBe("Cuesta 6,99 dólares, más premios y su envío.");
+    clic("#mapa-tecla");
+    expect(texto(".ccp-lineas")).toBe("Después elegís el premio. Todavía no pagás nada.");
+  });
+});
+
 describe("el mapa", () => {
   it("abre con cuatro paradas, una sola tecla y la llama en la primera, y dice cuánto se paga antes de tocar", () => {
     entrar();
     expect(q("#ccp").hidden).toBe(true);
-    expect([...document.querySelectorAll("#mapa .mapa-parada strong")].map((e) => e.textContent)).toEqual(["1. Tu marca", "2. El premio", "3. Cuándo y dónde", "4. Mandá tu código"]);
+    expect([...document.querySelectorAll("#mapa .mapa-parada strong")].map((e) => e.textContent)).toEqual(["1. Tu marca", "2. El premio", "3. Cuándo y dónde", "4. Mostrá tu código"]);
     expect(como()).toEqual(["ahora", "falta", "falta", "falta"]);
     expect(teclas()).toEqual(["Empezar"]);
     expect(document.querySelectorAll('#mapa [aria-current="step"]')).toHaveLength(1);
     expect(q("#mapa").dataset.en).toBe("0");
-    expect(texto("#mapa-cuesta")).toBe("Al abrir tu campaña pagás desde 1,50 dólares.");
+    expect(texto("#mapa-cuesta")).toBe("Cuesta 6,99 dólares, más premios y su envío.");
   });
 
   it("tocar una parada que todavía no toca dice cuál va primero, y no lleva a ningún lado", () => {
@@ -145,7 +195,7 @@ describe("el mapa", () => {
     h.lang = "en";
     entrar();
     expect(teclas()).toEqual(["Start"]);
-    expect(texto("#mapa-cuesta")).toBe("You pay from 1.50 dollars when you open your campaign.");
+    expect(texto("#mapa-cuesta")).toBe("It costs 6.99 dollars, plus prizes and sending.");
   });
 });
 
@@ -158,15 +208,17 @@ describe("las paradas", () => {
     expect(teclas()).toEqual(["Seguir"]);
     escribir("#ccp-nombre", "Café Ana");
     clic("#ccp-seguir");
-    expect([texto("#ccp-titulo"), texto(".ccp-lineas")]).toEqual(["El premio", "El premio lo mandás vos, después del sorteo."]);
+    expect([texto("#ccp-titulo"), texto(".ccp-lineas")]).toEqual(["El premio", "Organizarlo: 6,99 dólares. Mandar cada premio: 1,99 más."]);
     clic("#ccp-monto-40");
+    // El pie dice el total y quién manda el premio. De qué se compone va en el mapa y en la última parada.
+    expect(texto(".ccp-lineas")).toBe("Ponés 48,98 dólares en total. El premio lo mandás vos.");
     clic("#ccp-seguir");
     expect([texto("#ccp-titulo"), texto(".ccp-lineas")]).toEqual(["Cuándo y dónde", "Después sale tu código. Todavía no pagás nada."]);
     clic("#ccp-manana");
     escribir("#ccp-lugar", "Feria del barrio");
     clic("#ccp-seguir");
     expect(texto("#ccp-titulo")).toBe("Sacá tu código");
-    expect(texto(".ccp-lineas")).toMatch(/^Entrás con Google, pagás 1,50 dólares antes del 19 de noviembre a las 10:00 y sale tu código\. El premio va después del sorteo\.$/);
+    expect(texto(".ccp-lineas")).toMatch(/^Entrás con Google, ponés 48,98 dólares antes del 19 de noviembre a las 10:00 y sale tu código\. El premio va después del sorteo\.$/);
     expect(teclas()).toEqual(["Sacar mi código"]);
     // Una sola acción a la vista: bajar el archivo queda en el menú de arriba.
     expect([...document.querySelectorAll(".ccp-botones > *")].map((e) => e.id)).toEqual(["ccp-activar"]);
@@ -180,7 +232,7 @@ describe("las paradas", () => {
     ahora = Date.UTC(2026, 10, 19, 12, 0);
     entrar();
     clic("#mapa-tecla");
-    expect(texto(".ccp-lineas")).toContain("pagás 1,50 dólares antes de las 10:00 y sale tu código.");
+    expect(texto(".ccp-lineas")).toContain("ponés 48,98 dólares antes de las 10:00 y sale tu código.");
   });
 
   it("sin lo que hace falta no se pasa, y lo dice", () => {
@@ -224,6 +276,17 @@ describe("las paradas", () => {
   });
 });
 
+describe("el pie de una parada", () => {
+  it("entra en dos renglones de un celular de 320, con premio en dólares o en mano, en los dos idiomas", () => {
+    // Un renglón de ese pie lleva unas 32 letras: con tres, el título del premio y la hora del sorteo quedan tapados.
+    for (const d of [ES, EN])
+      for (const k of ["cuesta", "cuestaConEnvio", "ponesPremio", "ponesPremioMano", "despuesCuando"] as const) {
+        const dice = d[k].replace("{total}", "166,91").replace("{servicio}", "6,99").replace("{envio}", "1,99");
+        expect(dice.length, dice).toBeLessThanOrEqual(62);
+      }
+  });
+});
+
 describe("volver", () => {
   it("el Atrás del teléfono y Ver el camino vuelven al mapa, con lo hecho marcado y lo elegido a la vista", async () => {
     entrar();
@@ -234,7 +297,7 @@ describe("volver", () => {
     expect(como()).toEqual(["hecha", "hecha", "hecha", "ahora"]);
     expect(texto("#mapa-marca .mapa-elegido")).toBe("Café Ana");
     expect(texto("#mapa-premio .mapa-elegido")).toContain("40");
-    expect(texto("#mapa-cuesta")).toBe("Al abrir tu campaña pagás 1,50 dólares.");
+    expect(texto("#mapa-cuesta")).toBe("Ponés 48,98 dólares en total.");
     // La tecla del mapa entra a la parada. Sacar mi código lo dice solo la que lo saca.
     expect(teclas()).toEqual(["Seguir"]);
     expect(document.activeElement?.id).toBe("mapa-t");

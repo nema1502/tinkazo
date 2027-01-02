@@ -40,6 +40,7 @@ import { firmandoEnOtraPestana, guardarPendiente, idDeLaPestana, marcarFirmando,
 import { reglaDeLaFirmaEnXdr } from "./permiso";
 import { guardaDelPermiso, type GuardaDelPermiso } from "./permiso-aparato";
 import { crearPermisoDeLaPagina, type PermisoDeLaPagina } from "./permiso-pagina";
+import { credencialesConOtraVez } from "./pedir-otra-vez";
 import { RECHAZOS_DEL_PERMISO, clienteConSesion, sellarConPermiso, type PermisoParaSellar } from "./permiso-sello";
 import { horaDelPermiso, textoDelPermiso } from "./permiso-textos";
 import { resolverSelloIncierto } from "./portero-llave";
@@ -86,6 +87,8 @@ export interface AccionesDeLaPagina {
    * sellando si a la pantalla la abrió el toque de Sellar.
    */
   ahoraNo?: () => void;
+  /** La lista de una empresa que organiza con su cuenta de Tinkazo: otra cuenta no la puede sellar, y ninguna pantalla la ofrece. */
+  soloLlave?: boolean;
   /** A dónde vuelve el foco al cerrar (el botón de sellar). */
   volverA: HTMLElement | null;
   salidas: SalidasDeLaPantalla;
@@ -143,6 +146,8 @@ export type ResolverDelSello = (intento: {
   meta: string;
   desde: number;
   hash?: string;
+  /** El hash es del sello que el servicio dijo que está en curso, no del que se mandó acá: su sorteo se compara antes de tomarlo. */
+  hashDeOtro?: true;
 }) => Promise<{ estado: "entro"; raffleId: string; hash?: string } | { estado: "no-entro" } | { estado: "no-se-sabe"; error: unknown }>;
 
 /** La hora de la red: cuánto corrige el reloj del aparato (cero si está bien, o si no se sabe) y cómo se entera. */
@@ -188,6 +193,8 @@ export interface OpcionesDeLaLlave {
   aparato?: Aparato;
   /** Para probar: lo que se le pide al contexto del aparato (credenciales, azar, reloj...). */
   extra?: Partial<ContextoDelAparato>;
+  /** Si la huella no abre ninguna ventana, un botón para pedirla otra vez (`pedir-otra-vez.ts`). */
+  otraVez?: boolean;
   /** Para probar: dónde vive la llave del permiso por horas (issue 850). */
   guardaDelPermiso?: GuardaDelPermiso;
   idioma?: () => "es" | "en";
@@ -441,6 +448,7 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
     ...(o.almacen !== undefined ? { almacen: o.almacen } : {}),
     ...(o.pestana !== undefined ? { pestana: o.pestana } : {}),
     persona,
+    ...((import.meta.env.VITE_EMPRESA_PROPIA === "1" || import.meta.env.VITE_EMPRESA_PROPIA === "piloto") && o.otraVez ? { credenciales: credencialesConOtraVez() } : {}),
     ...(o.extra ?? {}),
   };
 
@@ -1059,7 +1067,7 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
     if (r.tipo === "sellado") return sellado(r.sello, r.sorteo, r.hash);
     // Enviado o en curso: se sigue por el hash de la interna hasta el número del sorteo.
     if (r.tipo === "enviado" || r.tipo === "en-curso") {
-      const fin = await resolver({ ...intentoDe(r.sello, lista), hash: r.hash }).catch((error: unknown) => ({ estado: "no-se-sabe" as const, error }));
+      const fin = await resolver({ ...intentoDe(r.sello, lista), hash: r.hash, ...(r.tipo === "en-curso" ? { hashDeOtro: true as const } : {}) }).catch((error: unknown) => ({ estado: "no-se-sabe" as const, error }));
       if (fin.estado === "entro") return sellado(r.sello, fin.raffleId, fin.hash ?? r.hash);
       if (fin.estado === "no-entro") {
         olvidarPendiente(red, r.sello.cuenta, r.sello.nonce, almacen());
@@ -1132,6 +1140,7 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
       aparato: tipo(),
       modo: acciones.modo,
       salidas: acciones.salidas,
+      ...(acciones.soloLlave ? { soloLlave: true } : {}),
       volverA: acciones.volverA,
       montarGoogle: (lugares, proposito, sinCabeza) =>
         montarP0a(lugares, {
@@ -1218,6 +1227,19 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
     }
     if ((import.meta.env.VITE_PEDIR_EVENTOS === "1" || !!import.meta.env.VITE_WHATSAPP_EVENTOS) && a === "pedir-por-correo") {
       abrirPorCorreo(idioma());
+      return true;
+    }
+    if ((import.meta.env.VITE_EMPRESA_PROPIA === "1" || import.meta.env.VITE_EMPRESA_PROPIA === "piloto") && (a === "seguir-en-otro" || a === "escribir")) {
+      // El panel de su campaña muestra el código (`campana-sala.ts`) y recién ahí se cierra esta pantalla. Si no lo puede mostrar, queda con
+      // escribirnos: nunca un toque sin respuesta. Al escribir, la pantalla queda: al volver del correo puede probar de nuevo.
+      if (a === "seguir-en-otro") {
+        if (document.dispatchEvent(new CustomEvent("tinkazo:seguir-en-otro", { cancelable: true }))) m.pintar({ p: "fallo", fallo: "ayuda", repetido: false });
+        else m.cerrar();
+      } else {
+        const correo = document.createElement("a");
+        correo.href = `mailto:hola@tinkazo.app?subject=${encodeURIComponent(idioma() === "es" ? "No puedo cerrar mi lista" : "I cannot close my list")}`;
+        correo.click();
+      }
       return true;
     }
     switch (a) {
@@ -1751,7 +1773,13 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
             return;
           }
           // Preparar (y lo que vuelve a prepararlo): el token adentro del clic, y `prepararAparato` en el mismo turno.
-          if (mm.actual.p === "fallo" && FALLOS[mm.actual.fallo].principal !== "probar-de-nuevo") return;
+          if (mm.actual.p === "fallo" && FALLOS[mm.actual.fallo].principal !== "probar-de-nuevo") {
+            // Con la lista de una empresa, Probar de nuevo está también donde a los demás se les ofrece sellar de otra forma: empieza de
+            // cero, sin el token que el servicio no quiso.
+            if (!((import.meta.env.VITE_EMPRESA_PROPIA === "1" || import.meta.env.VITE_EMPRESA_PROPIA === "piloto") && acciones.soloLlave && a === "probar-de-nuevo")) return;
+            token = null;
+            firmasSeguidas = 0;
+          }
           // Si por ahora no puede preparar otro, lo dice acá, antes de pedirle Google, la huella o el PIN. Quien borró la llave que sobraba
           // ya empezó, y sigue.
           const tope = mm.actual.p === "huerfana" ? null : elTope();
@@ -2034,6 +2062,8 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
       // Llegaron por otro lado mientras tanto (otra pestaña): tiene, y no se sabe cuántos.
       else if (g?.recibo === "ya-con-sorteos" || g?.recibo === "lleno-con-sorteos") sorteos = sorteos || null;
       if (!mm.abierta) return;
+      // Prepara este aparato para cerrar la lista de una empresa, que no sale de sus sorteos: los que le queden no importan ni se dicen.
+      if (acciones.soloLlave) sorteos = null;
       // Con su último evento abierto y esta lista adentro, no le falta nada aunque no le quede ninguno: sigue como siempre, sin la cifra.
       if (sorteos === 0 && loDeEstaTanda(e.evento, 0, acciones.premios?.() ?? 1, ahora()).que !== "no-alcanza") sorteos = null;
       // Sin sorteos oficiales para sellar así, y nada que los traiga: lo dice antes del toque (F8). Si los gratis no llegaron por la

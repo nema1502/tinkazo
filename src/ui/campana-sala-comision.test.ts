@@ -39,7 +39,7 @@ const d = (dolares: number): bigint => BigInt(Math.round(dolares * 100)) * CENTA
 const ORIGEN = cuentaDePrueba(5);
 const CUENTA_COMISION = cuentaDePrueba(2);
 const COBROS = cuentaDePrueba(1);
-const CONFIG: ConfigDeComision = { pb: 200n, minimo: d(1.5), cuenta: CUENTA_COMISION, costo: d(0.5), cobros: COBROS };
+const CONFIG: ConfigDeComision = { precio: d(2.4), personas: 300, cuenta: CUENTA_COMISION, costo: d(0.5), cobros: COBROS };
 /** Una campaña de 120: la comisión es 2,40 y se cargan 122,40. */
 const DE_120 = { premios: ["1200000000"] };
 
@@ -161,21 +161,20 @@ describe("falta cargar", () => {
     expect(botonesDe(p)).not.toContain("Abrir la inscripción");
   });
 
-  it("con un premio chico la comisión es el mínimo y la línea lo cuenta", async () => {
+  it("con un premio chico se paga lo mismo, y la línea lo cuenta", async () => {
     const { m } = armar({ saldo: 0n });
     const p = nuevoPanel(m);
     await eligiendo(m, p, { premios: ["120000000"] });
-    // 12 de premios: la comisión es el mínimo (1,50) y se cargan 13,50.
-    expect(texto(p, "#cpo-h")).toBe("Cargá 13,50 dólares digitales");
-    expect(texto(p, "#cpo-linea")).toBe("12,00 de premio y 1,50 del servicio de Tinkazo.");
+    expect(texto(p, "#cpo-h")).toBe("Cargá 14,40 dólares digitales");
+    expect(texto(p, "#cpo-linea")).toBe("12,00 de premio y 2,40 del servicio de Tinkazo.");
   });
 
   it("con un saldo que no alcanza, dice cuánto tiene y cuánto falta, un solo número de carga", async () => {
     const { m } = armar({ saldo: d(100) });
     const p = nuevoPanel(m);
     await eligiendo(m, p, { premios: ["1000000000"] });
-    expect(texto(p, "#cpo-h")).toBe("Cargá 2,00 dólares digitales más");
-    expect(texto(p, "#cpo-linea")).toBe("Tenés 100,00. Son 100,00 de premio y 2,00 del servicio.");
+    expect(texto(p, "#cpo-h")).toBe("Cargá 2,40 dólares digitales más");
+    expect(texto(p, "#cpo-linea")).toBe("Tenés 100,00. Son 100,00 de premio y 2,40 del servicio.");
   });
 
   it("Cargar abre la ventana con la cuenta y, al cerrarla, vuelve a mirar", async () => {
@@ -203,9 +202,9 @@ describe("falta cargar", () => {
     const conAlgo = armar({ saldo: d(100) });
     const p2 = nuevoPanel(conAlgo.m);
     await eligiendo(conAlgo.m, p2, { premios: ["1000000000"] });
-    expect(texto(p2, "#cpo-h")).toBe("Cargá 2,00 dólares digitales más");
+    expect(texto(p2, "#cpo-h")).toBe("Cargá 2,40 dólares digitales más");
     boton(p2, "Cargar dólares digitales").click();
-    expect(conAlgo.c.faltas).toEqual(["2,00"]);
+    expect(conAlgo.c.faltas).toEqual(["2,40"]);
   });
 
   it("deja abierto el pago desde otra billetera, plegado", async () => {
@@ -230,15 +229,15 @@ describe("listo para pagar", () => {
     expect($<HTMLElement>(p, "#cpo-comision")).toBeNull();
   });
 
-  it("el ensayo de un premio de 1 paga el mínimo: Pagar 1,50", async () => {
-    const { m } = armar({ saldo: d(2.5) });
+  it("el ensayo de un premio de 1 paga lo mismo que uno grande", async () => {
+    const { m } = armar({ saldo: d(3.4) });
     const p = nuevoPanel(m);
     await eligiendo(m, p, { premios: ["10000000"] });
-    expect(principales(p).map((b) => b.textContent)).toEqual(["Pagar 1,50"]);
+    expect(principales(p).map((b) => b.textContent)).toEqual(["Pagar 2,40"]);
   });
 
-  it("un centavo menos que los premios más la comisión, falta cargar", async () => {
-    const { m } = armar({ saldo: d(2.49) });
+  it("un centavo menos que los premios más el precio, falta cargar", async () => {
+    const { m } = armar({ saldo: d(3.39) });
     const p = nuevoPanel(m);
     await eligiendo(m, p, { premios: ["10000000"] });
     expect(texto(p, "#cpo-h")).toBe("Cargá 0,01 dólares digitales más");
@@ -297,6 +296,8 @@ describe("pagar", () => {
       pagada: "a".repeat(64),
       umbral: String(d(1.9)),
       pagos: ["a".repeat(64), "b".repeat(64)],
+      // Con qué precio se pagó queda dicho: después no hace falta preguntárselo a la red.
+      deAhora: true,
     });
     expect(m.almacen.getItem("tinkazo.comision.marca.evento-uno")).toBeNull();
   });

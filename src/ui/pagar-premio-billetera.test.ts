@@ -299,6 +299,26 @@ describe("mientras cambian los costos", () => {
     expect(await b?.mandaSola?.confirmarCosto?.()).toEqual({ stroops: 5_000_000n, destino: COBROS });
   });
 
+  it("quien cargó sus premios con el costo de antes los manda con ese, y con saldo para el de ahora va el de ahora", async () => {
+    vi.stubEnv("VITE_RETIRO_COSTO_ANTES", "0.50");
+    const D = 10_000_000n;
+    const ANTES = { stroops: 5_000_000n, destino: COBROS };
+    const AHORA = { stroops: 12_000_000n, destino: COBROS };
+    pedir.mockImplementation(async () => new Response(JSON.stringify({ ...CUPO, pagos: { ...CUPO.pagos, costos: { premio: [{ monto: 12_000_000 }, antes], retiro: [{ monto: 3_000_000 }, antes] } } }), { status: 200 }));
+    const conSaldo = async (tiene: bigint | null, quedan?: { total: bigint; cuantos: number }) =>
+      (await billeteraActiva({ red: "mainnet", pagarConGoogle: prendida, saldo: async () => tiene }))?.mandaSola?.confirmarCosto?.(quedan);
+    const uno = { total: 50n * D, cuantos: 1 };
+    expect(await conSaldo(50n * D + ANTES.stroops, uno)).toEqual(ANTES);
+    expect(await conSaldo(50n * D + AHORA.stroops, uno)).toEqual(AHORA);
+    // Con tres premios por pagar cuenta los tres: el primero con el de ahora dejaría sin salir al último.
+    const tres = { total: 150n * D, cuantos: 3 };
+    expect(await conSaldo(150n * D + 3n * ANTES.stroops, tres)).toEqual(ANTES);
+    expect(await conSaldo(150n * D + 3n * AHORA.stroops, tres)).toEqual(AHORA);
+    // Sin el saldo, o sin saber cuánto suman los premios, no se cobra de más.
+    expect(await conSaldo(null, uno)).toEqual(ANTES);
+    expect(await conSaldo(900n * D)).toEqual(ANTES);
+  });
+
   it("sin un costo de antes no hay nada que preguntar", async () => {
     const b = await armar();
     expect(b?.mandaSola?.costo.stroops).toBe(12_000_000n);

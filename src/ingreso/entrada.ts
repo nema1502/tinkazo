@@ -26,7 +26,8 @@
  */
 import { getLang } from "../i18n";
 import { cargarLlave } from "../llave/carga";
-import { revisarAparato, type Aparato } from "../llave/dispositivo";
+import { aparatoYaMirado, revisarAparato, type Aparato } from "../llave/dispositivo";
+import { anotarQueEntraPorSuCampana, armaSuCampana, entraPorUnaCampanaSuya, tieneSuCampana } from "../campana/con-su-cuenta";
 import type { AccionesDeLaPagina } from "../llave/pagina";
 import { cuandoTermineLaOtraPestana } from "../llave/otra-pestana";
 import { ahoraNoVigente, anotarMisCuentas, borrarLaPerdida, claveDeLasCuentas, enDescanso, hayCuentaGuardada, llavePerdidaEnEsteAparato, misCuentas, olvidarLasPerdidas, otraPestanaSellaHasta, pestanaGuardada } from "../llave/sin-resolver";
@@ -75,7 +76,8 @@ export interface PuenteDelSitio {
   /** Con la cuenta de siempre de quien ya tenía una: la ventana de entrar con el Google del proveedor y el correo. */
   entrarConLaDeSiempre(): void;
   /** Con qué más se entra en este aparato, a la vista en la ventana de entrar: el correo y la billetera. `para`: para qué se entra. */
-  formas(para?: { motivo?: string | undefined; detalle?: string | undefined; volverA?: HTMLElement | undefined }): FormasDeEntrar;
+  /** Con `cuenta: "tinkazo"` no viene ninguna: el correo y las billeteras son de otra cuenta. */
+  formas(para?: { cuenta?: "proveedor" | "tinkazo" | undefined; motivo?: string | undefined; detalle?: string | undefined; volverA?: HTMLElement | undefined }): FormasDeEntrar;
   /** Los términos quedan aceptados (los de siempre, `terminos-al-sellar.ts`). */
   anotarTerminos(): void;
   /** El navegador de una app. */
@@ -442,6 +444,7 @@ function accionesDeLaTecla(ls: typeof import("../ui/llave-sello"), p: PuenteDelS
   };
   return {
     ...ls.accionesSinLista(tecla()),
+    ...((import.meta.env.VITE_EMPRESA_PROPIA === "1" || import.meta.env.VITE_EMPRESA_PROPIA === "piloto") && ls.laListaEsDeSuEmpresa() ? { soloLlave: true } : {}),
     sellar: () => {
       const b = tecla();
       if (b && !b.disabled && !b.dataset.momento) b.click();
@@ -656,6 +659,22 @@ async function sumarOFallo(p: PuenteDelSitio): Promise<void> {
   await conLaLlave((ls, lp) => mostrarSumar(p, ls, lp));
 }
 
+/**
+ * Preparar este aparato para cerrar la lista de una empresa con su cuenta de Tinkazo, sin ofrecer la del proveedor. Si al aparato le falta
+ * huella o clave no se abre nada que no se pueda terminar: se lleva a la línea del panel que dice qué hacer (`ui/campana-aparato.ts`).
+ */
+function prepararParaLaEmpresa(p: PuenteDelSitio): void {
+  if (!(import.meta.env.VITE_EMPRESA_PROPIA === "1" || import.meta.env.VITE_EMPRESA_PROPIA === "piloto") || enElMomento()) return;
+  const linea = aparatoYaMirado()?.puedeSellar === false ? document.getElementById("cpo-preparar") : null;
+  if (linea) {
+    linea.tabIndex = -1;
+    linea.scrollIntoView({ block: "center" });
+    linea.focus({ preventScroll: true });
+    return;
+  }
+  void conLaLlave((ls, lp) => (enElMomento() ? undefined : lp.abrirAparato({ ...accionesDeLaTecla(ls, p), soloLlave: true })));
+}
+
 /** Las acciones de la tecla cuando dice otra cosa que Sellar (`tecla.ts`). */
 function ponerLasAcciones(p: PuenteDelSitio): void {
   ponerAcciones({
@@ -663,6 +682,7 @@ function ponerLasAcciones(p: PuenteDelSitio): void {
     "abrir-navegador": () => abrirLaVentana(p, "app"),
     // Nunca en el momento del sorteo, tampoco desde Tu cuenta abierta antes (#694): se mira al tocar y otra vez cuando bajó la llave.
     "abrir-preparar": () => void (enElMomento() ? undefined : conLaLlave((ls, lp) => (enElMomento() ? undefined : lp.abrirAparato(accionesDeLaTecla(ls, p))))),
+    "preparar-empresa": () => prepararParaLaEmpresa(p),
     "abrir-proveedor": () => p.entrarConElProveedor(),
     // El toque de Elegir tu cuenta para sellar: su ventana, que dice antes con qué cuenta se sigue y deja preparar este aparato (#694).
     "ofrecer-proveedor": () => tocarElProveedor(p, true),
@@ -787,6 +807,9 @@ function avisarSiTarda(p: PuenteDelSitio, persona: string): () => void {
  */
 async function despuesDeEntrar(p: PuenteDelSitio, s: SesionPropia, recien: boolean, lista = "", sinOfrecer = false): Promise<void> {
   const red = p.red();
+  // Entró desde el panel de su campaña: vale para esta entrada.
+  const porSuCampana = entraPorUnaCampanaSuya();
+  anotarQueEntraPorSuCampana(false);
   ponerLasAcciones(p);
   vigilar(p);
   await sembrarLaSesionDeLaLlave(s, red);
@@ -833,12 +856,13 @@ async function despuesDeEntrar(p: PuenteDelSitio, s: SesionPropia, recien: boole
     if (paso === "navegador") abrirLaVentana(p, "app");
     // Un aparato sin bloqueo, o quien ya eligió Ahora no: la cuenta del proveedor no se abre sola (el navegador la bloquearía sin un
     // toque). Se ofrece ahora, al entrar, en su ventana y con su botón. Si dice Ahora no, la tecla dice Dejá tu cuenta lista.
-    else if (paso === "proveedor" || (paso === "preparar" && ahoraNo)) ofrecerElProveedor(p, true);
+    // A quien entra por su campaña de empresa, abierta o recién armada, esa cuenta no le sirve: su panel le dice qué hacer con este aparato.
+    else if (paso === "proveedor" || (paso === "preparar" && ahoraNo)) void (porSuCampana || tieneSuCampana(persona) || armaSuCampana(persona) ? undefined : ofrecerElProveedor(p, true));
     else if (paso === "preparar" && leida) {
       const ls = await llaveDelSello().catch(() => null);
       const lp = ls?.laLlave();
       // Preparar crea con la sesión recién hecha mientras el servicio la acepta. Pasado eso, la pantalla pide Google otra vez y dice por qué.
-      if (ls && lp?.prepararConSesion && p.persona() === persona && !enElMomento() && !hayOtraVentana() && !seTocoLaListaDesde(lista)) lp.prepararConSesion(accionesDeLaTecla(ls, p), { sesion: s.sesion, sujeto: s.sujeto, nombre: s.nombre || null, sirveHasta: hastaCuandoCreaConLaSesion(s) });
+      if (ls && lp?.prepararConSesion && p.persona() === persona && !enElMomento() && !hayOtraVentana() && !seTocoLaListaDesde(lista)) lp.prepararConSesion({ ...accionesDeLaTecla(ls, p), ...(porSuCampana ? { soloLlave: true } : {}) }, { sesion: s.sesion, sujeto: s.sujeto, nombre: s.nombre || null, sirveHasta: hastaCuandoCreaConLaSesion(s) });
     }
     return;
   }
@@ -965,7 +989,7 @@ export const TOPE_DE_LA_VENTANA_MS = 8_000;
  *   persona, que no haya empezado un sorteo ni otra ventana, y `aTiempo` (que no esté armando la lista).
  * - La del proveedor se abre también mientras baja lo de renovar: ese toque no queda mudo, y renovar se ofrece la próxima vez.
  */
-export function abrirLaVentana(p: PuenteDelSitio, modo: ModoDeLaVentana = "entrar", aTiempo: () => boolean = () => true, extra: { conPreparar?: boolean; motivo?: string | undefined; detalle?: string | undefined; paso?: "correo" | "billetera" | undefined; cupon?: boolean | undefined; volverA?: HTMLElement | undefined } = {}): void {
+export function abrirLaVentana(p: PuenteDelSitio, modo: ModoDeLaVentana = "entrar", aTiempo: () => boolean = () => true, extra: { conPreparar?: boolean; cuenta?: "proveedor" | "tinkazo" | undefined; motivo?: string | undefined; detalle?: string | undefined; paso?: "correo" | "billetera" | undefined; cupon?: boolean | undefined; volverA?: HTMLElement | undefined } = {}): void {
   // Con alguien ya adentro, entrar no tiene nada que abrir: la retoma de su sesión llegó antes que la ventana. Renovar y la de la app
   // no las pidió un toque de entrar: nunca en el momento del sorteo.
   if ((abriendo && modo !== "proveedor") || document.querySelector(".in-ventana") || (modo === "entrar" && p.persona() !== null) || (modo !== "entrar" && enElMomento())) return;
@@ -979,6 +1003,7 @@ export function abrirLaVentana(p: PuenteDelSitio, modo: ModoDeLaVentana = "entra
       // Si lo de la llave no llegó a tiempo, Probar de nuevo lo vuelve a pedir, con el mismo tope.
       otraVezLaLlave: llaveDeLaVentana,
       alEntrar: (e) => alEntrar(p, e, s),
+      alCerrarSinEntrar: () => anotarQueEntraPorSuCampana(false),
       // Renovar es con la misma cuenta: el correo, si se sabe, y siempre el resumen.
       ...(s ? { sujetoDeLaSesion: s.sujeto, ...(s.correo ? { correoDeLaSesion: () => s.correo } : {}) } : {}),
       formas: real === "entrar" || real === "app" ? conLoQueSeAcepta(p.formas(extra)) : {},

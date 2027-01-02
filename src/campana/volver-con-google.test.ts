@@ -86,7 +86,7 @@ function montar(o: { enApp?: boolean } = {}) {
         pedidos.push({ url: String(url), cuerpo });
         if (sinRed) throw new Error("sin red");
         if (String(url).includes("/estado")) return new Response(JSON.stringify({ fase, total: 3, cierraMs: AHORA, pase: "vencido", perfil: true, ...(vuelve ? { vuelve } : {}) }));
-        if (String(url).endsWith("/yo")) return new Response(JSON.stringify({ fase, total: 3, cierraMs: AHORA, anotada: false, ...yo }));
+        if (new URL(String(url)).pathname.endsWith("/yo")) return new Response(JSON.stringify({ fase, total: 3, cierraMs: AHORA, anotada: false, ...yo }));
         if (String(url).endsWith("/resultado")) return new Response(JSON.stringify({ sorteo: "1", ganadoras: [], comprobante }));
         return alta();
       },

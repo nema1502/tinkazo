@@ -37,6 +37,7 @@ import { type DeclaracionDeEvento, type EventoV3ParaElSitio, type NoDelEvento, r
 import { type Autoridad, esCuenta, evaluar, hex, llamaA } from "./lista-blanca";
 import { evaluarV3 } from "./lista-blanca-v3";
 import { archivadasDe } from "./llave/red-llave";
+import { AJUSTE_EMPRESA_PAUSA } from "./empresa/config-empresa";
 import { ajusteDeLlaveValido, esAjusteDeLlave, limitesDeTitular } from "./llave/topes-llave";
 import type { Planes } from "./plan";
 import { noCuadra } from "./recursos";
@@ -1252,7 +1253,10 @@ export class Portero {
     const deEmpresa = this.cfg.apartar !== null && clave === AJUSTE_TOPE_EMPRESA;
     const deLlave = this.cfg.llave.activa && esAjusteDeLlave(clave);
     if (deLlave && !ajusteDeLlaveValido(clave, valor)) return false;
-    if (!deBienvenida && !deGeneral && !esReserva && !esTopeMes && !deCorreo && !deLlave && !deEmpresa && !["max_sellos_mes", "tope_general_stroops", "tope_tx_stroops"].includes(clave)) return false;
+    // La pausa de las empresas con su cuenta, solo con eso prendido: 0 o 1.
+    const pausaDeEmpresa = this.cfg.empresa.activa && clave === AJUSTE_EMPRESA_PAUSA;
+    if (pausaDeEmpresa && valor !== 0 && valor !== 1) return false;
+    if (!deBienvenida && !deGeneral && !esReserva && !esTopeMes && !deCorreo && !deLlave && !deEmpresa && !pausaDeEmpresa && !["max_sellos_mes", "tope_general_stroops", "tope_tx_stroops"].includes(clave)) return false;
     if (!Number.isFinite(valor) || valor < 0) return false;
     // Un techo duro en el código: con la clave de administración filtrada no se sube el tope general a lo que sea.
     if ((clave === "tope_general_stroops" || deEmpresa) && valor > TECHO_TOPE_GENERAL_STROOPS) return false;

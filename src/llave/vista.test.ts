@@ -6,6 +6,8 @@ import { MOTIVOS } from "./contrato-portero";
 import type { ResultadoDelToque, SelloFirmado } from "./desbloqueo";
 import { FALLOS, falloDePreparar, falloDelMotivo, falloDelToque, type Fallo } from "./fallos";
 import { TEXTOS_LLAVE } from "./textos";
+import { TEXTOS_CON_SU_CUENTA } from "../campana/textos-con-su-cuenta";
+import { TEXTOS as DE_EMPRESA, vistaDeEmpresa } from "./vista-de-empresa";
 import { vistaDe, type Pantalla, type Vista } from "./vista";
 
 /**
@@ -19,7 +21,59 @@ const APARATOS = ["celular", "compu"] as const;
 const SELLO: SelloFirmado = { cuenta: "C", func: "f", auth: "a", nonce: "1", vence: 10, ronda: 20 };
 
 /** Las principales que se ven: el botón principal, o el de Google en su lugar. Nunca las dos, nunca ninguna. */
+const deEmpresa = (p: Pantalla, idioma: "es" | "en", aparato: "celular" | "compu"): Vista => vistaDeEmpresa(vistaDe(p, idioma, aparato), p, idioma, aparato);
 const principales = (v: Vista): number => (v.principal ? 1 : 0) + (v.google ? 1 : 0);
+
+describe("con la lista de una empresa que la cierra con su cuenta de Tinkazo", () => {
+  it("ningún fallo ofrece otra cuenta, y ninguno se queda sin una acción", () => {
+    for (const idioma of IDIOMAS)
+      for (const aparato of APARATOS)
+        for (const fallo of TODOS)
+          for (const repetido of [false, true]) {
+            const v = deEmpresa({ p: "fallo", fallo, repetido }, idioma, aparato);
+            const botones = [v.principal, v.medio, v.secundario].filter((b) => b !== null && b !== undefined).map((b) => b.accion);
+            expect(botones, `${fallo} ${aparato}`).not.toContain("otra-forma");
+            expect(botones.length + (v.google ? 1 : 0), `${fallo} ${aparato}`).toBeGreaterThan(0);
+            expect(new Set(botones).size, `${fallo} ${aparato}`).toBe(botones.length);
+          }
+  });
+
+  it("ninguna línea nombra la otra forma, tampoco con los topes, las esperas y la llave de otro aparato", () => {
+    const pantallas = TODOS.flatMap((fallo): Pantalla[] => [
+      ...[false, true].flatMap((repetido): Pantalla[] => [{ p: "fallo", fallo, repetido }, { p: "fallo", fallo, repetido, sinLista: true }]),
+      { p: "fallo", fallo, repetido: false, faltaMs: 20 * 60_000 },
+      ...(["activas", "dia", "30d", "hora", "ip"] as const).map((tope): Pantalla => ({ p: "fallo", fallo, repetido: false, tope, faltaMs: 3_600_000 }) as Pantalla),
+      ...(["primero", "corre", "otra-vez"] as const).map((llave): Pantalla => ({ p: "fallo", fallo, repetido: false, llave })),
+    ]);
+    for (const idioma of IDIOMAS)
+      for (const aparato of APARATOS)
+        for (const p of [...pantallas, { p: "aparatos", deSello: true } as Pantalla]) {
+          const v = deEmpresa(p, idioma, aparato);
+          const dice = [v.titulo, ...v.lineas, v.estado, v.principal?.texto, v.medio?.texto, v.secundario?.texto].join(" ");
+          expect(dice, JSON.stringify(p)).not.toMatch(/otra forma|another way|como siempre|as usual|cupón|coupon/iu);
+        }
+  });
+
+  it("donde probar de nuevo no sirve, la salida es otro aparato o escribirnos", () => {
+    const principal = (fallo: Fallo): string | undefined => deEmpresa({ p: "fallo", fallo, repetido: false }, "es", "celular").principal?.accion;
+    for (const fallo of ["F2c", "F4a", "F4c", "F5", "F5b", "sin-almacen", "otra-cuenta"] as const) expect(principal(fallo), fallo).toBe("seguir-en-otro");
+    for (const fallo of ["F4b", "apagada", "ayuda"] as const) expect(principal(fallo), fallo).toBe("escribir");
+    for (const fallo of ["F1", "F3", "F3-no-entro", "F6", "no-se-pudo"] as const) expect(principal(fallo), fallo).toBe("probar-de-nuevo");
+    expect(principal("ya-sellada")).toBe("volver-a-la-lista");
+    const espera = deEmpresa({ p: "fallo", fallo: "F3", repetido: false, faltaMs: 20 * 60_000 }, "es", "celular");
+    expect([espera.principal?.accion, espera.lineas]).toEqual(["volver-a-la-lista", ["La lista no se selló. Vas a poder probar de nuevo en 20 minutos."]]);
+  });
+
+  it("seguir en otro aparato se llama igual acá y en el panel", () => {
+    for (const l of IDIOMAS) for (const c of ["seguirCelular", "seguirOtroCelular"] as const) expect(DE_EMPRESA[l][c]).toBe(TEXTOS_CON_SU_CUENTA[l][c]);
+  });
+
+  it("por qué no se paga la lista de su evento llega a la pantalla", () => {
+    const fallo = (razon: string): Fallo | null => falloDelToque({ tipo: "rechazado", motivo: "evento", salida: "reintentar", sello: SELLO, razon });
+    expect(["sin-permiso", "intentos", "premios"].map(fallo)).toEqual(["ayuda", "ayuda", "ayuda"]);
+    expect(["usado", "lista", "sala"].map(fallo)).toEqual(["ya-sellada", "no-se-pudo", "no-se-pudo"]);
+  });
+});
 
 describe("la vista de cada pantalla", () => {
   const pantallas: Pantalla[] = [
@@ -70,6 +124,7 @@ describe("la vista de cada pantalla", () => {
         const linea = v.lineas.join(" ");
         if (v.lista === "no-sellada") expect(linea.startsWith(TEXTOS_LLAVE[l].llNoSeSello), `${l} ${fallo}`).toBe(true);
         if (v.lista === "no-se-sabe") expect(linea, `${l} ${fallo}`).toBe(TEXTOS_LLAVE[l].llF3InciertoLinea);
+        if (v.lista === "sellada") expect([v.titulo, linea], `${l} ${fallo}`).toEqual([TEXTOS_LLAVE[l].llYaSelladaTitulo, TEXTOS_LLAVE[l].llYaSelladaLinea]);
         if (v.lista === "pudo-quedar") expect(linea, `${l} ${fallo}`).toBe(TEXTOS_LLAVE[l].llAjenoLinea);
       }
   });

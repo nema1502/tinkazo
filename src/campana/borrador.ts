@@ -89,6 +89,16 @@ export function anotarDuenaDelBorrador(almacen: Almacen | null, cuenta: string):
   }
 }
 
+/** El borrador anotado a esa cuenta deja de ser de ella: sigue por otra, y queda de la que entre. */
+export function soltarDuenaDelBorrador(almacen: Almacen | null, cuenta: string | null): void {
+  if (!almacen || cuenta === null) return;
+  try {
+    if (duenaDelBorrador(almacen) === cuenta) almacen.removeItem(CLAVE_DE_LA_CUENTA_DEL_BORRADOR);
+  } catch {
+    /* sin almacenamiento no hay nada anotado */
+  }
+}
+
 /** Saca el borrador: ya se activó, o quien organiza lo dejó. */
 export function borrarBorrador(almacen: Almacen | null): void {
   if (!almacen) return;

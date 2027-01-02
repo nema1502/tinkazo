@@ -31,8 +31,8 @@ vi.mock("cloudflare:workers", async () => await import("../sala/cloudflare-falso
  * la campaña, el panel de quien organiza y la sala que la activa. Acá se comprueba que los tres dicen lo mismo: el mismo tope
  * de premios, la misma plata para el mismo ejemplo, y que el archivo que sale del armado es el que la sala activa.
  *
- * El ejemplo es el de siempre: tres premios de 40, con el servicio en 2 % (mínimo 1,50) y el envío en 0,50 por premio. Son 120
- * de premios, 2,40 de servicio y 1,50 de envío: 123,90. Los tres parten de la misma configuración, la de la sala de la prueba.
+ * El ejemplo: tres premios de 40, con el servicio en 2 y el envío en 0,50 por premio. Son 120 de premios, 2 de servicio y 1,50 de
+ * envío: 123,50. Los números son de la prueba. Los tres parten de la misma configuración, la de la sala de la prueba.
  */
 
 const LA_PAZ = "America/La_Paz";
@@ -52,8 +52,8 @@ const d = (dolares: number): bigint => BigInt(Math.round(dolares * 100)) * CENTA
 
 /** El cobro del sitio, con los mismos números que tiene la sala: el archivo de variables de la sala pide que sean iguales. */
 const CONFIG: ConfigDeComision = {
-  pb: BigInt(VARIABLES_DE_ACTIVAR.COMISION_PB),
-  minimo: enStroops(VARIABLES_DE_ACTIVAR.COMISION_MINIMO),
+  precio: enStroops(VARIABLES_DE_ACTIVAR.EVENTO_EMPRESA_PRECIO),
+  personas: Number(VARIABLES_DE_ACTIVAR.EVENTO_EMPRESA_PERSONAS),
   cuenta: cuentaDePrueba(2),
   costo: enStroops(VARIABLES_DE_ACTIVAR.COSTO_RETIRO),
   cobros: cuentaDePrueba(1),
@@ -71,6 +71,7 @@ function formulario(): FormularioDeCampana {
     ganan: GANAN,
     fecha: "2026-11-22",
     lugar: "Hackathon",
+    aforo: CONFIG.personas,
   };
 }
 
@@ -87,6 +88,7 @@ function archivoDelArmado(): Record<string, unknown> {
       conRedes: false,
       costo: { es: null, en: null },
       personas: true,
+      aforo: f.aforo,
     },
     dic,
   );
@@ -98,7 +100,7 @@ function totalDelArmado(): bigint {
   const premios = { monto: MONTO, ganan: GANAN };
   // Lo que cuesta mandar un premio le llega a la página en dólares, sacado del costo del retiro del sitio.
   const envio = Number(CONFIG.costo) / Number(UNIDADES_POR_DOLAR);
-  const costo = costoDeLaCampana({ premios, comision: comisionDelArmado(CONFIG)?.(premios) ?? null, envios: envio * GANAN });
+  const costo = costoDeLaCampana({ premios, comision: comisionDelArmado(CONFIG), porEnvio: envio });
   return d(costo.total);
 }
 
@@ -221,14 +223,14 @@ describe("la plata de tres premios de 40, en los tres lugares", () => {
     vi.unstubAllGlobals();
   });
 
-  it("el Total a poner del armado es 123,90", () => {
-    expect(totalDelArmado()).toBe(d(123.9));
+  it("el Total a poner del armado es 123,50", () => {
+    expect(totalDelArmado()).toBe(d(123.5));
   });
 
-  it("el panel pide cargar 123,90 con la campaña que sale del armado", async () => {
+  it("el panel pide cargar 123,50 con la campaña que sale del armado", async () => {
     const carga = await cargaDelPanel(campanaDelArmado());
-    expect(carga.cargar).toBe(d(123.9));
-    expect(carga.titulo).toBe("Cargá 123,90 dólares digitales");
+    expect(carga.cargar).toBe(d(123.5));
+    expect(carga.titulo).toBe("Cargá 123,50 dólares digitales");
     expect(carga.cargar).toBe(totalDelArmado());
   });
 
@@ -243,7 +245,7 @@ describe("la plata de tres premios de 40, en los tres lugares", () => {
     const debe = (await sinPagar.json()) as { error: string; falta: string };
     expect(debe.error).toBe("no-pagada");
     const servicio = BigInt(debe.falta) + CONFIG.costo;
-    expect(servicio).toBe(d(2.4));
+    expect(servicio).toBe(d(2));
 
     // Con el servicio pagado y la cuenta en cero, lo que falta es todo lo que la sala exige tener.
     m.horizon.pagos = [m.pagoCompleto(evento, { monto: comoSaldo(BigInt(debe.falta)) })];
@@ -256,7 +258,7 @@ describe("la plata de tres premios de 40, en los tres lugares", () => {
     expect(fondos).toBe(d(121.5));
 
     // Los tres números son el mismo.
-    expect(fondos + servicio).toBe(d(123.9));
+    expect(fondos + servicio).toBe(d(123.5));
     expect(fondos + servicio).toBe(totalDelArmado());
     expect(fondos + servicio).toBe((await cargaDelPanel(campanaDelArmado())).cargar);
 

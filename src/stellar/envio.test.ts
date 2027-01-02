@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { roundTime, targetRound } from "../protocol/quicknet";
-import { type IntentoDeSello, type RespuestaConsulta, type RespuestaEnvio, enviarYConfirmar, resolverSello } from "./envio";
+import { type IntentoDeSello, type RespuestaConsulta, type RespuestaEnvio, enviarYConfirmar, esElDelIntento, resolverSello } from "./envio";
 
 /**
  * Un reloj de mentira: `dormir` lo adelanta en el acto. La hora de la red (la de
@@ -346,6 +346,24 @@ describe("resolverSello: el sello no se duplica nunca", () => {
     const red = redDeMentira(r);
     const res = await resolverSello({ ...intento(r), hash: "aa" }, { ...red.fuentes, consultarHash: async () => ({ status: "SUCCESS", raffleId: "42" }) });
     expect(res).toEqual({ estado: "entro", raffleId: "42", hash: "aa" });
+  });
+
+  it("por el hash de otro: su sorteo vale solo si es el mismo, y si no, el de este intento no entró", async () => {
+    const r = reloj();
+    const red = redDeMentira(r);
+    const i = { ...intento(r), hash: "aa", hashDeOtro: true as const };
+    const consultarHash = async () => ({ status: "SUCCESS", raffleId: "42" });
+    const enLaRed = { organizer: i.organizer, listHash: i.listHash, round: i.round, count: i.count, numWinners: i.numWinners };
+    const con = (cambios: Partial<typeof enLaRed>) => resolverSello(i, { ...red.fuentes, consultarHash, esDelIntento: async (_id, x) => esElDelIntento({ ...enLaRed, ...cambios }, x) });
+    expect(await con({})).toEqual({ estado: "entro", raffleId: "42", hash: "aa" });
+    for (const distinto of [{ round: i.round + 40 }, { organizer: "COTRA" }, { listHash: "cd".repeat(32) }, { count: 6 }, { numWinners: 2 }]) expect(await con(distinto), JSON.stringify(distinto)).toEqual({ estado: "no-entro" });
+    // Un nodo atrasado que todavía no lo ve: se pregunta otra vez, no se adopta.
+    let van = 0;
+    expect(await resolverSello(i, { ...red.fuentes, consultarHash, esDelIntento: async () => {
+      if (++van < 3) throw new Error("rpc-sin-respuesta");
+      return true;
+    } })).toMatchObject({ estado: "entro" });
+    expect(van).toBe(3);
   });
 
   it("un hash que no aparece (Pollar pudo cambiar la transacción) no prueba que no entró: manda el contrato", async () => {

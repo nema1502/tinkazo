@@ -127,7 +127,10 @@ export type Accion =
   | "buscar-otra-vez"
   | "dar-permiso"
   | "pedir-eventos"
-  | "pedir-por-correo";
+  | "pedir-por-correo"
+  /** Las dos, solo con la lista de una empresa (`vista-de-empresa.ts`): el código para seguir en otro aparato, y el correo a Tinkazo. */
+  | "seguir-en-otro"
+  | "escribir";
 
 export interface Boton {
   accion: Accion;
@@ -209,6 +212,7 @@ const TEXTOS_DEL_FALLO: Readonly<Record<Fallo, { titulo: ClaveDeLaLlave | keyof 
   ayuda: { titulo: "llAyudaTitulo", linea: "llAyudaLinea" },
   "sin-almacen": { titulo: "llSinAlmacenTitulo", linea: "llSinAlmacenLinea" },
   "otra-cuenta": { titulo: "llOtraCuentaTitulo", linea: "llOtraCuentaLinea" },
+  "ya-sellada": { titulo: "llYaSelladaTitulo", linea: "llYaSelladaLinea" },
 };
 
 /** El texto del botón de cada acción de un fallo. */

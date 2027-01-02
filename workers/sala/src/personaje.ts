@@ -8,6 +8,7 @@
  * No decide nada del sorteo: la lista que se sella son los nombres o las cuentas, y esto cambia cómo se dibuja cada uno.
  */
 import { VentanaPorMinuto } from "./logica";
+import { quienDejoElCelular } from "./premio-siete-dias";
 import type { Ejecutar } from "./registro";
 
 /**
@@ -38,7 +39,12 @@ export function personajesDeLasLineas(sql: Ejecutar): PersonajeDeLinea[] {
 }
 
 /** Lo que un celular lee de lo suyo: su personaje y su nombre, cifrado como lo mandó. */
-export interface MiPersonaje { p: string; d: string }
+export interface MiPersonaje {
+  p: string;
+  d: string;
+  /** El celular que esa persona dejó por otro: la dibuja igual, y no elige. */
+  mira?: true;
+}
 export function miPersonaje(sql: Ejecutar, { n, d }: FilaPropia): MiPersonaje {
   const p = hayTabla(sql) ? sql<{ p: string }>("SELECT p FROM personajes WHERE n = ?", n)[0]?.p : undefined;
   return { p: p ?? "", d };
@@ -72,6 +78,12 @@ export function filaDelCelular(sql: Ejecutar, llave: string, cuenta: string | nu
     // Una sala de antes de las llaves no tiene con qué reconocer al celular.
     return null;
   }
+}
+
+/** La fila de quien pasó a otro celular, para que el que dejó la siga dibujando: lee lo suyo y no cambia nada. */
+export function filaQueMira(sql: Ejecutar, llave: string): FilaPropia | null {
+  const linea = quienDejoElCelular(sql, llave);
+  return linea === null ? null : (sql<FilaPropia>("SELECT n, d FROM equipos WHERE cuenta = ?", linea)[0] ?? null);
 }
 
 /** Cuántas veces por minuto cambia su personaje un celular. El tope es de cada uno: quien toca sin parar no frena a los demás. */

@@ -26,7 +26,7 @@ The site opens in **Live** mode, which seals on Stellar's main network, for the 
 | Checking a draw | The link redoes the draw in the browser. Green means the contract confirms the list. Yellow means there is something to look at, for example that the draw was not recorded on Stellar. Red means something does not match, and it says what |
 | Checking a whole event | One link puts its draws on one page and says if one is missing. [How it works](evento.md), in Spanish |
 | Named links | A live night or an event page can have a short address, `tinkazo.app/<name>`. The address lasts 30 days from the last visit, and [some copies stay longer](privacy.en.md#in-our-services). An easy name can be guessed, so for a private list use the QR code or the full link |
-| Company campaigns | For a company that wants to give away prizes in digital dollars (USDC). People sign up on their phones with Google, the list is sealed like any other, and the company pays the service fee before sign-up opens |
+| Company campaigns | For a company that runs a draw with its brand, with a prize it hands over in person or in digital dollars (USDC). People sign up on their phones with Google, the list is sealed like any other, and the company pays a flat price before sign-up opens. Sending each prize in dollars costs extra |
 | Paying a prize | When the winner has a Stellar account, the organizer pays from their own account, and the result shows whether it was paid. [How prizes work](premios.md), in Spanish |
 | Guide for organizers | [A page for meetups](https://tinkazo.app/sorteo-para-meetup.html?lang=en), with cards to print for the tables |
 

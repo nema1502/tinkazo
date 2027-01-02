@@ -150,6 +150,34 @@ describe("el celular de quien se quitó y se dejó volver", () => {
     });
   });
 
+  describe("si no llegó a ver que salió, la sala se lo dice con volvio", () => {
+    const VOLVIO: EstadoPropio = { ...LIBRE, volvio: true };
+
+    it("al abrir la página se puede anotar enseguida, y nunca lee que salió ni que ya estaba", async () => {
+      const memoria = recuerdo();
+      const m = await prepararCelular({ memoria, sesion: async () => SESION, yo: async () => VOLVIO });
+      expect(titulo(m.raiz)).toBe("Hola, Ana P.");
+      expect(leerMemoria(memoria, SALA, AHORA)).toBeNull();
+    });
+
+    it("con la página abierta todo el rato, en la consulta siguiente", async () => {
+      let yo = propio();
+      const m = await prepararCelular({ memoria: recuerdo(), sesion: async () => SESION, yo: async () => yo });
+      expect(m.raiz.querySelector<HTMLElement>("#cmp-adentro")?.hidden).toBe(false);
+      yo = VOLVIO;
+      await m.disparar(15_000);
+      expect(titulo(m.raiz)).toBe("Hola, Ana P.");
+    });
+
+    it("la respuesta que entiende la página de antes, primero que salió, no la hace dar vueltas", async () => {
+      const respuestas: EstadoPropio[] = [{ ...VOLVIO, quitada: "evento" }];
+      const yo = vi.fn(async () => respuestas.shift() ?? VOLVIO);
+      const m = await prepararCelular({ memoria: recuerdo(), sesion: async () => SESION, yo });
+      expect(titulo(m.raiz)).toBe("Hola, Ana P.");
+      expect(yo).toHaveBeenCalledTimes(2);
+    });
+  });
+
   it("quien pasó su lugar a otro celular sigue en la espera: no salió de la lista", async () => {
     const m = await prepararCelular({ memoria: recuerdo(), yo: async () => LIBRE });
     expect(m.raiz.querySelector<HTMLElement>("#cmp-adentro")?.hidden).toBe(false);

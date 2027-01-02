@@ -119,18 +119,22 @@
  *                                           En una campaña de cuentas, o en una sala que no existe, un pedido con "google" y sin "token" es un 400 forma, como siempre)
  *   POST   /v1/sala/<id>/personaje         JSON {"llave","p"?,"cuenta"?}, solo desde el sitio: el celular que se anotó a una campaña elige cómo se dibuja su
  *                                           personaje, con un código que la sala comprueba (personaje.ts), y contesta 204. Vacío, vuelve al de su
- *                                           nombre. Sin "p" solo mira, y contesta 200 {"p","d"} con su nombre cifrado. "cuenta" es obligatoria en una campaña de cuentas y no va en las demás. Desde que se cierra la lista, 409 fase. En una sala que no es de una campaña, 404
+ *                                           nombre. Sin "p" solo mira, y contesta 200 {"p","d"} con su nombre cifrado. Si esa persona entró después en otro celular, acá no elige: con "?con=mira", que
+ *                                           es como lo pide una página que lo entiende, suma "mira" en true, y sin eso es un 404 no-esta. "cuenta" es obligatoria en una campaña de cuentas y no va en las demás. Desde que se cierra la lista, 409 fase. En una sala que no es de una campaña, 404
  *   GET    /v1/sala/<id>/campana/personajes Authorization: Bearer <token>, contesta 200 {"personajes":[[linea,p]]}, solo los elegidos
  *   POST   /v1/sala/<id>/campana/yo        JSON {"cuenta","llave"} → 200 {"fase","total","cierraMs","anotada"} más "sorteo" y "ronda" con la lista sellada o sorteada
  *   POST   /v1/sala/<id>/campana/yo        JSON {"llave"}: lo mismo, para una campaña de personas. El celular no tiene cuenta que mandar y la
  *                                           sala busca su fila por la llave. A quien ganó le suma "codigo" y, donde el código abre el premio,
  *                                           "visto": si quien organiza ya lo escribió. En una campaña de cuentas, o en una sala que no existe, es un 400 forma, como siempre
+ *                                           Las dos suman "volvio" si quien se anotó con esa llave se quitó, la dejaron volver y todavía no se anotó de nuevo (volver.ts).
+ *                                           La de personas dice "tarde" en lugar de "volvio" si la lista ya cerró, y suma "mira" si esa persona entró después en otro
+ *                                           celular: ahí "quitada" no dice el motivo. Con el sorteo hecho, ese celular sabe cómo le fue solo si pregunta con
+ *                                           "?con=mira", que es como lo pide una página que lo entiende
  *
  *   GET    /v1/personas/estado             contesta 200 {"prendido","cliente"}: si las campañas de personas están prendidas y con qué identificador de
  *                                           Google (público). Sirve para comprobar antes de un evento que es el mismo que el del sitio.
- *                                           Con algún cobro del evento prendido (EVENTO_AL_PAGAR o EVENTO_CON_DOLARES) suma
- *                                           "evento": {"en_mano","con_dolares","chico","grande"}, los precios en stroops: el panel lo
- *                                           compara con su cuenta antes de cobrar. Apagados, el cuerpo es el de siempre.
+ *                                           Con la activación configurada suma "evento": {"precio","personas"}, lo que cuesta un sorteo de
+ *                                           empresa en stroops y hasta cuántas personas: el panel lo compara con su cuenta antes de cobrar.
  *
  * Las campañas de personas (anotarse sin billetera) nacen apagadas: hacen falta la variable DIFERIDA en "1" y un GOOGLE_CLIENT_ID.
  * Sin ellas, crear una campaña con "identidad": "persona" da 503 {"error":"personas-apagadas"} y el alta de una ya creada da lo
@@ -225,6 +229,8 @@ import {
   anotarPersona as anotarEnCampana,
   avisarGanadora as avisarEnCampana,
   cambioValido,
+  conPremioEnMano,
+  huellaDeLaLista,
   cierreValido,
   campanasPorCuenta,
   campanasPorDia,
@@ -256,6 +262,7 @@ import {
   paseDe,
   paseValido,
   listaLlena,
+  paraUnaPaginaDeAntes,
   pasoLaHora,
   prealtaDeCampana,
   quitarPersona as quitarDeCampana,
@@ -276,8 +283,8 @@ import {
 } from "./campana";
 import type { CampanaFirmada, EstadoDeCelular, Fase, MotivoDeSalida, ReemplazoDeSala, ReservaDeEvento } from "./campana";
 import { activacionesDeCampana, anotarAltaDeCampana } from "./vigilancia-campana";
-import { RitmoDePersonajes, borrarPersonaje, filaDelCelular, guardarPersonaje, miPersonaje, personajeValido, personajesDeLasLineas, type MiPersonaje, type PersonajeDeLinea } from "./personaje";
-import { dejarVolver as dejarVolverACampana, personasQuitadas } from "./volver";
+import { RitmoDePersonajes, borrarPersonaje, filaDelCelular, filaQueMira, guardarPersonaje, miPersonaje, personajeValido, personajesDeLasLineas, type MiPersonaje, type PersonajeDeLinea } from "./personaje";
+import { conVuelta, dejarVolver as dejarVolverACampana, personasQuitadas } from "./volver";
 import type { PersonaQuitada } from "./volver";
 import {
   ES_HUELLA_DE_PAGO,
@@ -358,6 +365,8 @@ import type { SelloEnLaRed } from "./cadena";
 import { crearSalaDeCampana } from "./creacion";
 import { llaveDeCampanas, llavePublicaAuto, verificarFirma } from "./firma";
 import type { VariablesDeLlaveAuto } from "./firma";
+import { type ComoQuedoLaSala, type LoDelSello, MIENTRAS_SE_SELLA_MS, atenderAlPortero } from "./como-quedo";
+import { type Propia, type VariablesDeEmpresa, esSesionPropia, propiaDe } from "./quien-organiza";
 import { MAX_CUERPO_ACTIVAR, activarCampana, configDeActivar, configDelEvento, costoMaximoAlApartar, costosDeLaSala, formaDeSesionDeTresPartes, seDevolvio } from "./activar";
 import type { DepsDeActivar, TopesDeActivar, VariablesDeActivar } from "./activar";
 import { apartarLugarDeCampana, lugaresPrendidos } from "./lugar";
@@ -376,7 +385,11 @@ import {
   contarRechazoDeCuenta,
   crearTablasDeActivar,
   cupoDeCuenta,
+  correoDeLaCampana,
   duenaDelEvento,
+  personaQueActivo,
+  salaDelEvento,
+  empresaDelSello,
   eventoLibre,
   eventoUsado,
   firmaGuardada,
@@ -430,7 +443,7 @@ import {
 import type { DatosDePerfil, PerfilLimpio, VariablesDePerfiles } from "./perfiles";
 import deployments from "../../../src/stellar/deployments.json";
 
-export interface Env extends VariablesDeActivar, VariablesDeLlaveAuto, VariablesDePersonas, VariablesDePerfiles, VariablesDelPremioDeLaPersona, VariablesDelPrecioDeEmpresa {
+export interface Env extends VariablesDeActivar, VariablesDeLlaveAuto, VariablesDePersonas, VariablesDePerfiles, VariablesDelPremioDeLaPersona, VariablesDelPrecioDeEmpresa, VariablesDeEmpresa {
   SALA: DurableObjectNamespace<Sala>;
   /**
    * Un solo objeto, "cupos": cuenta las salas nuevas por dirección y por día. Como no se borra con las salas, también lleva la
@@ -748,8 +761,23 @@ export class Cupos extends DurableObject<Env> {
   }
 
   /** Guarda la campaña de una cuenta para Tus campañas y deja fijas sus horas (ver `guardarConSuHorario`). */
-  async guardarCampana(h: HorarioParaActivar, c: Omit<CampanaParaGuardar, "ahora"> | null): ReturnType<TopesDeActivar["guardarCampana"]> {
-    return guardarConSuHorario(this.sql, h, c, Date.now());
+  async guardarCampana(h: HorarioParaActivar, c: Omit<CampanaParaGuardar, "ahora"> | null, otroDia = false): ReturnType<TopesDeActivar["guardarCampana"]> {
+    return guardarConSuHorario(this.sql, h, c, Date.now(), otroDia);
+  }
+
+  /** La persona que activó ese texto con su cuenta de Tinkazo (`personaQueActivo`). */
+  async personaQueActivo(evento: string, texto: string, firma: string): Promise<string | null> {
+    return personaQueActivo(this.sql, { evento, texto, firma });
+  }
+
+  /** El correo comprobado de esa persona para ese evento y en qué idioma usa el sitio, para avisarle de una toma (`correoDeLaCampana`). */
+  async correoDeLaCampana(cuenta: string, evento: string): Promise<{ correo: string; idioma: "es" | "en" } | null> {
+    return correoDeLaCampana(this.sql, { cuenta, evento });
+  }
+
+  /** La última sala de un evento y si quedó sellado (`como-quedo.ts`). */
+  async salaDelEvento(evento: string): Promise<{ sala: string | null; sellado: boolean }> {
+    return salaDelEvento(this.sql, { evento, ahora: Date.now() });
   }
 
   /** Si el evento se puede activar con estas horas (ver `horarioDelEvento`). */
@@ -793,8 +821,13 @@ export class Cupos extends DurableObject<Env> {
   }
 
   /** Anota que el evento se selló: no se reabre ni se reemplaza (ver `marcarEventoSellado`). */
-  async marcarSellado(evento: string, sorteoMs: number): Promise<void> {
-    marcarEventoSellado(this.sql, { evento, sorteoMs, ahora: Date.now() });
+  async marcarSellado(evento: string, sorteoMs: number, sello?: { red: string; sorteo: string }): Promise<void> {
+    marcarEventoSellado(this.sql, { evento, sorteoMs, ahora: Date.now(), ...(sello ? { sello } : {}) });
+  }
+
+  /** La empresa que cerró ese sorteo con su cuenta de Tinkazo (ver `empresaDelSello`). */
+  async empresaDelSello(red: string, sorteo: string): Promise<string | null> {
+    return empresaDelSello(this.sql, { red, sorteo, ahora: Date.now() });
   }
 
   /** Las salas anteriores a la dueña que todavía no se miraron: hasta 10 por pedido. */
@@ -905,14 +938,15 @@ export class Cupos extends DurableObject<Env> {
    */
   async confirmarCampana(evento: string, reserva: string, sala: string, huella: string, c: CampanaFirmada): Promise<boolean> {
     const ahora = Date.now();
-    const confirmada = confirmarEventoSql(this.sql, evento, { reserva, sala, huella, ahora, organizadora: c.organizadora });
+    const duena = c.organizadora ?? c.duena ?? null;
+    const confirmada = confirmarEventoSql(this.sql, evento, { reserva, sala, huella, ahora, organizadora: duena });
     if (confirmada) soltarLugar(this.sql, evento);
-    if (confirmada && c.organizadora !== null) {
+    if (confirmada && duena !== null) {
       const datos = leerDatosDeLista(c.texto);
       if (datos.ok) {
         try {
           guardarCampanaDeCuenta(this.sql, {
-            cuenta: c.organizadora,
+            cuenta: duena,
             evento,
             texto: c.texto,
             firma: c.firma,
@@ -1011,7 +1045,8 @@ export type Resultado<T = object> =
         | "falta-codigo"
         | "codigo-no-es"
         | "se-escribe"
-        | "sin-dueno";
+        | "sin-dueno"
+        | "sellandose";
     }
   | { ok: false; motivo: "otro-correo"; /** El correo con que se anotó quien ganó, tapado, si quien pregunta tiene un celular donde esa persona se anotó o volvió a entrar. */ con?: string }
   | { ok: false; motivo: "cupo-conexion" | "rechazos" | "muchos-cambios" | "muchos-codigos"; esperaS: number; por?: "persona" | "conexion" };
@@ -1223,6 +1258,8 @@ export class Sala extends DurableObject<Env> {
     if (c.organizadora !== null) {
       this.ctx.storage.sql.exec("INSERT INTO sala (k, v) VALUES ('organizadora', ?)", c.organizadora);
     }
+    // De una empresa con su cuenta de Tinkazo: el texto no nombra a nadie y la dueña la sabe solo la sala. Nunca sale de acá.
+    if (c.organizadora === null && c.duena !== undefined) this.ctx.storage.sql.exec("INSERT INTO sala (k, v) VALUES ('duena', ?)", c.duena);
     // Solo una campaña de personas deja esta clave: las demás quedan exactamente como siempre.
     if (c.identidad === "persona") {
       this.ctx.storage.sql.exec("INSERT INTO sala (k, v) VALUES ('identidad', 'persona')");
@@ -1260,7 +1297,47 @@ export class Sala extends DurableObject<Env> {
     const fase = this.dato("fase");
     if (!esFase(fase)) return { viva: false };
     const total = cuantasSeAnotaron(this.sql);
-    return { viva: true, fase, total, organizadora: this.dato("organizadora") };
+    return { viva: true, fase, total, organizadora: this.dato("organizadora") ?? this.dato("duena") };
+  }
+
+  /** La persona dueña, si se activó con su cuenta de Tinkazo. La pide solo el Worker. */
+  async personaDuena(): Promise<string | null> {
+    return this.dato("duena");
+  }
+
+  /** La persona dueña y su evento, para quien trae el token de la sala: con eso se le pregunta al portero si puede cerrar. */
+  async paraPreguntarSiCierra(token: string): Promise<Resultado<{ persona: string; evento: string }>> {
+    const persona = this.dato("duena");
+    const evento = eventoYSorteoDelTexto(this.dato("campana"))?.evento;
+    if (!this.esCampana() || persona === null || !evento) return { ok: false, motivo: "no-existe" };
+    return (await this.tokenValido(token)) ? { ok: true, persona, evento } : { ok: false, motivo: "token" };
+  }
+
+  /** Las cuentas con que la persona dueña puede cerrar la lista, como las dice el portero. */
+  async ponerCuentasDeLaDuena(cuentas: string[]): Promise<void> {
+    if (this.dato("duena") === null) return;
+    this.sql("INSERT INTO sala (k, v) VALUES ('duena_cuentas', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v", JSON.stringify(cuentas));
+  }
+
+  /** Cómo quedó, para el portero (`como-quedo.ts`). Con la lista cerrada anota que está por sellarse: por un rato no se vuelve a abrir. */
+  async comoQuedo(): Promise<ComoQuedoLaSala> {
+    const fase = this.dato("huella") && this.esCampana() ? this.dato("fase") : null;
+    if (!esFase(fase)) return { quedo: "no-sellado" };
+    if (fase === "sellada" || fase === "sorteada") return { quedo: "sellado" };
+    if (fase !== "cerrada") return { quedo: "abierto" };
+    this.sql("INSERT INTO sala (k, v) VALUES ('por_sellarse', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v", String(Date.now()));
+    return { quedo: "abierto", lista: huellaDeLaLista(this.sql), premios: Number(this.dato("premios")) };
+  }
+
+  /** El sello que trae el portero, leído de la red (`como-quedo.ts`). El que ya está dice `ya`, lo haya traído quien lo haya traído. */
+  async selloDelPortero(sorteo: string, sello: SelloEnLaRed): Promise<LoDelSello> {
+    const fase = this.dato("fase");
+    if (fase === "sellada" || fase === "sorteada") return { que: this.dato("sorteo") === sorteo ? "ya" : "no-coincide" };
+    const r = sellarEnCampana(this.sql, sorteo, sello, Date.now(), { rondaPasada: true });
+    if (!r.ok && r.motivo === "fase") return { que: "abierta" };
+    if (!r.ok) return { que: r.motivo === "organizador-distinto" && this.dato("duena") !== null ? "otra-cuenta" : "no-coincide" };
+    this.avisar({ t: "fase", fase: "sellada" });
+    return { que: "sellada", sorteoMs: eventoYSorteoDelTexto(this.dato("campana"))?.sorteoMs ?? null };
   }
 
   /** El archivo público de la campaña, exactamente como fue firmado. */
@@ -1603,10 +1680,16 @@ export class Sala extends DurableObject<Env> {
     return { ok: true, ya: r.ya, ...(r.vuelve ? { vuelve: true as const } : {}) };
   }
 
+  /** El portero está por pagar el sello de la lista cerrada, o lo acaba de mandar (`como-quedo.ts`): mientras tanto esa lista no cambia. */
+  private seEstaSellando(): boolean {
+    return this.dato("fase") === "cerrada" && Date.now() - Number(this.dato("por_sellarse") ?? 0) < MIENTRAS_SE_SELLA_MS;
+  }
+
   /** Saca a una persona antes del sello y avisa a la pantalla con el mensaje que ya entiende. */
   async quitarPersona(token: string, n: number, motivo: MotivoDeSalida): Promise<Resultado> {
     if (!this.dato("huella") || !this.esCampana()) return { ok: false, motivo: "no-existe" };
     if (!(await this.tokenValido(token))) return { ok: false, motivo: "token" };
+    if (this.seEstaSellando()) return { ok: false, motivo: "sellandose" };
     const r = quitarDeCampana(this.sql, n, motivo);
     if (!r.ok) return r;
     borrarPersonaje(this.sql, n);
@@ -1628,6 +1711,7 @@ export class Sala extends DurableObject<Env> {
     return dejarVolverACampana(this.sql, cuenta, {
       abierta: this.dato("fase") === "abierta" && !pasoLaHora(this.sql, Date.now()),
       llena: listaLlena(this.sql),
+      dePersonas: this.esDePersonas(),
     });
   }
 
@@ -1644,7 +1728,7 @@ export class Sala extends DurableObject<Env> {
     const huella = await huellaDeLlave(llave);
     // La marca de correo confirmado: solo si el Worker la acepta, con la llave del propio celular y si hay algo nuevo que escribir.
     if (confirmo && marcaDeCorreoPrendida(this.env)) marcarCorreoConfirmado(this.sql, cuenta, huella);
-    return { ok: true, ...leerEstadoDeCelular(this.sql, cuenta, huella) };
+    return { ok: true, ...conVuelta(this.sql, leerEstadoDeCelular(this.sql, cuenta, huella), { llave: huella, cuenta }, Date.now()) };
   }
 
   /** Marca el aviso para una ganadora de una campaña de personas, por su línea. */
@@ -1659,14 +1743,15 @@ export class Sala extends DurableObject<Env> {
   /**
    * El celular de una campaña de personas pregunta por sí mismo con su llave sola. La respuesta es la de `estadoDeCelular` más,
    * para quien ganó, su código de entrega y, si en esta campaña el código abre el premio, si quien organiza ya lo escribió (`visto`).
-   * Quien no tiene la llave de una fila no ve nada de esa fila.
+   * Quien no tiene la llave de una fila no ve nada de esa fila. `entiendeMira`: la página sabe que un celular puede ser el que alguien dejó
+   * por otro (`paraUnaPaginaDeAntes`).
    */
-  async estadoDePersona(llave: string): Promise<Resultado<EstadoDeCelular>> {
+  async estadoDePersona(llave: string, entiendeMira = false): Promise<Resultado<EstadoDeCelular>> {
     // Es de solo lectura: con el modo apagado después de crear la campaña, quien ya se anotó sigue viendo su estado.
     const no = this.sinSalaDePersonas();
     if (no) return no;
     const huella = await huellaDeLlave(llave);
-    const estado = estadoDeCelularPorLlave(this.sql, huella);
+    const estado = conVuelta(this.sql, estadoDeCelularPorLlave(this.sql, huella), { llave: huella }, Date.now());
     // Quien ganó ve su código de entrega, el de su puesto, y nadie más ve ninguno. Sin poder calcularlo, el resto de la respuesta sigue igual.
     if (estado.anotada && estado.gano === true && estado.puesto !== undefined) {
       const ganadoras = ganadorasGuardadas(this.sql);
@@ -1674,7 +1759,7 @@ export class Sala extends DurableObject<Env> {
       if (codigo !== undefined) estado.codigo = codigo;
       if (this.codigoAbre()) estado.visto = estaAbierto(this.sql, ganadoras[estado.puesto] ?? "");
     }
-    return { ok: true, ...estado };
+    return { ok: true, ...(entiendeMira ? estado : paraUnaPaginaDeAntes(estado)) };
   }
 
   /**
@@ -2042,8 +2127,9 @@ export class Sala extends DurableObject<Env> {
   /**
    * Pasa la campaña a otra compu: cambia el token por el de la huella nueva y cierra la pantalla que estaba presentada. SIN
    * ninguna espera entre leer y escribir. Solo la cuenta que nombra el texto firmado de la sala puede (una sala firmada a mano
-   * sin cuenta queda en manos de quien tiene el token, como siempre), una sala sellada no se toma, y la generación tiene que ser
-   * mayor que la de la última toma: con dos a la vez gana la mayor, lleguen en el orden que lleguen.
+   * sin cuenta queda en manos de quien tiene el token, como siempre), y la generación tiene que ser mayor que la de la última toma: con dos
+   * a la vez gana la mayor, lleguen en el orden que lleguen. Una sala sellada no se toma, salvo la de una empresa con su cuenta de Tinkazo:
+   * el sello lo trae el portero, así que el aparato que lo pidió puede no volver, y el show se hace desde el otro con el mismo sorteo.
    */
   async cambiarToken(
     cuenta: string,
@@ -2052,11 +2138,11 @@ export class Sala extends DurableObject<Env> {
   ): Promise<Resultado<{ fase: Fase; vence: number }>> {
     if (!this.dato("huella") || !this.esCampana()) return { ok: false, motivo: "no-existe" };
     if (!/^[0-9a-f]{64}$/.test(huellaNueva) || !Number.isSafeInteger(gen) || gen < 1) return { ok: false, motivo: "forma" };
-    const organizadora = this.dato("organizadora");
+    const organizadora = this.dato("organizadora") ?? this.dato("duena");
     if (organizadora === null || !iguales(organizadora, cuenta)) return { ok: false, motivo: "no-existe" };
     const fase = this.dato("fase");
     if (!esFase(fase)) return { ok: false, motivo: "no-existe" };
-    if (fase === "sellada") return { ok: false, motivo: "sellada" };
+    if (fase === "sellada" && this.dato("duena") === null) return { ok: false, motivo: "sellada" };
     if (!(gen > Number(this.dato("gen") ?? 0))) return { ok: false, motivo: "vieja" };
     this.ctx.storage.sql.exec(
       "INSERT INTO sala (k, v) VALUES ('huella', ?), ('gen', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v",
@@ -2085,6 +2171,7 @@ export class Sala extends DurableObject<Env> {
     const actual = this.dato("fase");
     if (!esFase(actual)) return { ok: false, motivo: "no-existe" };
     if (fase === "sellada" || !cambioValido(actual, fase)) return { ok: false, motivo: "transicion" };
+    if (this.seEstaSellando()) return { ok: false, motivo: "sellandose" };
     let cierre = Number(this.dato("cierra"));
     if (cierraMs !== null && fase === "abierta") {
       if (!cierreValido(cierraMs, Date.now())) return { ok: false, motivo: "forma" };
@@ -2117,9 +2204,11 @@ export class Sala extends DurableObject<Env> {
   ): Promise<Resultado<{ evento: string | null; sorteoMs: number | null }>> {
     if (!this.dato("huella") || !this.esCampana()) return { ok: false, motivo: "no-existe" };
     if (!(await this.tokenValido(token))) return { ok: false, motivo: "token" };
-    const r = sellarEnCampana(this.sql, sorteo, sello, Date.now());
+    // El portero pudo traerlo antes que la página: es el mismo sello y ya está.
+    const yaEsta = this.dato("duena") !== null && (this.dato("fase") === "sellada" || this.dato("fase") === "sorteada") && this.dato("sorteo") === sorteo;
+    const r = yaEsta ? ({ ok: true } as const) : sellarEnCampana(this.sql, sorteo, sello, Date.now());
     if (!r.ok) return r;
-    this.avisar({ t: "fase", fase: "sellada" });
+    if (!yaEsta) this.avisar({ t: "fase", fase: "sellada" });
     // El evento y la hora del sorteo salen del texto firmado, nunca de la clave `sorteo`, que ahora guarda el número del sorteo.
     const delTexto = eventoYSorteoDelTexto(this.dato("campana"));
     return { ok: true, evento: delTexto?.evento ?? null, sorteoMs: delTexto?.sorteoMs ?? null };
@@ -2221,15 +2310,18 @@ export class Sala extends DurableObject<Env> {
    * El celular que se anotó elige su personaje. Reconocerlo es lo único que espera: de ahí en más todo va en un tramo, así que la fila que se
    * lee es la que se cambia. Sin nada elegido, solo mira lo suyo. Se elige con la lista abierta: así, con una lectura después de cerrarla, la
    * pantalla tiene los mismos que los celulares. Es solo de las campañas: en una sala de juegos la pantalla grande no dibuja a nadie.
+   * `entiendeMira`: la página sabe que el celular que alguien dejó por otro la dibuja y no elige. Una publicada antes ofrecería elegir, y lo
+   * elegido no llegaría.
    */
-  async elegirPersonaje(llave: string, cuenta: string | null, p: string | null): Promise<Resultado<{ mio?: MiPersonaje }>> {
+  async elegirPersonaje(llave: string, cuenta: string | null, p: string | null, entiendeMira = false): Promise<Resultado<{ mio?: MiPersonaje }>> {
     if (!this.dato("huella") || !this.esCampana()) return { ok: false, motivo: "no-existe" };
     const huella = await huellaDeLlave(llave);
     if ((cuenta === null) !== this.esDePersonas()) return { ok: false, motivo: "forma" };
-    const fila = filaDelCelular(this.sql, huella, cuenta);
+    const suya = filaDelCelular(this.sql, huella, cuenta);
+    const fila = suya ?? (entiendeMira && cuenta === null && p === null ? filaQueMira(this.sql, huella) : null);
     if (fila === null) return { ok: false, motivo: "no-esta" };
     if (!this.ritmoDePersonajes.intentar(fila.n, Date.now())) return { ok: false, motivo: "rapido" };
-    if (p === null) return { ok: true, mio: miPersonaje(this.sql, fila) };
+    if (p === null) return { ok: true, mio: { ...miPersonaje(this.sql, fila), ...(suya === null ? { mira: true as const } : {}) } };
     if (this.dato("fase") !== "abierta") return { ok: false, motivo: "fase" };
     guardarPersonaje(this.sql, fila.n, p);
     return { ok: true };
@@ -2620,6 +2712,18 @@ async function avisarGanadorasPorCorreo(
 async function avisarTomaPorCorreo(env: Env, sesion: string, aviso: AvisoDeToma): Promise<void> {
   try {
     if (!correoDeTomaPrendido(env) || !env.CORREO || !env.CORREO_DE) return;
+    if (aviso.persona !== undefined) {
+      const suyo = await env.CUPOS.get(env.CUPOS.idFromName("cupos")).correoDeLaCampana(aviso.persona, aviso.evento);
+      if (suyo === null) {
+        registrar("correo-toma", { codigo: "sin-correo" });
+        return;
+      }
+      const { correo, idioma } = suyo;
+      const contenido = textoDelCorreoDeToma(idioma, { nombre: "", empresa: aviso.empresa, hora: horaDeLaToma(aviso.ahora, aviso.zona, idioma) });
+      const salio = await mensajeroDeCloudflare(env.CORREO, env.CORREO_DE, registrar).mandar(correo, contenido);
+      registrar("correo-toma", { codigo: salio ? "enviado" : "no-salio" });
+      return;
+    }
     const proveedor = pollarDeLaSala(env);
     if (!proveedor) return;
     // La sesión que acaba de pasar la verificación sigue en la memoria del proveedor: no vuelve a llamar a nadie.
@@ -2646,6 +2750,53 @@ async function avisarTomaPorCorreo(env: Env, sesion: string, aviso: AvisoDeToma)
   }
 }
 
+/** Lo que la sala le pregunta al portero por una empresa con su cuenta de Tinkazo, o null si está apagado. */
+const propiaDeLaSala = (env: Env): Propia | null => propiaDe(env, (u, i) => fetch(u, i));
+
+/** Le pregunta al portero con qué cuentas puede cerrar la dueña de esa sala y las guarda en ella. Falso si no contestó. */
+async function ponerCuentasAlDia(env: Env, id: string): Promise<boolean> {
+  const sala = env.SALA.get(env.SALA.idFromName(id));
+  const persona = await sala.personaDuena();
+  if (persona === null) return true;
+  const cuentas = await propiaDeLaSala(env)?.cuentas(persona);
+  if (!cuentas) return false;
+  await sala.ponerCuentasDeLaDuena(cuentas);
+  return true;
+}
+
+/** Cuántas veces se le pregunta al portero por esas cuentas antes de decir que no se pudo comprobar un sello, y cuánto se espera. */
+const PREGUNTAS_POR_UN_SELLO = 3;
+const ENTRE_PREGUNTAS_MS = 700;
+
+/**
+ * Sella con lo que dijo la red. Si quien selló no está entre las cuentas que la sala conoce de la dueña, se le pregunta al portero antes de
+ * rechazar: pudo preparar un aparato recién. Sin respuesta es `red`, que se prueba de nuevo: nunca se rechaza un sello bueno por eso.
+ */
+async function sellarConLaDuena(env: Env, id: string, token: string, sorteo: string, sello: SelloEnLaRed) {
+  const sala = env.SALA.get(env.SALA.idFromName(id));
+  const r = await sala.sellarCampana(token, sorteo, sello);
+  if (r.ok || r.motivo !== "organizador-distinto" || (await sala.personaDuena()) === null) return r;
+  for (let i = 0; i < PREGUNTAS_POR_UN_SELLO; i++) {
+    if (i > 0) await new Promise((listo) => setTimeout(listo, ENTRE_PREGUNTAS_MS));
+    if (await ponerCuentasAlDia(env, id)) return sala.sellarCampana(token, sorteo, sello);
+  }
+  return "red" as const;
+}
+
+/**
+ * De quién es una campaña que no nombra a nadie: la persona que la activó con su cuenta de Tinkazo o, en una firmada a mano con premio en
+ * mano, la de la sesión que la trae, si el portero la deja cerrar ese evento. Null si no es de nadie, como siempre.
+ */
+async function personaDeLaCampana(env: Env, c: CampanaFirmada, sesion: unknown): Promise<string | null> {
+  const propia = propiaDeLaSala(env);
+  if (propia === null || c.organizadora !== null || !conPremioEnMano(c.texto)) return null;
+  const activo = await env.CUPOS.get(env.CUPOS.idFromName("cupos")).personaQueActivo(c.evento, c.texto, c.firma);
+  if (activo !== null || !esSesionPropia(sesion)) return activo;
+  const quien = await propia.quien({ sesion, empezar: c.evento });
+  if (!quien.ok) return null;
+  return (await propia.permiso({ persona: quien.persona, evento: c.evento, sorteo: c.sorteoMs, premios: c.premios })) === "ok" ? quien.persona : null;
+}
+
 /** Lo que las rutas de Tus campañas le piden al resto del Worker, armado con los objetos de verdad. */
 function depsDeTus(env: Env, ip: string, ahora: number): DepsDeTus {
   const cupos = env.CUPOS.get(env.CUPOS.idFromName("cupos"));
@@ -2654,6 +2805,7 @@ function depsDeTus(env: Env, ip: string, ahora: number): DepsDeTus {
       ip,
       ahora,
       proveedor: pollarDeLaSala(env),
+      propia: propiaDeLaSala(env),
       registrar,
       topes: {
         antes: (conexion, ficha, conocida) => cupos.cuentaAntes(conexion, ficha, conocida),
@@ -2700,6 +2852,7 @@ function depsDeActivar(env: Env, req: Request, deLugar = false): DepsDeActivar {
     ip: req.headers.get("CF-Connecting-IP") ?? "sin-ip",
     f: (u, i) => fetch(u, i),
     proveedor: pollarDeLaSala(env),
+    propia: propiaDeLaSala(env),
     topes: {
       ...depsDeDevueltos(env, deLugar).topes,
       antes: (ip, ficha) => cupos.activarAntes(ip, ficha, deLugar),
@@ -2715,7 +2868,8 @@ function depsDeActivar(env: Env, req: Request, deLugar = false): DepsDeActivar {
       },
       horario: (h) => cupos.activarHorario(h),
       guardada: (cuenta, evento, texto) => cupos.activarGuardada(cuenta, evento, texto),
-      guardarCampana: (h, campana) => cupos.guardarCampana(h, campana),
+      guardarCampana: (h, campana, otroDia) => cupos.guardarCampana(h, campana, otroDia),
+      eventoUsadoPropio: (persona, evento, horario) => cupos.eventoUsado(persona, evento, horario),
       sumaPagada: (cuenta, evento) => cupos.sumaPagada(cuenta, evento),
       ...(lugaresPrendidos(env) || deLugar
         ? {
@@ -2801,6 +2955,7 @@ const MOTIVOS: Record<string, number> = {
   "muchos-codigos": 429,
   "muchos-cambios": 429,
   "sin-dueno": 409,
+  sellandose: 409,
   "otro-correo": 409,
   "sin-correo": 409,
   "no-es-de-personas": 409,
@@ -2864,6 +3019,9 @@ function cuerpoDeEstadoDeCelular(r: EstadoDeCelular): Record<string, unknown> {
     ...(r.sorteo !== undefined ? { sorteo: r.sorteo } : {}),
     ...(r.ronda !== undefined ? { ronda: r.ronda } : {}),
     ...(r.quitada ? { quitada: r.quitada } : {}),
+    ...(r.volvio ? { volvio: true } : {}),
+    ...(r.tarde ? { tarde: true } : {}),
+    ...(r.mira ? { mira: true } : {}),
     ...(r.gano !== undefined ? { gano: r.gano } : {}),
     ...(r.puesto !== undefined ? { puesto: r.puesto } : {}),
     ...(r.avisado ? { avisado: true } : {}),
@@ -3186,6 +3344,29 @@ const rutas = {
       return misPremios(req, env, h, ctx);
     }
 
+    // Lo que el portero pregunta y trae de un evento de empresa. Apagado, estos caminos no existen.
+    if (partes[0] === "v1" && partes[1] === "campana" && partes.length === 3 && propiaDeLaSala(env) !== null) {
+      const cupos = env.CUPOS.get(env.CUPOS.idFromName("cupos"));
+      // Lo que dice el comprobante: el nombre de la empresa que cerró ese sorteo, que ya es público en su campaña. Nada más.
+      if (partes[2] === "de-quien") {
+        const h = { ...cors(origen, "GET, OPTIONS"), "Cache-Control": "public, max-age=300" };
+        if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: h });
+        const { red, sorteo } = Object.fromEntries(new URL(req.url).searchParams);
+        if (req.method !== "GET" || (red !== "mainnet" && red !== "testnet") || !/^[0-9]{1,20}$/.test(sorteo ?? "")) return json({ error: "forma" }, 400, h);
+        const empresa = await cupos.empresaDelSello(red, sorteo ?? "");
+        return empresa === null ? json({ error: "no-existe" }, 404, cors(origen, "GET, OPTIONS")) : json({ empresa }, 200, h);
+      }
+      const r = await atenderAlPortero(req, {
+        secreto: env.SALA_SECRETO,
+        evento: (evento) => cupos.salaDelEvento(evento),
+        sala: salaDe,
+        leer: (red, sorteo) => leerSorteoEnLaRed(red, sorteo, rpcsDe(env, red), fetch),
+        ponerCuentasAlDia: (sala) => ponerCuentasAlDia(env, sala),
+        marcarSellado: (evento, sorteoMs, sello) => cupos.marcarSellado(evento, sorteoMs, sello),
+      });
+      if (r) return r;
+    }
+
     // Una campaña nace solo con el texto firmado por Tinkazo. Su cupo no gasta el de las salas comunes.
     if (partes[0] === "v1" && partes[1] === "campana" && partes.length === 2) {
       const h = cors(origen, "POST, OPTIONS");
@@ -3205,13 +3386,15 @@ const rutas = {
       if (c.identidad === "persona" && !personasPrendido(env)) return json({ error: "personas-apagadas" }, 503, h);
       // Una campaña que firmó la activación automática pasó por el portero al pagarse. Si Tinkazo devolvió después la inscripción de su
       // evento, no se crea su sala (409 evento-devuelto). Solo se pregunta por una de cuentas o de personas con tamaño (la que paga la
-      // inscripción): con el cobro del evento apagado, una de personas sin tamaño no pregunta nada, y una de cuentas hace la consulta, que
+      // inscripción): una de personas sin tamaño no pregunta nada, y una de cuentas hace la consulta, que
       // falla abierta. La que firma Tinkazo a mano no se mira: es la salida cuando se vuelve al mismo día y hora a propósito. Si el portero
       // no contesta, contesta mal o no tiene la ruta, se crea como siempre.
       const firmaAuto = llavePublicaAuto(env);
       if (verificarFirma(c.texto, c.firma, firmaAuto) && (await seDevolvio(depsDeDevueltos(env), c.evento, c.texto))) {
         return json({ error: "evento-devuelto" }, 409, h);
       }
+      const duena = await personaDeLaCampana(env, c, (cuerpo as { sesion?: unknown } | null)?.sesion);
+      if (duena !== null) c.duena = duena;
       const vida = vidaDeCampana(env, req.url);
       // El token lo puede traer quien organiza (`intento`): así, si la respuesta se pierde, repetir el pedido devuelve la misma sala.
       const propuesto = (cuerpo as { intento?: unknown } | null)?.intento;
@@ -3247,7 +3430,7 @@ const rutas = {
         const extra = estado === 429 ? { ...h, "Retry-After": String(espera) } : h;
         return json({ error: creada.motivo }, estado, extra);
       }
-      return json({ id: creada.id, token, vence: (creada.creadaEn ?? Date.now()) + vida }, 201, h);
+      return json({ id: creada.id, token, vence: (creada.creadaEn ?? Date.now()) + vida, ...(duena === null ? {} : { propia: true }) }, 201, h);
     }
 
     // Apartar el lugar del día antes de cobrar un evento. Con el interruptor apagado contesta 503 apagada y el panel sigue como siempre:
@@ -3286,16 +3469,14 @@ const rutas = {
       const h = cors(origen, "GET, OPTIONS");
       if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: h });
       if (req.method !== "GET") return json({ error: "no-existe" }, 404, h);
-      // Con algún cobro del evento prendido suma `evento`, para que el panel compare con su cuenta antes de cobrar. Apagado, el
-      // cuerpo es el de siempre.
+      // Con el cobro prendido suma `evento`, para que el panel compare con su cuenta antes de cobrar. Una página de antes del precio fijo no
+      // entiende estos dos campos y entonces no ofrece pagar: nadie paga un precio que ya no es.
       const cobro = configDelEvento(env);
       const estado: Record<string, unknown> = { prendido: personasPrendido(env), cliente: clienteDeGoogle(env) };
       if (cobro !== null) {
         estado.evento = {
-          en_mano: cobro.enMano,
-          con_dolares: cobro.conDolares,
-          chico: cobro.precios[150].toString(),
-          grande: cobro.precios[300].toString(),
+          precio: cobro.precio.toString(),
+          personas: cobro.personas,
         };
       }
       return json(estado, 200, h);
@@ -3421,6 +3602,14 @@ const rutas = {
         const r = await salaDe(id).paseDeLaPantalla(bearer(req));
         return r.ok ? json({ p: r.p, hasta: r.hasta }, 200, h) : falla(r, h);
       }
+      // Si ahora mismo se pagaría cerrar esta lista, para que el panel de una empresa con su cuenta de Tinkazo lo diga con tiempo.
+      if (partes[3] === "campana" && partes[4] === "puede-cerrar" && partes.length === 5 && req.method === "GET") {
+        const propia = propiaDeLaSala(env);
+        const r = propia === null ? ({ ok: false, motivo: "no-existe" } as const) : await salaDe(id).paraPreguntarSiCierra(bearer(req));
+        if (!r.ok) return falla(r, h);
+        const puede = await propia?.puede({ persona: r.persona, evento: r.evento });
+        return puede ? json(puede, 200, h) : json({ error: "red" }, 502, h);
+      }
       if (partes[3] === "campana" && partes[4] === "fase" && partes.length === 5 && req.method === "PUT") {
         const cuerpo = (await leerJson(req, 200)) as {
           fase?: unknown;
@@ -3441,7 +3630,8 @@ const rutas = {
           const leido = await leerSorteoEnLaRed(deRed.red, cuerpo.sorteo, rpcsDe(env, deRed.red), fetch);
           if (leido === "red") return json({ error: "red" }, 502, h);
           if (leido.sello === null) return json({ error: "sin-sorteo" }, 409, h);
-          const r = await sala.sellarCampana(bearer(req), cuerpo.sorteo, leido.sello);
+          const r = await sellarConLaDuena(env, id, bearer(req), cuerpo.sorteo, leido.sello);
+          if (r === "red") return json({ error: "red" }, 502, h);
           if (!r.ok) {
             const estado = r.motivo === "no-existe" ? 404 : r.motivo === "token" ? 403 : 409;
             return json({ error: r.motivo }, estado, h);
@@ -3449,7 +3639,7 @@ const rutas = {
           // Un evento sellado no se reabre: queda anotado. Si la anotación falla, el sello ya es válido y no se le quita.
           if (r.evento !== null && r.sorteoMs !== null) {
             try {
-              await env.CUPOS.get(env.CUPOS.idFromName("cupos")).marcarSellado(r.evento, r.sorteoMs);
+              await env.CUPOS.get(env.CUPOS.idFromName("cupos")).marcarSellado(r.evento, r.sorteoMs, { red: deRed.red, sorteo: cuerpo.sorteo });
             } catch {
               registrar("sellado-sin-marca", { codigo: "cupos" });
             }
@@ -3457,6 +3647,8 @@ const rutas = {
           return new Response(null, { status: 204, headers: h });
         }
         const r = await salaDe(id).ponerFase(bearer(req), cuerpo.fase, typeof cierra === "number" ? cierra : null);
+        // Con la lista cerrada, las cuentas con que la dueña puede sellarla. Si el portero no contesta se le pregunta al recibir el sello.
+        if (r.ok && cuerpo.fase === "cerrada" && propiaDeLaSala(env) !== null) ctx.waitUntil(ponerCuentasAlDia(env, id).catch(() => false));
         return r.ok ? new Response(null, { status: 204, headers: h }) : falla(r, h);
       }
 
@@ -3757,7 +3949,7 @@ const rutas = {
         const cuerpo = (await leerJson(req, 300)) as { cuenta?: unknown; llave?: unknown; c?: unknown } | null;
         // Sin cuenta, con la llave del celular sola: es la consulta de una campaña de personas. En una de cuentas, la sala contesta forma.
         if (cuerpo && cuerpo.cuenta === undefined && typeof cuerpo.llave === "string" && ES_LLAVE.test(cuerpo.llave)) {
-          const propio = await salaDe(id).estadoDePersona(cuerpo.llave);
+          const propio = await salaDe(id).estadoDePersona(cuerpo.llave, url.searchParams.get("con") === "mira");
           return propio.ok ? json(cuerpoDeEstadoDeCelular(propio), 200, h) : falla(propio, h);
         }
         if (!cuerpo || !esCuentaValida(cuerpo.cuenta) || typeof cuerpo.llave !== "string" || !ES_LLAVE.test(cuerpo.llave)) {
@@ -3852,7 +4044,7 @@ const rutas = {
         if (typeof llave !== "string" || !ES_LLAVE.test(llave) || !(p === null || p === "" || personajeValido(p))) return json({ error: "forma" }, 400, h);
         if (cuenta !== null && !esCuentaValida(cuenta)) return json({ error: "forma" }, 400, h);
         const sinGuardar = { ...h, "Cache-Control": "no-store" };
-        const r = await salaDe(id).elegirPersonaje(llave, cuenta, p);
+        const r = await salaDe(id).elegirPersonaje(llave, cuenta, p, url.searchParams.get("con") === "mira");
         if (!r.ok) return falla(r, sinGuardar);
         return r.mio ? json(r.mio, 200, sinGuardar) : new Response(null, { status: 204, headers: sinGuardar });
       }

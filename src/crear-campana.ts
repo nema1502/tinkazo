@@ -14,14 +14,15 @@ import { sufijoNuevo } from "./campana/crear/estado";
 import { costoDelRetiroTexto } from "./costo-del-retiro";
 import { guardarBorrador } from "./campana/borrador";
 import { direccionDelPanel } from "./campana/direccion-del-panel";
-import { comisionDelBuild } from "./stellar/comision-config";
+import { comisionDelBuild, eventoDelBuild } from "./stellar/comision-config";
 import { comisionDelArmado } from "./campana/crear/costo";
 import { entornoDelBuild } from "./stellar/venta-piloto";
 import { anotarseSinBilleteraActivo } from "./campana/persona-bandera";
 import { campanasConGoogleActivo } from "./campana/con-google-bandera";
 import { UNIDADES_POR_DOLAR } from "./campana/crear/constantes";
-import { depsDelEvento, pedidoDeModo } from "./campana/crear/modo";
-import { eventoDelBuild } from "./stellar/evento-config";
+import { depsDelEvento, direccionesDeModo, pedidoDeModo } from "./campana/crear/modo";
+import { HORAS_DEL_COMIENZO, crearArmadorDeEmpresa } from "./campana/crear/de-empresa";
+import { empresaPropiaActiva } from "./campana/empresa-bandera";
 import { network } from "./stellar/config";
 import { marcaDelCreador } from "./marca-de-empresa/en-el-creador";
 import { recorridoDelCreador } from "./campana/crear/cara";
@@ -84,12 +85,12 @@ function activarEnElPanel(texto: string): boolean {
 function depsReales(): DepsDelCreador {
   // Lo que cobra Tinkazo, el mismo cobro que después pide el panel de la portada.
   const cobro = comisionDelBuild(entornoDelBuild());
-  // Una campaña de personas con el premio en mano no lleva cobro, comisión ni activación: la firma Tinkazo y se baja como archivo.
-  // Una de personas con el premio en dólares cobra y se activa como una de cuentas. Lo decide el panel según la campaña que arma o
-  // abre, así que acá el cobro va siempre y no depende de la dirección.
+  // Qué paga cada campaña lo decide el panel según lo que se arma o se abre, así que acá el cobro va siempre y no depende de la dirección.
   const persona = anotarseSinBilleteraActivo() && parametros.get("identidad") === "persona";
   // Las campañas con Google: con los dos interruptores del sitio, una campaña nueva con premio en dólares se arma de personas.
   const conGoogle = campanasConGoogleActivo();
+  // La empresa que organiza con su cuenta de Tinkazo (#557). La demostración es la de siempre.
+  const empresa = (import.meta.env.VITE_EMPRESA_PROPIA === "1" || import.meta.env.VITE_EMPRESA_PROPIA === "piloto") && !demo && conGoogle && empresaPropiaActiva();
   return {
     tx: texto,
     dic: (idioma, clave) => String(textos(idioma)[clave] ?? clave),
@@ -127,7 +128,7 @@ function depsReales(): DepsDelCreador {
     tusDisponible: demo ? () => Promise.resolve(false) : () => import("./sala/campana-org").then((m) => m.salaTieneTusCampanas()),
     // El enlace a Tus campañas lleva el idioma y el tema de esta dirección, como Activar mi campaña.
     consulta: location.search,
-    // El resumen dice el servicio y el total a poner antes de pedir nada, calculados para esta campaña.
+    // Desde que se elige el premio se dice cuánto se pone en total y de qué se compone.
     comision: comisionDelArmado(cobro),
     origen: location.origin,
     tema: parametros.get("theme"),
@@ -138,13 +139,14 @@ function depsReales(): DepsDelCreador {
     // el mismo número que exige la sala al activar. Sin los dos interruptores estas dos claves no van y el panel es el de siempre.
     ...(conGoogle
       ? {
-          modo: pedidoDeModo({ sinBilletera: anotarseSinBilleteraActivo(), conGoogle, identidad: parametros.get("identidad") }),
+          modo: pedidoDeModo({ sinBilletera: anotarseSinBilleteraActivo(), conGoogle, identidad: parametros.get("identidad"), empresa }),
           envio: cobro === null ? null : Number(cobro.costoPremio ?? cobro.costo) / Number(UNIDADES_POR_DOLAR),
         }
       : {}),
-    // El costo del evento de una campaña de personas: el cobro del sitio y, con el del premio en mano, los enlaces para pasar de
-    // modo. Sin las variables del cobro, o fuera de la red principal, no va ninguna de las dos claves y la página es la de siempre.
+    // Lo que paga cada sorteo, con hasta cuántas personas, y los enlaces para pasar de premio en dólares a premio en mano. Sin las variables
+    // del cobro, o fuera de la red principal, no va ninguna de las dos claves.
     ...depsDelEvento(eventoDelBuild(entornoDelBuild()), { consulta: location.search, sinBilletera: anotarseSinBilleteraActivo(), demo, red: network.name }),
+    ...((import.meta.env.VITE_EMPRESA_PROPIA === "1" || import.meta.env.VITE_EMPRESA_PROPIA === "piloto") && empresa ? { empresa: { crear: crearArmadorDeEmpresa, comienzo: HORAS_DEL_COMIENZO }, pasarDeModo: direccionesDeModo(location.search, true) } : {}),
     cuadro: (f) => {
       if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => f());
       else window.setTimeout(f, 16);

@@ -100,7 +100,7 @@ describe("mirar antes de cobrar", () => {
     const ajena = personaDePrueba(m.mundo, 2);
     const conOtra = await m.mundo.pedir("/v1/lugar", { cuerpo: { texto: textoDe(), sesion: ajena.token } });
     expect([conOtra.status, await conOtra.json()]).toEqual([403, { error: "organizadora" }]);
-    expect((await apartar({ identidad: undefined })).status).toBe(409);
+    expect((await apartar({ identidad: undefined, aforo: undefined })).status).toBe(409);
     expect((await m.mundo.pedir("/v1/lugar", { cuerpo: { texto: textoDe(), sesion: "nada" } })).status).toBe(401);
     expect((await m.mundo.pedir("/v1/lugar", { cuerpo: {} })).status).toBe(400);
   });
@@ -207,10 +207,9 @@ describe("lo pagado no se cobra otra vez", () => {
     const lugar = await apartar(corrido(33));
     expect(await lugar.json()).toMatchObject({ pagado: true });
     expect((await activar(corrido(33))).status).toBe(200);
-    // Lo que se vio pagado vale por lo que se pagó: con premios más grandes falta la diferencia.
+    // El precio es fijo: con premios más grandes cuesta lo mismo y sigue pagado.
     const grande = { ...corrido(33), premios: ["9000000000", "9000000000"] };
-    expect(await (await apartar(grande)).json()).not.toHaveProperty("pagado");
-    expect((await activar(grande)).status).toBe(402);
+    expect(await (await apartar(grande)).json()).toMatchObject({ pagado: true });
   });
 
   it("uno que se devolvió no ocupa el lugar de nadie ni sale en la lista", async () => {

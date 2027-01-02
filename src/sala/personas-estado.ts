@@ -3,12 +3,12 @@
  * y con el mismo identificador de cliente de Google (público) que el sitio. Con la sala apagada la campaña no se podría activar,
  * y con otro identificador nadie podría anotarse, así que sin un sí completo no se cobra.
  *
- * La misma respuesta trae, con algún cobro del evento prendido en la sala, lo que ella cobra por el evento: el panel lo compara
- * con lo que cobra el sitio y, si no dicen lo mismo, no cobra.
+ * La misma respuesta trae lo que ella cobra por un sorteo de empresa y hasta cuántas personas: el panel lo compara con lo que cobra el
+ * sitio y, si no dicen lo mismo, no cobra.
  *
  * Es un pedido sin sesión ni token, que no gasta nada en la sala. Se baja recién cuando hay un borrador de personas a la vista.
  */
-import type { CobroDelEvento } from "../campana/cobro-evento";
+import { type CobroDelEvento, esAforo } from "../campana/cobro-evento";
 import { clienteDeGoogleDelSitio } from "../campana/persona-bandera";
 import { senalConPlazo } from "../senal-con-plazo";
 import { servicioDeSala } from "./cliente";
@@ -58,18 +58,15 @@ export async function personasListas(dep: DependenciasDePersonas = {}, servicio 
 const ES_STROOPS = /^\d{1,20}$/u;
 
 /**
- * Lo que la sala cobra por el evento, leído con cuidado: `en_mano` y `con_dolares` booleanos, `chico` y `grande` cifras de
- * stroops mayores que cero. Sin el campo, `null` (la sala no cobra el evento). Con otra forma, `"mal"`.
+ * Lo que cobra la sala, leído con cuidado: `precio` en cifras de stroops, mayor que cero, y `personas`, un entero que una sala admite.
+ * Sin el campo, `null` (la sala no cobra). Con otra forma, también la de una sala de antes del precio fijo, `"mal"`.
  */
 export function leerElEventoDeLaSala(crudo: unknown): CobroDelEvento | null | "mal" {
   if (crudo === undefined) return null;
   if (!esObjeto(crudo)) return "mal";
-  const { en_mano: enMano, con_dolares: conDolares, chico, grande } = crudo;
-  if (typeof enMano !== "boolean" || typeof conDolares !== "boolean") return "mal";
-  if (typeof chico !== "string" || typeof grande !== "string" || !ES_STROOPS.test(chico) || !ES_STROOPS.test(grande)) return "mal";
-  const precios = { 150: BigInt(chico), 300: BigInt(grande) };
-  if (precios[150] <= 0n || precios[300] <= 0n) return "mal";
-  return { enMano, conDolares, precios };
+  const { precio, personas } = crudo;
+  if (typeof precio !== "string" || !ES_STROOPS.test(precio) || BigInt(precio) <= 0n || !esAforo(personas)) return "mal";
+  return { precio: BigInt(precio), personas };
 }
 
 /**

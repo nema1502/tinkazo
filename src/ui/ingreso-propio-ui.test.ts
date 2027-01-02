@@ -314,6 +314,21 @@ describe("con el ingreso propio en Oficial", () => {
     expect(localStorage.getItem("tinkazo.ingreso.sesion.mainnet")).not.toBeNull();
   });
 
+  it("con la sesión vencida, Entrar del panel de una empresa abre la ventana de Tinkazo otra vez y nunca la del proveedor", async () => {
+    vi.stubEnv("VITE_EMPRESA_PROPIA", "1");
+    localStorage.setItem("tinkazo.ingreso.sesion.mainnet", JSON.stringify(SESION));
+    const ui = await cargar();
+    expect(ui.currentSession()?.label).toBe("Tinkazo");
+    await ui.openPicker({ cuenta: "tinkazo" });
+    await vi.waitFor(() => expect(h.ventanas).toEqual(["entrar"]));
+    expect(h.config).toBeNull();
+    expect(ui.currentSession()).toBeNull();
+    // La ventana pide con qué se entra para ese pedido: nada del proveedor ni billeteras, queda el Google de Tinkazo.
+    const pedido = h.pedido as Parameters<NonNullable<typeof h.puente>["formas"]>[0];
+    expect(h.puente?.formas(pedido)).toEqual({});
+    expect(Object.keys(h.puente?.formas({}) ?? {})).toEqual(expect.arrayContaining(["correo", "billeteras"]));
+  });
+
   it("si la persona no termina de entrar con el proveedor, vuelve la sesión propia", async () => {
     localStorage.setItem("tinkazo.ingreso.sesion.mainnet", JSON.stringify(SESION));
     h.google = "sin-sesion";

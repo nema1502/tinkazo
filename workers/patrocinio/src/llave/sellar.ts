@@ -6,7 +6,7 @@
  *     400 forma | no-permitida {razon} | vencimiento | firma {razon} | fallaria {codigoContrato}   402 sin-sorteos {vencieron, regalo?}
  *     403 llave-desconocida | llave-perdida | bloqueada   409 cuenta-alterada | firma-vieja | ronda-cerca | nonce-repetido |
  *     en-curso {nonce, hash, estado}   429 cupo-mes {liberaEn, max} | ip {reintentarEn}   503 bolsa | ocupado {reintentarEn} | archivado {que} |
- *     apagado pausa   502 red {detalle} (con `sin-saber` y el `nonce`, el envío pudo salir)
+ *     apagado pausa | config   409 evento {razon}   502 red {detalle} (con `sin-saber` y el `nonce`, el envío pudo salir)
  *   GET /v1/llave/sello?cuenta=C&nonce=N   200 {estado, hash?, sorteo?, venceLedger?}   solo lectura
  *
  * El orden del sello, de lo más barato a lo más caro (decisión 10):
@@ -24,6 +24,9 @@
  *     fallado en la hora, 429 `ip` {reintentarEn}. Si no, 400 `firma` con su razón. Quien firma bien nunca lo nota.
  *  e. La intención viva: otra fila con los mismos argumentos y otro nonce, 409 `en-curso` con su estado.
  *  f. Una mirada a los derechos, al cupo del mes y a la bolsa de la persona, sin escribir nada.
+ *     Con `evento` (la lista de un evento de empresa) no se miran los derechos ni los topes de la persona: se mira el permiso de ese
+ *     evento (`empresa/permisos.ts`) y la bolsa. Y después del freno, antes de pagar nada, se le pregunta a la sala si esa es la lista
+ *     que cerró (`laSalaDice`). Si no es, 409 `evento` y no cuenta como intento.
  *  g. El freno por persona y por conexión, en la memoria del objeto (`freno-por-hora.ts`): pasado su tope de la hora, 429 `ip`.
  *     Cuenta solo pedidos con una firma buena que están por llamar a la red. Va después de las miradas por el nonce y por la
  *     intención (quien ya tiene su sello en la red recibe siempre su estado, nunca un freno) y de la de los topes (a quien no le
@@ -94,6 +97,7 @@ import { DIA_MS } from "../config";
 import type { Cupos, Limites, Sql } from "../cupos";
 import { ErrorDeRed } from "../red";
 import { horaDeLaRonda } from "../sello-tarde";
+import { Permisos, type SinPermiso, seCierraSinLaSala } from "../empresa/permisos";
 import { INTENTOS_DE_PRUEBA, type Respuesta } from "../servicio";
 import { controlEnVivo } from "./control-vivo";
 import { hashesDelSobre } from "./crear";
@@ -107,6 +111,7 @@ import {
   claveDelNonce,
   type RazonDeSello,
   TOPE_RESTAURAR_PROPIA,
+  TOPE_SELLO_EVENTO,
   TOPE_SELLO_LLAVE,
   leerPedidoDeSello,
   recursosDelSello,
@@ -261,6 +266,8 @@ export interface FilaDeSello {
    * ajeno sin sobre lee su sorteo, aunque la configuración ya apunte a otro. null en una fila de antes de guardarlo.
    */
   contrato: string | null;
+  /** El evento de empresa que pagó este sello, o null. */
+  evento: string | null;
 }
 
 /** Las columnas de `sellos_llave` que lee `deFila`, en orden. */
@@ -287,6 +294,7 @@ const NOMBRES_DE_COLUMNAS = [
   "revisado",
   "visto",
   "contrato",
+  "evento",
 ] as const;
 const COLUMNAS = NOMBRES_DE_COLUMNAS.join(", ");
 
@@ -329,6 +337,7 @@ function deFila(f: Record<string, unknown>): FilaDeSello {
     revisado: numero(f.revisado),
     visto: numero(f.visto),
     contrato: texto(f.contrato),
+    evento: texto(f.evento),
   };
 }
 
@@ -488,6 +497,8 @@ export interface DependenciasDeCerrar {
   red: Pick<RedLlave, "consultar" | "leerEnTodos" | "enviar">;
   reloj: () => number;
   registrar?: (evento: string, datos?: Record<string, string | number>) => void;
+  /** Se llama cuando entra el sello de un evento de empresa: hay que llevárselo a la sala. */
+  alEntrar?: () => void;
 }
 
 /** Lo que dice la red del nonce de una entrada, leído en todos los RPC que contestan. */
@@ -683,6 +694,7 @@ export async function cerrarConLaRed(d: DependenciasDeCerrar, hash: string, q: C
       return filaDelHash(d.sql, hash);
     });
     if (quedo?.estado === "ok") d.registrar?.("llave-sellar", { resultado: sorteo === null ? "ok-sin-numero" : "ok" });
+    if (quedo?.estado === "ok" && quedo.evento !== null) d.alEntrar?.();
     return quedo;
   }
   if (q.status !== "FAILED") return filaDelHash(d.sql, hash);
@@ -702,6 +714,7 @@ export async function cerrarConLaRed(d: DependenciasDeCerrar, hash: string, q: C
   if (uso.usada) {
     const quedo = pasarAAjeno(d, hash, ahora, { estado: "fallo", real: q.feeCharged ?? null }, uso.sorteo);
     anotarAjeno(d, quedo, "fallo");
+    if (quedo?.estado === "ajeno" && quedo.evento !== null) d.alEntrar?.();
     return quedo;
   }
   const quedo = d.sql.transaccion(() => {
@@ -1068,6 +1081,8 @@ interface Sello {
   codigoContrato: string;
   /** Quién comprueba la firma en la red: el verificador de la passkey o, con el permiso por horas, el de la llave del navegador. */
   verificador: { contrato: string; codigo: string };
+  /** El evento de empresa que lo paga, o null. */
+  evento: string | null;
 }
 
 /** 8. Sellar con la llave (ver el comentario del archivo). */
@@ -1167,7 +1182,8 @@ export const sellar: ManejadorLlave = async (p, c) => {
   // f. Una mirada a los derechos, el cupo y la bolsa de la persona, solo con la base: un pedido que no puede salir no le cuesta
   // ninguna llamada a la red. Lo que vale se mira de nuevo al reservar.
   const lim = limitesDeTitular(c.cfg, ajuste);
-  const mirada = mirarTopes(c, cuenta.persona, s.ganadores, lim);
+  const evento = pedido.evento ?? null;
+  const mirada = evento !== null ? mirarElEvento(c, evento, cuenta.persona, s.ganadores, lim) : mirarTopes(c, cuenta.persona, s.ganadores, lim);
   if (mirada) {
     anotar(c, { resultado: String(mirada.cuerpo.motivo) });
     // Sin sorteos y con los gratis para pedir: el rechazo lo dice, así la pantalla se los ofrece.
@@ -1180,6 +1196,13 @@ export const sellar: ManejadorLlave = async (p, c) => {
   if (frenado) {
     anotar(c, { resultado: `freno-${frenado.que}` });
     return error("ip", { reintentarEn: frenado.hasta });
+  }
+  if (evento !== null) {
+    const noEsLaLista = await laSalaDice(c, evento, s);
+    if (noEsLaLista) {
+      anotar(c, { resultado: `evento-${String(noEsLaLista.cuerpo.razon)}` });
+      return noEsLaLista;
+    }
   }
   // h. El vencimiento y la ronda, contra el último ledger: desde acá se llama a la red. Nada de esto paga.
   let ultimo;
@@ -1236,7 +1259,7 @@ export const sellar: ManejadorLlave = async (p, c) => {
   }
   const verificador = conElPermiso ? { contrato: fila.verificadorPermiso, codigo: CODIGO_DEL_VERIFICADOR_DEL_PERMISO } : { contrato: fila.verificador, codigo: CODIGO_DEL_VERIFICADOR };
   // j. Una selladora libre.
-  const x: Sello = { c, d, s, persona: cuenta.persona, cierreS, horaRonda, lim, contrato, codigoContrato, verificador };
+  const x: Sello = { c, d, s, persona: cuenta.persona, cierreS, horaRonda, lim, contrato, codigoContrato, verificador, evento };
   const trabajo = d.selladoras.tomar(c.reloj(), (selladora, retener) => sellarCon(x, selladora, retener));
   if (trabajo) return trabajo;
   // Todas tomadas. Un pedido igual pudo dejar su fila mientras tanto: entonces se contesta su estado.
@@ -1264,6 +1287,35 @@ async function firmaConPermiso(
   if (v.fila.persona !== persona) return { ok: false, razon: "permiso", motivo: "de-otra-persona" };
   const f = comprobarFirmaDePermiso(s.entrada, { cuenta: s.cuenta, passphrase: c.cfg.passphrase, verificador: redDelPortero(c.cfg.red).verificadorPermiso });
   return f.ok ? { ok: true, permiso: f.firma } : { ok: false, razon: "curva", motivo: `permiso-${f.motivo}` };
+}
+
+const noDelEvento = (razon: SinPermiso | "lista" | "sala"): Respuesta => error("evento", { razon });
+
+/**
+ * El permiso de esa persona para ese evento: null si puede seguir. Con un sello de ese evento en camino contesta `usado` y nunca `en-curso`:
+ * el `en-curso` nombra un sello de la misma intención (`intencionViva`), y quien lo recibe lo toma como suyo. Este es de otra ronda o de otra
+ * cuenta, y su show saldría con una ronda que no es la de la red. La página espera a que la sala lo sepa y lo lee de ahí.
+ */
+function rechazoDelEvento(c: ContextoLlave, evento: string, persona: string, ganadores: number): Respuesta | null {
+  const p = new Permisos(c.sql).paraSellar({ persona, evento, ganadores });
+  return p.ok ? null : noDelEvento(p.razon);
+}
+
+/** Lo que se mira de un evento de empresa en lugar de `mirarTopes`: que esté prendido, su permiso y la bolsa. Nada de la persona. */
+function mirarElEvento(c: ContextoLlave, evento: string, persona: string, ganadores: number, lim: Limites): Respuesta | null {
+  if (!c.empresa) return error("apagado", { detalle: "config" });
+  return rechazoDelEvento(c, evento, persona, ganadores) ?? (c.cupos.bolsaLlena({ cuenta: "", titular: persona, deEvento: true }, c.reloj(), lim) ? error("bolsa") : null);
+}
+
+/**
+ * Si la sala cerró esta misma lista, antes de pagarla: así a quien es honesto no se le gasta su evento en un sello que la sala no va a
+ * aceptar. Si no contesta se sigue igual cerca de su hora, porque el momento no espera a un servicio caído.
+ */
+async function laSalaDice(c: ContextoLlave, evento: string, s: PedidoDeSelloLeido): Promise<Respuesta | null> {
+  const dice = await c.empresa?.preguntar(evento);
+  if (!dice) return seCierraSinLaSala(new Permisos(c.sql).leer(evento)?.sorteo ?? 0, c.reloj()) ? null : noDelEvento("sala");
+  if (dice.quedo !== "abierto") return noDelEvento("usado");
+  return dice.lista === s.huellaLista && dice.premios === s.ganadores ? null : noDelEvento("lista");
 }
 
 /** Los derechos, el cupo del mes y la bolsa de la persona, sin escribir nada: el rechazo, o null si puede seguir. */
@@ -1328,7 +1380,7 @@ async function ajenoDesdeLaSimulacion(x: Sello, visto: number): Promise<Respuest
     escrito = c.sql.transaccion(() => {
       const ya = revisarAntesDeReservar(x);
       if (ya) return ya;
-      const res = c.cupos.reservar({ hash, cuenta: s.cuenta, metodo: "seal", estimado: 0, vence: Math.floor(ahora / 1000), ganadores: s.ganadores, sello: { huellaLista: s.huellaLista, ronda: s.ronda }, titular: x.persona }, ahora, x.lim);
+      const res = c.cupos.reservar({ hash, cuenta: s.cuenta, metodo: "seal", estimado: 0, vence: Math.floor(ahora / 1000), ganadores: s.ganadores, sello: { huellaLista: s.huellaLista, ronda: s.ronda }, titular: x.persona, deEvento: x.evento !== null }, ahora, x.lim);
       if (!res.ok) throw new Rechazo(deLaReserva(res));
       // El portero no pagó ese sello: su fila de `uso` queda cerrada sin costo, con lo guardado para el sorteo y su derecho.
       c.cupos.cerrar(hash, "ok", 0);
@@ -1364,6 +1416,8 @@ function revisarAntesDeReservar(x: Sello): Respuesta | null {
   if (f && f.estado !== "devuelto") return respuestaDeFila(f);
   const v = intencionViva(c.sql, s.intencion);
   if (v && v.nonce !== s.nonce) throw new Rechazo(enCurso(v));
+  const delEvento = x.evento !== null ? rechazoDelEvento(c, x.evento, x.persona, s.ganadores) : null;
+  if (delEvento) throw new Rechazo(delEvento);
   return null;
 }
 
@@ -1377,7 +1431,7 @@ function escribirFila(
   const previa = filaDeSello(c.sql, s.cuenta, s.nonce);
   if (previa) {
     c.sql.exec(
-      "UPDATE sellos_llave SET persona = ?, vence_ledger = ?, max_time = ?, selladora = ?, secuencia = ?, hash_interno = ?, hash_externo = ?, xdr_bump = ?, estado = ?, sorteo = NULL, entro = 0, revisado = NULL, visto = ?, contrato = ?, actualizado = ? WHERE cuenta = ? AND nonce = ? AND estado = 'devuelto'",
+      "UPDATE sellos_llave SET persona = ?, vence_ledger = ?, max_time = ?, selladora = ?, secuencia = ?, hash_interno = ?, hash_externo = ?, xdr_bump = ?, estado = ?, sorteo = NULL, entro = 0, revisado = NULL, visto = ?, contrato = ?, evento = ?, actualizado = ? WHERE cuenta = ? AND nonce = ? AND estado = 'devuelto'",
       x.persona,
       s.vence,
       o.maxTime,
@@ -1389,6 +1443,7 @@ function escribirFila(
       o.estado,
       o.visto,
       x.contrato,
+      x.evento,
       ahora,
       s.cuenta,
       s.nonce,
@@ -1396,8 +1451,8 @@ function escribirFila(
   } else {
     c.sql.exec(
       [
-        "INSERT INTO sellos_llave (cuenta, nonce, persona, raiz, intencion, ronda, huella_lista, vence_ledger, max_time, selladora, secuencia, hash_interno, hash_externo, xdr_bump, estado, sorteo, creado, actualizado, visto, contrato)",
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?)",
+        "INSERT INTO sellos_llave (cuenta, nonce, persona, raiz, intencion, ronda, huella_lista, vence_ledger, max_time, selladora, secuencia, hash_interno, hash_externo, xdr_bump, estado, sorteo, creado, actualizado, visto, contrato, evento)",
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?)",
       ].join(" "),
       s.cuenta,
       s.nonce,
@@ -1418,6 +1473,7 @@ function escribirFila(
       ahora,
       o.visto,
       x.contrato,
+      x.evento,
     );
   }
   c.sql.exec("UPDATE cuentas_llave SET ultimo_sello = ? WHERE cuenta = ?", ahora, s.cuenta);
@@ -1482,7 +1538,7 @@ async function sellarCon(x: Sello, selladora: Selladora, retener: (p: Promise<un
     c.registrar?.("error-archivado", { donde: "sellar" });
     return error("archivado", { que: "compartido" });
   }
-  const tope = TOPE_SELLO_LLAVE + (propias.length > 0 ? TOPE_RESTAURAR_PROPIA : 0);
+  const tope = (x.evento !== null ? TOPE_SELLO_EVENTO : TOPE_SELLO_LLAVE) + (propias.length > 0 ? TOPE_RESTAURAR_PROPIA : 0);
   if (sim.minResourceFee > tope) {
     anotar(c, { resultado: "recursos-altos", minimo: sim.minResourceFee });
     return noPermitida("recursos");
@@ -1531,13 +1587,14 @@ async function sellarCon(x: Sello, selladora: Selladora, retener: (p: Promise<un
       const r = revisarAntesDeReservar(x);
       if (r) return r;
       const res = c.cupos.reservar(
-        { hash: firmada.hash, cuenta: s.cuenta, metodo: "seal", estimado, vence: maxTime, ganadores: s.ganadores, sello: { huellaLista: s.huellaLista, ronda: s.ronda }, titular: x.persona },
+        { hash: firmada.hash, cuenta: s.cuenta, metodo: "seal", estimado, vence: maxTime, ganadores: s.ganadores, sello: { huellaLista: s.huellaLista, ronda: s.ronda }, titular: x.persona, deEvento: x.evento !== null },
         ahora,
         x.lim,
       );
       if (!res.ok) throw new Rechazo(deLaReserva(res));
       escribirFila(x, { estado: "reservado", hash: firmada.hash, maxTime, selladora: selladora.cuenta, secuencia, externo: hashes.externo, sobre, visto: null }, ahora);
       anotarPendiente(c.sql, selladora.cuenta, firmada.hash, maxTime, ahora);
+      if (x.evento !== null) new Permisos(c.sql).sumarIntento(x.evento);
       return null;
     });
   } catch (e) {
@@ -1551,7 +1608,7 @@ async function sellarCon(x: Sello, selladora: Selladora, retener: (p: Promise<un
   d.alQuedarEnElAire?.();
   anotar(c, { resultado: "reservado" });
   // n. Mandar.
-  const cerrar: DependenciasDeCerrar = { sql: c.sql, cupos: c.cupos, red: d.red, reloj: c.reloj, ...(c.registrar ? { registrar: c.registrar } : {}) };
+  const cerrar: DependenciasDeCerrar = { sql: c.sql, cupos: c.cupos, red: d.red, reloj: c.reloj, ...(c.registrar ? { registrar: c.registrar } : {}), ...(c.empresa ? { alEntrar: c.empresa.alEntrar } : {}) };
   const esperar = d.esperar ?? dormir;
   /** No se sabe si llegó: la fila sigue en el aire con su sobre, la selladora retenida, y la terminan la espera o la alarma. */
   const sinSaber = (motivo: string): Respuesta => {

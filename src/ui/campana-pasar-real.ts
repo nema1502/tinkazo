@@ -12,7 +12,9 @@ import { hayEtiquetas, ponerEtiquetas } from "../equipos/etiquetas";
 import { getLang, t } from "../i18n";
 import { bytesToHex } from "../protocol/quicknet";
 import { listHash } from "../protocol/canonical";
-import { type RedDeCampana, leerOrganizadora, leerTodasLasAnotadas } from "../sala/campana-org";
+import { esDeUnaPersona } from "../campana/con-su-cuenta";
+import { type RedDeCampana, leerOrg, leerOrganizadora, leerTodasLasAnotadas } from "../sala/campana-org";
+import { hayAlgoSinResolver, pestanaGuardada } from "../llave/sin-resolver";
 import { app, setPremiosEnShow } from "../state";
 import { network } from "../stellar/config";
 import { logoParaElSorteo } from "./campana-logo";
@@ -24,6 +26,8 @@ import { actualizarLugares, ponerPremio } from "./premios";
 import { modoTurnosActivo, ponerModoTurnos } from "./turnos";
 import { claveDeSellar, currentSession } from "./wallet-ui";
 import { type DepsDelPaso, type FilaParaReponer, type PasoDeLaCampana, type ContextoDelPaso, crearPaso, reponerLasEtiquetas } from "./campana-pasar";
+import type { ComoQuedoEnLaMesa } from "./campana-sellada-aca";
+import type { Campana } from "../campana/modelo";
 import type { SalaDeCampana } from "../sala/campana-org";
 import { recargarPagina } from "../se-va";
 
@@ -47,11 +51,21 @@ function fijarCantidadDeLaCampana(si: boolean): void {
   setPremiosEnShow(si ? () => app.frozen?.numWinners ?? 1 : 1);
 }
 
+/** De quién recuerda esta compu que es esa sala, o null. */
+function cuentaDeLaSala(id: string): string | null {
+  try {
+    const m = leerOrg(localStorage, Date.now(), network.name, currentSession()?.address ?? null);
+    return m?.sala.id === id ? (m.cuenta ?? null) : null;
+  } catch {
+    return null;
+  }
+}
+
 export function depsDelPasoReales(): DepsDelPaso {
   return {
     ahora: () => Date.now(),
     // Pide distinguir la mezcla de cuentas y líneas de persona: reintentar no la cambia, y tiene su propio aviso.
-    leer: (s) => leerTodasLasAnotadas(s, {}, { distinguirMezclada: true }),
+    leer: (s) => leerTodasLasAnotadas(s, {}, { distinguirMezclada: true, tambienSellada: (import.meta.env.VITE_EMPRESA_PROPIA === "1" || import.meta.env.VITE_EMPRESA_PROPIA === "piloto") && esDeUnaPersona(cuentaDeLaSala(s.id)) }),
     descifrar: descifrarEquipo,
     nombreYFiltro: (datos) => {
       const r = revisarEquipo(datos);
@@ -59,6 +73,9 @@ export function depsDelPasoReales(): DepsDelPaso {
     },
     organizadora: async (s) => {
       const r = await leerOrganizadora(s);
+      // La campaña no nombra a nadie y esta compu recuerda que es de una persona de Tinkazo: la cierra ella, con su huella.
+      const suya = (import.meta.env.VITE_EMPRESA_PROPIA === "1" || import.meta.env.VITE_EMPRESA_PROPIA === "piloto") && r === null ? cuentaDeLaSala(s.id) : null;
+      if (esDeUnaPersona(suya)) return { cuenta: suya };
       return r === null || (typeof r === "string" && r.startsWith("G") && r.length === 56) ? { cuenta: r } : null;
     },
     cuenta: () => currentSession()?.address ?? null,
@@ -104,7 +121,10 @@ const conLosPersonajes = (hacer: (m: typeof import("../vestidor/en-la-pantalla")
 export async function alCerrarReal(s: SalaDeCampana, _filas: unknown, ctx?: ContextoDelPaso): Promise<void> {
   if (!ctx) return;
   if (!listaBloqueada()) conLosPersonajes((m) => m.adelantarlos(s));
-  if ((await pasoReal().correr(s, ctx)) === "pasada" && !listaBloqueada()) conLosPersonajes((m) => m.traerlos(s, parseNames));
+  const fin = await pasoReal().correr(s, ctx);
+  // La tecla se pintó al llegar los nombres al cuadro, antes de saber de qué campaña son: con la cuenta de Tinkazo, recién ahora dice Sellar.
+  if ((import.meta.env.VITE_EMPRESA_PROPIA === "1" || import.meta.env.VITE_EMPRESA_PROPIA === "piloto") && fin === "pasada") void import("./freeze").then((m) => m.refreshFreezeLabel()).catch(() => undefined);
+  if (fin === "pasada" && !listaBloqueada()) conLosPersonajes((m) => m.traerlos(s, parseNames));
 }
 
 /**
@@ -114,6 +134,39 @@ export async function alCerrarReal(s: SalaDeCampana, _filas: unknown, ctx?: Cont
 export function reponerEtiquetasReal(s: SalaDeCampana, filas: readonly FilaParaReponer[]): void {
   reponerLasEtiquetas({ ...depsDelPasoReales(), hayEtiquetas }, s, filas);
   if (!listaBloqueada()) conLosPersonajes((m) => m.traerlos(s, parseNames));
+}
+
+/**
+ * Pone en la mesa el sorteo de una lista de empresa que ya está sellada y que esta página no tiene (`campana-sellada-aca.ts`). Con un juego en
+ * marcha u otro sorteo a la vista no toca nada.
+ */
+export async function ponerLaSelladaReal(a: { sala: SalaDeCampana; campana: Campana; sorteo: string; duena: string; mostradas: ReadonlySet<number> }): Promise<ComoQuedoEnLaMesa> {
+  const [{ ponerLaSellada }, { resumeFrozen }, { sorteoPorNumero }, { rpcActual }, { remember, renderHistory }] = await Promise.all([
+    import("./campana-sellada-aca"),
+    import("./freeze"),
+    import("../stellar/seals"),
+    import("../stellar/rpc-red"),
+    import("./history"),
+  ]);
+  const quedo = await ponerLaSellada(
+    {
+      ...depsDelPasoReales(),
+      enLaMesa: () => app.frozen?.listHash ?? (app.drawn === null ? null : ""),
+      sorteo: (id) => sorteoPorNumero(id, network.contractId ?? "", rpcActual()),
+      poner: async (e) => {
+        resumeFrozen(e);
+        if (app.frozen?.listHash !== e.listHash) return;
+        // Queda en Mis sorteos como si se hubiera sellado acá: si falta guardarlo, se lo encuentra.
+        const { organizer, names, listHash: huella, numWinners, round, sealedAt, prize, id, logo, llave } = e;
+        if (organizer === undefined) return;
+        remember({ organizer, listHash: huella, count: names.length, numWinners, round, sealedAt, prize, names, ...(id ? { id } : {}), ...(network.contractId ? { contract: network.contractId } : {}), ...(logo ? { logo } : {}), ...(llave ? { llave } : {}), empresa: { nombre: a.campana.empresa.nombre, color: a.campana.empresa.color } });
+        renderHistory(organizer);
+      },
+    },
+    a,
+  );
+  if (quedo === "puesta") alRetomarSelladaReal(a.sala);
+  return quedo;
 }
 
 /** Al retomar una campaña ya sellada: sus personajes, si esta pestaña no los tiene. */
@@ -190,12 +243,26 @@ export function listaPasadaReal(s: SalaDeCampana): boolean {
 }
 
 /**
+ * Si de la lista de esa campaña quedó un sello con la llave de este aparato sin saber si entró, y nadie anotó con qué número: se mandó y la
+ * respuesta no llegó a esta página.
+ */
+export function selloPorConfirmarReal(s: Pick<SalaDeCampana, "red" | "evento">): boolean {
+  const e = entradaDelEvento(s.red, s.evento);
+  if (e === null || e.huella === "" || e.sorteo !== undefined || !esDeUnaPersona(e.organizadora)) return false;
+  try {
+    return hayAlgoSinResolver(s.red, e.huella, Date.now(), localStorage, pestanaGuardada(sessionStorage), e.organizadora);
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Si la lista no se puede cambiar: se está sellando o ya está sellada con la lista de la campaña, o su sorteo salió hacia la
- * sala y todavía no tiene una decisión final.
+ * sala y todavía no tiene una decisión final, o no se sabe si entró (`selloPorConfirmarReal`).
  */
 export function listaTrabadaReal(): boolean {
   if (listaBloqueada()) return true;
   const sala = salaDeCampanaActiva(network.name);
   const e = sala ? entradaDelEvento(network.name, sala.evento) : null;
-  return e !== null && conSorteoSinResolver(e) && e.aviso !== "hecho";
+  return (e !== null && conSorteoSinResolver(e) && e.aviso !== "hecho") || (sala !== null && selloPorConfirmarReal({ red: network.name, evento: sala.evento }));
 }

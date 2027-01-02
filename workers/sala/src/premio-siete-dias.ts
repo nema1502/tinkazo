@@ -103,12 +103,55 @@ export function pendientes(sql: Ejecutar, ganadoras: readonly string[]): string[
 }
 
 /** El celular de esa llave quedó a nombre de esa persona: acaba de entrar ahí con su Google. La última que entra es la que vale. */
-export const atarCelular = (sql: Ejecutar, llave: string, linea: string): void =>
-  void sql("INSERT INTO campana_llaves (llave, linea) VALUES (?, ?) ON CONFLICT(llave) DO UPDATE SET linea = excluded.linea", llave, linea);
+export function atarCelular(sql: Ejecutar, llave: string, linea: string): void {
+  soltarCelular(sql, llave);
+  sql("INSERT INTO campana_llaves (llave, linea) VALUES (?, ?)", llave, linea);
+}
 
 /** De quién es el celular de esa llave según la última persona que entró ahí con su Google, o `null` si nadie volvió a entrar. */
 export const personaDelCelular = (sql: Ejecutar, llave: string): string | null =>
   tieneLaRegla(sql) ? (sql<{ linea: string }>("SELECT linea FROM campana_llaves WHERE llave = ?", llave)[0]?.linea ?? null) : null;
+
+const CLAVE_DEJADOS = "dejados";
+/** Está desde que a alguien se la dejó volver a la lista (`volver.ts`): desde ahí existe la tabla de sus celulares, `campana_vueltas`. */
+export const CLAVE_VUELTAS = "vueltas";
+/** Si en esta sala alguien pasó a otro celular. La tabla nace con el primero, así también anda en una sala creada antes. */
+const hayDejados = (sql: Ejecutar): boolean => dato(sql, CLAVE_DEJADOS) !== null;
+
+/**
+ * Esa persona estaba en el celular de esa llave y entró en otro. El de antes sigue diciendo si está en la lista y cómo le fue, pero pudo ser
+ * prestado o haberse perdido: no muestra su código ni sirve para dejar la cuenta de su premio. Para eso hay que entrar ahí con su Google.
+ */
+export function dejarCelular(sql: Ejecutar, llave: string, linea: string): void {
+  if (!hayDejados(sql)) {
+    sql("CREATE TABLE IF NOT EXISTS campana_dejados (llave TEXT PRIMARY KEY, linea TEXT NOT NULL)");
+    guardar(sql, CLAVE_DEJADOS, "1");
+  }
+  sql("INSERT INTO campana_dejados (llave, linea) VALUES (?, ?) ON CONFLICT(llave) DO UPDATE SET linea = excluded.linea", llave, linea);
+}
+
+/** Quién pasó a otro celular y antes estaba en el de esa llave, o `null`. */
+export const quienDejoElCelular = (sql: Ejecutar, llave: string): string | null =>
+  hayDejados(sql) ? (sql<{ linea: string }>("SELECT linea FROM campana_dejados WHERE llave = ?", llave)[0]?.linea ?? null) : null;
+
+/** Alguien se anotó o entró en ese celular: ya no es de quien estaba antes. */
+export function soltarCelular(sql: Ejecutar, llave: string): void {
+  if (tieneLaRegla(sql)) sql("DELETE FROM campana_llaves WHERE llave = ?", llave);
+  if (hayDejados(sql)) sql("DELETE FROM campana_dejados WHERE llave = ?", llave);
+}
+
+/** Esa persona acaba de entrar en el celular de esa llave: los otros donde había entrado con su Google quedan como uno que se deja. */
+export function dejarLosOtros(sql: Ejecutar, llave: string, linea: string): void {
+  if (!tieneLaRegla(sql)) return;
+  for (const otro of sql<{ llave: string }>("DELETE FROM campana_llaves WHERE linea = ? AND llave <> ? RETURNING llave", linea, llave)) dejarCelular(sql, otro.llave, linea);
+}
+
+/** Suelta todos los celulares de esa persona y devuelve cuáles eran. */
+export function soltarCelularesDe(sql: Ejecutar, linea: string): string[] {
+  const suelta = (tabla: "campana_llaves" | "campana_dejados"): string[] =>
+    sql<{ llave: string }>(`DELETE FROM ${tabla} WHERE linea = ? RETURNING llave`, linea).map((f) => f.llave);
+  return [...(tieneLaRegla(sql) ? suelta("campana_llaves") : []), ...(hayDejados(sql) ? suelta("campana_dejados") : [])];
+}
 
 /** Si la sala ya se borró y quedó solo lo de los premios que faltan. */
 export const quedoLoJusto = (sql: Ejecutar): boolean => dato(sql, "total") !== null;
@@ -120,22 +163,23 @@ export const cuantasSeAnotaron = (sql: Ejecutar): number => Number(dato(sql, "to
 const DATOS_QUE_QUEDAN = [
   "huella", "gen", "creada", "forma", "campana", "firma", "evento", "fase", "identidad", "premios", "cierra", "organizadora", "aforo",
   "pase", "sal-campana", "ganadoras", "sorteo", "ronda_sello", "codigo_abre", "codigo_fallos", "codigo_frena",
-  CLAVE_REGLA, "vida", "sorteada_ms", "id", "duenos", "total", "comprobante",
+  CLAVE_REGLA, "vida", "sorteada_ms", "id", "duenos", "total", "comprobante", "dejados",
 ];
 /** De qué tablas quedan filas, y por qué columna se sabe de quién es cada una. */
-const FILAS_QUE_QUEDAN: Record<string, string> = { equipos: "cuenta", personas: "cuenta", campana_llaves: "linea" };
+const FILAS_QUE_QUEDAN: Record<string, string> = { equipos: "cuenta", personas: "cuenta", campana_llaves: "linea", campana_dejados: "linea" };
 
 /** Lo que se borra de la fila de un premio que ya salió: las cuentas de los dos lados y todo lo del pago armado menos su huella. */
 const DEL_QUE_YA_SALIO_SE_VA = ["cuenta", "dejada", "letras", "quien", "destino", "origen", "secuencia", "vence", "limite_tx", "dicho"];
 
 /**
- * La llave que figura en más de una persona, anotada o quitada, no dice de quién es el celular (`estadoDeCelularPorLlave`): se le saca a sus
+ * La llave que figura en más de una persona, anotada, quitada o que podía volver, no dice de quién es el celular (`estadoDeCelularPorLlave`): se le saca a sus
  * filas antes de borrar las demás. Si no, al quedar una sola, ese celular pasaría a ser el de quien ganó. Lo mismo si después del cierre
  * entró ahí otra persona. Quien volvió a entrar con su Google sigue atada a su celular por `campana_llaves`.
  */
 function soltarLosCompartidos(sql: Ejecutar): void {
+  const vueltas = dato(sql, CLAVE_VUELTAS) === null ? "" : " UNION ALL SELECT llave FROM campana_vueltas";
   sql(
-    "UPDATE equipos SET llave = '' WHERE llave IN (SELECT llave FROM (SELECT llave FROM equipos UNION ALL SELECT llave FROM campana_quitadas) GROUP BY llave HAVING COUNT(*) > 1) " +
+    `UPDATE equipos SET llave = '' WHERE llave IN (SELECT llave FROM (SELECT llave FROM equipos UNION ALL SELECT llave FROM campana_quitadas${vueltas}) GROUP BY llave HAVING COUNT(*) > 1) ` +
       "OR EXISTS (SELECT 1 FROM campana_llaves c WHERE c.llave = equipos.llave AND c.linea <> equipos.cuenta)",
   );
 }

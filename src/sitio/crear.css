@@ -138,6 +138,17 @@ body.sitio.s-crear { min-height: 0; }
 
 /* Paso 3: cuándo, dónde y cuánta gente */
 .s-crear .ccp-dias { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
+/* La empresa con su cuenta: los cuatro días, y los premios de un toque, en un renglón y cada uno con lo que mide. */
+.s-crear :is(.ccp-cuatro-dias, .ccp-de-un-toque) { display: flex; flex-wrap: wrap; gap: 9px; }
+.s-crear :is(.ccp-cuatro-dias, .ccp-de-un-toque) .ccp-dia { flex: 1 1 auto; padding-inline: 8px; white-space: nowrap; }
+@media (max-width: 480px) {
+  .s-crear :is(.ccp-cuatro-dias, .ccp-de-un-toque) { flex-wrap: nowrap; gap: 6px; }
+  .s-crear :is(.ccp-cuatro-dias, .ccp-de-un-toque) .ccp-dia { padding-inline: 4px; font-size: 15px; }
+}
+@media (max-width: 359px) {
+  .s-crear :is(.ccp-cuatro-dias, .ccp-de-un-toque) .ccp-dia { white-space: normal; }
+}
+.s-crear .ccp-donde { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .s-crear .ccp-horas { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 /* Tres horas en un celular: cada una en su columna, y se toca en cualquier parte para elegirla. */
 .s-crear .ccp-horas > .ccp-campo { grid-template-columns: minmax(0, 1fr); }

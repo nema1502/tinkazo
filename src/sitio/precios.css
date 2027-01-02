@@ -53,6 +53,7 @@
 .precios-seccion { padding: 26px 22px 28px; }
 .precios-seccion h2 { font-size: 26px; font-weight: 900; letter-spacing: -.03em; line-height: 1.1; }
 .precios-texto { margin-top: 10px; color: var(--ink2); }
+.precios-seccion > .precios-texto + .s-boton { margin-top: 16px; }
 .precios-paquetes { display: grid; gap: 8px; margin: 14px 0 0; padding: 0; list-style: none; }
 .s-detalle .s-boton { margin-top: 18px; }
 @media (min-width: 900px) { .s-paneles { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 24px; } .precios-seccion { padding: 34px 32px 36px; } .precios-seccion h2 { font-size: 32px; } }

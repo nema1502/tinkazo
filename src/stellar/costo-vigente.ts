@@ -68,15 +68,19 @@ export async function costoConRespuesta(
 export interface PremiosQueQuedan {
   total: bigint;
   cuantos: number;
+  /** El sorteo se pagó con el precio de antes, con el costo de mandar que había ese día, o no se pudo ver con cuál. */
+  deAntes?: true;
 }
 
 /**
  * El costo de mandar un premio de una campaña cuando se aceptan dos. Quien abrió su campaña antes del cambio cargó lo que le dijo esa
  * página: vale el de ahora solo si con él su saldo alcanza para todos los premios que le quedan. Si no, el menor de los dos, también
  * cuando no alcanza con ninguno: entre los que quedan puede haber uno que ya se pagó y todavía figura en camino, y cobrar el de ahora
- * dejaría sin salir al último. Si no alcanza ni para este, la ventana dice cuánto falta con ese mismo costo.
+ * dejaría sin salir al último. Si no alcanza ni para este, la ventana dice cuánto falta con ese mismo costo. Una pagada con el
+ * precio de antes (`deAntes`) paga siempre el menor, que es el que vio quien la organizó, aunque le sobre saldo.
  */
 export function costoParaElEnvio(costos: readonly bigint[], p: { saldo: bigint; llega: bigint; quedan?: PremiosQueQuedan | undefined }): bigint | undefined {
   const { total, cuantos } = p.quedan ?? { total: p.llega, cuantos: 1 };
-  return costos.find((c) => p.saldo >= total + c * BigInt(cuantos)) ?? [...costos].sort((a, b) => (a < b ? -1 : 1))[0];
+  const menor = [...costos].sort((a, b) => (a < b ? -1 : 1))[0];
+  return p.quedan?.deAntes ? menor : (costos.find((c) => p.saldo >= total + c * BigInt(cuantos)) ?? menor);
 }

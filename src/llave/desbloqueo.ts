@@ -27,6 +27,8 @@ export interface ListaParaSellar {
   cantidad: number;
   ganadores: number;
   meta: string;
+  /** El evento de empresa de esta lista: el servicio la paga con su permiso. */
+  evento?: string;
 }
 
 /** Una entrada firmada y comprobada, lista para mandar (y para volver a mandar igual mientras queden 55 s). */
@@ -40,6 +42,8 @@ export interface SelloFirmado {
   /** El ledger hasta el que vale la firma. */
   vence: number;
   ronda: number;
+  /** El evento de empresa de esa lista, si es de uno. */
+  evento?: string;
 }
 
 export type ResultadoDelEnvio =
@@ -61,7 +65,7 @@ export type ResultadoDelEnvio =
    * portero dice que los gratis están para pedir. `reintentarEn` (`ip`): hasta cuándo el portero frena los intentos seguidos, en ms.
    * `liberaEn` (`cupo-mes`): cuándo vuelve el tope de sellos de la persona, en ms.
    */
-  | { tipo: "rechazado"; motivo: Motivo | "fallo" | "devuelto"; salida: Salida; sello: SelloFirmado; regalo?: true; reintentarEn?: number; liberaEn?: number }
+  | { tipo: "rechazado"; motivo: Motivo | "fallo" | "devuelto"; salida: Salida; sello: SelloFirmado; regalo?: true; reintentarEn?: number; liberaEn?: number; /** De `evento`: por qué esa lista no se paga. */ razon?: string }
   /** No entró ni puede entrar (la firma venció sin que el portero la recibiera). La lista sigue igual. */
   | { tipo: "no-entro"; sello: SelloFirmado }
   /** A la ronda le quedan menos de 55 s: no se manda nada más (F6). */
@@ -155,7 +159,7 @@ export function alTocarSellar(p: SelloPreparado, lista: ListaParaSellar, deps: D
   } catch {
     /* lo de la pantalla no toca el sello */
   }
-  return despuesDelDesbloqueo(desbloqueo, p, armado, vence, ronda, t0, deps);
+  return despuesDelDesbloqueo(desbloqueo, p, armado, vence, ronda, t0, deps, lista.evento);
 }
 
 async function despuesDelDesbloqueo(
@@ -166,6 +170,7 @@ async function despuesDelDesbloqueo(
   ronda: number,
   t0: number,
   deps: DependenciasDelToque,
+  evento?: string,
 ): Promise<ResultadoDelToque> {
   const ahora = deps.ahora ?? Date.now;
   let d: DesbloqueoLeido;
@@ -193,7 +198,7 @@ async function despuesDelDesbloqueo(
     deps.subtle,
   );
   if (!comprobada.ok) return { tipo: "no-se-comprobo", motivo: comprobada.motivo };
-  const sello: SelloFirmado = { cuenta: p.cuenta.cuenta, func: armado.func.toXdr("base64"), auth: firmada.toXdr("base64"), nonce: String(armado.nonce), vence, ronda };
+  const sello: SelloFirmado = { cuenta: p.cuenta.cuenta, func: armado.func.toXdr("base64"), auth: firmada.toXdr("base64"), nonce: String(armado.nonce), vence, ronda, ...(evento === undefined ? {} : { evento }) };
   return guardarYMandar(sello, deps);
 }
 
@@ -230,7 +235,7 @@ export async function mandarSello(sello: SelloFirmado, deps: DependenciasDelToqu
   let pudoSalir = o.yaPudoSalir === true;
   for (let envio = 0; envio < MAX_ENVIOS_DE_LA_MISMA; envio++) {
     if (!quedaParaMandar(sello.ronda, ahora() + (deps.correccionMs?.() ?? 0))) return pudoSalir ? { tipo: "incierto", sello } : { tipo: "tiempo", sello };
-    const r = await deps.cliente.sellar({ cuenta: sello.cuenta, func: sello.func, auth: sello.auth });
+    const r = await deps.cliente.sellar({ cuenta: sello.cuenta, func: sello.func, auth: sello.auth, ...(sello.evento === undefined ? {} : { evento: sello.evento }) });
     if (r.tipo === "ok") {
       const c = r.cuerpo;
       // El portero devuelve el nonce de la entrada: si es otro, la respuesta no es de este sello.
@@ -259,8 +264,9 @@ export async function mandarSello(sello: SelloFirmado, deps: DependenciasDelToqu
       if (!r.pudoSalir) {
         const regalo = r.motivo === "sin-sorteos" && r.cuerpo.regalo === true ? { regalo: true as const } : {};
         const hasta = r.motivo === "ip" ? Number((r.cuerpo as { reintentarEn?: unknown }).reintentarEn) : Number.NaN;
+        const razon = r.motivo === "evento" ? { razon: String((r.cuerpo as { razon?: unknown }).razon) } : {};
         const vuelve = r.motivo === "cupo-mes" ? Number((r.cuerpo as { liberaEn?: unknown }).liberaEn) : Number.NaN;
-        return { tipo: "rechazado", motivo: r.motivo, salida: r.fila.salida, sello, ...regalo, ...(Number.isFinite(hasta) ? { reintentarEn: hasta } : {}), ...(Number.isFinite(vuelve) ? { liberaEn: vuelve } : {}) };
+        return { tipo: "rechazado", motivo: r.motivo, salida: r.fila.salida, sello, ...regalo, ...razon, ...(Number.isFinite(hasta) ? { reintentarEn: hasta } : {}), ...(Number.isFinite(vuelve) ? { liberaEn: vuelve } : {}) };
       }
     }
     // Pudo haber salido (un corte, un 500, un 502 sin saber, una respuesta fuera del contrato): se pregunta antes de nada.

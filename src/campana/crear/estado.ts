@@ -5,10 +5,10 @@
 
 import type { Lang } from "../../idioma";
 import { cortarSinPartirEmoji, sinNadaQueSeVea, stripInvisibles } from "../../invisibles";
-import { esAforo, type AforoConPrecio } from "../cobro-evento";
+import { esAforo } from "../cobro-evento";
 import type { Bilingue, ColorDeCampana, EstadoDeCampana, TipoDePaso } from "../modelo";
 import { MAXIMO_DE_LAS_BASES } from "./constantes";
-import { ajustarHoras } from "./horas";
+import { HORAS_DE_FABRICA, ajustarHoras } from "./horas";
 import { TIPOS_EN_ORDEN, TOPE_DE_PEDIDOS } from "./redes";
 
 export { cortarSinPartirEmoji, sinNadaQueSeVea };
@@ -67,6 +67,8 @@ export interface OrigenDelArchivo {
   abre: string;
 }
 
+export type HorasDelDia = Record<"abre" | "cierra" | "sorteo", string>;
+
 export interface FormularioDeCampana {
   v: 1;
   paso: NumeroDePaso;
@@ -100,6 +102,8 @@ export interface FormularioDeCampana {
   abre: string;
   cierra: string;
   sorteo: string;
+  /** Las horas que había antes de ajustarlas para hoy (`ajustarHoras`): vuelven al elegir otro día. Falta si no se ajustaron. */
+  horasDeAntes?: HorasDelDia;
   zona: string;
   lugar: string;
   pasos: PasoDelFormulario[];
@@ -173,9 +177,7 @@ export function formularioInicial(zona: string, sufijo: string): FormularioDeCam
     otroMonto: false,
     ganan: 1,
     fecha: "",
-    abre: "10:00",
-    cierra: "18:00",
-    sorteo: "18:30",
+    ...HORAS_DE_FABRICA,
     zona,
     lugar: "",
     pasos: [],
@@ -219,9 +221,9 @@ export type Accion =
   | { t: "ganan-mas" }
   | { t: "ganan-menos" }
   | { t: "premio-mano"; valor: string }
-  | { t: "aforo"; valor: AforoConPrecio }
   | { t: "fecha"; valor: string; ahora: number }
   | { t: "hora"; cual: "abre" | "cierra" | "sorteo"; valor: string }
+  | { t: "una-hora"; horas: Pick<FormularioDeCampana, "fecha" | "abre" | "cierra" | "sorteo"> }
   | { t: "lugar"; valor: string }
   | { t: "sumar-paso"; tipo: TipoDePaso }
   | { t: "paso-url"; indice: number; valor: string }
@@ -287,19 +289,27 @@ export function reducir(f: FormularioDeCampana, a: Accion): FormularioDeCampana 
     }
     case "premio-mano":
       return { ...f, premioEnMano: cortarElPremio(limpiarTexto(a.valor)) };
-    case "aforo":
-      return esAforo(a.valor) ? { ...f, aforo: a.valor } : f;
     case "ganan-mas":
       return { ...f, ganan: entre(f.ganan + 1, 1, MAXIMO_DE_GANAN) };
     case "ganan-menos":
       return { ...f, ganan: entre(f.ganan - 1, 1, MAXIMO_DE_GANAN) };
     case "fecha": {
-      const dia = { ...f, fecha: a.valor };
-      const ajustadas = ajustarHoras(dia, a.ahora);
-      return ajustadas.ajustada ? { ...dia, abre: ajustadas.abre, cierra: ajustadas.cierra, sorteo: ajustadas.sorteo } : dia;
+      // Siempre desde las horas de la persona: lo que se propuso para hoy no se queda pegado a otro día.
+      const { horasDeAntes, ...sinAjuste } = f;
+      const dia: FormularioDeCampana = { ...sinAjuste, ...horasDeAntes, fecha: a.valor };
+      const { ajustada, ...horas } = ajustarHoras(dia, a.ahora);
+      return ajustada ? { ...dia, ...horas, horasDeAntes: { abre: dia.abre, cierra: dia.cierra, sorteo: dia.sorteo } } : dia;
     }
-    case "hora":
-      return { ...f, [a.cual]: a.valor };
+    case "hora": {
+      // Una hora puesta a mano: lo que se ve pasa a ser lo de la persona.
+      const { horasDeAntes: _, ...suyas } = f;
+      return { ...suyas, [a.cual]: a.valor };
+    }
+    case "una-hora": {
+      // Las tres horas salen de la del sorteo (`de-empresa.ts`): no hay otras de antes a las que volver.
+      const { horasDeAntes: _, ...suyas } = f;
+      return { ...suyas, ...a.horas };
+    }
     case "lugar":
       return { ...f, lugar: limpiarTexto(a.valor).slice(0, MAXIMO_DEL_LUGAR) };
     case "sumar-paso":
@@ -436,6 +446,11 @@ function leerOrigen(x: unknown): OrigenDelArchivo | null | undefined {
   return { texto, firma, evento, nombre, fecha, abre };
 }
 
+/** Las horas de antes del ajuste, o nada: sin ellas el día solo no sabe a cuáles volver, y queda con las que se ven. */
+function leerHorasDeAntes(x: unknown): { horasDeAntes?: HorasDelDia } {
+  return esObjeto(x) && esHora(x.abre) && esHora(x.cierra) && esHora(x.sorteo) ? { horasDeAntes: { abre: x.abre, cierra: x.cierra, sorteo: x.sorteo } } : {};
+}
+
 function zonaValida(x: unknown): x is string {
   if (typeof x !== "string" || x.length < 1 || x.length > 64) return false;
   try {
@@ -489,6 +504,7 @@ export function leerGuardado(texto: string | null): FormularioDeCampana | null {
     abre: x.abre,
     cierra: x.cierra,
     sorteo: x.sorteo,
+    ...leerHorasDeAntes(x.horasDeAntes),
     zona: x.zona,
     lugar: x.lugar,
     pasos,

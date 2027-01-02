@@ -4,13 +4,13 @@ import { estadoDePersonas, leerElEventoDeLaSala, personasListas } from "./person
 /**
  * Lo que la sala dice que cobra por el evento, en la misma pregunta de las personas. Bien formado, se lee. Mal formado, cuenta
  * como sin respuesta y no se cobra. Ausente, la sala no lo cobra. `personasListas` contesta lo mismo que siempre con una
- * respuesta sin el campo, y también con él. Los precios de estas pruebas (7 y 12) son números de ejemplo de la configuración.
+ * respuesta sin el campo, y también con él. El precio de estas pruebas (7) es un número de ejemplo.
  */
 const SERVICIO = "https://s.test";
 const CLIENTE = "1234567890-ejemplo.apps.googleusercontent.com";
 const delSitio = (): string => CLIENTE;
-const EVENTO = { en_mano: true, con_dolares: false, chico: "70000000", grande: "120000000" };
-const COBRO = { enMano: true, conDolares: false, precios: { 150: 70_000_000n, 300: 120_000_000n } };
+const EVENTO = { precio: "70000000", personas: 250 };
+const COBRO = { precio: 70_000_000n, personas: 250 };
 
 function conRespuesta(estado: number, cuerpo?: unknown): { fetch: typeof fetch; pedidos: number } {
   const x = { pedidos: 0, fetch: undefined as unknown as typeof fetch };
@@ -23,9 +23,8 @@ function conRespuesta(estado: number, cuerpo?: unknown): { fetch: typeof fetch; 
 }
 
 describe("el campo del evento", () => {
-  it("bien formado se lee, con los precios en stroops", () => {
+  it("bien formado se lee, con el precio en stroops", () => {
     expect(leerElEventoDeLaSala(EVENTO)).toEqual(COBRO);
-    expect(leerElEventoDeLaSala({ ...EVENTO, en_mano: false, con_dolares: true })).toEqual({ ...COBRO, enMano: false, conDolares: true });
   });
 
   it("ausente es que la sala no cobra el evento", () => {
@@ -38,14 +37,15 @@ describe("el campo del evento", () => {
       "evento",
       [],
       {},
-      { ...EVENTO, en_mano: "true" },
-      { ...EVENTO, con_dolares: 1 },
-      { ...EVENTO, chico: 70000000 },
-      { ...EVENTO, grande: "12.00" },
-      { ...EVENTO, chico: "-7" },
-      { ...EVENTO, chico: "0" },
-      { ...EVENTO, grande: "" },
-      { en_mano: true, con_dolares: false, chico: "70000000" },
+      { ...EVENTO, precio: 70000000 },
+      { ...EVENTO, precio: "7.00" },
+      { ...EVENTO, precio: "-7" },
+      { ...EVENTO, precio: "0" },
+      { ...EVENTO, personas: "250" },
+      { ...EVENTO, personas: 301 },
+      { precio: "70000000" },
+      // Lo que contesta una sala de antes del precio fijo: no dice cuánto cuesta hoy, así que no se cobra.
+      { en_mano: true, con_dolares: false, chico: "70000000", grande: "120000000" },
     ];
     for (const malo of malos) expect(leerElEventoDeLaSala(malo), JSON.stringify(malo)).toBe("mal");
   });
@@ -64,7 +64,7 @@ describe("la pregunta con el evento", () => {
   });
 
   it("con el campo mal formado, sin respuesta", async () => {
-    const x = conRespuesta(200, { prendido: true, cliente: CLIENTE, evento: { ...EVENTO, chico: 7 } });
+    const x = conRespuesta(200, { prendido: true, cliente: CLIENTE, evento: { ...EVENTO, precio: 7 } });
     expect(await estadoDePersonas({ fetch: x.fetch, cliente: delSitio }, SERVICIO)).toBeNull();
   });
 

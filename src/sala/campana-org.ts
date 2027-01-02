@@ -8,7 +8,7 @@
  * También guarda lo que la compu recuerda para retomar después de una recarga: la sala de cada red y lo que ya se hizo.
  */
 import type { MotivoDeSalida } from "../../workers/sala/src/campana";
-import { seVeDesde } from "../campana/de-quien";
+import { esDePersona, seVeDesde } from "../campana/de-quien";
 import { dejarAUnCostado, estaAparte, faseEnCurso, lasDeUnCostado, noPisar, sinLaQueEspera, traerLaQueEspera } from "../campana/premios-aparte";
 import { conAforo } from "../campana/cobro-evento";
 import { type Campana, leerCampana } from "../campana/modelo";
@@ -58,7 +58,8 @@ export type FallaAlCrear =
  * Lo que puede salir mal en una llamada con token: la sala ya no está, la sala ya no acepta este token (otra compu tomó la
  * campaña), la sala dijo que no, la hora pedida no vale, o no hubo respuesta a tiempo.
  */
-export type FallaDeSala = "no-existe" | "token" | "rechazo" | "forma" | "red";
+/** `sellandose`: el sello de esa lista está por salir o en camino, y por un minuto no se abre ni sale nadie (`workers/sala/src/como-quedo.ts`). */
+export type FallaDeSala = "no-existe" | "token" | "rechazo" | "forma" | "red" | "sellandose";
 export type FaseDeSala = "lista" | "abierta" | "cerrada" | "sellada" | "sorteada";
 export interface EstadoDeSala {
   fase: FaseDeSala;
@@ -68,6 +69,8 @@ export interface EstadoDeSala {
   quitadas?: number;
   /** Si el token con que se preguntó es el vigente de la sala. Solo viene de una sala que lo sabe decir. */
   tuya?: boolean;
+  /** Con la lista sellada, el número de su sorteo. */
+  sorteo?: string;
 }
 export interface PaseDeSala {
   p: string;
@@ -106,6 +109,7 @@ function fallaConMotivo(estado: number, error: string | undefined): FallaDeSala 
   if (estado === 400 && error === "forma") return "forma";
   // El token no es el vigente: no es un rechazo común ni una caída, y no se arregla reintentando.
   if (estado === 403 && error === "token") return "token";
+  if (estado === 409 && error === "sellandose") return "sellandose";
   if (estado >= 400 && estado < 500) return "rechazo";
   return "red";
 }
@@ -145,11 +149,11 @@ const ES_EVENTO = /^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/u;
  */
 export async function crearCampanaEnSala(
   archivo: { texto: string; firma: string },
-  de: { evento: string; red: RedDeCampana; anterior?: string | null; intento?: string },
+  de: { evento: string; red: RedDeCampana; anterior?: string | null; intento?: string; /** Solo una con premio en mano que no nombra a nadie: de quién es. */ sesion?: string },
   dep: DependenciasOrg = {},
   servicio = servicioDeSala(),
-): Promise<{ ok: true; sala: SalaDeCampana } | { ok: false; motivo: FallaAlCrear }> {
-  const cuerpo = JSON.stringify({ texto: archivo.texto, firma: archivo.firma, codigo: true, ...(de.intento ? { intento: de.intento } : {}) });
+): Promise<{ ok: true; sala: SalaDeCampana; /** La dueña es la persona que entró con su cuenta de Tinkazo. */ propia?: true } | { ok: false; motivo: FallaAlCrear }> {
+  const cuerpo = JSON.stringify({ texto: archivo.texto, firma: archivo.firma, codigo: true, ...(de.intento ? { intento: de.intento } : {}), ...(de.sesion ? { sesion: de.sesion } : {}) });
   const cabeceras: Record<string, string> = { "Content-Type": "application/json" };
   if (de.anterior) cabeceras.Authorization = `Bearer ${de.anterior}`;
   const r = await llamar(dep, `${servicio}/v1/campana`, { method: "POST", headers: cabeceras, body: cuerpo });
@@ -158,7 +162,7 @@ export async function crearCampanaEnSala(
     const error = await motivoDe(r);
     return { ok: false, motivo: (error === undefined ? undefined : DE_LA_SALA[error]) ?? "red" };
   }
-  const x = (await r.json().catch(() => null)) as { id?: unknown; token?: unknown; vence?: unknown } | null;
+  const x = (await r.json().catch(() => null)) as { id?: unknown; token?: unknown; vence?: unknown; propia?: unknown } | null;
   if (!x || typeof x.id !== "string" || !ES_ID.test(x.id) || typeof x.token !== "string" || !ES_TOKEN.test(x.token)) {
     return { ok: false, motivo: "red" };
   }
@@ -172,7 +176,7 @@ export async function crearCampanaEnSala(
     evento: de.evento,
     red: de.red,
   };
-  return { ok: true, sala };
+  return { ok: true, sala, ...(x.propia === true ? { propia: true as const } : {}) };
 }
 
 /** Cuánto se espera la respuesta de si las campañas de personas están prendidas: es una pregunta chica, antes de abrir. */
@@ -224,10 +228,14 @@ export type MotivoDeActivar =
   /** Tinkazo devolvió la inscripción de ese evento (`409 evento-devuelto`): no se reintenta, y se arma la campaña con el día nuevo. */
   | "evento-devuelto"
   /** El evento ya se selló o tuvo su sala (`409 evento-usado`): el borrador es viejo y se suelta. */
-  | "evento-usado";
+  | "evento-usado"
+  /** Con la cuenta de Tinkazo: no tiene con qué abrir ese evento, o por ahora no se abren así (en pausa, o un premio en dólares). */
+  | "sin-derecho"
+  | "empresa-apagada";
 
 export type ResultadoDeActivar =
-  | { ok: true; archivo: { texto: string; firma: string }; evento: string; organizadora: string }
+  /** `organizadora` es null en la de una empresa con su cuenta de Tinkazo: el texto no nombra a nadie. */
+  | { ok: true; archivo: { texto: string; firma: string }; evento: string; organizadora: string | null }
   /** `falta` viene solo sin fondos, si la sala dijo cuánto falta en la cuenta: stroops, más que cero. */
   | { ok: false; motivo: MotivoDeActivar; campo?: string; falta?: bigint };
 
@@ -261,6 +269,10 @@ const DE_ACTIVAR: Record<string, MotivoDeActivar> = {
   // Tinkazo devolvió la inscripción de ese evento: reintentar no la reabre.
   "409:evento-devuelto": "evento-devuelto",
   "409:evento-usado": "evento-usado",
+  "402:sin-derecho": "sin-derecho",
+  "403:bloqueada": "sin-derecho",
+  "503:empresa-apagada": "empresa-apagada",
+  "409:en-mano": "empresa-apagada",
 };
 
 /** Cuánto espera la pregunta de si la sala puede activar: la sala le pregunta al portero, de a 8 segundos. */
@@ -293,6 +305,10 @@ export interface PedidoDeActivar {
   texto: string;
   sesion: string;
   pagos?: readonly string[];
+  /** Solo con la cuenta de Tinkazo: el servicio comprueba que sea el de esa persona, y ahí llega el aviso si la campaña se sigue en otro aparato. */
+  correo?: string;
+  /** Solo con la cuenta de Tinkazo: en qué idioma va ese aviso. */
+  idioma?: "es" | "en";
 }
 
 /**
@@ -311,7 +327,7 @@ export async function activarCampana(
     method: "POST",
     headers: { "Content-Type": "application/json" },
     // Una sala que todavía no conoce `pagos` no lo mira.
-    body: JSON.stringify({ texto: pedido.texto, sesion: pedido.sesion, ...(pedido.pagos?.length ? { pagos: pedido.pagos } : {}) }),
+    body: JSON.stringify({ texto: pedido.texto, sesion: pedido.sesion, ...(pedido.pagos?.length ? { pagos: pedido.pagos } : {}), ...(pedido.correo ? { correo: pedido.correo } : {}), ...(pedido.idioma ? { idioma: pedido.idioma } : {}) }),
   });
   if (!r) return { ok: false, motivo: "sin-respuesta" };
   const x = (await r.json().catch(() => null)) as Record<string, unknown> | null;
@@ -328,7 +344,7 @@ export async function activarCampana(
   }
   const { texto, firma, evento, organizadora } = x ?? {};
   if (typeof texto !== "string" || typeof firma !== "string" || !ES_FIRMA_ACTIVADA.test(firma)) return { ok: false, motivo: "sin-respuesta" };
-  if (typeof evento !== "string" || !ES_EVENTO.test(evento) || !esCuentaValida(organizadora)) return { ok: false, motivo: "sin-respuesta" };
+  if (typeof evento !== "string" || !ES_EVENTO.test(evento) || !(esCuentaValida(organizadora) || (organizadora === null && pedido.sesion.startsWith("tk1.")))) return { ok: false, motivo: "sin-respuesta" };
   return { ok: true, archivo: { texto, firma }, evento, organizadora };
 }
 
@@ -437,7 +453,7 @@ export async function estadoConToken(s: Sala, dep: DependenciasOrg = {}): Promis
   const r = await llamar(dep, rutaDe(s, "/campana/estado"), { headers: auth(s) });
   if (!r) return "red";
   if (!r.ok) return fallaDe(r);
-  const x = (await r.json().catch(() => null)) as { fase?: unknown; total?: unknown; cierraMs?: unknown; quitadas?: unknown; tuya?: unknown } | null;
+  const x = (await r.json().catch(() => null)) as { fase?: unknown; total?: unknown; cierraMs?: unknown; quitadas?: unknown; tuya?: unknown; sorteo?: unknown } | null;
   if (!x || !esFase(x.fase) || !Number.isSafeInteger(x.total) || !Number.isSafeInteger(x.cierraMs)) return "red";
   const quitadas = sumaDeQuitadas(x.quitadas);
   return {
@@ -446,6 +462,7 @@ export async function estadoConToken(s: Sala, dep: DependenciasOrg = {}): Promis
     cierraMs: x.cierraMs as number,
     ...(quitadas === undefined ? {} : { quitadas }),
     ...(typeof x.tuya === "boolean" ? { tuya: x.tuya } : {}),
+    ...(typeof x.sorteo === "string" && /^[0-9]{1,20}$/.test(x.sorteo) ? { sorteo: x.sorteo } : {}),
   };
 }
 
@@ -516,20 +533,24 @@ export async function leerVuelta(s: Sala, desde: number, dep: DependenciasOrg): 
  * junto a otra cosa no se sortea y reintentar no la cambia. Quien lo sabe tratar pide `{ distinguirMezclada: true }` y recibe
  * `"mezclada"`, y solo si la lectura fue estable de punta a punta. Sin pedirlo, la mezcla es `null`, como cualquier lectura
  * que no sirve: así quien llama sin saber de personas sigue haciendo lo mismo que antes.
+ *
+ * `tambienSellada`: la de una empresa con su cuenta de Tinkazo, que el portero puede dejar sellada antes de que esta página se entere. Esa lista
+ * ya no cambia, así que vale también sellada, y si pasa de cerrada a sellada mientras se lee.
  */
 export function leerTodasLasAnotadas(s: Sala, dep?: DependenciasOrg): Promise<EquipoDeSala[] | null>;
 export function leerTodasLasAnotadas(
   s: Sala,
   dep: DependenciasOrg,
-  como: { distinguirMezclada: true },
+  como: { distinguirMezclada: true; tambienSellada?: boolean },
 ): Promise<EquipoDeSala[] | "mezclada" | null>;
 export async function leerTodasLasAnotadas(
   s: Sala,
   dep: DependenciasOrg = {},
-  como: { distinguirMezclada?: boolean } = {},
+  como: { distinguirMezclada?: boolean; tambienSellada?: boolean } = {},
 ): Promise<EquipoDeSala[] | "mezclada" | null> {
+  const quieta = (fase: FaseDeSala): boolean => fase === "cerrada" || (como.tambienSellada === true && fase === "sellada");
   const antes = await estadoConToken(s, dep);
-  if (typeof antes === "string" || antes.fase !== "cerrada") return null;
+  if (typeof antes === "string" || !quieta(antes.fase)) return null;
   const leidas: EquipoDeSala[] = [];
   let desde = 0;
   let terminada = false;
@@ -544,7 +565,7 @@ export async function leerTodasLasAnotadas(
   }
   if (!terminada) return null;
   const despues = await estadoConToken(s, dep);
-  if (typeof despues === "string" || despues.fase !== "cerrada") return null;
+  if (typeof despues === "string" || !quieta(despues.fase)) return null;
   if (despues.total !== antes.total || despues.quitadas !== antes.quitadas) return null;
   if (leidas.length !== despues.total || new Set(leidas.map((f) => f.n)).size !== leidas.length) return null;
   const ultima = await leerVuelta(s, desde, dep);
@@ -577,6 +598,19 @@ const DE_SELLADA: readonly RespuestaDeSellada[] = [
   "token",
   "forma",
 ];
+
+/** Por qué ahora no se pagaría cerrar la lista de una empresa con su cuenta de Tinkazo, como lo dice el servicio. */
+export type PorQueNoCierra = "sin-permiso" | "usado" | "intentos" | "bolsa" | "pausa";
+
+/** Si ahora mismo se pagaría cerrar esa lista: `si`, por qué no, o `red` si no se pudo saber. Solo pregunta. */
+export async function puedeCerrarEnSala(s: Sala, dep: DependenciasOrg = {}): Promise<"si" | PorQueNoCierra | "red"> {
+  const r = await llamar(dep, rutaDe(s, "/campana/puede-cerrar"), { headers: auth(s) });
+  if (!r?.ok) return "red";
+  const x = (await r.json().catch(() => null)) as { puede?: unknown; razon?: unknown } | null;
+  if (x?.puede === true) return "si";
+  const razones: readonly PorQueNoCierra[] = ["sin-permiso", "usado", "intentos", "bolsa", "pausa"];
+  return razones.find((z) => x?.puede === false && z === x.razon) ?? "red";
+}
 
 /**
  * Le avisa a la sala el número del sorteo sellado. La sala comprueba todo en la red, así que el sitio no manda lista ni
@@ -777,6 +811,8 @@ export interface CampanaDeCuenta {
   estado: EstadoDeCampanaDeCuenta;
   /** Solo con `por-abrir`: si la sala ya vio su pago. */
   pagado?: boolean;
+  /** Es de una cuenta de antes de quien entró con su cuenta de Tinkazo: se sigue entrando con esa. */
+  deAntes?: true;
   /** Solo con la sala `viva`. */
   fase?: FaseDeSala;
   total?: number;
@@ -821,6 +857,7 @@ function leerCampanaDeCuenta(x: unknown): CampanaDeCuenta | null {
   if (estado !== "viva" && estado !== "activada" && estado !== "terminada" && !(conLugar && estado === "por-abrir")) return null;
   const fila: CampanaDeCuenta = { evento, empresa: empresa.trim().slice(0, MAX_EMPRESA), zona, abreMs, cierraMs, sorteoMs, estado };
   if (estado === "por-abrir") fila.pagado = pagado === true;
+  if (x.deAntes === true) fila.deAntes = true;
   if (estado === "viva") {
     if (!esFase(fase)) return null;
     fila.fase = fase;
@@ -922,6 +959,8 @@ export type MotivoDeRecuperar =
   | "ocupado"
   /** Tinkazo devolvió la inscripción de ese evento: no se entrega su archivo. */
   | "evento-devuelto"
+  /** Es de una cuenta de antes: se sigue entrando con esa. */
+  | "de-antes"
   | "red";
 
 /** Lo que trae una campaña tomada: la sala abierta con su token nuevo, o el archivo firmado para crearla acá. */
@@ -952,7 +991,7 @@ export async function recuperarCampana(
     // ruta con `no-existe`. Un 404 sin eso viene de un intermediario: es una falla pasajera y se puede probar de nuevo. Lo único que
     // apaga la función en la pestaña es el 503 apagada.
     if (r.status === 404) return { ok: false, motivo: error === "no-existe" ? "no-existe" : "red" };
-    if (r.status === 409 && (error === "terminada" || error === "sellada" || error === "ocupado" || error === "evento-devuelto")) return { ok: false, motivo: error };
+    if (r.status === 409 && (error === "terminada" || error === "sellada" || error === "ocupado" || error === "evento-devuelto" || error === "de-antes")) return { ok: false, motivo: error };
     if (r.status === 503 && error === "apagada") return { ok: false, motivo: "sin-funcion" };
     return { ok: false, motivo: motivoComun(r.status, error) ?? "red" };
   }
@@ -1001,7 +1040,9 @@ interface IntentoGuardado {
   enTusCampanas?: boolean;
 }
 
-const esCuentaOpcional = (x: unknown): string | undefined => (esCuentaValida(x) ? x : undefined);
+/** De quién es lo que recuerda esta compu: una cuenta del proveedor, o la clave en este navegador de quien entró con su cuenta de Tinkazo. */
+const esDuena = (x: unknown): x is string => esCuentaValida(x) || esDePersona(x);
+const esCuentaOpcional = (x: unknown): string | undefined => (esDuena(x) ? x : undefined);
 
 function leerIntentos(a: Almacen): IntentoGuardado[] {
   try {
@@ -1110,7 +1151,7 @@ function leerMemoria(x: unknown, red: RedDeCampana, ahora: number): MemoriaDeOrg
   if (!sala || !esFase(x.fase)) return null;
   const memoria: MemoriaDeOrg = { sala, fase: x.fase };
   if (x.cuenta === null) memoria.cuenta = null;
-  else if (esCuentaValida(x.cuenta)) memoria.cuenta = x.cuenta;
+  else if (esDuena(x.cuenta)) memoria.cuenta = x.cuenta;
   if (x.recuperada === true) memoria.recuperada = true;
   if (x.activada === true) memoria.activada = true;
   if (Array.isArray(x.mostradas)) memoria.mostradas = x.mostradas.filter((n): n is number => esEntero(n) && n >= 1).slice(0, 400);
@@ -1160,7 +1201,7 @@ export const CLAVE_DE_LAS_OTRAS_SALAS = "otras";
  */
 const MAX_OTRAS_SALAS = 6;
 
-const cuentaDeLaMemoria = (x: unknown): string | null => (esObjeto(x) && esCuentaValida(x.cuenta) ? x.cuenta : null);
+const cuentaDeLaMemoria = (x: unknown): string | null => (esObjeto(x) && esDuena(x.cuenta) ? x.cuenta : null);
 
 /** Las salas de otras cuentas de esa red, tal como están guardadas (todavía sin comprobar). */
 function leerLasOtras(todo: Record<string, unknown>, red: RedDeCampana): unknown[] {

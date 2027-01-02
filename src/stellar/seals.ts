@@ -422,6 +422,23 @@ export async function escanearContrato(
   }
 }
 
+/** Un sorteo del contrato por su número, o null si la red todavía no lo muestra. Lanza si no se pudo leer. */
+export async function sorteoPorNumero(id: string, contractId: string, rpcUrl: string): Promise<ChainRaffle | null> {
+  const { xdr, scValToNative, Address } = await import("@stellar/stellar-sdk");
+  const clave = xdr.LedgerKey.contractData(
+    new xdr.LedgerKeyContractData({
+      contract: new Address(contractId).toScAddress(),
+      key: xdr.ScVal.scvVec([xdr.ScVal.scvSymbol("Raffle"), xdr.ScVal.scvU64(BigInt(id))]),
+      durability: xdr.ContractDataDurability.persistent,
+    }),
+  ).toXdr("base64");
+  const { entries } = (await rpc(rpcUrl, "getLedgerEntries", { keys: [clave] })) as { entries?: { xdr?: string }[] };
+  const guardado = entries?.[0]?.xdr;
+  if (!guardado) return null;
+  const dato = xdr.LedgerEntryData.fromXdr(guardado, "base64");
+  return dato.type === "contractData" ? parseRaffle(scValToNative(dato.contractData.val), contractId) : null;
+}
+
 /* ------------------------------------- si un sello que se mandó entró o no */
 
 /**

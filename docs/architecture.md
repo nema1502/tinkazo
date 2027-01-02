@@ -357,6 +357,17 @@ La primera regla de `vercel.json` (`/(.*)`, issue 844) va en todas las páginas 
 - **Un marco de otro sitio no recibe ninguno de esos permisos**, aunque el marco los pida con `allow`. Hoy no hace falta: el único marco de afuera es el botón de Google. La verificación de la cuenta abre en la misma página y la de una compra en otra pestaña, y ahí mandan las cabeceras de esa página. Si un día una verificación con cámara va adentro de un marco, su origen se suma a `camera`.
 - **Quién la cuida.** El armado frena si falta una, si el valor es otro o si otra regla las repite (`scripts/lib/cabeceras-sitio.mjs`): un permiso nuevo se cambia en los dos lados. `node scripts/audit-politica.mjs --solo permisos` usa cada permiso de verdad en Chrome, con la cabecera, sin ella y con todo apagado. En Windows o Mac los prueba todos, y en Linux Chrome no trae compartir. Los demás recorridos cuentan como falla un archivo frenado por su tipo.
 
+### La empresa con su cuenta de Tinkazo (#557, construido y apagado)
+
+Una empresa con premio en mano organiza con su cuenta de Tinkazo y cierra la lista con la llave de D-32. Las decisiones:
+
+- **La dueña es una persona, y no va en el texto.** El texto firmado es público. Quién organiza lo saben la sala (`duena`) y el portero, y el navegador recuerda solo su propia clave (`tk:…`).
+- **La sala le pregunta al portero** quién es una sesión, con qué cuentas puede cerrar y si puede abrir ese evento (`workers/sala/src/quien-organiza.ts`, `workers/patrocinio/src/empresa/puerta-empresa.ts`), con el secreto que ya compartían.
+- **El portero le pregunta a la sala** antes de pagar un sello y le lleva el que entró (`workers/patrocinio/src/empresa/a-la-sala.ts`, `workers/sala/src/como-quedo.ts`). Por esa puerta la sala acepta una ronda que ya salió: la regla contraria cuida que nadie selle varias veces y avise la que le conviene, y el permiso de un evento paga un solo sello. Quién ganó lo sabe la sala recién cuando quien organiza hace el show: la sala no lo calcula ni lo adelanta. Si el aparato que selló no vuelve, otro de la misma persona toma la sala sellada y pone en la mesa ese mismo sorteo, leído de la red (`src/ui/campana-sellada-aca.ts`).
+- **Un permiso por evento**, no por hora: un evento se atrasa y se cierra igual.
+- **Seguir en otro aparato** lleva la clave que tapa los nombres en un código que se escanea, después del numeral de la dirección, que no llega a ningún servidor. El otro aparato igual pide entrar con la misma cuenta.
+- **En el sitio**, quién va por dónde se decide en un solo archivo, `src/campana/con-su-cuenta.ts`. Con premios en dólares, el camino es el del proveedor, sin cambios.
+
 ### Una huella por evento (issue 850, construido y apagado)
 
 Con la llave de quien organiza (D-32) cada sello pide la huella, la cara o la clave del aparato. Lo que sigue la pide una sola vez, al abrir la herramienta, y deja un permiso que dura el evento. Está construido en el sitio y en el portero, y apagado en los dos (`VITE_PERMISO` y `LLAVE_PERMISO`): mientras tanto la tecla avisa antes del toque (`src/ui/huella.ts`).

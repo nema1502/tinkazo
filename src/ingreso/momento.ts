@@ -58,6 +58,11 @@ export interface EstadoDelMomento {
   sinGrabar?: boolean;
   /** La lista es la de una campaña de empresa, que la llave no sella: se sella con la cuenta del proveedor. */
   campana?: boolean;
+  /**
+   * La lista es la de una campaña de empresa que se cierra con la cuenta de Tinkazo de quien está adentro: la paga el servicio, así que lo
+   * que le quede a la persona no cuenta, y nunca se le ofrece la cuenta del proveedor.
+   */
+  deEmpresa?: boolean;
 }
 
 /**
@@ -113,14 +118,15 @@ export function teclaAntesDelToque(e: EstadoDelMomento): TeclaDelMomento | null 
   if (e.sesion === "propia" && e.campana) return e.aparato === "app" ? "navegador" : "campana";
   if (e.sesion === "propia" && !e.llave) {
     if (e.aparato === "app") return "navegador";
-    if (e.aparato === "sin-bloqueo" || e.ahoraNo) return "proveedor";
+    if (!e.deEmpresa && (e.aparato === "sin-bloqueo" || e.ahoraNo)) return "proveedor";
     // Sin una respuesta firme del estado no se ofrece preparar: la tecla espera, y si la lectura no contestó, ofrece probar de nuevo.
     if (e.leida === false) return e.fallo ? "reintentar" : "retomando";
     return "preparar";
   }
   if (e.sesion === "propia" && e.aparato === "app") return "navegador";
   // Una llave en un aparato que ya no puede desbloquear (le sacaron el bloqueo de pantalla) no sella: la cuenta del proveedor.
-  if (e.sesion === "propia" && e.aparato === "sin-bloqueo") return "proveedor";
+  if (e.sesion === "propia" && e.aparato === "sin-bloqueo") return e.deEmpresa ? "preparar" : "proveedor";
+  if (e.sesion === "propia" && e.deEmpresa) return "sellar";
   const que = loQueHaria(e);
   // El tope de sorteos no es que falten, y el lugar del día del servicio tampoco: sumar no lo arregla.
   if (que === "tope" || que === "sin-lugar") return "en-prueba";

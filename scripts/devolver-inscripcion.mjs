@@ -3,11 +3,13 @@
  * Devolver la inscripción de una campaña sin perder plata, o solo mirar quién la pagó. Es para quien opera: no mueve plata,
  * no firma nada y no lee archivos de entorno.
  *
- *   node scripts/devolver-inscripcion.mjs <archivo de campaña> --mirar [--cuenta G...] [--json]
- *   node scripts/devolver-inscripcion.mjs <archivo de campaña> --ref devolucion-0001 --lista sellada|sin-sellar [--varios] [--cuenta G...] [--base <portero>] [--json]
+ *   node scripts/devolver-inscripcion.mjs <archivo de campaña> --mirar [--cuenta G...] [--cobros G...] [--json]
+ *   node scripts/devolver-inscripcion.mjs <archivo de campaña> --ref devolucion-0001 --lista sellada|sin-sellar [--varios] [--cuenta G...] [--cobros G...] [--base <portero>] [--json]
  *
  * El archivo es el firmado (`{ texto, firma }`, se toma `texto`) o la campaña suelta, con su `evento` y su `organizadora`.
- * `--cuenta` es la cuenta de Tinkazo que recibe el pago (`VITE_COMISION_CUENTA` si no viene).
+ * `--cuenta` es la cuenta de Tinkazo que recibe el pago (`VITE_COMISION_CUENTA` si no viene) y `--cobros` la de cobros, que en esa misma
+ * transacción recibe el costo del camino (`VITE_RETIRO_CUENTA` si no viene). Quien pagó 6,99 mandó 6,49 a una y 0,50 a la otra: lo pagado, y lo
+ * que se devuelve, es la suma de las dos.
  *
  * - `--mirar` lista los pagos que llegaron con la nota del evento (de quién, cuánto, cuándo y su hash) y, aparte, las salidas hacia
  *   quien pagó sin esa nota, sin tocar el portero. Así se sabe quién pagó una campaña que trae `aforo`, que `campana-comision.mjs`
@@ -21,7 +23,7 @@
  *   pagaron se avisa con ATENCIÓN y tampoco se resta (solo con la lectura entera y con pagos a la vista). La plata la devuelve
  *   a mano quien tiene la llave de la cuenta que recibe.
  * - Con `--ref` va siempre `--lista`: si la lista de esa campaña se selló o no, mirado antes. El portero no lo puede saber: el evento pagado
- *   se pudo gastar en una prueba, y la lista se pudo sellar con otro sorteo de la cuenta. Es la regla de los términos (`tmEventoDia`):
+ *   se pudo gastar en una prueba, y la lista se pudo sellar con otro sorteo de la cuenta. Es la regla de los términos (`tmComisionDevuelve`):
  *   `sin-sellar` se devuelve entero, y `sellada` no se devuelve ni se toca el portero, porque marcarlo no se deshace.
  * - `--varios`, solo con `--lista sellada`, es para un pago de antes, que dio varios eventos: se devuelve la parte de los que quedan sin usar
  *   (con 3 dados y 1 usado, dos tercios).
@@ -50,13 +52,13 @@ export const AVISO_DE_USADOS =
 
 /** Lee los argumentos. Devuelve las opciones o `{ error }`, sin escribir ningún valor. */
 export function leerOpciones(argv, env = {}) {
-  const o = { archivo: null, mirar: false, json: false, ref: null, lista: null, varios: false, cuenta: "", base: PORTERO };
+  const o = { archivo: null, mirar: false, json: false, ref: null, lista: null, varios: false, cuenta: "", cobros: "", base: PORTERO };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--mirar") o.mirar = true;
     else if (a === "--json") o.json = true;
     else if (a === "--varios") o.varios = true;
-    else if (a === "--ref" || a === "--lista" || a === "--cuenta" || a === "--base") {
+    else if (a === "--ref" || a === "--lista" || a === "--cuenta" || a === "--cobros" || a === "--base") {
       const v = argv[++i];
       if (v === undefined || v.startsWith("--")) return { error: `a ${a} le falta el valor` };
       o[a.slice(2)] = v;
@@ -67,6 +69,9 @@ export function leerOpciones(argv, env = {}) {
   if (o.archivo === null) return { error: "falta el archivo de la campaña" };
   if (o.cuenta === "") o.cuenta = String(env.VITE_COMISION_CUENTA ?? "").trim();
   if (!ES_CUENTA.test(o.cuenta)) return { error: "falta la cuenta que recibe (--cuenta o VITE_COMISION_CUENTA)" };
+  if (o.cobros === "") o.cobros = String(env.VITE_RETIRO_CUENTA ?? "").trim();
+  if (!ES_CUENTA.test(o.cobros)) return { error: "falta la cuenta de cobros (--cobros o VITE_RETIRO_CUENTA): sin ella se devolvería de menos" };
+  if (o.cobros === o.cuenta) return { error: "la cuenta que recibe y la de cobros no pueden ser la misma" };
   if (o.mirar === (o.ref !== null)) return { error: "va --mirar o --ref, uno solo" };
   if (o.ref !== null && !ES_REF.test(o.ref)) return { error: "--ref va con letras, números, punto, guion o guion bajo" };
   if (o.lista !== null && o.lista !== "sellada" && o.lista !== "sin-sellar") return { error: "--lista va con sellada o sin-sellar" };
@@ -130,6 +135,10 @@ export async function informe(o, campana, { modulos: m, pedirPortero, fetch: fet
   const base = { evento: campana.evento, organizadora: campana.organizadora, nota, aviso: AVISO_DE_USADOS };
   const desde = Math.floor(ahora / 1000) - DIAS_DE_PAGOS * 86_400;
   const lectura = await m.red.listarLosMovimientosDeLaComision({ cuenta: o.cuenta, nota, desde, origen: null }, { fetch: fetchF });
+  // Lo que pagó cada uno es lo que llegó más el costo que salió en la misma transacción. Sin poder leerlo, es como una lectura a medias.
+  const conCosto = lectura.completa ? await m.red.conElCostoDeCadaPago(lectura.pagos, { nota, desde }, o.cobros, { fetch: fetchF }) : null;
+  if (conCosto === null) lectura.completa = false;
+  else lectura.pagos = conCosto.map((p) => ({ ...p, monto: p.monto + p.costo }));
   const suma = lectura.pagos.reduce((a, p) => a + p.monto, 0n);
   const pagadores = new Set(lectura.pagos.map((p) => p.de));
   const salidasSinNota = (lectura.salidasSinNota ?? []).filter((d) => pagadores.has(d.a));
@@ -278,7 +287,8 @@ export function textoDelInforme(i) {
     if (i.pagos.length === 0) l.push("No llegó ningún pago con esa nota.");
     for (const p of i.pagos) {
       const parte = p.devolver === null || p.devolver === undefined ? "" : `, devolver ${dolares(p.devolver)}`;
-      l.push(`  ${dolares(p.monto)} de ${p.de} el ${fecha(p.cuando)} (${p.hash})${parte}`);
+      const partido = p.costo > 0n ? `, ${dolares(p.monto - p.costo)} a la cuenta que cobra y ${dolares(p.costo)} de costo` : "";
+      l.push(`  ${dolares(p.monto)} de ${p.de} el ${fecha(p.cuando)} (${p.hash})${partido}${parte}`);
     }
     // Lo que fue a una cuenta que no pagó ya salió arriba con su ATENCIÓN: acá va solo lo devuelto a quien pagó.
     // Una misma transacción puede llevar varios pagos: se distingue por su hash y por a quién fue.
@@ -297,6 +307,13 @@ export function textoDelInforme(i) {
         ? ""
         : `. A devolver, a la cuenta de cada pago y con la misma nota: ${dolares(i.devolver)}. Ya devuelto: ${dolares(i.yaDevuelto)}. Falta devolver: ${dolares(i.falta)}`;
     l.push(`Pagado: ${dolares(i.suma)}${total}`);
+    const costos = i.pagos.reduce((a, p) => a + (p.costo ?? 0n), 0n);
+    if (i.falta > 0n && costos > 0n) {
+      l.push(
+        `Antes de devolver, pasá ${dolares(costos)} de la cuenta de cobros a la cuenta que cobra, sin la nota de este evento: con la nota contaría ` +
+          "como otro pago. Si ya los pasaste, no los pases otra vez. Todo se devuelve desde la cuenta que cobra.",
+      );
+    }
     for (const c of i.porCuenta ?? []) {
       if (c.yaDevuelto > 0n) l.push(`  A ${c.de}: toca ${dolares(c.devolver)}, ya devuelto ${dolares(c.yaDevuelto)}, falta ${dolares(c.falta)}`);
     }
@@ -318,7 +335,7 @@ const aTexto = (x) => JSON.stringify(x, (_k, v) => (typeof v === "bigint" ? v.to
 async function principal() {
   const o = leerOpciones(process.argv.slice(2), process.env);
   if (o.error) {
-    console.error(`${o.error}. Uso: node scripts/devolver-inscripcion.mjs <archivo de campaña> (--mirar | --ref <ref> --lista sellada|sin-sellar [--varios]) [--cuenta G...] [--base url] [--json]`);
+    console.error(`${o.error}. Uso: node scripts/devolver-inscripcion.mjs <archivo de campaña> (--mirar | --ref <ref> --lista sellada|sin-sellar [--varios]) [--cuenta G...] [--cobros G...] [--base url] [--json]`);
     return SALIDA.uso;
   }
   let campana = null;

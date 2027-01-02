@@ -39,8 +39,10 @@ export const GANAN_MAXIMO_CON_ENVIO = 8;
  * de cuentas: tendría premios en dólares, y la sala ya no la activa sola. Con los dos interruptores, una campaña nueva nunca es de
  * cuentas.
  */
-export function pedidoDeModo(o: { sinBilletera: boolean; conGoogle: boolean; identidad: string | null }): PedidoDeModo {
+export function pedidoDeModo(o: { sinBilletera: boolean; conGoogle: boolean; identidad: string | null; empresa?: boolean }): PedidoDeModo {
   if (!o.sinBilletera) return { nueva: "cuentas", archivoConDolares: false };
+  // La empresa que organiza con su cuenta de Tinkazo empieza en premio en mano, y los dólares quedan a un toque (`identidad=dolares`).
+  if (o.empresa && o.identidad !== "dolares") return { nueva: "personas-en-mano", archivoConDolares: o.conGoogle };
   if (!o.conGoogle) return { nueva: o.identidad === "persona" ? "personas-en-mano" : "cuentas", archivoConDolares: false };
   const nueva: ModoDelArmado = o.identidad === "persona" ? "personas-en-mano" : "personas-dolares";
   return { nueva, archivoConDolares: true };
@@ -61,19 +63,18 @@ const DIRECCION_DEL_ARMADOR = "/crear-campana.html";
  * Las dos direcciones del armador con lo demás de la consulta igual (`consulta` es la consulta de la dirección de esta página,
  * con o sin el signo de pregunta): una con `identidad=persona` y otra sin `identidad`. Pura.
  */
-export function direccionesDeModo(consulta: string): PasarDeModo {
+export function direccionesDeModo(consulta: string, empresa = false): PasarDeModo {
   const sin = new URLSearchParams(consulta);
   sin.delete("identidad");
   const con = new URLSearchParams(sin);
-  con.set("identidad", "persona");
+  con.set("identidad", empresa ? "dolares" : "persona");
   const escrita = (p: URLSearchParams): string => (p.toString() === "" ? DIRECCION_DEL_ARMADOR : `${DIRECCION_DEL_ARMADOR}?${p.toString()}`);
-  return { aEnMano: escrita(con), aDolares: escrita(sin) };
+  return empresa ? { aEnMano: escrita(sin), aDolares: escrita(con) } : { aEnMano: escrita(con), aDolares: escrita(sin) };
 }
 
 /**
- * Lo que el armador recibe del cobro del evento, según el entorno del build y la dirección: el cobro (`eventoDelBuild`) y, solo
- * con el cobro del premio en mano prendido, con anotarse sin billetera y fuera de la demostración, las dos direcciones para pasar
- * de modo. Sin el cobro no va ninguna de las dos claves y la página es la de siempre. Fuera de la red principal tampoco: el panel
+ * Lo que el armador recibe del cobro, según el entorno del build y la dirección: lo que se cobra (`eventoDelBuild`) y, con anotarse sin
+ * billetera y fuera de la demostración, las dos direcciones para pasar de modo. Sin el cobro no va ninguna de las dos claves y la página es la de siempre. Fuera de la red principal tampoco: el panel
  * cobra el evento solo en ella, y el armador no promete un tamaño, un precio ni un Activar que después nadie cobra.
  */
 export function depsDelEvento(
@@ -81,7 +82,7 @@ export function depsDelEvento(
   o: { consulta: string; sinBilletera: boolean; demo: boolean; red?: string },
 ): { evento?: CobroDelEvento; pasarDeModo?: PasarDeModo } {
   if (cobro === null || o.red !== "mainnet") return {};
-  const enlaces = cobro.enMano && o.sinBilletera && !o.demo;
+  const enlaces = o.sinBilletera && !o.demo;
   return { evento: cobro, ...(enlaces ? { pasarDeModo: direccionesDeModo(o.consulta) } : {}) };
 }
 

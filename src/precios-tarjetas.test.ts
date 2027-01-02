@@ -13,13 +13,11 @@ const html = readFileSync(resolve("precios.html"), "utf8");
 const css = readFileSync(resolve("src/styles.css"), "utf8");
 // Son números de prueba y no los de producción, que cubre src/comision-texto.test.ts.
 const configured = {
-  VITE_COMISION_PB: "250", VITE_COMISION_MINIMO: "2",
+  VITE_EVENTO_EMPRESA_PRECIO: "8.25", VITE_EVENTO_EMPRESA_PERSONAS: "180",
   VITE_COMISION_CUENTA: cuentaDePrueba(2),
   VITE_RETIRO_COSTO: "0.50", VITE_RETIRO_CUENTA: cuentaDePrueba(1),
 };
-/** El espacio que no se parte, entre el número y el signo del porcentaje. */
-const DURO = String.fromCharCode(0xa0);
-// Junta los espacios del HTML pero no el espacio duro, que es parte del texto (2 %).
+// Junta los espacios del HTML pero no el espacio duro, que es parte del texto.
 const text = (selector: string): string => document.querySelector(selector)?.textContent?.replace(/[ \t\r\n]+/g, " ").trim() ?? "";
 const rule = (selector: string): string => css.split(`${selector} {`)[1]?.split("}")[0] ?? "";
 /** Las reglas del CSS, sin comentarios: cada lista de selectores con sus declaraciones, dentro o fuera de un @media. */
@@ -55,7 +53,7 @@ describe("las tarjetas de precios", () => {
   // El HTML es lo que se ve antes de que cargue el código y lo que leen quienes no corren JavaScript ni los buscadores.
   // Las demás pruebas llaman a setLang, que reescribe cada texto con el diccionario antes de comparar, así que no pueden
   // ver una diferencia. Esta prueba mira el HTML tal como está, sin llamar a setLang ni a pintarLaComision.
-  it("el texto en español que trae el HTML de las tarjetas es el del diccionario, con {p} y {m} sin reemplazar", () => {
+  it("el texto en español que trae el HTML de las tarjetas es el del diccionario, con sus marcadores sin reemplazar", () => {
     const elementos = [...document.querySelectorAll(".precios-tarjetas [data-i]")];
     for (const tpl of document.querySelectorAll<HTMLTemplateElement>(".precios-tarjetas > template")) {
       elementos.push(...tpl.content.querySelectorAll("[data-i]"));
@@ -77,7 +75,7 @@ describe("las tarjetas de precios", () => {
     expect(document.querySelectorAll(".precios-tarjetas > .precios-tarjeta")).toHaveLength(2);
     expect(document.querySelector(".precios-tarjetas > template[data-con-comision]")).not.toBeNull();
     expect(document.querySelector("[data-comision]")).toBeNull();
-    expect(document.body.textContent).not.toMatch(/\{[pme]\}|\d[,.]\d|%/);
+    expect(document.body.textContent).not.toMatch(/\{[a-z]+\}|\d[,.]\d|%/);
   });
 
   it.each(["es", "en"] as const)("con la comisión configurada, cada una de las tres tarjetas dice lo suyo en %s, también al volver de otro idioma", (lang) => {
@@ -100,22 +98,22 @@ describe("las tarjetas de precios", () => {
         { titulo: d.prCardParticipate, numero: d.prCardFree, linea: d.prCardParticipateLine, enlace: null },
         {
           titulo: d.prCardCompany,
-          numero: commission.p,
+          numero: conLaComision(String(d.prCardCompanyPrice), commission),
           linea: conLaComision(String(d.prCardCompanyLine), commission),
           enlace: [d.prComisionLink, "/crear-campana.html"],
         },
       ]);
-      // Los números de la configuración, ya puestos: 2,5 % con su espacio que no se parte, y el mínimo de 2.
-      expect(commission.p).toBe(idioma === "es" ? `2,5${DURO}%` : "2.5%");
+      // Los números de la configuración, ya puestos.
+      expect(text('.precios-tarjeta [data-i="prCardCompanyPrice"]')).toBe(idioma === "es" ? "US$ 8,25" : "US$ 8.25");
       expect(text('.precios-tarjeta [data-i="prCardCompanyLine"]')).toBe(
-        idioma === "es" ? "Del total de los premios, y al menos 2,00 dólares digitales." : "Of the prize total, and at least 2.00 digital dollars.",
+        idioma === "es" ? "Hasta 180 personas, más enviar premios." : "Up to 180 people. Sending is extra.",
       );
-      expect(text(".lead")).toBe(d.prNoteComision);
+      expect(text(".lead")).toBe(conLaComision(String(d.prNoteComision), commission));
       // El detalle de la campaña va debajo de las tarjetas, con sus números.
       expect(text('section[data-comision] [data-i="prComisionT"]')).toBe(d.prComisionT);
       expect(document.querySelector('section[data-comision] [data-i="prComision"]')?.textContent).toBe(conLaComision(String(d.prComision), commission));
       expect(document.querySelector("template[data-con-comision]")).toBeNull();
-      expect(document.body.textContent).not.toMatch(/\{[pme]\}/);
+      expect(document.body.textContent).not.toMatch(/\{[a-z]+\}/);
     }
   });
 
@@ -198,11 +196,11 @@ describe("las tarjetas de precios", () => {
 
   it("las etiquetas nuevas son bilingües y el número grande es solo un marcador", () => {
     for (const [lang, labels] of [
-      ["es", ["Organizar", "Participar y comprobar", "Campaña de empresa"]],
-      ["en", ["Organize", "Take part and check", "Company campaign"]],
+      ["es", ["Organizar", "Participar y comprobar", "Organizar con tu marca"]],
+      ["en", ["Organize", "Take part and check", "Organize with your brand"]],
     ] as const) {
       expect([T[lang].prCardOrganize, T[lang].prCardParticipate, T[lang].prCardCompany]).toEqual(labels);
-      expect(T[lang].prCardPercentage).toBe("{p}");
+      expect(T[lang].prCardCompanyPrice).toBe("US$ {p}");
     }
   });
 
@@ -318,7 +316,6 @@ describe("las tarjetas de precios", () => {
     const moldes = [...document.querySelectorAll("main template")];
     expect(moldes.map((m) => [...m.attributes].map((a) => a.name).join(" "))).toEqual([
       "data-con-comision",
-      "data-con-evento",
       "data-con-cobro",
       "data-con-retiro",
       "data-con-comision",
@@ -345,7 +342,7 @@ describe("con la compra a la vista", () => {
     // Con la compra: los primeros 3 sorteos oficiales gratis y, para más, se paga cada sorteo que se organiza.
     const conCobro = lang === "es" ? /^Organizá tus primeros 3 sorteos oficiales gratis\. Para más, pagás cada sorteo que organizás\./ : /^Run your first 3 Live draws for free\. For more, you pay for each draw you run\./;
     for (const k of ["prNote", "prNoteComision"]) expect(conCompra[k], k).toMatch(conCobro);
-    expect(conCompra.prNoteComision).toContain(String(T[lang].prNoteComision).match(lang === "es" ? /Las campañas de empresa[^.]*\./ : /Company campaigns[^.]*\./)?.[0]);
+    expect(conCompra.prNoteComision).toContain(String(T[lang].prNoteComision).match(lang === "es" ? /Si tu gente se anota sola[^.]*\./ : /If people sign up on their own[^.]*\./)?.[0]);
     // El número grande no cambia (3 gratis), y su línea dice que después se paga cada uno.
     expect(conCompra.prCardOrganizeFree).toBe(T[lang].prCardOrganizeFree);
     expect(conCompra.prCardOrganizeLine).toBe(lang === "es" ? "Tus primeros sorteos oficiales. Después, pagás cada uno." : "Your first Live draws. After that, you pay for each one.");
