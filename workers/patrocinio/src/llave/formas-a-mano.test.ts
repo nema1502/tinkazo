@@ -9,6 +9,7 @@ import { anotarCuentaDeCorreo, buzonDeLaCuenta, buzonDeUnaDireccion, crearTablas
 import { type AccionDeFormas, formasAMano } from "./formas-a-mano";
 import { Formas, type Forma, crearTablaDeFormas, personaDelCorreo, sujetoDelCorreo } from "./formas-de-entrar";
 import { Personas, huellaDeCorreo, personaDe } from "./personas";
+import { tablaDeQuien } from "./quien-entra";
 import { crearTablasDeLlave } from "./tablas-llave";
 
 const T = Date.UTC(2026, 11, 24, 12, 0, 0);
@@ -35,6 +36,34 @@ async function montar(conTabla = true) {
 }
 
 describe("con qué se entra a la cuenta de un correo", () => {
+  it("soltar un Google deja cada llave de esa cuenta pidiendo Google otra vez para entrar con la huella", async () => {
+    const m = await montar();
+    const ajeno = await m.google("2002");
+    const suyo = await m.google("3003");
+    m.personas.entrar({ persona: m.correo.persona, huella: m.correo.huella }, T);
+    for (const g of [ajeno, suyo]) m.formas.unir(g.persona, m.correo, T + 1_000);
+    for (const [cuenta, persona, estado] of [["C1", m.correo.persona, "activa"], ["C2", m.correo.persona, "perdida"], ["C3", suyo.persona, "activa"]])
+      m.sql.exec("INSERT INTO cuentas_llave (credencial, cuenta, persona, pub, rp_id, estado, creada, actualizada) VALUES (?, ?, ?, 'p', 'localhost', ?, 0, 0)", cuenta, cuenta, persona, estado);
+    expect((await m.pedir("llave-soltar", { correo: CORREO, forma: ajeno.persona })).estado).toBe(200);
+    expect(m.sql.exec("SELECT cuenta FROM llaves_piden_google").toArray()).toEqual([{ cuenta: "C1" }]);
+  });
+
+  it("borra el nombre guardado de las cuentas de ese correo, y de nadie más", async () => {
+    const m = await montar();
+    expect(await m.pedir("llave-borrar-nombre", { correo: CORREO })).toEqual({ estado: 200, cuerpo: { borrados: 0 } });
+    const suya = await m.google("2002");
+    const otra = `v1:${"0".repeat(64)}`;
+    m.personas.entrar({ persona: suya.persona, huella: suya.huella }, T);
+    m.personas.entrar({ persona: otra, huella: null }, T);
+    expect(tablaDeQuien(m.sql)).toBe(true);
+    for (const p of [suya.persona, otra, m.correo.persona]) m.sql.exec("INSERT INTO quien_entra (persona, quien, cuando) VALUES (?, 'x', 1)", p);
+    expect(await m.pedir("llave-borrar-nombre", { correo: ` ${CORREO.toUpperCase()} ` })).toEqual({ estado: 200, cuerpo: { borrados: 2 } });
+    expect(m.sql.exec("SELECT persona FROM quien_entra").toArray()).toEqual([{ persona: otra }]);
+    expect(await m.pedir("llave-borrar-nombre", { correo: CORREO })).toEqual({ estado: 200, cuerpo: { borrados: 0 } });
+    for (const datos of [null, {}, { correo: "ana" }, { correo: CORREO, otra: 1 }]) expect(await m.pedir("llave-borrar-nombre", datos)).toEqual({ estado: 400, cuerpo: { motivo: "cuerpo" } });
+    expect(JSON.stringify(m.eventos)).not.toContain(CORREO);
+  });
+
   it("un buzón que pasó a otra persona, que ya sumó su Google: se sueltan los dos y nace su propia cuenta", async () => {
     const m = await montar();
     const nuevo = await m.google("2002");

@@ -34,6 +34,7 @@ import type { LoCompradoConLaLlave } from "./llave-comprado";
 import { type EleccionDeLaHoja, type FuentesDeLaHoja, TOPE_DE_MIS_DOLARES_MS, abrirHojaDeSumar, conTope } from "./sumar-sorteos";
 import { type LoDeMisDolares, TOPE_DE_LECTURA_MS } from "./sumar-sorteos-vista";
 import { currentSession } from "./wallet-ui";
+import { conSuCorreo } from "../entrar-con-la-huella/enganche";
 
 const idioma = (): IdiomaDeComprar => (getLang() === "en" ? "en" : "es");
 
@@ -177,19 +178,27 @@ async function laPropia(cantidad: number | null): Promise<boolean | null> {
   // dice, como en Sumar sorteos (#718).
   if (enPlenoMomento() || document.querySelector(OTRA_VENTANA) || tocaronLaCuentaQueSalio()) return false;
   const persona = s.address;
-  const correo = s.mail ?? "";
+  /** Quien entró con la huella no lo trae (#557): se confirma recién al elegir pagar con Mis dólares, y desde ahí es el de la sesión. */
+  let suCorreo = s.mail ?? "";
+  const correo = (): string => {
+    const hoy = (import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") ? currentSession() : null;
+    if (hoy?.address === persona && hoy.mail) suCorreo = hoy.mail;
+    return suCorreo;
+  };
   const volverA = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   /** Mientras se preparaba o con la hoja abierta salió, entró otra persona o empezó un sorteo: no se abre nada más. */
   const sigue = (): boolean => currentSession()?.address === persona && !enPlenoMomento();
   // Ya mismo: al tocar la tecla, Google se abre en ese toque.
   laBilletera().catch(() => undefined);
   const cuentas = (): readonly string[] => cuentasDeLosDolares(persona);
-  const cuenta = misDolaresAparte({ cuentas, correo, alConfirmar: (g) => anotarLaConfirmada(persona, g) }, laBilletera);
+  const cuenta = misDolaresAparte({ cuentas, get correo() { return correo(); }, alConfirmar: (g) => anotarLaConfirmada(persona, g) }, laBilletera);
   /** Lo comprado va a nombre de la persona, con su sesión. Si el servicio no contestó, el pedido siguiente vuelve a preguntar. */
   let llave: LoCompradoConLaLlave | null = null;
   const laLlave = async (): Promise<LoCompradoConLaLlave | null> => (llave ??= await import("./llave-comprado").then((m) => m.loCompradoConLaLlave(volverA, TOPE_DE_MIS_DOLARES_MS)));
   const quien: DeQuien = {
-    correo,
+    get correo() {
+      return correo();
+    },
     cuenta,
     orden: async (p, n) => (await laLlave())?.orden(p, n) ?? { ok: false, clave: "altaErrServicio", vars: {}, motivo: "sin-red", estado: 0 },
     // Corre sola: con otra cuenta en la página (la de los dólares, por ejemplo) no pregunta, y nunca pide confirmar con Google.
@@ -234,7 +243,7 @@ async function laPropia(cantidad: number | null): Promise<boolean | null> {
         // Sin la llave: no atiende nada, o no contestó, que no es lo mismo.
         const vende = l ? l.ofrece.venta : (await import("./llave-comprado").then((m) => m.conoceLoComprado())) ? false : null;
         if (vende === false) return null;
-        return atiende && vende ? { saldo, ventana: cuenta.conVentana(), correo } : "sin-respuesta";
+        return atiende && vende ? { saldo, ventana: cuenta.conVentana() || ((import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") && correo() === ""), correo: correo() } : "sin-respuesta";
       },
     },
   });
@@ -251,5 +260,12 @@ async function laPropia(cantidad: number | null): Promise<boolean | null> {
     return sumo;
   }
   if (e.que === "de-nuevo") return quien.deNuevo(e.cantidad);
+  // Cargar confirma por su cuenta (`irAMisDolares`). Con la otra ventana de Google por abrir hace falta un toque nuevo, y con un Ahora no
+  // quedan a mano el cupón y lo demás: en los dos casos, otra vez la hoja con lo elegido.
+  if ((import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") && e.que === "mis-dolares" && correo() === "") {
+    const confirmo = await conSuCorreo(s, "comprar");
+    if (!sigue()) return false;
+    if (!confirmo || correo() === "" || cuenta.conVentana()) return laPropia(e.cantidad);
+  }
   return e.que === "mis-dolares" || e.que === "cargar" ? seguirConMisDolares(e, quien) : false;
 }

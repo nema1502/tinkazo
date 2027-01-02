@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLang } from "../i18n";
 import { cerrarLaCuentaDeEsteNavegador } from "../campana/cerrar-cuenta-prestada";
 import { claveDeLaSesionPropia } from "../ingreso/sesion-propia";
-import { CLAVE_DE_LOS_QUE_ESPERAN, VALE_QUE_NO_HAY_MS, guardarLosQueEsperan, losQueEsperanA } from "./premio-esperando-guardado";
+import { CLAVE_DE_LOS_QUE_ESPERAN, VALE_QUE_NO_HAY_MS, guardarElPase, guardarLosQueEsperan, losQueEsperanA } from "./premio-esperando-guardado";
 
 /**
  * Tenés un premio esperando (issue 848): quien ganó y entra solo a la página ve una línea con el botón que lleva a recibirlo. Con la sala,
@@ -186,6 +186,29 @@ describe("Tenés un premio esperando", () => {
     localStorage.removeItem(claveDeLaSesionPropia("mainnet"));
     entra(null);
     expect(guardado()).toBeNull();
+  });
+
+  it("quien sale y vuelve a entrar con la huella en la misma página pregunta otra vez, con el pase que trae esa entrada", async () => {
+    vi.stubEnv("VITE_HUELLA_ENTRA", "1");
+    try {
+      await abrirLaPagina();
+      const conHuella = (pase: string): void => {
+        localStorage.setItem(claveDeLaSesionPropia("mainnet"), "{}");
+        guardarElPase(PROPIA, pase);
+        entra(PROPIA);
+      };
+      contesta = con(premio());
+      conHuella("h1.uno");
+      await vi.waitFor(() => expect(linea()).not.toBeNull());
+      localStorage.removeItem(claveDeLaSesionPropia("mainnet"));
+      entra(null);
+      expect(linea()).toBeNull();
+      conHuella("h1.dos");
+      await vi.waitFor(() => expect(linea()).not.toBeNull());
+      expect(pedidos.map((p) => p.cuerpo)).toEqual([{ pase: "h1.uno" }, { pase: "h1.dos" }]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("con la sesión del proveedor pregunta una sola vez por página", async () => {

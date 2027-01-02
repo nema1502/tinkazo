@@ -257,7 +257,7 @@ export function vistaDeLaHoja(e: EntradaDeLaHoja): VistaDeLaHoja {
   else if (elegida === "dolares") tecla = { accion: "pagar", icono: "celular", texto: s("sumarPagarSinMonto", idioma) };
 
   if (conDolares && elegida !== "mis-dolares") Object.assign(conDolares.opcion, { precio: null, contador: null, detalle: "" });
-  const antesDeLaTecla = conDolares && elegida === "mis-dolares" && e.misDolares?.ventana ? textoDeComprar(conDolares.compra.falta === null ? "cdElegi" : "cdSeAbre", idioma, { correo: e.misDolares.correo }) : "";
+  const antesDeLaTecla = conDolares && elegida === "mis-dolares" && e.misDolares?.ventana && !((import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") && e.misDolares.correo === "") ? textoDeComprar(conDolares.compra.falta === null ? "cdElegi" : "cdSeAbre", idioma, { correo: e.misDolares.correo }) : "";
 
   const compraEnCamino = import.meta.env.VITE_COMPRA_CON_DOLARES === "1" && e.compraEnCamino === true ? textoDeComprar("cdHayUna", idioma) : "";
 

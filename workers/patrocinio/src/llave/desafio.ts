@@ -14,6 +14,9 @@
  */
 import { type Proposito, aBase64url, deBase64url } from "../../../../src/llave/contrato-portero";
 
+/** Para qué se emite: lo del contrato de las rutas y entrar con la huella, que tiene su propia ruta (`rutas-huella.ts`). */
+export type PropositoDelDesafio = Proposito | "huella";
+
 /** Lo que vive un desafío: 5 minutos. */
 export const DESAFIO_S = 300;
 /** La etiqueta con que se deriva la clave de los desafíos de `SESION_SECRETO`. Cambiarla invalida los desafíos vivos y nada más. */
@@ -33,7 +36,7 @@ async function claveDeDesafios(secreto: string): Promise<CryptoKey> {
 }
 
 /** Los 12 bytes del HMAC sobre los 20 primeros del desafío y el propósito. */
-async function macDe(clave: CryptoKey, cuerpo: Uint8Array, proposito: Proposito): Promise<Uint8Array> {
+async function macDe(clave: CryptoKey, cuerpo: Uint8Array, proposito: PropositoDelDesafio): Promise<Uint8Array> {
   const p = texto.encode(proposito);
   const datos = new Uint8Array(AZAR + VENCE + p.length);
   datos.set(cuerpo.subarray(0, AZAR + VENCE), 0);
@@ -43,7 +46,7 @@ async function macDe(clave: CryptoKey, cuerpo: Uint8Array, proposito: Proposito)
 
 /** Un desafío nuevo de un propósito, que vence 5 minutos después de `ahora` (ms). No escribe nada. */
 export async function emitirDesafio(
-  proposito: Proposito,
+  proposito: PropositoDelDesafio,
   ahora: number,
   secreto: string,
   azar: (n: number) => Uint8Array = (n) => crypto.getRandomValues(new Uint8Array(n)),
@@ -62,7 +65,7 @@ export async function emitirDesafio(
  * El vencimiento (ms) de un desafío emitido por el portero para este propósito, o null si no tiene la forma, si su firma no
  * cierra con el secreto o si es de otro propósito. No mira si venció ni si se usó: eso lo mira quien lo gasta, en su tramo.
  */
-export async function leerDesafio(desafio: string, proposito: Proposito, secreto: string): Promise<{ vence: number } | null> {
+export async function leerDesafio(desafio: string, proposito: PropositoDelDesafio, secreto: string): Promise<{ vence: number } | null> {
   const bytes = deBase64url(desafio);
   if (bytes === null || bytes.length !== LARGO) return null;
   const esperado = await macDe(await claveDeDesafios(secreto), bytes, proposito);

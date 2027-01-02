@@ -185,3 +185,98 @@ describe("el hover vivo de las tarjetas de juego", () => {
     expect(css).toContain(".portada-juegos a.hover-vivo .pj-img, .juego.hover-vivo img { transform: scale(1.06); transition-duration: 7s;");
   });
 });
+
+describe("Entrar desde una página de lectura, con la huella a la vista (#557)", () => {
+  /** Cuándo baja la pieza, y lo que se le pidió. */
+  const d = { baja: null as Promise<void> | null, toques: [] as number[], idas: [] as string[] };
+
+  beforeEach(() => {
+    vi.resetModules();
+    vi.stubEnv("VITE_HUELLA_ENTRA", "1");
+    vi.stubEnv("VITE_LLAVE", "prueba");
+    localStorage.clear();
+    sessionStorage.clear();
+    Object.assign(d, { baja: null, toques: [], idas: [] });
+    vi.doMock("./se-va", async (orig) => ({ ...(await orig<typeof import("./se-va")>()), irAPagina: (a: string) => void d.idas.push(new URL(a).hash) }));
+    vi.doMock("./entrar-con-la-huella/desde-una-pagina", async () => {
+      await d.baja;
+      return { entrarDesdeUnaPagina: async (t: number) => void d.toques.push(t) };
+    });
+    document.body.innerHTML = '<header><div class="bar"></div></header>';
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+    vi.doUnmock("./se-va");
+    vi.doUnmock("./entrar-con-la-huella/desde-una-pagina");
+    localStorage.clear();
+    sessionStorage.clear();
+  });
+  const anotar = async (): Promise<void> => {
+    const { network } = await import("./stellar/config");
+    localStorage.setItem(`tinkazo.ingreso.huella.${network.name}`, JSON.stringify({ llaves: [{ id: "AA", no: 0, desde: 0 }] }));
+  };
+  const abrir = async (): Promise<HTMLAnchorElement> => {
+    await import("./pagina");
+    // Lo que el navegador contesta con la página quieta.
+    await new Promise((r) => setTimeout(r, 0));
+    return document.querySelector(".pg-auth") as HTMLAnchorElement;
+  };
+  /** Toca Entrar. Dice si el enlace navegó solo, como siempre. */
+  const tocar = (a: HTMLAnchorElement): boolean => {
+    let solo = false;
+    const mira = (e: Event): void => {
+      solo = !e.defaultPrevented;
+      e.preventDefault();
+    };
+    document.addEventListener("click", mira, { once: true });
+    a.click();
+    return solo;
+  };
+
+  it("sin ninguna llave anotada es el enlace de siempre, también en un navegador que sabe ofrecerla callado: no espera nada", async () => {
+    vi.stubGlobal("PublicKeyCredential", { getClientCapabilities: async () => ({ immediateGet: true }) });
+    const a = await abrir();
+    expect(tocar(a)).toBe(true);
+    expect(a.ariaBusy ?? null).toBeNull();
+    expect([d.toques, d.idas]).toEqual([[], []]);
+  });
+
+  it("donde la herramienta no entra con la cuenta de Tinkazo (el ingreso en piloto, sin su marca), tampoco", async () => {
+    await anotar();
+    vi.stubEnv("VITE_INGRESO_PROPIO", "piloto");
+    expect(tocar(await abrir())).toBe(true);
+  });
+
+  it("si en esta pestaña ya dijo que no, tampoco espera", async () => {
+    await anotar();
+    sessionStorage.setItem("tinkazo.ingreso.huella-no", "1");
+    expect(tocar(await abrir())).toBe(true);
+  });
+
+  it("con una llave anotada se pide en el toque y después se abre la herramienta", async () => {
+    await anotar();
+    expect(tocar(await abrir())).toBe(false);
+    await vi.waitFor(() => expect(d.idas).toEqual(["#sortear"]));
+    expect(d.toques).toHaveLength(1);
+  });
+
+  it("si la pieza queda colgada al bajar, a los dos segundos se abre la herramienta igual, y la que llega tarde no pide nada", async () => {
+    await anotar();
+    let llega: () => void = () => undefined;
+    d.baja = new Promise((r) => (llega = r));
+    const a = await abrir();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    expect(tocar(a)).toBe(false);
+    await vi.advanceTimersByTimeAsync(1_999);
+    expect(d.idas).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(d.idas).toEqual(["#sortear"]);
+    llega();
+    vi.useRealTimers();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(d.toques).toEqual([]);
+    expect(a.ariaBusy).toBeNull();
+  });
+});

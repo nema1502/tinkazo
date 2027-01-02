@@ -42,7 +42,7 @@ import { aplicarCobroAlDiccionario, paginaConCobro, paginasConCobro, textosDeLas
 import { esModuloDeLaPrueba, esModuloQueTraeElKit, incluirPruebaDeLlave, problemasDePruebaDeLlave, rutaNormal } from "./src/prueba-llave/en-el-build";
 import { esDeLaLlaveFueraDeLaCarpeta, esDelModuloDeLaLlave, esModuloDeLaLlave, llaveEnElArmado, problemasDeLaLlave } from "./src/llave/en-el-build";
 import { FILA_PRINCIPAL } from "./src/llave/fila-principal";
-import { esModuloDelIngreso, ingresoEnElArmado, problemasDelIngreso } from "./src/ingreso/en-el-build";
+import { esModuloDeLaHuella, esModuloDelIngreso, huellaEnElArmado, ingresoEnElArmado, problemasDeLaHuella, problemasDelIngreso } from "./src/ingreso/en-el-build";
 import { problemasDelVideo, videoEnElArmado } from "./src/video/en-el-build";
 import { pedirEnElArmado, pedirQueViajo, problemasDePedir } from "./src/pedir-eventos-en-el-build";
 import { BAJAN_CON_LOS_TEXTOS_DE_LA_PAGINA } from "./src/campana/partes-del-celular";
@@ -938,6 +938,29 @@ function ingresoDelSitio(): Plugin {
 }
 
 /**
+ * Entrar con la huella (`src/entrar-con-la-huella/`, #557) viaja solo con `VITE_HUELLA_ENTRA` (`piloto` o `1`). Una bandera mal puesta frena el
+ * armado, y apagada no viaja ni un archivo de esa carpeta: el sitio se comporta como antes, aunque no quede igual byte por byte.
+ */
+function huellaDelSitio(): Plugin {
+  let prendida = false;
+  return {
+    name: "tinkazo:huella-del-sitio",
+    apply: "build",
+    config(_config, { mode }) {
+      const env = loadEnv(mode, __dirname, "VITE_");
+      const problemas = problemasDeLaHuella(env);
+      if (problemas.length) throw new Error(`Entrar con la huella está mal puesto:\n- ${problemas.join("\n- ")}`);
+      prendida = huellaEnElArmado(env);
+    },
+    generateBundle(_salida, bundle) {
+      if (prendida) return;
+      const sueltos = Object.values(bundle).flatMap((t) => (t.type === "chunk" ? Object.entries(t.modules).flatMap(([id, m]) => (esModuloDeLaHuella(id) && m.renderedLength > 0 ? [id] : [])) : []));
+      if (sueltos.length) this.error(`Entrar con la huella viajó en un armado sin VITE_HUELLA_ENTRA: ${sueltos.slice(0, 3).map((m) => rutaNormal(m).split("/src/")[1] ?? m).join(", ")}`);
+    },
+  };
+}
+
+/**
  * Las páginas de lectura se adelantan: cuando el mouse se posa 200 ms sobre un
  * enlace a otra (o al tocarlo, en el celular), Chrome la prerenderiza y al
  * hacer clic se muestra al instante. Solo esas once
@@ -1380,6 +1403,7 @@ export default defineConfig({
     listaDeContratos(),
     textosDeLaHerramienta(),
     ingresoDelSitio(),
+    huellaDelSitio(),
     videoDelSorteo(),
     pedirMasEventos(),
     caraDeQuienParticipa(),

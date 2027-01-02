@@ -16,6 +16,9 @@ import { cargaElCobro } from "./cobro-en-la-pagina";
 import { fijarElTema } from "./tema-forzado";
 import { esconderLaEntradaDeEquipos } from "./equipos/entrada-en-pagina";
 import { hayIngresoPropioGuardado, ingresoPropioEnLaPagina } from "./ui/ingreso-guardado";
+import { irAPagina } from "./se-va";
+import { CLAVE_DEL_NO, CLAVE_DEL_PILOTO_DE_LA_HUELLA, hayLlaveAnotada } from "./entrar-con-la-huella/bandera";
+import { TOPE_DE_BAJARLA_MS, aTiempo, latir } from "./entrar-con-la-huella/quieta";
 
 /**
  * Las páginas de lectura: precios, juegos, historia y seguridad.
@@ -91,8 +94,36 @@ function montarLaCuenta(): void {
         /* sin almacenamiento, la herramienta tiene su propio "Entrar" */
       }
     });
+    if (import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") chip.addEventListener("click", alEntrarConLaHuella);
   }
   lado.appendChild(chip);
+}
+
+/**
+ * Con la huella a la vista (#557), se pide en este mismo toque, y después se abre la herramienta (`entrar-con-la-huella/desde-una-pagina.ts`).
+ * Solo con una llave anotada en este navegador: a quien no tiene ninguna no se la hace esperar, y si su sistema copió una a este aparato se la
+ * ofrece la herramienta. Tampoco si en esta pestaña ya se dijo que no, o donde la herramienta no entraría así. Ahí, el enlace de siempre.
+ */
+function alEntrarConLaHuella(e: MouseEvent): void {
+  const a = e.currentTarget as HTMLAnchorElement;
+  if (!(import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  // En piloto, solo el navegador que tiene su marca. Si vale todavía lo mira la pieza.
+  if (import.meta.env.VITE_HUELLA_ENTRA === "piloto" && !localStorage.getItem(CLAVE_DEL_PILOTO_DE_LA_HUELLA)) return;
+  if (!hayLlaveAnotada(network.name) || !ingresoPropioEnLaPagina(network.name) || sessionStorage.getItem(CLAVE_DEL_NO)) return;
+  e.preventDefault();
+  if (a.ariaBusy) return;
+  a.ariaBusy = "true";
+  const soltar = latir(a);
+  const toque = performance.now();
+  const sigue = (): void => {
+    a.ariaBusy = null;
+    soltar();
+    irAPagina(a.href);
+  };
+  // Con internet lento no se espera a la pieza: se abre la herramienta, y la que llega tarde no pide nada.
+  void aTiempo(cargaOpcional(import("./entrar-con-la-huella/desde-una-pagina")), TOPE_DE_BAJARLA_MS.conLlave)
+    .then((m) => m?.entrarDesdeUnaPagina(toque))
+    .then(sigue, sigue);
 }
 initMenuMas();
 // Con el registro de equipos apagado, Sorteo para eventos no ofrece su botón.

@@ -439,7 +439,7 @@ export function depsReales(): DepsDelPanelDeCampana {
       void import("./campana-resultado-real").then((m) => m.alRetomarReal()).catch(() => undefined);
       if (fase === "sellada") alRetomarSelladaReal(s);
     },
-    cambiarDeCuenta: () => cambiarDeCuentaReal(openPicker),
+    cambiarDeCuenta: () => ((import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") ? cambiarDeCuentaReal(() => openPicker({ sinHuella: true })) : cambiarDeCuentaReal(openPicker)),
     entrar: () => entrarConGoogleReal(),
     entraConGoogle: () => entraConGoogleDeLaPagina(),
     comision: depsDeComisionReales(),

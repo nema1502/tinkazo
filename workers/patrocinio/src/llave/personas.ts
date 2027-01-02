@@ -25,6 +25,7 @@ import { DIA_MS, inicioDelMesQueVieneBolivia, instanteDelGratisMes, mesBolivia }
 import type { Cupos, Sql } from "../cupos";
 import { CAMINO_DEL_CORREO, CAMINO_DE_LA_LLAVE, esDeLaLlave, ponerAlDia, repetidasDelCorreo } from "./conciliacion";
 import { anotarRegaloDelCorreo, buzonDeLaCuenta, frenoDelCorreo, parteDelMesDelCorreo, renovaronConCorreo } from "./cuentas-de-correo";
+import type { PropositoDelDesafio } from "./desafio";
 import { diaUtc } from "./freno-de-grupo";
 import {
   ESTADOS_LLAVE,
@@ -34,7 +35,6 @@ import {
   type Etiqueta,
   type LlaveDeEstado,
   type Nacimiento,
-  type Proposito,
   esCuentaC,
 } from "../../../../src/llave/contrato-portero";
 
@@ -237,12 +237,17 @@ export class Personas {
    * mirar se borran los vencidos, por el índice de su vencimiento (un vencido no puede volver a pasar, esté o no en la tabla).
    * Síncrono: se llama en el mismo tramo sin esperas en que se acepta el token, así dos pedidos con el mismo no pasan los dos.
    */
-  gastarDesafio(d: { desafio: string; proposito: Proposito; vence: number }, ahora: number): boolean {
+  gastarDesafio(d: { desafio: string; proposito: PropositoDelDesafio; vence: number }, ahora: number): boolean {
     if (d.vence <= ahora) return false;
     this.sql.exec("DELETE FROM desafios WHERE vence <= ?", ahora);
     if (this.filas("SELECT 1 AS n FROM desafios WHERE desafio = ?", d.desafio).length > 0) return false;
     this.sql.exec("INSERT INTO desafios (desafio, proposito, vence, usado) VALUES (?, ?, ?, 1)", d.desafio, d.proposito, d.vence);
     return true;
+  }
+
+  /** Si un desafío todavía vive y nadie lo usó, sin gastarlo. Lo que decide es `gastarDesafio`, en el tramo que escribe. */
+  desafioSinUsar(d: { desafio: string; vence: number }, ahora: number): boolean {
+    return d.vence > ahora && this.filas("SELECT 1 AS n FROM desafios WHERE desafio = ?", d.desafio).length === 0;
   }
 
   /**

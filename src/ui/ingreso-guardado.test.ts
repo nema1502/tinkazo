@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CLAVE_DEL_PILOTO_DEL_INGRESO, VIDA_DEL_PILOTO_DEL_INGRESO_MS } from "../ingreso/bandera";
 import { MARGEN_PARA_USARLA_MS, claveDeLaSesionPropia, sesionPropia } from "../ingreso/sesion-propia";
+import { SIN_ACEPTAR } from "../entrar-con-la-huella/enganche";
 import { hayIngresoPropioGuardado, ingresoPropioEnLaPagina } from "./ingreso-guardado";
 
 /** Las páginas de lectura saben, sin bajar nada, si quien entró con el ingreso propio sigue adentro en este navegador (#557). */
@@ -69,6 +70,20 @@ describe("la sesión propia guardada, vista desde una página de lectura", () =>
       localStorage.setItem("tinkazo.ingreso.sesion.mainnet", JSON.stringify(m));
       const toma = sesionPropia("mainnet", Date.now(), localStorage, false) !== null;
       expect(hayIngresoPropioGuardado("mainnet"), JSON.stringify(m).slice(0, 80)).toBe(toma);
+    }
+  });
+
+  it("la que abrió la huella vale solo con su bandera: un sitio que la apaga no la toma, la olvida, y se entra otra vez", () => {
+    const conHuella = JSON.stringify({ ...(JSON.parse(sesion(86_400_000)) as object), acepto: SIN_ACEPTAR, correo: "" });
+    for (const [valor, vale] of [["1", true], ["piloto", true], ["", false], ["0", false]] as const) {
+      vi.stubEnv("VITE_HUELLA_ENTRA", valor);
+      localStorage.setItem("tinkazo.ingreso.sesion.mainnet", conHuella);
+      expect(hayIngresoPropioGuardado("mainnet"), valor).toBe(vale);
+      expect(sesionPropia("mainnet", Date.now()) !== null, valor).toBe(vale);
+      expect(localStorage.getItem("tinkazo.ingreso.sesion.mainnet") !== null, valor).toBe(vale);
+      // La de Google, siempre.
+      localStorage.setItem("tinkazo.ingreso.sesion.mainnet", sesion(86_400_000));
+      expect([hayIngresoPropioGuardado("mainnet"), sesionPropia("mainnet", Date.now()) !== null], valor).toEqual([true, true]);
     }
   });
 

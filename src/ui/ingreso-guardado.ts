@@ -62,7 +62,7 @@ function tieneLaForma(x: unknown): x is { vence: number } {
     typeof o.sujeto === "string" &&
     /^[0-9a-f]{64}$/.test(o.sujeto) &&
     instante(o.google) &&
-    instante(o.acepto) &&
+    (instante(o.acepto) || ((import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") && o.acepto === 0)) &&
     texto(o.nombre, 200) &&
     texto(o.foto, 2048) &&
     texto(o.correo, 320) &&
