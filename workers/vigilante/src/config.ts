@@ -70,6 +70,16 @@ export function urlDelPortero(texto: string | undefined): string {
   }
 }
 
+/** El puente a Stellar que se mira, con las mismas reglas que el portero. Null si no está puesta o no es de `*.tinkazo.app`: ahí no viaja ninguna clave. */
+export function urlDelPuente(texto: string | undefined): string | null {
+  try {
+    const u = new URL((texto ?? "").trim());
+    return u.protocol === "https:" && !u.username && !u.password && u.port === "" && HOST_PERMITIDO.test(u.hostname) ? u.origin : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Cada cuántas horas sale el resumen: un entero de 1 a 24, y si no, uno por día. */
 export function horasDeResumen(texto: string | undefined): number {
   const limpio = (texto ?? "").trim();
