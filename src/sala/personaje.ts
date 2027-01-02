@@ -17,10 +17,11 @@ export interface MiInscripcion {
 /** Lo que manda la sala no se cree: un código es solo letras y números, y lo demás es como si no estuviera. */
 const ES_CODIGO = /^[12][0-9a-z]{1,32}$/;
 
+/** Sin nada que elegir, solo mira: `con=mira` dice que esta página entiende lo que contesta el celular que alguien dejó por otro. */
 const pedir = async (m: MiInscripcion, resto: { p?: string }, f: typeof fetch): Promise<Response | null> => {
   const { llave, cuenta } = m;
   try {
-    return await conEspera(PLAZO_DE_LA_SALA_MS, (signal) => f(`${m.servicio}/v1/sala/${m.sala}/personaje`, { method: "POST", body: JSON.stringify({ llave, ...(cuenta ? { cuenta } : {}), ...resto }), signal }));
+    return await conEspera(PLAZO_DE_LA_SALA_MS, (signal) => f(`${m.servicio}/v1/sala/${m.sala}/personaje${resto.p === undefined ? "?con=mira" : ""}`, { method: "POST", body: JSON.stringify({ llave, ...(cuenta ? { cuenta } : {}), ...resto }), signal }));
   } catch {
     return null;
   }
@@ -35,13 +36,13 @@ export async function mandarPersonaje(m: MiInscripcion, p: string, f: typeof fet
   return !r || r.status === 429 || r.status >= 500 ? "otra-vez" : "no";
 }
 
-/** Lo que la sala tiene de este celular: su personaje y su nombre, cifrado como lo mandó. `null` si no contestó, y `no` si no lo sabe hacer o no conoce a este celular: ahí preguntar de nuevo da lo mismo. */
-export async function miPersonaje(m: MiInscripcion, f: typeof fetch = fetch): Promise<{ p: string; d: string } | "no" | null> {
+/** Lo que la sala tiene de este celular: su personaje y su nombre, cifrado como lo mandó. `mira`: esa persona entró después en otro, y se elige en ese. `null` si no contestó, y `no` si no lo sabe hacer o no conoce a este celular: ahí preguntar de nuevo da lo mismo. */
+export async function miPersonaje(m: MiInscripcion, f: typeof fetch = fetch): Promise<{ p: string; d: string; mira?: true } | "no" | null> {
   try {
     const r = await pedir(m, {}, f);
     if (r && r.status >= 400 && r.status < 500 && r.status !== 429) return "no";
-    const x = r?.ok ? ((await r.json()) as { p?: unknown; d?: unknown }) : null;
-    return typeof x?.d === "string" ? { p: typeof x.p === "string" && ES_CODIGO.test(x.p) ? x.p : "", d: x.d } : null;
+    const x = r?.ok ? ((await r.json()) as { p?: unknown; d?: unknown; mira?: unknown }) : null;
+    return typeof x?.d === "string" ? { p: typeof x.p === "string" && ES_CODIGO.test(x.p) ? x.p : "", d: x.d, ...(x.mira === true ? { mira: true as const } : {}) } : null;
   } catch {
     return null;
   }

@@ -58,6 +58,31 @@ export function sacarLaDeQuienVolvio(almacen: Almacen, sala: string): void {
   }
 }
 
+const claveDeLasSueltas = (sala: string): string => `tinkazo.sueltas.${sala}`;
+
+/** Alguien dijo No soy yo en este celular: su llave ya no se usa, y la sala se tiene que enterar apenas haya conexión (`avisarLasSueltas`). */
+export function soltarLaLlave(almacen: Almacen, sala: string, llave: string): void {
+  try {
+    almacen.setItem(claveDeLasSueltas(sala), `${almacen.getItem(claveDeLasSueltas(sala)) ?? ""}${llave} `);
+  } catch {
+    /* sin almacenamiento no había nada guardado */
+  }
+}
+
+/** Le dice a la sala qué llaves se soltaron. Si una no llega, esa y las que siguen quedan para la próxima: hay quien espera esta respuesta. */
+export async function avisarLasSueltas(almacen: Almacen, sala: string, avisar: (llave: string) => Promise<boolean>): Promise<void> {
+  try {
+    const clave = claveDeLasSueltas(sala);
+    for (const llave of (almacen.getItem(clave) ?? "").split(" ")) {
+      if (!llave) continue;
+      if (!(await avisar(llave))) return;
+      almacen.setItem(clave, (almacen.getItem(clave) ?? "").replace(`${llave} `, ""));
+    }
+  } catch {
+    /* la próxima vez */
+  }
+}
+
 /** Si la cuenta de quien volvió quedó abierta en este navegador. */
 export function quedaSuCuenta(almacen: Almacen, sala: string): boolean {
   try {

@@ -119,12 +119,20 @@
  *                                           En una campaña de cuentas, o en una sala que no existe, un pedido con "google" y sin "token" es un 400 forma, como siempre)
  *   POST   /v1/sala/<id>/personaje         JSON {"llave","p"?,"cuenta"?}, solo desde el sitio: el celular que se anotó a una campaña elige cómo se dibuja su
  *                                           personaje, con un código que la sala comprueba (personaje.ts), y contesta 204. Vacío, vuelve al de su
- *                                           nombre. Sin "p" solo mira, y contesta 200 {"p","d"} con su nombre cifrado. "cuenta" es obligatoria en una campaña de cuentas y no va en las demás. Desde que se cierra la lista, 409 fase. En una sala que no es de una campaña, 404
+ *                                           nombre. Sin "p" solo mira, y contesta 200 {"p","d"} con su nombre cifrado. Si esa persona entró después en otro celular, acá no elige: con "?con=mira", que
+ *                                           es como lo pide una página que lo entiende, suma "mira" en true, y sin eso es un 404 no-esta. "cuenta" es obligatoria en una campaña de cuentas y no va en las demás. Desde que se cierra la lista, 409 fase. En una sala que no es de una campaña, 404
  *   GET    /v1/sala/<id>/campana/personajes Authorization: Bearer <token>, contesta 200 {"personajes":[[linea,p]]}, solo los elegidos
  *   POST   /v1/sala/<id>/campana/yo        JSON {"cuenta","llave"} → 200 {"fase","total","cierraMs","anotada"} más "sorteo" y "ronda" con la lista sellada o sorteada
  *   POST   /v1/sala/<id>/campana/yo        JSON {"llave"}: lo mismo, para una campaña de personas. El celular no tiene cuenta que mandar y la
  *                                           sala busca su fila por la llave. A quien ganó le suma "codigo" y, donde el código abre el premio,
  *                                           "visto": si quien organiza ya lo escribió. En una campaña de cuentas, o en una sala que no existe, es un 400 forma, como siempre
+ *                                           Las dos suman "volvio" si quien se anotó con esa llave se quitó, la dejaron volver y todavía no se anotó de nuevo (volver.ts).
+ *                                           La de personas dice "tarde" en lugar de "volvio" si la lista ya cerró, y suma "mira" si esa persona entró después en otro
+ *                                           celular: ahí "quitada" no dice el motivo. Con el sorteo hecho, ese celular sabe cómo le fue solo si pregunta con
+ *                                           "?con=mira", que es como lo pide una página que lo entiende
+ *                                           Con "suelta" en true la persona tocó No soy yo ahí: la sala olvida de quién era ese celular y contesta lo mismo. La fila
+ *                                           de quien se anotó con esa llave no cambia, y si hay una que sigue en la lista, "mira" va con "queda": el celular
+ *                                           conserva la llave al soltarla y vuelve a decir lo de esa persona
  *
  *   GET    /v1/personas/estado             contesta 200 {"prendido","cliente"}: si las campañas de personas están prendidas y con qué identificador de
  *                                           Google (público). Sirve para comprobar antes de un evento que es el mismo que el del sitio.
@@ -256,6 +264,7 @@ import {
   paseDe,
   paseValido,
   listaLlena,
+  paraUnaPaginaDeAntes,
   pasoLaHora,
   prealtaDeCampana,
   quitarPersona as quitarDeCampana,
@@ -276,8 +285,8 @@ import {
 } from "./campana";
 import type { CampanaFirmada, EstadoDeCelular, Fase, MotivoDeSalida, ReemplazoDeSala, ReservaDeEvento } from "./campana";
 import { activacionesDeCampana, anotarAltaDeCampana } from "./vigilancia-campana";
-import { RitmoDePersonajes, borrarPersonaje, filaDelCelular, guardarPersonaje, miPersonaje, personajeValido, personajesDeLasLineas, type MiPersonaje, type PersonajeDeLinea } from "./personaje";
-import { dejarVolver as dejarVolverACampana, personasQuitadas } from "./volver";
+import { RitmoDePersonajes, borrarPersonaje, filaDelCelular, filaQueMira, guardarPersonaje, miPersonaje, personajeValido, personajesDeLasLineas, type MiPersonaje, type PersonajeDeLinea } from "./personaje";
+import { conVuelta, dejarVolver as dejarVolverACampana, otraEnLaLista, personasQuitadas, soltarCelular } from "./volver";
 import type { PersonaQuitada } from "./volver";
 import {
   ES_HUELLA_DE_PAGO,
@@ -1628,6 +1637,7 @@ export class Sala extends DurableObject<Env> {
     return dejarVolverACampana(this.sql, cuenta, {
       abierta: this.dato("fase") === "abierta" && !pasoLaHora(this.sql, Date.now()),
       llena: listaLlena(this.sql),
+      dePersonas: this.esDePersonas(),
     });
   }
 
@@ -1644,7 +1654,7 @@ export class Sala extends DurableObject<Env> {
     const huella = await huellaDeLlave(llave);
     // La marca de correo confirmado: solo si el Worker la acepta, con la llave del propio celular y si hay algo nuevo que escribir.
     if (confirmo && marcaDeCorreoPrendida(this.env)) marcarCorreoConfirmado(this.sql, cuenta, huella);
-    return { ok: true, ...leerEstadoDeCelular(this.sql, cuenta, huella) };
+    return { ok: true, ...conVuelta(this.sql, leerEstadoDeCelular(this.sql, cuenta, huella), { llave: huella, cuenta }, Date.now()) };
   }
 
   /** Marca el aviso para una ganadora de una campaña de personas, por su línea. */
@@ -1659,14 +1669,17 @@ export class Sala extends DurableObject<Env> {
   /**
    * El celular de una campaña de personas pregunta por sí mismo con su llave sola. La respuesta es la de `estadoDeCelular` más,
    * para quien ganó, su código de entrega y, si en esta campaña el código abre el premio, si quien organiza ya lo escribió (`visto`).
-   * Quien no tiene la llave de una fila no ve nada de esa fila.
+   * Quien no tiene la llave de una fila no ve nada de esa fila. `entiendeMira`: la página sabe que un celular puede ser el que alguien dejó
+   * por otro (`paraUnaPaginaDeAntes`). `suelta`: quien lo tiene dijo que no es ella, y la sala olvida de quién era.
    */
-  async estadoDePersona(llave: string): Promise<Resultado<EstadoDeCelular>> {
-    // Es de solo lectura: con el modo apagado después de crear la campaña, quien ya se anotó sigue viendo su estado.
+  async estadoDePersona(llave: string, entiendeMira = false, suelta = false): Promise<Resultado<EstadoDeCelular>> {
+    // No mira los interruptores: con el modo apagado después de crear la campaña, quien ya se anotó sigue viendo su estado.
     const no = this.sinSalaDePersonas();
     if (no) return no;
     const huella = await huellaDeLlave(llave);
-    const estado = estadoDeCelularPorLlave(this.sql, huella);
+    if (suelta) soltarCelular(this.sql, huella);
+    const estado: EstadoDeCelular = conVuelta(this.sql, estadoDeCelularPorLlave(this.sql, huella), { llave: huella }, Date.now());
+    if (estado.mira && otraEnLaLista(this.sql, huella)) estado.queda = true;
     // Quien ganó ve su código de entrega, el de su puesto, y nadie más ve ninguno. Sin poder calcularlo, el resto de la respuesta sigue igual.
     if (estado.anotada && estado.gano === true && estado.puesto !== undefined) {
       const ganadoras = ganadorasGuardadas(this.sql);
@@ -1674,7 +1687,7 @@ export class Sala extends DurableObject<Env> {
       if (codigo !== undefined) estado.codigo = codigo;
       if (this.codigoAbre()) estado.visto = estaAbierto(this.sql, ganadoras[estado.puesto] ?? "");
     }
-    return { ok: true, ...estado };
+    return { ok: true, ...(entiendeMira ? estado : paraUnaPaginaDeAntes(estado)) };
   }
 
   /**
@@ -2221,15 +2234,18 @@ export class Sala extends DurableObject<Env> {
    * El celular que se anotó elige su personaje. Reconocerlo es lo único que espera: de ahí en más todo va en un tramo, así que la fila que se
    * lee es la que se cambia. Sin nada elegido, solo mira lo suyo. Se elige con la lista abierta: así, con una lectura después de cerrarla, la
    * pantalla tiene los mismos que los celulares. Es solo de las campañas: en una sala de juegos la pantalla grande no dibuja a nadie.
+   * `entiendeMira`: la página sabe que el celular que alguien dejó por otro la dibuja y no elige. Una publicada antes ofrecería elegir, y lo
+   * elegido no llegaría.
    */
-  async elegirPersonaje(llave: string, cuenta: string | null, p: string | null): Promise<Resultado<{ mio?: MiPersonaje }>> {
+  async elegirPersonaje(llave: string, cuenta: string | null, p: string | null, entiendeMira = false): Promise<Resultado<{ mio?: MiPersonaje }>> {
     if (!this.dato("huella") || !this.esCampana()) return { ok: false, motivo: "no-existe" };
     const huella = await huellaDeLlave(llave);
     if ((cuenta === null) !== this.esDePersonas()) return { ok: false, motivo: "forma" };
-    const fila = filaDelCelular(this.sql, huella, cuenta);
+    const suya = filaDelCelular(this.sql, huella, cuenta);
+    const fila = suya ?? (entiendeMira && cuenta === null && p === null ? filaQueMira(this.sql, huella) : null);
     if (fila === null) return { ok: false, motivo: "no-esta" };
     if (!this.ritmoDePersonajes.intentar(fila.n, Date.now())) return { ok: false, motivo: "rapido" };
-    if (p === null) return { ok: true, mio: miPersonaje(this.sql, fila) };
+    if (p === null) return { ok: true, mio: { ...miPersonaje(this.sql, fila), ...(suya === null ? { mira: true as const } : {}) } };
     if (this.dato("fase") !== "abierta") return { ok: false, motivo: "fase" };
     guardarPersonaje(this.sql, fila.n, p);
     return { ok: true };
@@ -2864,6 +2880,10 @@ function cuerpoDeEstadoDeCelular(r: EstadoDeCelular): Record<string, unknown> {
     ...(r.sorteo !== undefined ? { sorteo: r.sorteo } : {}),
     ...(r.ronda !== undefined ? { ronda: r.ronda } : {}),
     ...(r.quitada ? { quitada: r.quitada } : {}),
+    ...(r.volvio ? { volvio: true } : {}),
+    ...(r.tarde ? { tarde: true } : {}),
+    ...(r.mira ? { mira: true } : {}),
+    ...(r.queda ? { queda: true } : {}),
     ...(r.gano !== undefined ? { gano: r.gano } : {}),
     ...(r.puesto !== undefined ? { puesto: r.puesto } : {}),
     ...(r.avisado ? { avisado: true } : {}),
@@ -3754,10 +3774,10 @@ const rutas = {
 
       // Consulta de solo lectura: no exige origen, pero sin la llave del celular no dice si la cuenta está anotada.
       if (partes[3] === "campana" && partes[4] === "yo" && partes.length === 5 && req.method === "POST") {
-        const cuerpo = (await leerJson(req, 300)) as { cuenta?: unknown; llave?: unknown; c?: unknown } | null;
+        const cuerpo = (await leerJson(req, 300)) as { cuenta?: unknown; llave?: unknown; c?: unknown; suelta?: unknown } | null;
         // Sin cuenta, con la llave del celular sola: es la consulta de una campaña de personas. En una de cuentas, la sala contesta forma.
         if (cuerpo && cuerpo.cuenta === undefined && typeof cuerpo.llave === "string" && ES_LLAVE.test(cuerpo.llave)) {
-          const propio = await salaDe(id).estadoDePersona(cuerpo.llave);
+          const propio = await salaDe(id).estadoDePersona(cuerpo.llave, url.searchParams.get("con") === "mira", cuerpo.suelta === true);
           return propio.ok ? json(cuerpoDeEstadoDeCelular(propio), 200, h) : falla(propio, h);
         }
         if (!cuerpo || !esCuentaValida(cuerpo.cuenta) || typeof cuerpo.llave !== "string" || !ES_LLAVE.test(cuerpo.llave)) {
@@ -3852,7 +3872,7 @@ const rutas = {
         if (typeof llave !== "string" || !ES_LLAVE.test(llave) || !(p === null || p === "" || personajeValido(p))) return json({ error: "forma" }, 400, h);
         if (cuenta !== null && !esCuentaValida(cuenta)) return json({ error: "forma" }, 400, h);
         const sinGuardar = { ...h, "Cache-Control": "no-store" };
-        const r = await salaDe(id).elegirPersonaje(llave, cuenta, p);
+        const r = await salaDe(id).elegirPersonaje(llave, cuenta, p, url.searchParams.get("con") === "mira");
         if (!r.ok) return falla(r, sinGuardar);
         return r.mio ? json(r.mio, 200, sinGuardar) : new Response(null, { status: 204, headers: sinGuardar });
       }

@@ -378,7 +378,7 @@ describe("el alta de una persona con Google", () => {
     expect(mundo.ejecutar(`sala:${sala.id}`, "SELECT COUNT(*) AS c FROM personas")).toEqual([{ c: 1 }]);
   });
 
-  it("la misma cuenta desde otro celular tampoco entra dos veces, y el celular nuevo pasa a ser el suyo", async () => {
+  it("la misma cuenta desde otro celular tampoco entra dos veces, y los dos celulares son suyos", async () => {
     expect((await altaGoogle(mundo, sala, await tokenDeGoogle(1), { llave: llaveDe(1, 1) })).status).toBe(201);
     vi.setSystemTime(AHORA + 120_000);
     const otro = await altaGoogle(mundo, sala, await tokenDeGoogle(1, { payload: { iat: AHORA / 1000 + 100 } }), {
@@ -389,7 +389,7 @@ describe("el alta de una persona con Google", () => {
     expect(await otro.json()).toEqual({ anotada: true, ya: true });
     expect(filas(mundo, sala)).toHaveLength(1);
     expect(await (await yoPorLlave(mundo, sala, llaveDe(1, 2))).json()).toMatchObject({ anotada: true });
-    expect(await (await yoPorLlave(mundo, sala, llaveDe(1, 1))).json()).toMatchObject({ anotada: false });
+    expect(await (await yoPorLlave(mundo, sala, llaveDe(1, 1))).json()).toMatchObject({ anotada: true });
   });
 
   it("dos personas son dos líneas, y la lista que se sella sale ordenada como texto", async () => {
@@ -510,7 +510,7 @@ describe("el alta de una persona con Google", () => {
     expect(vuelve.status).toBe(200);
     expect(await vuelve.json()).toEqual({ anotada: true, ya: true });
     expect(await (await yoPorLlave(mundo, sala, llaveDe(1, 2))).json()).toMatchObject({ anotada: true });
-    expect(await (await yoPorLlave(mundo, sala, llaveDe(1, 1))).json()).toMatchObject({ anotada: false });
+    expect(await (await yoPorLlave(mundo, sala, llaveDe(1, 1))).json()).toMatchObject({ anotada: true });
     // Ni su lugar ni su nombre cambian, aunque el alta traiga otro nombre.
     expect(nombre()).toEqual(antes);
     const nueva = await altaGoogle(mundo, sala, await tokenTardio(2), { llave: llaveDe(2) });

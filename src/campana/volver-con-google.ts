@@ -19,13 +19,14 @@ import type { Lang } from "../idioma";
 import type { MotivoDeAlta, ResultadoDelAlta } from "./celular";
 import { nombreDeLaCredencial, type BotonDeGoogleDeVerdad } from "./google";
 
-export const TEXTOS_DE_VOLVER: Record<Lang, Record<"titulo" | "noEsta" | "enApp" | "sacar" | "sacarPregunta" | "sacarOtra" | "sacarOtraPregunta" | "sacarSi" | "premioTitulo" | "premioNoEsta" | "premioEnApp", string>> = {
+export const TEXTOS_DE_VOLVER: Record<Lang, Record<"titulo" | "noEsta" | "enApp" | "sacar" | "sacarPregunta" | "sacarSinVolver" | "sacarOtra" | "sacarOtraPregunta" | "sacarSi" | "premioTitulo" | "premioNoEsta" | "premioEnApp", string>> = {
   es: {
     titulo: "¿Te anotaste? Entrá con la misma cuenta y mirá lo tuyo.",
     noEsta: "Con esa cuenta no encontramos nada en este sorteo. Si te anotaste con otra, probá con esa.",
     enApp: "¿Te anotaste? Abrí esta página en tu navegador y entrá con la misma cuenta.",
     sacar: "No soy yo, sacar de este celular",
     sacarPregunta: "¿Lo sacamos de este celular? Quien se anotó puede volver a verlo entrando con su cuenta.",
+    sacarSinVolver: "¿Lo sacamos de este celular?",
     sacarOtra: "Sacar a quien entró en este celular",
     sacarOtraPregunta: "¿Sacamos su cuenta de este celular? Puede volver a entrar cuando quiera.",
     sacarSi: "Sí, sacar",
@@ -39,6 +40,7 @@ export const TEXTOS_DE_VOLVER: Record<Lang, Record<"titulo" | "noEsta" | "enApp"
     enApp: "Did you join? Open this page in your browser and sign in with the same account.",
     sacar: "Not me, remove from this phone",
     sacarPregunta: "Remove it from this phone? Whoever joined can see it again by signing in with their account.",
+    sacarSinVolver: "Remove it from this phone?",
     sacarOtra: "Remove whoever signed in on this phone",
     sacarOtraPregunta: "Remove their account from this phone? They can sign in again anytime.",
     sacarSi: "Yes, remove",
@@ -71,6 +73,8 @@ export interface PiezasDeSacar {
   idioma: () => Lang;
   /** Quien volvió se va de este celular, y la página empieza de nuevo. */
   alSacar: () => void;
+  /** Si esa persona puede volver a entrar. Si no, la pregunta no lo promete. */
+  dejaVolver?: () => boolean;
 }
 
 export interface PiezasDeVolver extends PiezasDeSacar {
@@ -79,6 +83,8 @@ export interface PiezasDeVolver extends PiezasDeSacar {
   /** La lista ya se borró: vuelve solo quien ganó y no recibió. */
   soloPremios: () => boolean;
   montar: BotonDeGoogleDeVerdad["montar"];
+  /** Este celular ya dice lo de alguien, aunque también se ofrezca entrar: el botón para sacarlo no lo nombra aparte. */
+  diceLoSuyo?: () => boolean;
   /** Le pasa a la sala el token que entregó Google. */
   entrar: (token: string) => Promise<ResultadoDelAlta>;
   /** La sala la reconoció: se olvida lo de quien estaba antes y la página empieza de nuevo. */
@@ -90,7 +96,7 @@ export interface PiezasDeVolver extends PiezasDeSacar {
 /**
  * Dónde se ofrece: `abajo`, a la vista, donde la página no sabe quién es, o `pie`, donde ya dice el resultado de alguien. `sacar` también va
  * al pie, donde lo que dice es de alguien que volvió a entrar en este celular. Donde la pantalla no dice lo de nadie se nombra a quien entró:
- * `sacar-otra`, o `abajo-y-sacar` si además se puede entrar.
+ * `sacar-otra`, o `abajo-y-sacar` si además se puede entrar. Si la pantalla sí lo dice, con `abajo-y-sacar` ese botón va debajo de la barra.
  */
 export type LugarDeVolver = "abajo" | "pie" | "sacar" | "sacar-otra" | "abajo-y-sacar";
 
@@ -126,7 +132,7 @@ function ponerSacar(donde: HTMLElement, p: PiezasDeSacar, deOtra: boolean): void
   const sacar = botonChico(deOtra ? t.sacarOtra : t.sacar, () => {
     const pregunta = document.createElement("p");
     pregunta.setAttribute("role", "status");
-    pregunta.textContent = deOtra ? t.sacarOtraPregunta : t.sacarPregunta;
+    pregunta.textContent = deOtra ? t.sacarOtraPregunta : p.dejaVolver?.() === false ? t.sacarSinVolver : t.sacarPregunta;
     pregunta.tabIndex = -1;
     const acciones = document.createElement("div");
     acciones.className = "cmp-volver-acciones";
@@ -172,6 +178,8 @@ export function pieDeSacar(estado: HTMLElement, p: PiezasDeSacar): HTMLElement {
 /** Devuelve cómo ponerlo, cambiarlo de lugar o sacarlo (`null`). Llamarlo otra vez con lo mismo no toca nada. */
 export function crearVolver(p: PiezasDeVolver): (raiz: HTMLElement, lugar: LugarDeVolver | null) => void {
   let seccion: HTMLElement | null = null;
+  /** Debajo de la barra, cómo sacar de este celular a quien la pantalla nombra. */
+  let pie: HTMLElement | null = null;
   let puesto = "";
   let soltar: (() => void) | null = null;
   let medida: ResizeObserver | null = null;
@@ -192,7 +200,8 @@ export function crearVolver(p: PiezasDeVolver): (raiz: HTMLElement, lugar: Lugar
     medida?.disconnect();
     medida = null;
     seccion?.remove();
-    seccion = null;
+    pie?.remove();
+    seccion = pie = null;
     dejarLugar(raiz, null);
   }
 
@@ -288,7 +297,13 @@ export function crearVolver(p: PiezasDeVolver): (raiz: HTMLElement, lugar: Lugar
       raiz.append(nueva);
       if (p.enApp) elDeAfuera(entrada, p.enApp.enlace);
       else elBoton(entrada, aviso);
-      if (lugar === "abajo-y-sacar") ponerSacar(nueva, p, true);
+      if (lugar === "abajo-y-sacar" && p.diceLoSuyo?.()) {
+        // Adentro de la barra, en un celular chico taparía el botón de la pantalla.
+        pie = laSeccion(false);
+        pie.id = "cmp-volver-pie";
+        ponerSacar(pie, p, false);
+        raiz.append(pie);
+      } else if (lugar === "abajo-y-sacar") ponerSacar(nueva, p, true);
       if (typeof ResizeObserver === "function") {
         medida = new ResizeObserver(() => dejarLugar(raiz, lugar));
         medida.observe(nueva);

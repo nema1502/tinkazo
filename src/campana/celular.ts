@@ -79,6 +79,14 @@ export interface EstadoPropio extends DatosDeLaRonda {
   cierraMs: number;
   anotada: boolean;
   quitada?: MotivoDeSalida;
+  /** Salió de la lista, la dejaron volver y todavía no se anotó de nuevo. */
+  volvio?: boolean;
+  /** Lo mismo, pero la lista cerró antes de que se anotara. */
+  tarde?: boolean;
+  /** Solo en una campaña de personas: quien se anotó acá entró después en otro celular, y este pudo ser prestado. */
+  mira?: boolean;
+  /** Con `mira`: otra que sigue en la lista se anotó con la misma llave, y al tocar No soy yo el celular vuelve a decir lo suyo. */
+  queda?: boolean;
   gano?: boolean;
   avisado?: boolean;
   /** Solo en una campaña de personas y solo a quien ganó: cuatro cifras que se le muestran a quien organiza para recibir el premio. */
@@ -176,7 +184,9 @@ export interface DepsDelCelular {
      */
     visto?: () => Promise<boolean | "red" | null>;
     /** Después de cada pintura, qué pantalla quedó: con la lista cerrada ofrece volver a entrar (`volver-con-google.ts`). */
-    alPintar?: (raiz: HTMLElement, pantalla: string) => void;
+    alPintar?: (raiz: HTMLElement, pantalla: string, repintar: () => void) => void;
+    /** Quien ganó volvió a entrar en este celular y su código está en el de su fila: acá se ve recién con un toque. */
+    codigoEnOtro?: () => boolean;
   };
   /**
    * Solo en una campaña de personas: si hay una entrada con Google en curso (la persona tocó el botón y su ventana todavía no
@@ -1157,6 +1167,7 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     estado.codigo ?? "-",
     estado.comprobante ?? "-",
     estado.avisado ? "avisado" : "-",
+    deps.persona?.codigoEnOtro?.(),
     sinCodigo >= ESPERAS_DEL_CODIGO_MS.length ? sinCodigo : "-",
   ].join(":");
 
@@ -1201,7 +1212,7 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     // Pintada la primera pantalla desde la que se llega al sorteo, el trozo de después se pide cuando el navegador quede libre:
     // así llega mucho antes de que cierre la lista y nunca le gana a la primera pintura.
     const p = estado.pantalla;
-    deps.persona?.alPintar?.(raiz, p);
+    deps.persona?.alPintar?.(raiz, p, pintar);
     if (!despuesProgramado && (p === "lista" || p === "previa" || p === "hola" || p === "adentro")) {
       despuesProgramado = true;
       soltarLaCalma = cuandoQuedeLibre(() => {
@@ -1544,8 +1555,9 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     // En una campaña de personas solo la sala sabe si esta persona ganó, y solo si la llave de este celular sigue siendo la de su
     // fila (anotada desde otro celular, la fila pasó a la llave del otro). Sin esa certeza nunca se dice que no ganó: quien ya
     // vio Ganaste lo conserva, y quien no, ve que el sorteo ya se hizo y no se recuerda ningún resultado.
-    if (deps.persona && !propio?.gano && !(propio?.anotada && propio.gano === false)) {
-      if (estado.memoria?.resultado === "gano") return;
+    // En un celular que ella dejó por otro (`mira`), quien lo tiene puede no ser quien ganó: no se festeja ni se recuerda.
+    if (deps.persona && (propio?.gano ? propio.mira : !propio?.anotada || propio.gano !== false)) {
+      if (estado.memoria?.resultado === "gano" && !propio?.mira) return;
       ir("sorteada");
       return;
     }
@@ -1575,14 +1587,14 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     if (propio.fase !== "lista" && propio.fase !== "abierta") bajarDespues();
     const avisadoAntes = estado.avisado;
     estado.propio = propio;
-    estado.codigo = propio.codigo ?? estado.codigo;
+    estado.codigo = propio.mira ? null : propio.codigo ?? estado.codigo;
     estado.publico = {
       fase: propio.fase,
       total: propio.total,
       cierraMs: propio.cierraMs,
       pase: estado.publico?.pase ?? "sin",
     };
-    if (propio.quitada) {
+    if (propio.quitada && !propio.volvio) {
       salioPorSuLlave = true;
       estado.motivoSalida = propio.quitada;
       // Nadie está anotada antes de abrir: con esa fase el recuerdo dice que salió, y al recargar no se muestra la espera.
@@ -1592,9 +1604,10 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     }
     // La sala solo dice `quitada` a la llave de la fila que se quitó. A otro celular de la misma persona le contesta siempre que no
     // está anotada, también si sigue afuera: sin haberlo dicho antes a este celular no quiere decir que la dejaron volver.
-    if (estado.pantalla === "salio" && !salioPorSuLlave) return;
-    // Salió y la dejaron volver: se olvida el recuerdo y se empieza de nuevo, con lo que la campaña permita ahora.
-    if (estado.pantalla === "salio" && !propio.anotada) {
+    if (estado.pantalla === "salio" && !salioPorSuLlave && !propio.volvio) return;
+    // Salió y la dejaron volver: se olvida el recuerdo y se empieza de nuevo, con lo que la campaña permita ahora. La sala lo dice con `volvio`,
+    // también a quien no llegó a ver que salió.
+    if (propio.volvio || (estado.pantalla === "salio" && !propio.anotada)) {
       borrarMemoria(deps.memoria, deps.sala);
       return iniciar();
     }
