@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { type EventoDeHoy, MARGEN_DEL_CIERRE_MS, despuesDeSellar, hablaDeEventos, leerEvento, leerNumerosDelEvento, loDeEstaTanda, proximoCambio, puedeSellar } from "./evento-cuenta";
+import { type EventoDeHoy, MARGEN_DEL_CIERRE_MS, cuandoPreguntar, despuesDeSellar, hablaDeEventos, leerEvento, leerNumerosDelEvento, loDeEstaTanda, proximoCambio, puedeSellar } from "./evento-cuenta";
 import { LINEAS_DEL_EVENTO, PALABRAS_DEL_EVENTO, PALABRAS_SIN_VENTA, hablarDeEventos, teclaDelMes } from "./evento-textos";
 import { T } from "./i18n";
 import { decidirAcceso, sorteosDelSello } from "./stellar/acceso-oficial";
@@ -123,6 +123,19 @@ describe("lo que hace el sorteo que se está armando", () => {
     expect(loDeEstaTanda(lleno, 0, 50, AHORA)).toEqual({ que: "cortesia", usa: 0 });
     expect(loDeEstaTanda(lleno, 0, 51, AHORA)).toEqual({ que: "no-alcanza", usa: 1 });
     expect(loDeEstaTanda(lleno, 1, 300, AHORA)).toEqual({ que: "no-alcanza", usa: 2 });
+  });
+
+  it("lee si el tope que se llenó es el de los sorteos gratis, y un servicio que no lo dice no lo cambia", () => {
+    const con = (tope: Record<string, unknown>) => leerEvento({ prendida: true, horas: 12, tandas: 8, premios: 50, abierto: null, usa: [{ hasta: 300, usa: 1 }], cortesia: 0, lugar: true, tope: { quedan: 0, max: 8, faltaMs: 60_000, ...tope } }, AHORA)?.tope;
+    expect(con({ deRegalo: true })).toEqual({ quedan: 0, max: 8, vuelve: AHORA + 60_000, deRegalo: true });
+    expect(con({})).toEqual({ quedan: 0, max: 8, vuelve: AHORA + 60_000 });
+  });
+
+  it("vuelve a preguntar un cuarto de hora antes del final que le dijeron, también si esa hora pasó sin haber leído de nuevo", () => {
+    const abierto = leido().abierto;
+    const cuando = AHORA + 11 * H - 15 * 60_000;
+    expect([cuandoPreguntar(abierto, AHORA), cuandoPreguntar(abierto, cuando - 1)]).toEqual([cuando, cuando]);
+    expect([cuandoPreguntar(abierto, cuando), cuandoPreguntar(null, AHORA)]).toEqual([null, null]);
   });
 
   it("sin lugar hoy en el servicio se dice antes del toque, se frena antes de la firma y no manda a sumar", () => {
@@ -286,6 +299,39 @@ describe("lo que se dice junto a la tecla", () => {
     // El tope que ya volvió no dice cuántos deja: vale lo que entra en el evento.
     const volvio: EventoDeHoy = { ...leido(SIN_ABIERTO), tope: { quedan: 0, max: 12, vuelve: AHORA - 1 } };
     expect(caben(volvio, 5, 1)).toBe("Entran hasta 8 sorteos en 12 horas");
+  });
+
+  it("si el tope puede crecer al sellar, no dice que es el último ni hasta cuántos, salvo que el evento entero ya entre", () => {
+    const conTope = (quedan: number, x: object = SIN_ABIERTO) => leido({ ...x, tope: { quedan, max: 8, faltaMs: null, crece: true } });
+    expect(conTope(4).tope).toEqual({ quedan: 4, max: 8, vuelve: null, crece: true });
+    expect([caben(conTope(4), 5, 1), caben(conTope(1), 5, 1), caben(conTope(1, {}), 0, 5)]).toEqual([undefined, undefined, undefined]);
+    expect(lineaDelSiguiente(deHoy(conTope(1, {}), 0, 1), "es")).toBe("El premio que sigue entra en tu evento de hoy. No gasta otro.");
+    expect(caben(conTope(8), 5, 1)).toBe("Entran hasta 8 sorteos en 12 horas");
+    expect(caben(conTope(4), 5, 48)).toBe("Entran hasta 3 sorteos en 12 horas");
+    expect(caben(conTope(1), 5, 50)).toBe("Con estos premios, el evento queda completo");
+    expect(caben(conTope(4, { ...SIN_ABIERTO, deCampana: true }), 3, 1)).toBe("Usa los 8 lugares de tu campaña. Para ensayar, pasá a Prueba");
+  });
+
+  it("si en el servicio caben menos que los de un evento dice cuántos, y si no se sabe no promete ninguno", () => {
+    const con = (n: unknown, x: object = SIN_ABIERTO) => leido({ ...x, caben: n });
+    expect(caben(con(4), 5, 1)).toBe("Entran hasta 4 sorteos en 12 horas");
+    expect(caben(con(4), 5, 1, "en")).toBe("It fits up to 4 draws in 12 hours");
+    expect(caben(con(4), 5, 49)).toBe("Entran hasta 2 sorteos en 12 horas");
+    expect([caben(con(1), 5, 1), caben(con(1, {}), 0, 5)]).toEqual(["Es el último que podés sellar por ahora", "Es el último que podés sellar por ahora"]);
+    expect([caben(con(null), 5, 1), caben(con(null, {}), 0, 5)]).toEqual([undefined, undefined]);
+    expect(caben(con(null), 5, 50)).toBe("Con estos premios, el evento queda completo");
+    // Lo que no se entiende no dice nada: vale lo de siempre.
+    for (const raro of [0, -1, "4", 2.5]) expect(caben(con(raro), 5, 1), String(raro)).toBe("Entran hasta 8 sorteos en 12 horas");
+  });
+
+  it("después de sellar, un tope que puede crecer no se da por lleno, y caben uno menos", () => {
+    const tras = (x: object) => despuesDeSellar(leido(x), 3, 1, AHORA).evento;
+    const crece = tras({ tope: { quedan: 1, max: 8, faltaMs: null, crece: true } });
+    expect(crece.tope).toMatchObject({ quedan: 1 });
+    expect(loDeEstaTanda(crece, 3, 1, AHORA).que).toBe("entra");
+    expect(loDeEstaTanda(tras({ tope: { quedan: 1, max: 8, faltaMs: null } }), 3, 1, AHORA).que).toBe("tope");
+    expect([tras({ caben: 4 }).caben, tras({ caben: null }).caben]).toEqual([3, null]);
+    expect(tras({ caben: 1 })).not.toHaveProperty("caben");
   });
 
   it("avisa lo de la campaña solo en el sorteo que la estrena: uno de hasta 50 premios, uno de más o el que agranda el de hoy", () => {

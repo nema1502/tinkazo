@@ -98,6 +98,31 @@ describe("estadoDelPatrocinio", () => {
     f.mockImplementation(async () => responder(200, cupo()));
     expect((await estadoDelPatrocinio(CUENTA, o)).rige).toBe("portero");
   });
+  it("una pregunta que nadie pidió y no se contesta no borra lo sabido ni avisa, y la que sí se pidió, sí", async () => {
+    let f: () => Promise<Response> = async () => responder(200, cupo());
+    const o = { url: URL, fetch: (() => f()) as unknown as typeof fetch, forzar: true };
+    const avisos: string[] = [];
+    vi.stubGlobal("document", { dispatchEvent: (e: CustomEvent<{ estado: { rige: string } }>) => avisos.push(e.detail.estado.rige) });
+    try {
+      await estadoDelPatrocinio(CUENTA, o);
+      const sabido = ultimoEstado(CUENTA);
+      expect(sabido?.rige).toBe("portero");
+      f = async () => Promise.reject(new TypeError("Failed to fetch"));
+      expect(await estadoDelPatrocinio(CUENTA, { ...o, callada: true })).toEqual({ rige: "cerrado", motivo: "sin-respuesta" });
+      expect(await estadoDelPatrocinio(CUENTA, { ...o, callada: true, porDefecto: true })).toEqual({ rige: "pollar", configurado: false });
+      expect(ultimoEstado(CUENTA)).toBe(sabido);
+      expect(avisos).toEqual(["portero"]);
+      await estadoDelPatrocinio(CUENTA, o);
+      expect(ultimoEstado(CUENTA)).toBeNull();
+      expect(avisos).toEqual(["portero", "cerrado"]);
+      // Si contesta, se guarda y se avisa como siempre.
+      f = async () => responder(200, cupo());
+      await estadoDelPatrocinio(CUENTA, { ...o, callada: true });
+      expect([ultimoEstado(CUENTA)?.rige, avisos.length]).toEqual(["portero", 3]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
   it("lo último que se supo, con una edad máxima: pasada esa edad no se da por sabido (#576)", async () => {
     let ahora = 1_000_000;
     const f = async () => responder(200, cupo());

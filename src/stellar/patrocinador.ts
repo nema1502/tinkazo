@@ -347,6 +347,8 @@ let enCurso: { g: string; p: Promise<EstadoDelPatrocinio> } | null = null;
 export interface OpcionesDeEstado {
   /** No usar lo que se supo hace poco: preguntar de nuevo. */
   forzar?: boolean;
+  /** Nadie la pidió: si el servicio no contesta, queda lo que ya se sabía de esta cuenta y la página no se entera. */
+  callada?: boolean;
   fetch?: Fetch;
   ahora?: () => number;
   /** Dirección del portero, si no es la del entorno (las pruebas). */
@@ -390,11 +392,13 @@ export async function estadoDelPatrocinio(g: string | null | undefined, o: Opcio
   const p = preguntar(url, quien, f, config.porDefecto)
     .catch((): EstadoDelPatrocinio => ({ rige: "cerrado", motivo: "sin-respuesta" }))
     .then((estado) => {
-      // Un "cerrado" por no contestar no se guarda: la próxima pregunta vuelve a intentar.
-      guardado = estado.rige === "cerrado" && estado.motivo === "sin-respuesta" ? null : { g: quien, desde: ahora, hasta: ahora + VIGENCIA_MS, estado };
       if (enCurso?.p === p) enCurso = null;
+      const sinRespuesta = estado.rige === "cerrado" && estado.motivo === "sin-respuesta";
       // Con la dirección por defecto, un portero que no contesta no frena a nadie: rige Pollar, sin error a la vista.
-      const rige: EstadoDelPatrocinio = config.porDefecto && estado.rige === "cerrado" && estado.motivo === "sin-respuesta" ? { rige: "pollar", configurado: false } : estado;
+      const rige: EstadoDelPatrocinio = config.porDefecto && sinRespuesta ? { rige: "pollar", configurado: false } : estado;
+      if (o.callada && sinRespuesta && guardado?.g === quien) return rige;
+      // Un "cerrado" por no contestar no se guarda: la próxima pregunta vuelve a intentar.
+      guardado = sinRespuesta ? null : { g: quien, desde: ahora, hasta: ahora + VIGENCIA_MS, estado };
       // Una pregunta sin respuesta no borra lo que se sabía de esta cuenta en esta red. Si no se sabía nada, queda lo que rige sin él.
       if (guardado || rigio?.g !== quien || rigio.red !== red) rigio = { g: quien, red, rige: rige.rige };
       avisar(quien, rige);

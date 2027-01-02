@@ -34,6 +34,11 @@
  * - la bolsa del permiso por horas de la llave por encima del 80 % de su tope del día, con el permiso prendido;
  * - la bolsa de red de los eventos pagados por encima del 80 % de su tope del día, o lo vendido (sin usar, y lo que les queda a los que
  *   ya empezaron) que no entraría en ella una noche cara, con lo apartado prendido;
+ * - las dos bolsas del día de los sellos, la de la llave y la general, por encima del 80 % de su tope, contando lo que apartaron los
+ *   eventos abiertos: eso es lo que deja afuera a quien todavía no abrió el suyo. Avisada, sigue siendo un problema hasta que baja del
+ *   60 %: sube y baja con cada evento, y sin eso saldría un correo cada vez que cruza el tope;
+ * - quien solo tiene sorteos de regalo, llegó a sus 8 del día con su evento abierto y espera porque no queda lugar para los demás
+ *   (`eventos.esperanLlave` y `eventos.esperanCuentas`): le pasa antes de que una bolsa llegue al 80 %, y sin esto nadie se enteraría;
  * - y que no sea el portero de mainnet: no se da por bueno el portero equivocado.
  *
  * Cada problema tiene una clave estable (sin las cifras, que se mueven). Se avisa cuando aparece un problema que no se
@@ -63,12 +68,32 @@ export const RECORDATORIO_HORAS = 23;
 export const PARTE_DE_LA_BOLSA_DEL_PERMISO = 0.8;
 /** Desde qué parte del tope avisa la bolsa de red de los eventos pagados. */
 export const PARTE_DE_LA_BOLSA_DE_PAGADOS = 0.8;
+/** Desde qué parte del tope avisan las bolsas del día de los sellos, y por debajo de cuál se da por arreglado lo que ya se avisó. */
+export const PARTE_DE_LAS_BOLSAS_DE_SELLOS = 0.8;
+export const PARTE_DE_LAS_BOLSAS_ARREGLADAS = 0.6;
 /** La clave de que el portero no contestó: la única que no borra lo ya avisado. */
 export const SIN_LECTURA = "sin-lectura";
 
 /** Una hora en milisegundos. */
 export const HORA_MS = 3_600_000;
 const esNumero = (x) => typeof x === "number" && Number.isFinite(x);
+
+/**
+ * Lo ocupado y el tope de las dos bolsas del día de los sellos, en stroops, con la clave de su problema: lo gastado, lo guardado para los
+ * sorteos y lo que apartaron los eventos abiertos. La de la llave viene solo con la llave prendida. Una que no se entiende no está.
+ */
+export function bolsasDeSellos(e) {
+  const suma = (...xs) => xs.reduce((n, x) => n + (esNumero(x) ? x : 0), 0);
+  return [
+    { clave: "bolsa-de-la-llave", gastado: e?.passkey?.gasto24h?.sello, ocupado: suma(e?.passkey?.gasto24h?.sello, e?.eventos?.apartadoLlave), tope: e?.passkey?.bolsas?.sello },
+    { clave: "bolsa-general", gastado: e?.gasto24h, ocupado: suma(e?.gasto24h, e?.reservadoParaSorteos, e?.eventos?.apartadoCuentas), tope: e?.topeGeneralStroops },
+  ].filter((b) => esNumero(b.gastado) && esNumero(b.tope) && b.tope > 0);
+}
+/** Cómo se dice cada bolsa llena, sin cifras. */
+const TEXTO_DE_LA_BOLSA = new Map([
+  ["bolsa-de-la-llave", "la bolsa del día de los sellos con la llave está cerca de su tope o ya llegó: quien todavía no abrió su evento se queda sin lugar, subir llave_bolsa_sello en caliente"],
+  ["bolsa-general", "la bolsa general del día está cerca de su tope o ya llegó: quien todavía no abrió su evento se queda sin lugar, subir tope_general_stroops en caliente"],
+]);
 /** Un entero sin signo que viene como texto o como número, o null. Los saldos en stroops pasan de lo que cabe en un `number` exacto. */
 const comoEntero = (x) => (typeof x === "string" && /^\d+$/.test(x) ? BigInt(x) : Number.isSafeInteger(x) && x >= 0 ? BigInt(x) : null);
 
@@ -124,9 +149,10 @@ const TEXTO_FIRMAS = new Map([
 /**
  * Los problemas de este `/estado` (vacío si está todo en orden) y una clave estable para cada uno (en el mismo orden;
  * dice cuál es el problema, no cuánto: el mismo problema con otras cifras es el mismo, pero uno más grave tiene otra
- * clave). Los textos no llevan cifras: el registro de la corrida es público.
+ * clave). Los textos no llevan cifras: el registro de la corrida es público. `avisadas`: las claves que ya se avisaron, para lo que sigue
+ * siendo un problema hasta bajar bastante (las bolsas de los sellos).
  */
-export function revisarPortero(e) {
+export function revisarPortero(e, avisadas = []) {
   const problemas = [];
   const claves = [];
   const hay = (clave, texto) => {
@@ -195,6 +221,14 @@ export function revisarPortero(e) {
     else if (esNumero(deEmpresa.vendido) && deEmpresa.gasto24h + deEmpresa.vendido > deEmpresa.tope)
       hay("red-de-pagados:vendida", "los eventos pagados sin usar y los cierres que les quedan a los que ya empezaron no entrarían en su bolsa de red una noche cara: subir tope_empresa_stroops antes de que haga falta y mirar que la cuenta patrocinadora alcance");
   }
+  // Las bolsas del día de los sellos: antes de que alguien se quede sin lugar para abrir su evento.
+  for (const { clave, ocupado, tope: hasta } of bolsasDeSellos(e)) {
+    if (ocupado > hasta * (avisadas.includes(clave) ? PARTE_DE_LAS_BOLSAS_ARREGLADAS : PARTE_DE_LAS_BOLSAS_DE_SELLOS)) hay(clave, TEXTO_DE_LA_BOLSA.get(clave));
+  }
+  // Con sorteos de regalo se pasa de 8 solo si queda lugar para los demás, y eso se cierra antes del 80 %: se avisa cuando le pasa a alguien.
+  const esperan = [e.eventos?.esperanLlave, e.eventos?.esperanCuentas];
+  if (esperan.some((n) => esNumero(n) && n > 0))
+    hay("regalo-en-espera", "hay quien llegó a sus 8 sorteos de regalo del día con su evento abierto y no puede seguir, porque en la bolsa del día no queda lugar para los demás: subir llave_bolsa_sello o tope_general_stroops en caliente");
   // La renta de las cuentas de la llave, solo con la llave prendida (cuando el estado trae el bloque `passkey`): apagada (con su
   // motivo), cuentas que no pudo pagar por falta de bolsa o de su cuenta en la red, o un día entero sin mirar bien ninguna de las
   // cuentas que mantiene (salvo con la llave en pausa, que la frena a propósito). Así nunca queda apagada en silencio. Sin el

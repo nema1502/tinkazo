@@ -15,6 +15,11 @@ const h = vi.hoisted(() => ({
   pago: false,
   sesion: { kind: "external", address: "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H" } as { kind: string; address: string; aMano?: boolean } | null,
   estados: [] as unknown[],
+  dado: null as unknown,
+  opciones: [] as unknown[],
+  /** El servicio de verdad le avisa cada respuesta a toda la página, también que no contestó. */
+  avisa: false,
+  antesDeContestar: null as (() => void) | null,
   consultas: 0,
   /** Lo que dice el flujo del regalo: cuántos sorteos puede recibir la cuenta ahora, o `null`. */
   regalo: null as number | null,
@@ -62,9 +67,14 @@ vi.mock("../stellar/patrocinador", async (orig) => {
   return {
     ...real,
     urlDelPortero: () => "https://pm.ejemplo",
-    estadoDelPatrocinio: async () => {
+    estadoDelPatrocinio: async (_g: unknown, o: unknown) => {
       h.consultas++;
-      return h.estados.shift() ?? h.estados[0];
+      h.opciones.push(o);
+      // Sin nada nuevo que decir, repite lo último.
+      h.dado = h.estados.shift() ?? h.dado;
+      h.antesDeContestar?.();
+      if (h.avisa) document.dispatchEvent(new CustomEvent("tinkazo:patrocinio", { detail: { cuenta: h.sesion?.address, estado: h.dado } }));
+      return h.dado;
     },
   };
 });
@@ -111,6 +121,10 @@ beforeEach(async () => {
   h.pago = false;
   h.sesion = { kind: "external", address: CUENTA };
   h.estados = [portero(13)];
+  h.dado = null;
+  h.avisa = false;
+  h.antesDeContestar = null;
+  h.opciones = [];
   h.consultas = 0;
   h.regalo = null;
   h.hasta = null;
@@ -825,7 +839,7 @@ describe("con el ingreso propio (#557)", () => {
 describe("contando el evento entero como uno", () => {
   const H = 3_600_000;
   /** Lo del evento, ya leído: con uno abierto donde entran hasta 40 premios más, o ninguno. */
-  const conEvento = (quedan: number, o: { prendida?: boolean; abierto?: boolean; cortesia?: number; lugar?: boolean; vence?: number; tope?: { quedan: number; max: number; vuelve: number | null } } = {}): EstadoDelPatrocinio => {
+  const conEvento = (quedan: number, o: { prendida?: boolean; abierto?: boolean; cortesia?: number; lugar?: boolean; vence?: number; tope?: { quedan: number; max: number; vuelve: number | null; deRegalo?: true; crece?: true }; caben?: number | null } = {}): EstadoDelPatrocinio => {
     const e = portero(quedan) as Extract<EstadoDelPatrocinio, { rige: "portero" }>;
     const evento = {
       prendida: o.prendida ?? true,
@@ -836,6 +850,7 @@ describe("contando el evento entero como uno", () => {
       usa: [...(o.abierto ? [{ hasta: 40, usa: 0 }] : []), { hasta: 50, usa: 1 }, { hasta: 300, usa: 2 }],
       cortesia: o.cortesia ?? 0,
       lugar: o.lugar ?? true,
+      ...(o.caben === undefined ? {} : { caben: o.caben }),
       tope: o.tope ?? { quedan: 9, max: 12, vuelve: null },
     };
     return { ...e, oficial: { ...e.oficial, acceso: true, sorteos: { quedan, proximoVence: o.vence ? { fecha: o.vence, cuantos: 3 } : null }, evento } } as EstadoDelPatrocinio;
@@ -1004,6 +1019,196 @@ describe("contando el evento entero como uno", () => {
     } finally {
       document.removeEventListener(AVISO_CAMBIO_SOLO, laTecla);
       vi.useRealTimers();
+    }
+  });
+
+  /** Lo que dice el servicio de un evento al que le faltan 5 horas y 10 minutos: primero redondeado, y al minuto en su último rato. */
+  const conElFinalRedondeado = (): EstadoDelPatrocinio[] => {
+    const [redondo, justo] = [conEvento(5, { abierto: true }), conEvento(5, { abierto: true })] as Array<Extract<EstadoDelPatrocinio, { rige: "portero" }>>;
+    const abierto = justo?.oficial?.evento?.abierto;
+    if (!redondo || !abierto) throw new Error("sin evento");
+    abierto.termina += 10 * 60_000;
+    return [redondo, justo as EstadoDelPatrocinio];
+  };
+  const MIN = 60_000;
+
+  it("un cuarto de hora antes del final que le dijeron vuelve a preguntar, y desde ahí dice cuándo cierra de verdad", async () => {
+    vi.useFakeTimers();
+    try {
+      const [redondo, justo] = conElFinalRedondeado();
+      h.estados = [redondo, justo, justo, justo];
+      iniciarCupo();
+      await vi.advanceTimersByTimeAsync(5 * H - 16 * MIN);
+      expect(h.consultas).toBe(1);
+      await vi.advanceTimersByTimeAsync(2 * MIN);
+      expect(h.consultas).toBe(2);
+      // Ya pasó el final redondeado, y sigue entrando hasta el de verdad.
+      await vi.advanceTimersByTimeAsync(18 * MIN);
+      expect(corta()).toBe("Entra en tu evento de hoy. Es el último que entra");
+      await vi.advanceTimersByTimeAsync(4 * MIN);
+      expect(corta()).toBe("Usa 1 de 5 eventos. Entran hasta 2 sorteos en 12 horas");
+      expect(h.consultas).toBeLessThanOrEqual(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("si a esa hora el servicio no contesta, vuelve a probar a los dos minutos hasta saberlo", async () => {
+    vi.useFakeTimers();
+    try {
+      const [redondo, justo] = conElFinalRedondeado();
+      const mudo = { rige: "cerrado", motivo: "sin-respuesta" };
+      h.estados = [redondo, mudo, mudo, justo, justo, justo];
+      iniciarCupo();
+      await vi.advanceTimersByTimeAsync(5 * H - 14 * MIN);
+      expect(h.consultas).toBe(2);
+      await vi.advanceTimersByTimeAsync(5 * MIN);
+      expect(h.consultas).toBe(4);
+      expect(corta()).toBe("Entra en tu evento de hoy. Es el último que entra");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("si el aparato durmió y la página se pinta pasada esa hora, pregunta igual", async () => {
+    vi.useFakeTimers();
+    try {
+      const [redondo, justo] = conElFinalRedondeado();
+      h.estados = [redondo, justo, justo, justo];
+      iniciarCupo();
+      await vi.advanceTimersByTimeAsync(MIN);
+      // El reloj avanza sin que corra ningún temporizador, como al despertar un celular, y algo vuelve a pintar antes. Se cambia cuántos
+      // ganan y no se avisa a toda la página: las pruebas de antes dejaron ahí sus oyentes.
+      vi.setSystemTime(Date.now() + 5 * H - 10 * MIN);
+      ganan(2);
+      expect(h.consultas).toBe(1);
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(h.consultas).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("si el aparato despierta pasado el final redondeado, igual pregunta, y dice que todavía entra", async () => {
+    vi.useFakeTimers();
+    try {
+      const [redondo, justo] = conElFinalRedondeado();
+      h.estados = [redondo, justo];
+      iniciarCupo();
+      await vi.advanceTimersByTimeAsync(MIN);
+      // Faltan 5 minutos para el de verdad, y el redondeado ya pasó.
+      vi.setSystemTime(Date.now() + 5 * H + 4 * MIN);
+      ganan(2);
+      expect(corta()).toBe("Usa 1 de 5 eventos. Entran hasta 2 sorteos en 12 horas");
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(h.consultas).toBe(2);
+      expect(corta()).toBe("Entra en tu evento de hoy. Es el último que entra");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("mientras el servicio no contesta a esa pregunta, la línea del evento sigue a la vista, también con el aviso que le llega a toda la página", async () => {
+    vi.useFakeTimers();
+    try {
+      const [redondo] = conElFinalRedondeado();
+      const mudo = { rige: "cerrado", motivo: "sin-respuesta" };
+      h.estados = [redondo, mudo];
+      h.avisa = true;
+      // Otra cuenta: las pruebas de antes dejaron en la página sus oyentes de la de siempre.
+      h.sesion = { kind: "external", address: `G${"A".repeat(55)}` };
+      iniciarCupo();
+      await vi.advanceTimersByTimeAsync(5 * H - 14 * MIN);
+      expect(h.consultas).toBe(2);
+      expect(corta()).toBe("Entra en tu evento de hoy. Es el último que entra");
+      // Volver a pintar no lo hace preguntar antes de los dos minutos.
+      ganan(2);
+      await vi.advanceTimersByTimeAsync(MIN / 2);
+      expect(h.consultas).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("desde el toque de Sellar no pregunta de fondo, y lo que venía en camino no cambia la línea", async () => {
+    const { marcarTocoSellar } = await import("./logo-a-tiempo");
+    vi.useFakeTimers();
+    try {
+      const [redondo, justo] = conElFinalRedondeado();
+      h.estados = [redondo, justo];
+      iniciarCupo();
+      await vi.advanceTimersByTimeAsync(5 * H - 16 * MIN);
+      marcarTocoSellar(true);
+      await vi.advanceTimersByTimeAsync(5 * MIN);
+      expect(h.consultas).toBe(1);
+      // El sello no salió: a los dos minutos pregunta.
+      marcarTocoSellar(false);
+      await vi.advanceTimersByTimeAsync(3 * MIN);
+      expect(h.consultas).toBe(2);
+    } finally {
+      marcarTocoSellar(false);
+      vi.useRealTimers();
+    }
+  });
+
+  it("si Sellar se toca con la pregunta en camino, la respuesta no cambia la línea hasta después", async () => {
+    const { marcarTocoSellar } = await import("./logo-a-tiempo");
+    vi.useFakeTimers();
+    try {
+      const [redondo] = conElFinalRedondeado();
+      h.estados = [redondo, conEvento(0)];
+      iniciarCupo();
+      await vi.advanceTimersByTimeAsync(5 * H - 16 * MIN);
+      h.antesDeContestar = () => marcarTocoSellar(true);
+      await vi.advanceTimersByTimeAsync(2 * MIN);
+      expect(h.consultas).toBe(2);
+      expect(corta()).toBe("Entra en tu evento de hoy. Es el último que entra");
+    } finally {
+      marcarTocoSellar(false);
+      vi.useRealTimers();
+    }
+  });
+
+  it("con el tope de los sorteos gratis vuelve a preguntar cada dos minutos, porque se puede levantar antes, y con el de todos no", async () => {
+    for (const deRegalo of [true, false]) {
+      vi.useFakeTimers();
+      try {
+        const lleno = conEvento(5, { tope: { quedan: 0, max: deRegalo ? 8 : 12, vuelve: Date.now() + 26 * H, ...(deRegalo ? { deRegalo: true as const } : {}) } });
+        h.estados = [lleno, conEvento(5)];
+        h.consultas = 0;
+        document.body.innerHTML = '<input id="nw" value="1" /><p id="cupo-linea" style="display:none"></p><div id="names"></div>';
+        h.sesion = { kind: "external", address: CUENTA };
+        iniciarCupo();
+        await vi.advanceTimersByTimeAsync(5 * MIN);
+        expect(corta(), String(deRegalo)).toMatch(deRegalo ? /^Usa 1 de 5 eventos/ : /^Podés sellar /);
+      } finally {
+        vi.useRealTimers();
+      }
+    }
+  });
+
+  it("si puede sellar pero el lugar no está apartado, vuelve a preguntar: que se lo llevaron se sabe antes del toque", async () => {
+    const casos: Array<[string, EstadoDelPatrocinio, EstadoDelPatrocinio, RegExp]> = [
+      ["el tope", conEvento(5, { tope: { quedan: 1, max: 12, vuelve: null, deRegalo: true, crece: true } }), conEvento(5, { tope: { quedan: 0, max: 8, vuelve: Date.now() + 26 * H, deRegalo: true } }), /^Podés sellar /],
+      ["la bolsa", conEvento(5, { caben: null }), conEvento(5, { lugar: false }), /^Ahora no entra/],
+    ];
+    for (const [que, antes, despues, dice] of casos) {
+      vi.useFakeTimers();
+      try {
+        h.estados = [antes, despues];
+        h.opciones = [];
+        document.body.innerHTML = '<input id="nw" value="1" /><p id="cupo-linea" style="display:none"></p><div id="names"></div>';
+        iniciarCupo();
+        await vi.advanceTimersByTimeAsync(MIN);
+        // No dice cuántos ni que es el último: no lo sabe.
+        expect(corta(), que).toBe("Usa 1 de 5 eventos");
+        await vi.advanceTimersByTimeAsync(2 * MIN);
+        expect(corta(), que).toMatch(dice);
+        // Esa pregunta no la pidió nadie: si no se contesta, nada se entera.
+        expect(h.opciones.slice(0, 2), que).toEqual([{ forzar: false }, { forzar: true, callada: true }]);
+      } finally {
+        vi.useRealTimers();
+      }
     }
   });
 

@@ -306,7 +306,7 @@ export async function vuelta(env: Entorno, dep: Dependencias): Promise<Resultado
   const bloqueDeCuentas = estadoLeido && typeof estadoLeido === "object" && !Array.isArray(estadoLeido) ? (estadoLeido as Record<string, unknown>).cuentas : undefined;
   if (lectura.ok) {
     m.sinRespuesta = 0;
-    ({ claves, problemas } = revisarPortero(lectura.estado));
+    ({ claves, problemas } = revisarPortero(lectura.estado, recordado.claves));
     // Un conteo que no se pudo hacer vuelta tras vuelta es un problema como el de las firmas: una ola de cuentas no se vería.
     const sinConteo = bloqueDeCuentas !== undefined && cuentasDelEstado({ cuentas: bloqueDeCuentas }) === null;
     m.cuentasSinConteo = sinConteo ? m.cuentasSinConteo + 1 : 0;

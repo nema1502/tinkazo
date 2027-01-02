@@ -109,11 +109,13 @@ beforeEach(() => {
   localStorage.clear();
   h.lang = "es";
 });
-afterEach(() => {
+afterEach(async () => {
   for (const c of montados) c.desmontar();
   montados = [];
   vi.restoreAllMocks();
   vi.useRealTimers();
+  // Un aviso de error puede quedar por pintarse un instante después (src/errores/avisar.ts): se lo espera con la página todavía puesta.
+  await new Promise((listo) => setTimeout(listo, 5));
   document.body.innerHTML = "";
 });
 

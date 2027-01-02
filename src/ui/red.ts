@@ -1515,13 +1515,15 @@ export function iniciarRed(o: { sellar: (op: OpcionesDeSellado) => Promise<void>
     const estado = detalle?.estado;
     const oficial = estado && estado.rige !== "cerrado" ? estado.oficial : undefined;
     if (!oficial) return;
-    const firma = JSON.stringify([detalle?.cuenta ?? "", oficial.acceso, oficial.sorteos?.quedan ?? null, oficial.evento?.lugar ?? true]);
+    // El tope de sellos de la persona también frena, y el de los sorteos gratis se llena y se levanta sin que cambie nada más de esto.
+    const llenoElTope = estado?.rige === "portero" && estado.cupo.sellos.quedan <= 0 && (oficial.sorteos?.quedan ?? 0) > 0;
+    const firma = JSON.stringify([detalle?.cuenta ?? "", oficial.acceso, oficial.sorteos?.quedan ?? null, oficial.evento?.lugar ?? true, llenoElTope]);
     const antes = oficialVisto;
     oficialVisto = firma;
     if (antes === undefined || antes === firma) return;
     chequeo.olvidar();
-    // El servicio se quedó sin lugar con la página quieta: la caja lo dice antes del toque.
-    if (oficial.evento?.lugar === false && vista.tipo === "nada") programar();
+    // El servicio se quedó sin lugar, o la persona llegó a su tope, con la página quieta: la caja lo dice antes del toque.
+    if ((oficial.evento?.lugar === false || llenoElTope) && vista.tipo === "nada") programar();
     if ((vista.tipo === "panel" || vista.tipo === "respuesta") && vista.p.caso === "sin-patrocinio") {
       ver({ tipo: "nada" });
       programar();

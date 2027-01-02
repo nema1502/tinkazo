@@ -30,6 +30,8 @@ export interface LoDeHoy {
   completa?: true;
   /** El tope de sorteos de la persona y, si está lleno, cuándo vuelve. */
   tope: EventoDeHoy["tope"] | null;
+  /** Cuántos caben hoy en el servicio, si son menos que los de un evento, o null si no se sabe cuántos. */
+  caben?: number | null;
   /**
    * Lo que entra en un evento que se abre ahora, según cómo sella esta persona. Sin él no se promete cuántos: la tecla lleva a sellar con
    * otra cuenta, y de esa todavía no se sabe. `deCampana`: este sorteo estrena lo que trae la inscripción paga de una campaña.
@@ -41,7 +43,7 @@ type Cuenta = { label: string; address: string } | null;
 
 const armar = (evento: EventoDeHoy | null, quedan: number, premios: number, ahora: number): LoDeHoy => {
   const hace = loDeEstaTanda(evento, quedan, premios, ahora);
-  return { quedan, porEvento: evento?.prendida === true, ...hace, ...(llenaElDeHoy(evento, premios, ahora) ? { completa: true as const } : {}), abierto: hace.porCerrar ? abiertoAhora(evento, ahora, 0) : abiertoAhora(evento, ahora), tope: evento?.tope ?? null, ...(evento ? { nuevo: { tandas: evento.tandas, horas: evento.horas, ...(estrenaLaCampana(evento, premios, hace) ? { deCampana: true as const } : {}) } } : {}) };
+  return { quedan, porEvento: evento?.prendida === true, ...hace, ...(llenaElDeHoy(evento, premios, ahora) ? { completa: true as const } : {}), abierto: hace.porCerrar ? abiertoAhora(evento, ahora, 0) : abiertoAhora(evento, ahora), tope: evento?.tope ?? null, ...(evento?.caben === undefined ? {} : { caben: evento.caben }), ...(evento ? { nuevo: { tandas: evento.tandas, horas: evento.horas, ...(estrenaLaCampana(evento, premios, hace) ? { deCampana: true as const } : {}) } } : {}) };
 };
 
 /** Lo de hoy según lo que dijo el servicio de una cuenta de siempre (`/cupo`), o null si no lo dijo. */
@@ -63,12 +65,15 @@ export function eventoDeHoy(cuenta: Cuenta, premios: number, ahora: number = Dat
   return cobroPorUso() ? loDelEstado(ultimoEstado(cuenta.address), premios, ahora) : null;
 }
 
+/** Si después de este no puede sellar otro por ahora, por su tope o porque no cabe. Con un tope que puede crecer al sellar, no se sabe. */
+const esElUltimoPorAhora = (l: LoDeHoy): boolean => (l.tope?.quedan === 1 && !l.tope.crece) || l.caben === 1;
+
 /** Lo que se dice junto a Siguiente premio: si el que sigue entra en el evento de hoy o abre otro. null si no hay qué decir. */
 export function lineaDelSiguiente(l: LoDeHoy | null, idioma: Lang): string | null {
   // Con minutos por delante no se promete nada del que sigue: lo dice la línea de la tecla cuando se arma.
   if (!l || (!l.porEvento && l.que !== "entra") || !puedeSellar(l.que) || l.porCerrar) return null;
   if (l.que !== "gasta") {
-    const ultimo = l.tope?.quedan === 1 ? "esElUltimoDelTope" : l.abierto?.quedan === 1 || l.completa ? "esElUltimo" : null;
+    const ultimo = esElUltimoPorAhora(l) ? "esElUltimoDelTope" : l.abierto?.quedan === 1 || l.completa ? "esElUltimo" : null;
     return `${lineaDelEvento("siguiente", idioma)}${ultimo ? ` ${lineaDelEvento(ultimo, idioma)}.` : ""}`;
   }
   return l.quedan === 1 ? lineaDelEvento("siguienteAbreElUltimo", idioma) : lineaDelEvento("siguienteAbre", idioma, { n: l.quedan });
@@ -76,7 +81,8 @@ export function lineaDelSiguiente(l: LoDeHoy | null, idioma: Lang): string | nul
 
 /**
  * Cuántos sorteos entran, dicho antes del toque: al abrir un evento, hasta cuántos y en cuántas horas, o que este ya lo llena, y en el de
- * hoy, si es el último que entra o si sus premios lo llenan. Nunca más de los que deja el tope de la persona. Si estrena lo de una campaña, también lo dice, con dónde ensayar. Así nadie se entera después del segundo premio de que el tercero abre otro.
+ * hoy, si es el último que entra o si sus premios lo llenan. Nunca más de los que deja el tope de la persona ni de los que caben hoy en el servicio, y
+ * si no se sabe cuántos son, no se dice. Si estrena lo de una campaña, también lo dice, con dónde ensayar. Así nadie se entera después del segundo premio de que el tercero abre otro.
  */
 function loQueCabe(l: LoDeHoy, premios: number, idioma: Lang): string | undefined {
   if (l.porCerrar || (l.que !== "entra" && l.que !== "gasta")) return undefined;
@@ -84,14 +90,18 @@ function loQueCabe(l: LoDeHoy, premios: number, idioma: Lang): string | undefine
   if (l.que === "gasta" && l.usa >= loQueGastaSolo(premios)) {
     if (!l.nuevo) return undefined;
     // Con el tope en cero y este sorteo que igual sale, el tope ya volvió: no se sabe cuántos deja.
-    const deja = l.tope && l.tope.quedan > 0 ? l.tope.quedan : Infinity;
-    const tandas = Math.min(cuantosEntran(l.nuevo.tandas, premios), deja);
-    const entran = deja === 1 ? lineaDelEvento("esElUltimoDelTope", idioma) : tandas > 1 ? lineaDelEvento("entranHasta", idioma, { tandas, horas: l.nuevo.horas }) : lineaDelEvento("seLlena", idioma);
+    const delTope = l.tope && l.tope.quedan > 0 ? l.tope.quedan : Infinity;
+    const cabrian = Math.min(cuantosEntran(l.nuevo.tandas, premios), l.caben ?? Infinity);
+    // Con sus premios se llena o entra uno solo: eso se sabe siempre.
+    if (cabrian > 1 && (l.caben === null || (l.tope?.crece && delTope < cabrian))) return campana ?? undefined;
+    const deja = Math.min(delTope, l.caben ?? Infinity);
+    const tandas = Math.min(cabrian, deja);
+    const entran = esElUltimoPorAhora(l) ? lineaDelEvento("esElUltimoDelTope", idioma) : tandas > 1 ? lineaDelEvento("entranHasta", idioma, { tandas, horas: l.nuevo.horas }) : lineaDelEvento("seLlena", idioma);
     return campana ? `${campana}. ${entran}` : entran;
   }
   // El que agranda el de hoy con lo de una campaña le suma sus lugares: es el último solo si ya los llena.
   const ultimo = campana && l.nuevo && l.abierto ? l.abierto.lleva + 1 >= l.nuevo.tandas : l.abierto?.quedan === 1;
-  const cierra = l.tope?.quedan === 1 ? "esElUltimoDelTope" : ultimo ? "esElUltimo" : l.completa ? "seLlena" : null;
+  const cierra = esElUltimoPorAhora(l) ? "esElUltimoDelTope" : ultimo ? "esElUltimo" : l.completa ? "seLlena" : null;
   const partes = [campana, cierra && lineaDelEvento(cierra, idioma)].filter((x) => x !== null);
   return partes.length ? partes.join(". ") : undefined;
 }
