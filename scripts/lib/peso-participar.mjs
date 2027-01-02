@@ -112,8 +112,9 @@ const KB = 1024;
  * nombrarlos otra vez no hacía nada (`scripts/lib/lo-que-ya-baja.mjs`). Los del proveedor de cuentas estaban dos veces: los lleva
  * `src/campana/sesion.ts`, que baja con la página, y ahora la precarga de antes del toque sale de ahí, en el mismo momento que antes. Y la
  * demostración con la vista para armar campañas se piden desde `src/campana/sin-sala.ts`, que es el único lugar donde se sumó un paso: no los
- * usa quien escanea un QR. Medido sobre el sitio construido, la entrada pasó de 16.177 a 15.424 bytes con la cara de siempre, y de 15.969
- * a 15.238 con la cara nueva entera. `TOPE_DE_NOMBRES` y el aviso de los repetidos frenan a esa lista si vuelve a crecer.
+ * usa quien escanea un QR. Medido sobre el sitio construido y ya con el botón Entrar de nuevo, la entrada pasó de 16.177 a 15.432 bytes con
+ * la cara de siempre y de 15.969 a 15.248 con la cara nueva entera: quedan libres 747 y 931. `TOPE_DE_NOMBRES` y el aviso de los repetidos
+ * frenan a esa lista si vuelve a crecer.
  */
 export const TOPES = {
   entrada: 15.8 * KB,
