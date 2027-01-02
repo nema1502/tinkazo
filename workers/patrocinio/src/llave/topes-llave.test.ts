@@ -37,9 +37,9 @@ describe("el tope del gratis por mes", () => {
 });
 
 describe("los ajustes de la llave", () => {
-  it("son los diecisiete de la llave, cada uno con su valor por defecto y su techo", () => {
+  it("son los dieciocho de la llave, cada uno con su valor por defecto y su techo", () => {
     expect(Object.values(AJUSTES_LLAVE).sort()).toEqual(
-      ["llave_pausa", "llave_bolsa_crear", "llave_bolsa_sello", "llave_bolsa_renta", "llave_sellos_mes", "llave_regalo_dia", "llave_regalo_hora", "llave_crear_hora", "llave_desafio_hora", "llave_sellar_persona_hora", "llave_sellar_grupo_hora", "llave_regalo_grupo_dia", "llave_crear_grupo_dia", "llave_union", "llave_permiso", "llave_bolsa_permiso", "llave_permisos_persona_dia"].sort(),
+      ["llave_pausa", "llave_bolsa_crear", "llave_bolsa_sello", "llave_bolsa_renta", "llave_sellos_mes", "llave_regalo_dia", "llave_regalo_hora", "llave_crear_hora", "llave_desafio_hora", "llave_sellar_persona_hora", "llave_sellar_grupo_hora", "llave_regalo_grupo_dia", "llave_crear_grupo_dia", "llave_union", "llave_permiso", "llave_bolsa_permiso", "llave_permisos_persona_dia", "llave_huella"].sort(),
     );
     // La pausa de las uniones de las cuentas de antes (18-dic): 0 o 1, como la de la llave.
     expect(TOPES_LLAVE.llave_union).toEqual({ porDefecto: 0, techo: 1 });
@@ -47,6 +47,8 @@ describe("los ajustes de la llave", () => {
     expect(TOPES_LLAVE.llave_permiso).toEqual({ porDefecto: 0, techo: 1 });
     expect(TOPES_LLAVE.llave_bolsa_permiso).toEqual({ porDefecto: 3 * XLM, techo: 6 * XLM });
     expect(TOPES_LLAVE.llave_permisos_persona_dia).toEqual({ porDefecto: 6, techo: 50 });
+    // Entrar con la huella (#557): su interruptor en caliente.
+    expect(TOPES_LLAVE.llave_huella).toEqual({ porDefecto: 0, techo: 1 });
     // El freno de desafíos por grupo de dirección: alto, porque un evento entero sale por la misma red.
     expect(TOPES_LLAVE.llave_desafio_hora).toEqual({ porDefecto: 2_000, techo: 20_000 });
     expect(desafiosPorHora(() => undefined)).toBe(2_000);

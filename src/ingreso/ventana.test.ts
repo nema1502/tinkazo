@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // @vitest-environment-options { "url": "https://tinkazo.app/?red=oficial" }
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { OpcionesDelIngreso } from "../llave/ingreso";
 import { abrirVentanaDeEntrar, type Entrada, type LlaveParaLaVentana } from "./ventana";
 import { TARDA_MS } from "./escena/ventana";
@@ -79,6 +79,64 @@ const sesion = (sujeto: string | null = "a".repeat(64), nombre: string | null = 
 beforeEach(() => {
   document.body.innerHTML = "";
   avisos.length = 0;
+});
+
+describe("si la huella se pidió antes y no salió", () => {
+  it("lo dice en el lugar de los dibujitos, con los botones de siempre, y se va al tocar Google o Correo", async () => {
+    vi.stubEnv("VITE_HUELLA_ENTRA", "1");
+    try {
+      const f = llaveFalsa();
+      const v = await abrir(f, { cartel: "huellaFaltaGoogle" });
+      expect(linea()).toBe("Ya casi. Tocá Google una vez más y la próxima entrás directo.");
+      expect(seVe()).toEqual(["linea", "google", "par", "legal"]);
+      f.opciones().alTocar?.();
+      expect(seVe()).toEqual(["trio", "google", "par", "legal"]);
+      v.cerrar();
+      await abrir(llaveFalsa(), { cartel: "huellaSacada" });
+      q('[data-ir="correo"]').click();
+      expect(linea()).not.toContain("Con esa ya no se entra");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+});
+
+describe("confirmar con Google después de entrar con la huella", () => {
+  const SUJETO = "a".repeat(64);
+  beforeEach(() => void vi.stubEnv("VITE_HUELLA_ENTRA", "1"));
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("sin su correo, dice de quién es la cuenta: se compara antes de mandar nada, y con otra la ventana lo dice", async () => {
+    const f = llaveFalsa();
+    await abrir(f, { modo: "renovar", sujetoDeLaSesion: SUJETO });
+    // Lo que hace el ingreso de la llave con esto está en `llave/ingreso.test.ts`: con otra cuenta no llama al servicio.
+    expect(f.opciones()).toMatchObject({ proposito: "entrar" });
+    expect(f.opciones().persona?.()).toBe(`tk:${SUJETO}`);
+    expect(f.opciones().correoDeLaSesion?.()).toBeNull();
+    f.opciones().alFallar({ motivo: "otra-persona", salida: "reintentar", rearmado: true });
+    expect(linea()).toBe("Esa no es tu cuenta. Elegí la misma.");
+    vi.stubEnv("VITE_HUELLA_ENTRA", "");
+    document.body.innerHTML = "";
+    const g = llaveFalsa();
+    await abrir(g, { modo: "renovar", sujetoDeLaSesion: SUJETO });
+    expect([g.opciones().persona, g.opciones().correoDeLaSesion]).toEqual([undefined, undefined]);
+  });
+
+  it("con el correo a mano, o al entrar, todo como siempre", async () => {
+    const f = llaveFalsa();
+    await abrir(f, { modo: "renovar", sujetoDeLaSesion: SUJETO, correoDeLaSesion: () => "ana@example.org" });
+    expect(f.opciones().persona).toBeUndefined();
+    expect(f.opciones().correoDeLaSesion?.()).toBe("ana@example.org");
+    const g = llaveFalsa();
+    document.body.innerHTML = "";
+    await abrir(g);
+    expect([g.opciones().persona, g.opciones().correoDeLaSesion]).toEqual([undefined, undefined]);
+  });
+
+  it("la línea dice para qué se confirma", async () => {
+    await abrir(llaveFalsa(), { modo: "renovar", detalle: "Así abrimos tus dólares.", sujetoDeLaSesion: SUJETO });
+    expect([titulo(), linea()]).toEqual(["Confirmá que sos vos", "Así abrimos tus dólares."]);
+  });
 });
 
 describe("la ventana de entrar", () => {

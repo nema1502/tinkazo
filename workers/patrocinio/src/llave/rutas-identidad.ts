@@ -36,6 +36,7 @@ import { grupoDeFreno } from "./freno-de-grupo";
 import { frescura, verificarIdentidadDeGoogle } from "./identidad-google";
 import type { ContextoLlave, ManejadorLlave } from "./index-llave";
 import { type FilaPersona, Personas, huellaDeCorreo, normalizarCorreo, personaDe, topesDeCrear } from "./personas";
+import { pedirGoogleEnCadaLlave, prepararQuienEntra } from "./quien-entra";
 import { reglasDelRegalo } from "./regalo-del-mes";
 import { type CargaDeSesion, SESION_PARA_CREAR_MS, emitirSesion, leerSesion, vigente } from "./sesion";
 import { unionesListas } from "./tablas-llave";
@@ -117,6 +118,8 @@ export function frenaAlGoogle(c: ContextoLlave, id: Extract<Identidad, { ok: tru
 
 /** El prefijo del desafío de una sesión usada para crear: el mac de la sesión, que no choca con ningún desafío de verdad. */
 const DESAFIO_DE_SESION = "sesion:";
+/** El desafío de crear que es una sesión emitida en `emitida`: gastado, esa sesión ya no prepara ningún aparato. */
+export const desafioDeSesion = (sesion: string, emitida: number): DesafioLeido => ({ desafio: `${DESAFIO_DE_SESION}${sesion.slice(sesion.lastIndexOf(".") + 1)}`, proposito: "crear", vence: emitida + SESION_PARA_CREAR_MS });
 
 /**
  * Quién es, según la sesión propia de la cabecera, para crear en lugar del token de Google: su mac bueno, que no haya vencido, que
@@ -131,8 +134,7 @@ export async function identidadDeSesion(sesion: string | null, c: ContextoLlave)
   if (s.carga.e > ahora && ahora - s.carga.i >= SESION_PARA_CREAR_MS) return { ok: false, respuesta: error("sesion", { razon: "vieja" }) };
   const v = personaVigente(s.carga, new Personas(c.sql, c.cupos), ahora);
   if (!v.ok) return v;
-  const mac = (sesion ?? "").slice((sesion ?? "").lastIndexOf(".") + 1);
-  return { ok: true, persona: s.carga.p, huella: null, correo: null, emitido: s.carga.i, desafio: { desafio: `${DESAFIO_DE_SESION}${mac}`, proposito: "crear", vence: s.carga.i + SESION_PARA_CREAR_MS }, sesion: s.carga };
+  return { ok: true, persona: s.carga.p, huella: null, correo: null, emitido: s.carga.i, desafio: desafioDeSesion(sesion ?? "", s.carga.i), sesion: s.carga };
 }
 
 /**
@@ -179,6 +181,7 @@ const entrar: ManejadorLlave = async (p, c) => {
   const { token } = p.pedido as PedidoEntrar;
   const id = await identidadDe(token, "entrar", c);
   if (!id.ok) return id.respuesta;
+  const anotarQuien = await prepararQuienEntra(c, id, token);
   const personas = new Personas(c.sql, c.cupos);
   // La hora de después de todas las esperas: para gastar el desafío, anotar la entrada y emitir la sesión.
   const ahora = c.reloj();
@@ -195,6 +198,7 @@ const entrar: ManejadorLlave = async (p, c) => {
     if (e === "ok") {
       union = unirAlEntrar(c, id, ahora);
       corte = personas.leer(id.persona)?.sesion_desde ?? 0;
+      anotarQuien(Math.max(ahora, corte));
     }
     return e;
   });
@@ -286,6 +290,7 @@ const perdida: ManejadorLlave = async (p, c) => {
   const { token, cuenta } = p.pedido as PedidoPerdida;
   const id = await identidadDe(token, "perdida", c);
   if (!id.ok) return id.respuesta;
+  const anotarQuien = await prepararQuienEntra(c, id, token);
   const personas = new Personas(c.sql, c.cupos);
   // La hora de después de todas las esperas. Las sesiones emitidas hasta este instante quedan cortadas; la nueva se emite un
   // milisegundo después y vale.
@@ -304,6 +309,8 @@ const perdida: ManejadorLlave = async (p, c) => {
     if (m === "ok") {
       personas.cortarSesiones(id.persona, desde);
       personas.anotarPerdidaHecha(id.desafio, cuenta, id.persona);
+      // Con la hora de este corte: los demás aparatos de la persona siguen entrando con la huella.
+      anotarQuien(desde);
     }
     return m;
   });
@@ -329,6 +336,8 @@ const cerrarSesiones: ManejadorLlave = async (p, c) => {
   const v = personaVigente(s.carga, personas, ahora);
   if (!v.ok) return v.respuesta;
   personas.cortarSesiones(v.fila.persona, ahora + 1);
+  // En ningún aparato alcanza con la huella hasta confirmar ahí con Google (#557).
+  pedirGoogleEnCadaLlave(c.sql, v.fila.persona, c.cfg.llave.huella, c.registrar);
   anotar(c, "llave-cerrar-sesiones", { resultado: "ok" });
   return { estado: 200, cuerpo: {} };
 };
