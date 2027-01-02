@@ -145,6 +145,29 @@ describe("quién se mantiene", () => {
     expect(tocadas(m.red.enviados[0] as string).claves).toEqual(a.claves);
   });
 
+  it("lo comprado que no vence la mantiene un año desde la compra, y no para siempre", async () => {
+    for (const [dias, va] of [[364, true], [366, false]] as const) {
+      const m = await montarRenta();
+      const poco = m.red.ledger + LEDGERS_POR_DIA;
+      const a = m.cuentaDe(ANA, { ultimoSello: null, vida: { hasta: poco } });
+      m.cupos.otorgar({ usuario: ANA, cuenta: null, origen: "paquete", ref: "orden:ABCD2345", sorteos: 10, dias: 0, pagador: "portero" }, m.ahora() - dias * DIA);
+      await m.vuelta();
+      expect(m.red.enviados.flatMap((x) => tocadas(x).claves), String(dias)).toEqual(va ? a.claves : []);
+      expect(resumenDeRenta(m.sql, m.cupos, m.ahora()).mantenidas).toBe(va ? 1 : 0);
+    }
+  });
+
+  it("y un año desde su último sello, si es más nuevo que la compra. Usado entero, ya no", async () => {
+    for (const [dias, usados, va] of [[364, 1, true], [366, 1, false], [364, 10, false]] as const) {
+      const m = await montarRenta();
+      const a = m.cuentaDe(ANA, { ultimoSello: T - dias * DIA, vida: { hasta: m.red.ledger + LEDGERS_POR_DIA } });
+      m.cupos.otorgar({ usuario: ANA, cuenta: null, origen: "paquete", ref: "orden:ABCD2345", sorteos: 10, dias: 0, pagador: "portero" }, m.ahora() - 900 * DIA);
+      m.sql.exec("UPDATE derechos SET usados = ?", usados);
+      await m.vuelta();
+      expect(m.red.enviados.flatMap((x) => tocadas(x).claves), `${dias} ${usados}`).toEqual(va ? a.claves : []);
+    }
+  });
+
   it("la mantienen también los sorteos de sus cuentas de antes unidas: la misma bolsa que cuenta al sellar (#570)", async () => {
     const m = await montarRenta();
     const poco = { hasta: m.red.ledger + LEDGERS_POR_DIA };

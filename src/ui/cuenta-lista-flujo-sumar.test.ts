@@ -38,7 +38,10 @@ const h = vi.hoisted(() => ({
   /** Se está en el momento del sorteo, y si se toca Sellar mientras la hoja se prepara. */
   momento: false,
   tocaSellar: false,
+  /** Un pack de eventos (#486): lo que pasa mientras se pregunta. El servicio no le vende ninguno. */
+  alPreguntarPorElPack: (): void => undefined,
 }));
+vi.mock("../packs/arranque", () => ({ comprarUnPack: async () => (h.alPreguntarPorElPack(), null) }));
 
 vi.mock("../stellar/config", async (orig) => {
   const o = await orig<typeof import("../stellar/config")>();
@@ -235,6 +238,21 @@ describe("abrirSumarSorteos abre la hoja y hace lo que se eligió", () => {
     await expect(flujo.abrirSumarSorteos({ desde: "sello" })).resolves.toBe(false);
     expect(h.practicar).toHaveBeenCalledTimes(1);
     expect(h.paquetes).toEqual([]);
+  });
+
+  it("por el enlace de sumar eventos, si mientras se preguntaba por el pack se puso con su lista, la hoja no se abre encima", async () => {
+    vi.stubEnv("VITE_PACKS_QR", "1");
+    let sigue = true;
+    h.alPreguntarPorElPack = () => void (sigue = false);
+    await expect(flujo.abrirSumarSorteos({ desde: "cuenta", sigue: () => sigue })).resolves.toBe(false);
+    expect(h.hojas).toEqual([]);
+    h.alPreguntarPorElPack = () => undefined;
+    // Y tampoco si se puso después, mientras bajaba la hoja.
+    let miradas = 0;
+    await flujo.abrirSumarSorteos({ desde: "cuenta", sigue: () => ++miradas < 2 });
+    expect([h.hojas, miradas]).toEqual([[], 2]);
+    await flujo.abrirSumarSorteos({ desde: "cuenta", sigue: () => true });
+    expect(h.hojas).toHaveLength(1);
   });
 
   it("el regalo que llegó en la hoja devuelve true", async () => {

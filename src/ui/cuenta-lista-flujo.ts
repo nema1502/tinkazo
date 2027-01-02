@@ -971,6 +971,13 @@ async function selloConLaLlave(cuenta: string | null): Promise<boolean> {
 export async function abrirSumarSorteos(o: { producto?: string | null; desde?: import("./sumar-sorteos-vista").DesdeDeLaHoja; sigue?: () => boolean; cantidad?: number | null } = {}): Promise<boolean> {
   if (!aplica() || tocaronLaCuentaQueSalio()) return false;
   const desde = o.desde ?? "ficha";
+  // Un pack de eventos (#486), desde Tu cuenta y si el servicio lo vende ahora. Si no, o con un cupón, la hoja de siempre.
+  if ((import.meta.env.VITE_PACKS_QR === "1" || import.meta.env.VITE_PACKS_QR === "piloto") && desde === "cuenta" && o.producto === undefined && o.cantidad === undefined) {
+    const pack = await import("../packs/arranque").then((m) => m.comprarUnPack(undefined, o.sigue)).catch(() => null);
+    if (pack !== null) return pack;
+    // Llegó por un enlace y mientras se preguntaba se puso con su lista, o se abrió otra cosa.
+    if (o.sigue && !o.sigue()) return false;
+  }
   const volverA = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
   let mods: [
     typeof import("./pago-paquete"),
@@ -1004,7 +1011,7 @@ export async function abrirSumarSorteos(o: { producto?: string | null; desde?: i
   } catch (e) {
     console.warn("[tinkazo] no se pudo bajar la ventana de sumar sorteos", e);
     // Desde el enlace de sumar eventos nadie tocó nada en esta página: con el sorteo ya empezado, esto no lo frena y no se dice.
-    if (import.meta.env.VITE_PRECIO_EMPRESA === "1" && o.sigue && !o.sigue()) return false;
+    if ((import.meta.env.VITE_PRECIO_EMPRESA === "1" || import.meta.env.VITE_PACKS_QR === "1" || import.meta.env.VITE_PACKS_QR === "piloto") && o.sigue && !o.sigue()) return false;
     avisarQueNoCargo();
     return false;
   }
@@ -1023,7 +1030,7 @@ export async function abrirSumarSorteos(o: { producto?: string | null; desde?: i
     const venta = conAcceso?.oferta && compra ? { oferta: conAcceso.oferta, orden: compra.orden, pago: compra.pago, saldo: conAcceso.saldo } : null;
     // La compra con QR, solo con su bandera en el build: apagada, no se baja nada ni se pregunta nada. Con la llave, no.
     const qr = venta && conAcceso && !conLlave && compraQrActiva() ? await compraConQr(wp, ui, sesion, { oferta: venta.oferta, refrescarCupo: () => conAcceso.refrescarCupo() }) : null;
-    if (import.meta.env.VITE_PRECIO_EMPRESA === "1" && o.sigue && !o.sigue()) return false;
+    if ((import.meta.env.VITE_PRECIO_EMPRESA === "1" || import.meta.env.VITE_PACKS_QR === "1" || import.meta.env.VITE_PACKS_QR === "piloto") && o.sigue && !o.sigue()) return false;
     // Con una compra con QR ya cargada el dinero puede estar en camino: Tu compra la retoma donde quedó.
     const enCurso = qr?.compraQr.abierta?.cargada ? qr.compraQr.abierta.producto : null;
     if (qr && enCurso) {

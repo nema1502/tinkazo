@@ -4,7 +4,8 @@
  *
  *  - Quién: las cuentas `activa` que sellaron en los últimos 90 días (`cuentas_llave.ultimo_sello`, que escribe el sello al
  *    reservar) o cuya persona tiene sorteos oficiales sin usar del camino de la llave (`derechos` con `pagador = 'portero'`, sin
- *    vencer). Las demás se dejan archivar y se restauran al volver (el sello restaura lo propio dentro de su tope, paquete D).
+ *    vencer). Lo que se compró y no vence la mantiene hasta un año después de la compra o de su último sello, lo que sea más nuevo
+ *    (`NO_VENCE_MANTIENE_MS`): sin ese corte se pagaría para siempre. Las demás se dejan archivar y se restauran al volver (el sello restaura lo propio dentro de su tope, paquete D).
  *    Una cuenta `perdida`, `alterada`, `creando` o `rechazada` no se extiende nunca.
  *  - Cuándo: cada cuenta se mira una vez por día (`renta_llave.mirada`), de a `MAX_CUENTAS_POR_TANDA`, primero las que hace más
  *    que no se miran. Si queda lugar en la tanda, entran también las que se mirarían en las próximas seis horas: así las tandas
@@ -55,7 +56,7 @@
  */
 import { Account, Address, Operation, SorobanDataBuilder, TransactionBuilder, xdr, type Transaction } from "@stellar/stellar-sdk/base";
 import { deBase64url } from "../../../../src/llave/contrato-portero";
-import { DIA_MS, type NombreRed } from "../config";
+import { DIA_MS, NO_VENCE_MS, type NombreRed } from "../config";
 import { type Cupos, type Sql, personasDeLasCuentasDeAntes } from "../cupos";
 import { ErrorDeRed } from "../red";
 import { controlEnVivo, type ResultadoDelControl } from "./control-vivo";
@@ -130,6 +131,8 @@ export const MAX_CLAVES_POR_LOTE: Readonly<Record<NombreRed, number>> = Object.f
 
 /** Una cuenta que selló dentro de esto se mantiene viva. */
 export const SELLO_RECIENTE_MS = 90 * DIA_MS;
+/** Hasta cuándo mantiene una cuenta lo que se compró y no vence: un año desde la compra o desde su último sello. Después la despierta el sello que vuelva. */
+export const NO_VENCE_MANTIENE_MS = 365 * DIA_MS;
 /** Cuántas cuentas se miran como mucho en una vuelta (cambio 19 del cierre). Con hasta cuatro claves cada una, una sola lectura. */
 export const MAX_CUENTAS_POR_TANDA = 40;
 /** Las claves de una cuenta: su instancia y a lo sumo los datos que escribe su creación. */
@@ -284,8 +287,8 @@ function hayCuentasDeAntes(sql: Sql): boolean {
 /**
  * La cuenta que la renta mantiene: `activa`, y que selló en los últimos 90 días o cuya persona tiene sorteos oficiales sin usar y
  * sin vencer en su bolsa (#570): los suyos del portero y los del proveedor de sus cuentas de antes unidas, las mismas filas que
- * cuenta al sellar (`deLasCuentasDeAntes` de `cupos.ts`, leída al revés con `personasDeLasCuentasDeAntes`). Pide dos enlaces: el
- * corte del sello reciente y la hora.
+ * cuenta al sellar (`deLasCuentasDeAntes` de `cupos.ts`, leída al revés con `personasDeLasCuentasDeAntes`). Lo que no vence la mantiene
+ * un año desde que se compró o desde el último sello de la cuenta. Sus enlaces, en orden, los da `enlacesDeElegible`.
  *
  * Las personas con bolsa viva salen de una subconsulta que no depende de la cuenta: se calcula una vez por consulta, partiendo de
  * los derechos vivos, y no recorre `derechos` por cada cuenta (todo esto corre dentro del objeto del portero, que mientras tanto no
@@ -293,12 +296,16 @@ function hayCuentasDeAntes(sql: Sql): boolean {
  */
 function elegible(sql: Sql): string {
   const deAntes = hayCuentasDeAntes(sql) ? personasDeLasCuentasDeAntes("prov").map((x) => ` UNION ${x}`).join("") : "";
-  const conBolsa =
-    "WITH vivos AS (SELECT usuario, cuenta, pagador FROM derechos WHERE usados < sorteos AND vence > ?), " +
+  const conBolsa = (cuales: string): string =>
+    `WITH vivos AS (SELECT usuario, cuenta, pagador FROM derechos WHERE usados < sorteos AND ${cuales}), ` +
     "prov AS (SELECT usuario, cuenta FROM vivos WHERE COALESCE(pagador, 'proveedor') = 'proveedor') " +
     `SELECT usuario FROM vivos WHERE pagador = 'portero'${deAntes}`;
-  return `c.estado = 'activa' AND (c.ultimo_sello > ? OR c.persona IN (${conBolsa}))`;
+  const porLoSuyo = conBolsa(`vence > ? AND (vence < ${NO_VENCE_MS} OR creado > ?)`);
+  const porLoQueNoVence = conBolsa(`vence >= ${NO_VENCE_MS}`);
+  return `c.estado = 'activa' AND (c.ultimo_sello > ? OR c.persona IN (${porLoSuyo}) OR (c.ultimo_sello > ? AND c.persona IN (${porLoQueNoVence})))`;
 }
+/** Los enlaces de `elegible`, en su orden. */
+const enlacesDeElegible = (ahora: number): number[] => [ahora - SELLO_RECIENTE_MS, ahora, ahora - NO_VENCE_MANTIENE_MS, ahora - NO_VENCE_MANTIENE_MS];
 const EN_EL_AIRE = "('extendiendo','restaurando')";
 
 export interface CuentaDeRenta {
@@ -341,8 +348,7 @@ export function tandaDeRenta(sql: Sql, ahora: number, max = MAX_CUENTAS_POR_TAND
     .exec(
       `SELECT c.cuenta AS cuenta, c.persona AS persona, c.credencial AS credencial, c.pub AS pub, c.claves AS claves, c.sobre AS sobre, r.mirada AS mirada, r.controlada AS controlada, CASE WHEN r.lote_hasta > ? THEN r.lote ELSE NULL END AS lote, r.ausentes AS ausentes FROM cuentas_llave c LEFT JOIN renta_llave r ON r.cuenta = c.cuenta WHERE ${elegible(sql)} AND (r.cuenta IS NULL OR (r.nota NOT IN ${EN_EL_AIRE} AND (r.mirada <= ? OR (r.fallas = 0 AND r.nota IN ${SANAS} AND r.mirada <= ?)))) ORDER BY COALESCE(r.mirada, 0), c.creada, c.cuenta LIMIT ?`,
       ahora,
-      ahora - SELLO_RECIENTE_MS,
-      ahora,
+      ...enlacesDeElegible(ahora),
       ahora - MIRAR_CADA_MS,
       ahora - MIRAR_CADA_MS + ADELANTO_MS,
       max,
@@ -368,8 +374,7 @@ function hayQueMirar(sql: Sql, ahora: number): boolean {
     sql
       .exec(
         `SELECT 1 AS n FROM cuentas_llave c LEFT JOIN renta_llave r ON r.cuenta = c.cuenta WHERE ${elegible(sql)} AND (r.cuenta IS NULL OR (r.nota NOT IN ${EN_EL_AIRE} AND r.mirada <= ?)) LIMIT 1`,
-        ahora - SELLO_RECIENTE_MS,
-        ahora,
+        ...enlacesDeElegible(ahora),
         ahora - MIRAR_CADA_MS,
       )
       .toArray().length > 0
@@ -415,8 +420,7 @@ export function proximaRenta(sql: Sql, ahora: number): number | null {
     const f = sql
       .exec(
         `SELECT COUNT(*) AS n, MIN(COALESCE(r.mirada, 0)) AS m FROM cuentas_llave c LEFT JOIN renta_llave r ON r.cuenta = c.cuenta WHERE ${elegible(sql)} AND (r.cuenta IS NULL OR r.nota NOT IN ${EN_EL_AIRE})`,
-        ahora - SELLO_RECIENTE_MS,
-        ahora,
+        ...enlacesDeElegible(ahora),
       )
       .toArray()[0];
     const cuentas = !f || Number(f.n) === 0 ? null : Math.max(ahora, Number(f.m) + MIRAR_CADA_MS);
@@ -1583,11 +1587,11 @@ export function resumenDeRenta(sql: Sql, cupos: Cupos, ahora: number): Record<st
   const n = (consulta: string, ...enlaces: unknown[]) => Number(sql.exec(consulta, ...enlaces).toArray()[0]?.n ?? 0);
   /** Cuántas de las cuentas que hoy se mantienen cumplen `condicion`: una que dejó de mantenerse ya no cuenta, aunque siga su fila. */
   const deLasMantenidas = (condicion: string, ...enlaces: unknown[]) =>
-    n(`SELECT COUNT(*) AS n FROM renta_llave r JOIN cuentas_llave c ON c.cuenta = r.cuenta WHERE ${condicion} AND ${elegible(sql)}`, ...enlaces, ahora - SELLO_RECIENTE_MS, ahora);
+    n(`SELECT COUNT(*) AS n FROM renta_llave r JOIN cuentas_llave c ON c.cuenta = r.cuenta WHERE ${condicion} AND ${elegible(sql)}`, ...enlaces, ...enlacesDeElegible(ahora));
   return {
     gasto24h: cupos.gastoDeBolsa("renta", ahora),
     bolsa: topeDeBolsa("renta", (k) => cupos.ajuste(k)),
-    mantenidas: n(`SELECT COUNT(*) AS n FROM cuentas_llave c WHERE ${elegible(sql)}`, ahora - SELLO_RECIENTE_MS, ahora),
+    mantenidas: n(`SELECT COUNT(*) AS n FROM cuentas_llave c WHERE ${elegible(sql)}`, ...enlacesDeElegible(ahora)),
     miradas24h: deLasMantenidas(`r.nota IN ${MIRADAS_BIEN} AND r.actualizada > ?`, ahora - DIA_MS),
     extendidas24h: deLasMantenidas("r.extendida > ?", ahora - DIA_MS),
     restauradas24h: deLasMantenidas("r.restaurada > ?", ahora - DIA_MS),

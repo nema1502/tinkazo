@@ -3,7 +3,7 @@
  * avisa por correo (y por Telegram si está prendido). Solo enchufa a Cloudflare lo que `vuelta.ts` y `publica.ts`
  * deciden: el KV, el binding del correo, el reloj y el `fetch` del Worker. Ver README.md.
  *
- *   scheduled   cada 10 minutos (Cron Trigger): los errores de la gente, la vuelta del portero y la red de Stellar.
+ *   scheduled   cada 10 minutos (Cron Trigger): los errores de la gente, la vuelta del portero, la red de Stellar y el puente.
  *   GET /       la hora de la última vuelta y si salió bien, sin nada privado.
  *   POST /prueba  forzar un aviso de prueba (con la clave de prueba, un derivado de la clave de operar).
  */
@@ -12,6 +12,7 @@ import { servir } from "./publica";
 import { registrador } from "./registro";
 import { pasoErrores } from "./vuelta-errores";
 import { pasoProtocolo } from "./vuelta-protocolo";
+import { pasoPuente } from "./vuelta-puente";
 import { type Entorno, vuelta } from "./vuelta";
 
 const registrar = registrador();
@@ -51,6 +52,8 @@ export default {
     }
     // La red de Stellar (issue #220): protocolo y costos contra la línea base, al lado de la vuelta del portero.
     await pasoProtocolo(env, dependencias());
+    // El puente a Stellar (issue 486): un pase trabado, poca comisión o dinero que salió por afuera.
+    await pasoPuente(env, dependencias());
     if (falla) throw falla.e;
   },
 };

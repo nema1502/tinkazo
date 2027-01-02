@@ -35,7 +35,7 @@ import { tokenParaElToque, tokenParaMandar, vigenciaDelToken, type IngresoListo,
 import type { ContextoDeLaLlave } from "./modulo";
 import { nombreVisible } from "./nombre-visible";
 import { montarP0a, type OpcionesDeP0a } from "./p0a";
-import { abrirPantalla, pantallaAbierta, type PantallaMontada, type SalidasDeLaPantalla } from "./pantalla";
+import { abrirPantalla, pantallaAbierta, type PantallaMontada, type ParaQueSePrepara, type SalidasDeLaPantalla } from "./pantalla";
 import { firmandoEnOtraPestana, guardarPendiente, idDeLaPestana, marcarFirmando, olvidarPendiente, otroPendienteVivo, pendienteConNonce, pendienteDe, pendienteDeLaLista, soltarFirmando, soltarMarcasDeLaPestana, type SelloPendiente } from "./pendiente";
 import { reglaDeLaFirmaEnXdr } from "./permiso";
 import { guardaDelPermiso, type GuardaDelPermiso } from "./permiso-aparato";
@@ -110,6 +110,8 @@ export interface AccionesDeLaPagina {
   premios?: () => number;
   /** La lista de los aparatos adentro de la pantalla de preparar (#754): el dibujo de cada uno, y si hay un sorteo sin terminar. */
   aparatos?: Pick<OpcionesDeLosAparatos, "dibujo" | "enElMomento">;
+  /** Para qué se prepara el aparato, si no es para sellar (#486). Sin esto, dice lo de siempre. */
+  para?: ParaQueSePrepara;
 }
 
 /** Lo que dice el botón de sellar con el camino de la llave. */
@@ -1133,6 +1135,7 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
       modo: acciones.modo,
       salidas: acciones.salidas,
       volverA: acciones.volverA,
+      ...((import.meta.env.VITE_PACKS_QR === "1" || import.meta.env.VITE_PACKS_QR === "piloto") && acciones.para ? { para: acciones.para } : {}),
       montarGoogle: (lugares, proposito, sinCabeza) =>
         montarP0a(lugares, {
           proposito,
