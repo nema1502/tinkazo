@@ -223,6 +223,7 @@ export async function consultarYo(
   if (typeof c.quitada === "string" && MOTIVOS_DE_SALIDA.includes(c.quitada as MotivoDeSalida)) {
     propio.quitada = c.quitada as MotivoDeSalida;
   }
+  for (const k of ["volvio", "tarde", "mira"] as const) if (c[k] === true) propio[k] = true;
   if (typeof c.gano === "boolean") propio.gano = c.gano;
   if (c.avisado === true) propio.avisado = true;
   // El código de entrega de una campaña de personas: cuatro cifras y solo a quien ganó. Cualquier otra cosa no sirve para nada.

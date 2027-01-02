@@ -189,7 +189,8 @@ describe("miEstadoDePersona", () => {
     ]);
     const r = await miEstadoDePersona(SERVICIO, SALA, CUERPO.llave, { fetch: f });
     expect(JSON.parse(String(llamadas[0]?.init.body))).toEqual({ llave: CUERPO.llave });
-    expect(llamadas[0]?.url).toBe(`${SERVICIO}/v1/sala/${SALA}/campana/yo`);
+    // Dice que esta página entiende lo que contesta el celular que alguien dejó por otro.
+    expect(llamadas[0]?.url).toBe(`${SERVICIO}/v1/sala/${SALA}/campana/yo?con=mira`);
     expect(r).toMatchObject({ fase: "sorteada", total: 40, anotada: true, gano: true, ronda: 12, sorteo: "5" });
   });
 

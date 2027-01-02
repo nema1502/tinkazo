@@ -7,6 +7,7 @@
  *
  *  - el proveedor de cuentas: `POST /v3/tokens/verify` contesta según las sesiones que la prueba registre;
  *  - el RPC de la red de Stellar: `getLedgerEntries` contesta el sello que la prueba deje armado;
+ *  - Google: las llaves con las que la prueba firma a quien se anota (`/__prueba/google`);
  *  - Horizon: los pagos que la prueba registre (`/__prueba/pago`), con la nota de su evento, y un saldo de sobra;
  *  - el portero: dice que sí, no contesta o dice que hoy no cabe otro evento (`/__prueba/portero`);
  *  - cualquier otra salida a internet se rechaza y se anota, así la prueba comprueba que no sale nada.
@@ -26,11 +27,13 @@ const HOST_POLLAR = "server.api.pollar.xyz";
 const HOST_RPC = "rpc.prueba.invalid";
 const HOST_HORIZON = "horizon.stellar.org";
 const HOST_PORTERO = "pm.tinkazo.app";
+const HOST_GOOGLE = "www.googleapis.com";
 
 const sesiones = new Map();
 const sellos = new Map();
 const salidas = [];
 const pagos = [];
+let llavesDeGoogle = { keys: [] };
 /** `ok`, `corte` (no contesta) o `sin-lugar` (hoy no cabe otro evento: a uno ya pagado le da su acceso igual). */
 let portero = "ok";
 let env = null;
@@ -83,8 +86,9 @@ function entradaDeLaRed(llave, direccion) {
   if (clave.type !== "scvVec" || clave.vec.length !== 2) return null;
   const [nombre, id] = clave.vec;
   const sello = sellos.get(String(id.u64));
-  if (String(nombre.sym) !== "Raffle" || !sello) return null;
   const campo = (k2, v) => new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol(k2), val: v });
+  if (String(nombre.sym) === "Draw" && sello?.ganadores) return dato(xdr.ScVal.scvMap([campo("winners", xdr.ScVal.scvVec(sello.ganadores.map((g) => xdr.ScVal.scvU32(g))))]));
+  if (String(nombre.sym) !== "Raffle" || !sello) return null;
   return dato(
     xdr.ScVal.scvMap([
       campo("count", xdr.ScVal.scvU32(sello.count)),
@@ -146,6 +150,7 @@ globalThis.fetch = async (entrada, init) => {
   const url = new URL(typeof entrada === "string" ? entrada : entrada instanceof URL ? entrada.href : entrada.url);
   salidas.push(url.host);
   if (url.host === HOST_POLLAR) return pollarFalso(url, init);
+  if (url.host === HOST_GOOGLE) return json(llavesDeGoogle);
   if (url.host === HOST_HORIZON) return horizonFalso(url);
   if (url.host === HOST_PORTERO) return porteroFalso(url, init);
   if (url.host === HOST_RPC) {
@@ -176,11 +181,14 @@ async function atenderPrueba(req, url) {
       organizer: cuerpo.organizer,
       ronda: cuerpo.ronda,
       sorteado: cuerpo.sorteado === true,
+      ganadores: cuerpo.ganadores,
     });
     return json({ ok: true });
   }
   if (url.pathname === "/__prueba/pago") return json({ n: pagos.push({ cuenta: cuerpo.cuenta, evento: cuerpo.evento, enMs: Date.now() }) });
   if (url.pathname === "/__prueba/portero") return json({ modo: (portero = cuerpo.modo) });
+  if (url.pathname === "/__prueba/google") return json({ n: (llavesDeGoogle = cuerpo).keys.length });
+  if (url.pathname === "/__prueba/contrato") return json({ contrato: deployments.mainnet.contractId });
   if (url.pathname === "/__prueba/salidas") return json({ hosts: [...new Set(salidas)] });
   return json({ error: "no-existe" }, 404);
 }

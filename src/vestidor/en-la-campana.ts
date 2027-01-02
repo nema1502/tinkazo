@@ -237,13 +237,21 @@ async function ponerseAlDia(m: MiPersonajeEn, sigue: () => boolean, otraCara: Ot
   }
   if (!sabe) return false;
   if (!sigue() || sabe === "no") return true;
-  sabeDe = deAlguien;
+  // Entró después en otro celular: acá se la dibuja con lo que eligió en ese, y el botón no va.
+  if (!sabe.mira) sabeDe = deAlguien;
   enLaSala = sabe.p;
   estado.nombre ??= await nombreDe(m.clave, sabe.d);
   const quien = yo();
   if (!quien) return true;
   if (!ultima?.[1] || !ultima[2] || yaNoSeElige(ultima[2])) {
     fijar(m, sabe.p);
+    return true;
+  }
+  if (sabe.mira) {
+    if (elSuyo(m, quien) === sabe.p) return true;
+    guardarEl(quien.address, sabe.p, true);
+    poner(quien, sabe.p);
+    otraCara(sabe.p);
     return true;
   }
   const elegido = codigoDeLaCuenta(quien.address);

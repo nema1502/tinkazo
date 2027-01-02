@@ -18,7 +18,7 @@ import {
   type OrigenDelArchivo,
   type PasoDelFormulario,
 } from "./estado";
-import { fechaYHoraDe, instantesDe, revisarHoras } from "./horas";
+import { fechaYHoraDe, hoyNoAlcanza, instantesDe, revisarHoras, sumarDias } from "./horas";
 import { revisarEnlace, type MotivoDeEnlace, type ResultadoDeEnlace, type TipoDeRed } from "./redes";
 
 /** Lo que falta o está mal, con el paso al que lleva y, si hay, el control que lo tiene. */
@@ -148,6 +148,7 @@ function faltasDelPaso4(f: FormularioDeCampana): Falta[] {
 const CLAVE_DE_HORA = {
   "falta-dia": "ccFaltaDia",
   "falta-hora": "ccFaltaHora",
+  "hoy-no-alcanza": "ccHoyNoAlcanza",
   "abre-pasada": "ccCorregiAbre",
   "cierra-antes": "ccCorregiCierra",
   "cierra-lejos": "ccCierraLejos",
@@ -291,7 +292,9 @@ export function campanaParaLaVista(
 ): { campana: Record<string, unknown>; muestras: MuestrasDeLaVista } {
   const nombre = f.nombre.trim();
   const lugar = f.lugar.trim();
-  const horasBien = revisarHoras(f, o.ahora) === null ? instantesDe(f) : null;
+  // Si hoy ya no alcanza, las horas escritas valen para mañana, que es lo que se ofrece: la vista dice las mismas que los campos.
+  const conDia = hoyNoAlcanza(f, o.ahora) ? { ...f, fecha: sumarDias(f.fecha, 1) } : f;
+  const horasBien = revisarHoras(conDia, o.ahora) === null ? instantesDe(conDia) : null;
   const abreMs = horasBien?.abreMs ?? o.ahora - 3_600_000;
   const cierraMs = horasBien?.cierraMs ?? o.ahora + 3 * 3_600_000;
   const sorteoMs = horasBien?.sorteoMs ?? o.ahora + 4 * 3_600_000;

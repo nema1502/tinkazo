@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { premioDeQuienGano, premioRecordado } from "./adentro";
 import { asentar, prepararCelular, propio, publico, type Mundo } from "./celular-falso";
 import { campanaDeEjemplo } from "./ejemplo";
-import { INTENTOS_POR_LA_LLAVE, type BotonDeGoogle, type DepsDelCelular, type ResultadoDelAlta, type SesionDelCelular } from "./celular";
+import { INTENTOS_POR_LA_LLAVE, type BotonDeGoogle, type DepsDelCelular, type EstadoPropio, type ResultadoDelAlta, type SesionDelCelular } from "./celular";
 import { guardarMemoria, leerMemoria, SIN_CUENTA } from "./memoria";
 import type { ParaComprobar } from "./comprobar-panel";
 import { TEXTOS_CAMPANA } from "./textos";
@@ -919,6 +919,33 @@ describe("una campaña de personas: quien abre el enlace sin recuerdo en este na
     expect(yo).toHaveBeenCalled();
     expect(texto(mundo, "#cmp-estado h1")).toBe("Ganaste");
     expect(texto(mundo, "#cmp-estado .cmp-codigo")).toBe("4821");
+  });
+
+  it("con Ganaste a la vista, si la sala dice que ese celular quedó atrás, se van el festejo y el código en esa misma consulta", async () => {
+    let yo: EstadoPropio = { ...propio("sorteada"), gano: true, codigo: "4821" };
+    const { mundo } = await montarPersona(despues("sorteada", { llaveGuardada: () => true, yo: async () => yo }));
+    expect(dice(mundo)).toContain("4821");
+    yo = { ...propio("sorteada"), gano: true, mira: true };
+    await mundo.volver();
+    expect(dice(mundo)).not.toMatch(/Ganaste|4821/u);
+    expect(dice(mundo)).toContain(TEXTOS_CAMPANA.es.cpPreguntaEnStand);
+  });
+
+  it("si el código pasa a estar en otro celular, o se pide verlo acá, Ganaste se pinta de nuevo. Con lo mismo, no", async () => {
+    const yo = async (): Promise<EstadoPropio> => ({ ...propio("sorteada"), gano: true, codigo: "4821" });
+    const { mundo } = await montarPersona(despues("sorteada", { llaveGuardada: () => true, yo }));
+    const persona = mundo.deps.persona as NonNullable<DepsDelCelular["persona"]>;
+    const pintado = (): Element | null | undefined => mundo.raiz.querySelector("#cmp-estado")?.firstElementChild;
+    let enOtro = false;
+    persona.codigoEnOtro = () => enOtro;
+    await mundo.volver();
+    const antes = pintado();
+    await mundo.volver();
+    expect(pintado()).toBe(antes);
+    enOtro = true;
+    await mundo.volver();
+    expect(texto(mundo, "#cmp-estado h1")).toBe("Ganaste");
+    expect(pintado()).not.toBe(antes);
   });
 
   it("con el pase del enlace vencido, la llave igual lo reconoce: el pase es para anotarse", async () => {
