@@ -646,6 +646,14 @@ const mostrarSumar = (p: PuenteDelSitio, ls: LlaveDelSello, lp: LlaveDeLaPagina)
  * siempre. En el momento del sorteo no se abre nada: se mira acá y otra vez cuando bajó.
  */
 async function sumarOFallo(p: PuenteDelSitio): Promise<void> {
+  // Un pack de eventos (#486), si el servicio lo vende ahora. Si no, o con un cupón, lo de siempre.
+  if (import.meta.env.VITE_PACKS_QR === "1" || import.meta.env.VITE_PACKS_QR === "piloto") {
+    const tecla = document.getElementById("btn-freeze");
+    tecla?.setAttribute("aria-busy", "true");
+    const pack = await import("../packs/arranque").then((m) => m.comprarUnPack()).catch(() => null);
+    tecla?.removeAttribute("aria-busy");
+    if (pack !== null) return;
+  }
   if (import.meta.env.VITE_COMPRA_CON_DOLARES === "1") {
     const tecla = document.getElementById("btn-freeze");
     tecla?.setAttribute("aria-busy", "true");
@@ -671,7 +679,7 @@ function ponerLasAcciones(p: PuenteDelSitio): void {
     // La cuenta de siempre de quien ya tenía cuenta pudo ser de Google o de correo: la ventana de entrar trae las dos.
     "abrir-de-siempre": () => p.entrarConLaDeSiempre(),
     "recibir-del-mes": () => recibirDelMes(p),
-    "abrir-sumar": () => void (import.meta.env.VITE_COMPRA_CON_DOLARES === "1" ? sumarOFallo(p) : conLaLlave((ls, lp) => mostrarSumar(p, ls, lp))),
+    "abrir-sumar": () => void (import.meta.env.VITE_COMPRA_CON_DOLARES === "1" || import.meta.env.VITE_PACKS_QR === "1" || import.meta.env.VITE_PACKS_QR === "piloto" ? sumarOFallo(p) : conLaLlave((ls, lp) => mostrarSumar(p, ls, lp))),
     // El tope de sorteos lleno: a Prueba, con la lista puesta. Si no se pudo pasar, la línea lo dice.
     "abrir-prueba": () => void (practicarEnPrueba() ? undefined : decirJuntoALaTecla("inNoAbrio", idioma())),
     // Tengo un cupón de la ventana Oficial o Prueba. Nunca en el momento del sorteo: se mira al tocar y otra vez cuando bajó la llave.

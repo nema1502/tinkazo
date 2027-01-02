@@ -27,6 +27,9 @@ La lista entera. La página necesita los nombres para rehacer el sorteo. En el e
 | Una campaña de empresa | La cuenta y el nombre cifrado de cada persona anotada | 24 horas como mucho, o 7 días si falta que llegue un premio en dólares digitales |
 | El registro técnico del servicio de esas campañas | Códigos fijos, cantidades y los errores con lo privado tapado. De cada premio en dólares digitales, su puesto y el comienzo del código del pago, sin nombres, correos ni cuentas. Ese pago es público en Stellar, así que con ese comienzo se lo puede encontrar | Hasta 7 días desde cada anotación |
 | Anotarse en una campaña con Google | Cuando la pantalla lo dice: el correo, el nombre, la foto y el identificador de Google de la persona. **Tinkazo los puede leer.** Quien organiza no recibe el correo ni la foto | Hasta que la persona pide que los borremos |
+| Comprar un pack de eventos, donde se ofrece | Qué pack es, cuánto cuesta, cuándo se compró y en qué paso está, junto al código de la cuenta. Con el QR del banco, también la dirección de la cuenta para pagar de esa persona, los pagos que le entran y lo que autorizó | No tiene vencimiento: es el registro de la compra |
+| El correo para avisar que falta un toque | El correo de quien compra, solo si es el de su cuenta y mientras esa compra no termina | Se borra de ahí cuando la compra termina, o a los ocho días si nadie la pagó |
+| Ver los packs para pagar | Nada. El servicio mira desde qué país llega el pedido para mostrar primero cómo se paga ahí, y lo olvida. Lo último que la persona usó para pagar queda solo en su aparato | No se guarda |
 | Un aparato preparado para sellar | Códigos hechos con el identificador de Google y el correo de quien organiza, no los datos en claro, y cuándo selló cada aparato | Una parte se borra a los 35 días. Lo demás no tiene vencimiento |
 
 ## Para contar visitas

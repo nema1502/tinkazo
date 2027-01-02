@@ -81,6 +81,8 @@ interface DurableObjectStorage {
   setAlarm(time: number | Date): Promise<void>;
   getAlarm(): Promise<number | null>;
   deleteAlarm(): Promise<void>;
+  /** Todo o nada: si la función lanza, no queda nada escrito. No puede devolver una promesa. */
+  transactionSync<T>(fn: () => T): T;
   sql: {
     exec<T = Record<string, unknown>>(
       query: string,
@@ -113,4 +115,9 @@ interface WebSocket {
 // El 101 de un socket de Durable Object lleva `webSocket` en el init de la respuesta.
 interface ResponseInit {
   webSocket?: WebSocket;
+}
+
+/** Lo que la red de Cloudflare sabe de la conexión de un pedido. Solo el país, que es lo único que se mira. */
+interface Request {
+  readonly cf?: { readonly country?: unknown };
 }

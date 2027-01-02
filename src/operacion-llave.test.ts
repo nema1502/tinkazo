@@ -95,7 +95,8 @@ describe("docs/operacion.md: para apagarla", () => {
 
 describe("docs/operacion.md: ningún paso despliega el portero de la red principal con wrangler directo sin decir que apaga la llave", () => {
   it("cada renglón que lo despliega con wrangler y --env mainnet avisa que así se apaga la llave y nombra la herramienta", () => {
-    const renglones = operacion.split("\n").filter((l) => /wrangler@[\d.]+ deploy[^`]*--env mainnet/u.test(l));
+    // El puente a Stellar es otro servicio, sin llave de quien organiza: su renglón dice su carpeta.
+    const renglones = operacion.split("\n").filter((l) => /wrangler@[\d.]+ deploy[^`]*--env mainnet/u.test(l) && !l.includes("en `workers/puente`"));
     expect(renglones.length).toBeGreaterThan(0);
     for (const l of renglones) {
       expect(l, l.slice(0, 60)).toMatch(/apaga(ría)? también la llave/u);
