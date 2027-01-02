@@ -110,7 +110,7 @@ export async function entrarConGoogleReal(): Promise<void> {
     import("./wallet-ui"),
   ]);
   const w = activeWallet();
-  if (!entraConGoogle() || (w !== null && !submitsItself(w))) return cambiarDeCuentaReal(openPicker);
+  if (!entraConGoogle() || (w !== null && !submitsItself(w))) return (import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") ? cambiarDeCuentaReal(() => openPicker({ sinHuella: true })) : cambiarDeCuentaReal(openPicker);
   await cambiarDeCuentaReal(async () => {
     // Cerrar la sesión puede tardar (pedidos de red), y con un navegador de gesto corto el toque ya venció: la ventana de
     // Google saldría bloqueada en el primer intento. Si el gesto venció, el panel queda sin sesión con su botón de Google

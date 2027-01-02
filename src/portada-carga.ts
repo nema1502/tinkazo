@@ -29,6 +29,8 @@ export const alAbrir: {
   portada?: boolean;
   /** Se tocó Entrar o la cuenta: la herramienta viste las ventanas apenas llega, sin esperar a la calma. */
   entrando?: boolean;
+  /** El toque en Entrar o en la cuenta: la huella se pide en ese mismo toque, antes de que llegue la herramienta (#557). */
+  alTocarEntrar?: () => void;
 } = {};
 
 /** Lo que la portada atiende sola. Las mismas reglas están en `vigia-de-carga.js`, y una prueba las ata. */
@@ -327,6 +329,7 @@ export function esperarHerramienta({ abrir, guardada, prepararIngreso, verPortad
     e.preventDefault();
     if (fallo) return aRecargar();
     if (boton.matches("[data-cta-entrar], .cuenta-chip")) preparar();
+    if ((import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") && boton.matches("[data-cta-entrar], .cuenta-chip")) alAbrir.alTocarEntrar?.();
     // El mismo mecanismo que usa el vigía. Solo ui/toque-temprano.ts cumple ese toque.
     if (temprano) {
       boton.dataset.tocado = "";
@@ -366,6 +369,7 @@ export function esperarHerramienta({ abrir, guardada, prepararIngreso, verPortad
   ultimo ??= queEs(document.querySelector("[data-tocado]"));
   // El vigía ya registró un toque: lo cumple ui/toque-temprano.ts con sus comprobaciones habituales.
   if (pendiente === LA_CUENTA || document.querySelector("[data-tocado][data-cta-entrar]")) preparar();
+  if ((import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") && (pendiente === LA_CUENTA || document.querySelector("[data-tocado][data-cta-entrar]"))) alAbrir.alTocarEntrar?.();
   if (pendiente || document.querySelector("[data-tocado]") || necesitaHerramienta()) cargar();
   else if (guardada()) porDetras();
   return cargar;

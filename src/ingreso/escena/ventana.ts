@@ -304,6 +304,11 @@ export function abrirEntrada(o: OpcionesDeLaEntrada): VentanaDeEntrar {
       linea.dataset.dice = "detalle";
     }
     if (p === "app" || p === "sinred" || p === "fallo" || p === "acepta" || p === "renovar" || p === "cupon") decir(p);
+    // Confirmar para otra cosa que seguir adentro (#557): la línea dice para qué.
+    if ((import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") && p === "renovar" && o.detalle) {
+      linea.textContent = o.detalle;
+      linea.dataset.dice = "detalle";
+    }
     if (p === "correo") mirarElCorreo();
     if (p === "codigo") aDonde();
     if (p === "billetera") decir("firma");
@@ -413,6 +418,7 @@ export function abrirEntrada(o: OpcionesDeLaEntrada): VentanaDeEntrar {
     if (paso !== base && paso !== "correo") return;
     if (clave === null) {
       if (linea.dataset.dice === "noAbre" || linea.dataset.dice === "noSalio") ver(paso, false);
+      if ((import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") && linea.dataset.dice?.startsWith("huella")) ver(paso, false);
       return;
     }
     if (linea.hidden) decirAparte(tx(clave));

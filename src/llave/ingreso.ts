@@ -30,7 +30,7 @@
 import type { GoogleId } from "../campana/google";
 import { correoDelToken, sujetoDelToken } from "./aparato";
 import { RAZONES_TOKEN, deBase64url, type Proposito, type Salida } from "./contrato-portero";
-import { anotarUnida, olvidarUnida, type AlmacenLocal } from "./estado";
+import { anotarUnida, olvidarUnida, sujetoDeLaCuenta, type AlmacenLocal } from "./estado";
 import { vigilarQueAbraGoogle } from "./google-no-abre";
 import type { ClientePortero, RespuestaDelPortero } from "./portero-llave";
 import type { NombreDeRed } from "./red-base";
@@ -533,9 +533,16 @@ export function montarIngreso(contenedor: HTMLElement, o: OpcionesDelIngreso): I
     }
     // La cuenta elegida tiene que ser la de quien está adentro. Si no se puede comparar (el correo de la sesión todavía no llegó), no
     // se supone que sí.
-    if (o.correoDeLaSesion) {
+    if ((import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") && esDeQuienEntroSinCorreo(jwt)) {
+      // La misma cuenta que la de adentro: sigue como si el correo coincidiera.
+    } else if (o.correoDeLaSesion) {
       const elegido = correoDelToken(jwt);
       const suyoDeLaSesion = o.correoDeLaSesion()?.trim().toLowerCase() || null;
+      // Sin el correo, con una cuenta propia adentro, ya se comparó el código de la cuenta: es de otra persona, no que no se sepa.
+      if ((import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") && suyoDeLaSesion === null && o.persona?.()?.startsWith("tk:")) {
+        armar(false);
+        return fallar("otra-persona", true, "otra-cuenta");
+      }
       if (elegido === null || suyoDeLaSesion === null || elegido !== suyoDeLaSesion) {
         armar(false);
         const sinSaber = elegido === null || suyoDeLaSesion === null;
@@ -561,6 +568,16 @@ export function montarIngreso(contenedor: HTMLElement, o: OpcionesDelIngreso): I
     contenedor.replaceChildren();
     o.alCambiar?.("listo");
     o.alListo({ tipo: "token", token });
+  }
+
+  /**
+   * Quien entró con la huella no trae su correo (#557): si adentro hay una cuenta propia y no se sabe el correo, se compara el código de la
+   * cuenta, el del token contra el de la persona. Con otra, o con el correo a mano, decide la comparación de siempre.
+   */
+  function esDeQuienEntroSinCorreo(jwt: string): boolean {
+    const adentro = o.persona?.() ?? "";
+    if (!adentro.startsWith("tk:") || o.correoDeLaSesion?.()?.trim()) return false;
+    return adentro === `tk:${sujetoDeLaCuenta(o.red, sujetoDelToken(jwt), o.almacen) ?? ""}`;
   }
 
   /**

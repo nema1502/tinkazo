@@ -267,6 +267,17 @@ describe("el sello frenado por la puerta de la firma (premioGuardado)", () => {
     expect(h.cerrarSesion.mock.invocationCallOrder[0]).toBeLessThan(h.openPicker.mock.invocationCallOrder[0] as number);
   });
 
+  it("con la huella a la vista, no se la pide: volvería a meterla en la cuenta que está dejando", async () => {
+    vi.stubEnv("VITE_HUELLA_ENTRA", "1");
+    try {
+      await conPremioGuardado();
+      boton("premio-otra-cuenta")?.click();
+      await vi.waitFor(() => expect(h.openPicker).toHaveBeenCalledWith(expect.objectContaining({ motivo: T.es.loginParaSellar, sinHuella: true })));
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("las acciones de la espera en grande hacen lo mismo que los botones", async () => {
     await conPremioGuardado();
     ultimaAccion(2)?.ejecutar();

@@ -19,6 +19,8 @@ import { enlaceDeFeedback } from "./feedback";
 import { adelantarHerramienta } from "./portada-adelanta";
 import { alAbrir, avisarSiSeRompio, esperarHerramienta } from "./portada-carga";
 import { vuelveSola } from "./portada-guardada";
+import { huellaALaVista } from "./entrar-con-la-huella/bandera";
+import { conLaPaginaQuieta } from "./entrar-con-la-huella/quieta";
 
 alAbrir.temblor = iniciarTemblorHero;
 const abrir = () => import("./main");
@@ -103,6 +105,22 @@ async function portada(): Promise<void> {
   iniciarHoverVivo(".portada-juegos a");
   void cargaOpcional(import("./analytics").then((m) => m.countVisits()));
   if (!herramienta) adelantarHerramienta(cargar);
+}
+
+// Entrar con la huella (#557): la pieza baja con la página quieta y deja todo a mano, y el toque en Entrar la pide ahí mismo. El segundo
+// toque, el que da sola la herramienta al llegar, no es de la persona y con él el navegador no la deja pedir.
+if (import.meta.env.VITE_HUELLA_ENTRA === "1" || import.meta.env.VITE_HUELLA_ENTRA === "piloto") {
+  if (huellaALaVista()) {
+    let pieza: typeof import("./entrar-con-la-huella/pedir") | null = null;
+    const bajar = () => cargaOpcional(import("./entrar-con-la-huella/pedir")).then((m) => (pieza = m ?? null));
+    alAbrir.alTocarEntrar = () => {
+      if (guardada()) return;
+      const toque = performance.now();
+      if (pieza) pieza.pedirEnLaPortada(toque);
+      else void bajar().then((m) => m?.pedirEnLaPortada(toque));
+    };
+    conLaPaginaQuieta(() => void (guardada() ? undefined : bajar().then((m) => m?.vigilar(() => !guardada()))));
+  }
 }
 
 // Todo lo que atiende el primer toque queda conectado en el mismo turno, incluso con un idioma lento.
