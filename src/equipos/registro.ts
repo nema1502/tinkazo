@@ -24,6 +24,9 @@ import {
   type DatosDeEquipo,
   type EstadoEquipo,
   MAX_INTEGRANTES,
+  MAX_NOMBRE_EQUIPO,
+  MAX_NOMBRE_INTEGRANTE,
+  MIN_INTEGRANTES,
   cuentaCorta,
   esCuenta,
   esCuentaPendiente,
@@ -176,6 +179,8 @@ export function montarRegistro(raiz: HTMLElement, deps: DepsDelRegistro): { dete
   let escritoSinMandar = false;
   /** De qué pantalla se vino a la de la cuenta: Volver lleva ahí. */
   let vistaAntes: Vista = "datos";
+  /** El registro entero cerró con este equipo a la vista: ya no hay nada que tocar acá, y nada de lo que llegue tarde pide otra cosa. */
+  let termino = false;
 
   /** Hay cómo conseguir una cuenta desde acá: con Google o, desde el navegador de una app, abriendo la página en el del teléfono. */
   const hayPorDonde = (): boolean => deps.hayGoogle || deps.enApp;
@@ -212,11 +217,66 @@ export function montarRegistro(raiz: HTMLElement, deps: DepsDelRegistro): { dete
     if (v !== "estado") sacarElDeMano();
     pintar();
   };
+  /** Donde va lo que se dice sin que nadie haya tocado nada: arriba, que es lo que se ve al entrar. */
+  const arriba = q("eqp-msg").previousElementSibling;
   function mensaje(clave: string, mal = true): void {
+    if (termino) clave = "";
     claveError = clave;
     const m = q("eqp-msg");
+    soltarElCampo();
+    if (m.closest("form")) arriba?.after(m);
     m.textContent = clave ? tx(clave) : "";
     m.classList.toggle("mal", mal && !!clave);
+  }
+
+  /** Lo que se dijo era de un campo: ya no lo es. */
+  function soltarElCampo(): void {
+    for (const c of raiz.querySelectorAll("#eqp-form [aria-invalid]")) for (const k of ["aria-invalid", "aria-describedby"]) c.removeAttribute(k);
+  }
+
+  /** Se está mandando: se dice arriba del botón, que quedó apagado. Primero va a su lugar y después cambia, para que el lector lo diga. */
+  function mandando(): void {
+    const m = q("eqp-msg");
+    claveError = "eqpAnotando";
+    m.classList.remove("mal");
+    m.textContent = "";
+    q("eqp-enviar").before(m);
+    m.textContent = tx(claveError);
+  }
+
+  /** Lleva a la persona a la respuesta de lo que acaba de tocar: a la vista, y ahí sigue el lector de pantalla. */
+  function llevarA(el: HTMLElement | null): void {
+    if (!el) return;
+    el.tabIndex = -1;
+    el.focus({ preventScroll: true });
+    el.scrollIntoView?.({ block: "center" });
+  }
+
+  /** Lo que contesta la sala, o la red, cuando no anota: arriba del mismo botón. Al principio de la página no se ve, y parecía que no pasaba nada. */
+  function contestar(clave: string = claveError): void {
+    mensaje(clave);
+    if (vista !== "datos") return;
+    q("eqp-enviar").before(q("eqp-msg"));
+    llevarA(q("eqp-msg"));
+  }
+
+  /**
+   * Lo que falta o hay que cambiar está en un campo: el mensaje va arriba de ese campo y el cursor adentro. Al lado del botón se leía bien,
+   * y el campo que había que llenar quedaba fuera de la pantalla.
+   */
+  function pedirEn(campo: HTMLInputElement, clave: string): void {
+    mensaje(clave);
+    campo.before(q("eqp-msg"));
+    campo.setAttribute("aria-invalid", "true");
+    campo.setAttribute("aria-describedby", "eqp-msg");
+    campo.focus({ preventScroll: true });
+    campo.scrollIntoView?.({ block: "center" });
+  }
+
+  /** El primer campo que cumple `como`, o el primero de todos. */
+  function campoQue(como: (valor: string, i: number) => boolean): HTMLInputElement {
+    const campos = [q<HTMLInputElement>("eqp-nombre"), ...Array.from({ length: MAX_INTEGRANTES }, (_, i) => q<HTMLInputElement>(`eqp-i${i}`))];
+    return campos.find((c, i) => como(c.value.trim(), i)) ?? (campos[0] as HTMLInputElement);
   }
 
   /* ------------------------------------------------------------------- pintar */
@@ -227,7 +287,7 @@ export function montarRegistro(raiz: HTMLElement, deps: DepsDelRegistro): { dete
     q("eqp-tu-cuenta").textContent = cuenta && !sinCuentaTodavia() ? tx("eqpTuCuenta").replace("{c}", cuentaCorta(cuenta)) : "";
     pintarSinCuenta();
     q<HTMLInputElement>("eqp-nombre").placeholder = "";
-    for (let i = 0; i < MAX_INTEGRANTES; i++) q<HTMLInputElement>(`eqp-i${i}`).placeholder = tx("eqpIntegrante").replace("{n}", String(i + 1));
+    for (let i = 0; i < MAX_INTEGRANTES; i++) q<HTMLInputElement>(`eqp-i${i}`).placeholder = tx(i < MIN_INTEGRANTES ? "eqpIntegrante" : "eqpIntegranteMas").replace("{n}", String(i + 1));
     q("eqp-google").hidden = !deps.hayGoogle;
     const avisoApp = q("eqp-en-app");
     avisoApp.hidden = !deps.enApp;
@@ -242,7 +302,7 @@ export function montarRegistro(raiz: HTMLElement, deps: DepsDelRegistro): { dete
     // Con un enlace incompleto o un registro terminado, probar de nuevo daría lo mismo: ahí lo que sigue es salir.
     reintentar.hidden = vista !== "error" || !deps.sala || !deps.activo || claveError === "eqpCerrada";
     ir.textContent = tx("confirmarIr");
-    ir.hidden = vista !== "error" || claveError === "eqpRed";
+    ir.hidden = !termino && (vista !== "error" || claveError === "eqpRed");
     reintentar.disabled = cargando;
     const volver = q("eqp-volver-cuenta");
     volver.hidden = vista !== "cuenta";
@@ -279,6 +339,7 @@ export function montarRegistro(raiz: HTMLElement, deps: DepsDelRegistro): { dete
     const comprobante = q<HTMLAnchorElement>("eqp-comprobante");
     hacer.hidden = hacerB.hidden = comprobante.hidden = true;
     pintarOtros();
+    q("eqp-cambiar").hidden = q("eqp-otro").hidden = termino;
     if (pintarSinCuentaTodavia(t, b)) return;
     let punto: EstadoEquipo = estado ?? "aceptado";
     // El sorteo que este navegador recuerda se ve enseguida; el que cuenta para el cupón lo confirma quien organiza, leyendo la red.
@@ -296,7 +357,7 @@ export function montarRegistro(raiz: HTMLElement, deps: DepsDelRegistro): { dete
     } else if (punto === "aceptado") {
       t.textContent = tx("eqpAceptadoT");
       b.textContent = tx("eqpAceptadoB");
-      hacer.hidden = hacerB.hidden = false;
+      hacer.hidden = hacerB.hidden = termino;
       hacer.textContent = tx("eqpHacerSorteo");
       hacerB.textContent = tx("eqpHacerSorteoB");
     } else {
@@ -306,6 +367,22 @@ export function montarRegistro(raiz: HTMLElement, deps: DepsDelRegistro): { dete
       comprobante.textContent = tx("eqpVerComprobante");
       comprobante.href = propio?.proof ?? "/#mis-sorteos";
     }
+    if (!termino || punto === "cupon") return;
+    // Quedó anotado, y es lo último que hay para decirle: lo que le faltaba hacer ya no se puede.
+    if (punto === "aceptado") t.textContent = tx("eqpListo");
+    b.textContent = tx("eqpTermino");
+  }
+
+  /** La sala ya no existe: se dice que terminó y queda una sola salida. Los botones de antes llevaban a un error. */
+  function terminar(): void {
+    pararReloj?.();
+    pararReloj = null;
+    termino = true;
+    paraPoner = false;
+    sacarElDeMano();
+    mensaje("", false);
+    ver("estado");
+    llevarA(raiz.querySelector("h1"));
   }
 
   /**
@@ -318,14 +395,15 @@ export function montarRegistro(raiz: HTMLElement, deps: DepsDelRegistro): { dete
     const ponerB = q("eqp-poner-b");
     const compartir = q<HTMLButtonElement>("eqp-compartir");
     const si = sinCuentaTodavia();
-    poner.hidden = !si || !(hayPorDonde() || cuentaDeSesion);
-    ponerB.hidden = compartir.hidden = !si;
+    poner.hidden = termino || !si || !(hayPorDonde() || cuentaDeSesion);
+    ponerB.hidden = compartir.hidden = termino || !si;
     if (aMano && (!si || aMano.equipo !== cuenta)) sacarElDeMano();
     if (!si) return false;
     // Con sorteo propio quien organiza lo puede aceptar antes de que tenga cuenta: se dice, aunque para sortear falte la cuenta.
     t.textContent = tx(estado === "solicitud" ? "eqpSolicitud" : config?.modo === "sorteo" && estado === "aceptado" ? "eqpAceptadoSinCuentaT" : "eqpListo");
     // Sin Google la cuenta no se crea sola, y no se promete.
-    b.textContent = tx(hayPorDonde() ? "eqpFaltaCuentaB" : "eqpFaltaCuentaSinGoogleB");
+    b.textContent = tx(termino ? "eqpTermino" : hayPorDonde() ? "eqpFaltaCuentaB" : "eqpFaltaCuentaSinGoogleB");
+    if (termino) return true;
     if (entrandoCon !== poner) poner.textContent = tx("eqpPonerCuenta");
     ponerB.hidden = !deps.enApp;
     ponerB.textContent = deps.enApp ? tx("eqpEnAppEquipo") : "";
@@ -340,7 +418,7 @@ export function montarRegistro(raiz: HTMLElement, deps: DepsDelRegistro): { dete
    */
   function pintarOtros(): void {
     const caja = q("eqp-otros");
-    const otros = deps.sala ? equiposSinCuentaLocal(deps.sala.id, deps.local).filter((e) => e.cuenta !== cuenta) : [];
+    const otros = deps.sala && !termino ? equiposSinCuentaLocal(deps.sala.id, deps.local).filter((e) => e.cuenta !== cuenta) : [];
     caja.hidden = otros.length === 0;
     const textos = otros.map((e) => tx("eqpVerOtro").replace("{nombre}", e.nombre));
     // Se rearma solo si cambió: la pantalla se repinta cada vez que pregunta, y un botón rearmado pierde el foco.
@@ -417,8 +495,12 @@ export function montarRegistro(raiz: HTMLElement, deps: DepsDelRegistro): { dete
     const r = await deps.leerEstado(deps.sala.servicio, deps.sala.id, cuenta);
     if (r === "red") return;
     if (r === null) {
-      // La sala no conoce a este equipo: no se anotó nunca, o quien organiza lo quitó.
+      // La sala no conoce a este equipo: no se anotó nunca, quien organiza lo quitó, o el registro entero ya terminó.
       if (vista === "estado") {
+        const de = cuenta, p = await deps.leerPublico(deps.sala.servicio, deps.sala.id);
+        // Mientras se preguntaba tocó otra cosa, o no se supo: a nadie se le dice que lo quitaron sin saberlo.
+        if (vista !== "estado" || cuenta !== de || (!p.ok && p.motivo === "red")) return;
+        if (!p.ok) return terminar();
         pararReloj?.();
         pararReloj = null;
         if (deps.sala && esCuentaPendiente(cuenta)) olvidarSinCuentaLocal(deps.sala.id, cuenta, deps.local);
@@ -514,13 +596,18 @@ export function montarRegistro(raiz: HTMLElement, deps: DepsDelRegistro): { dete
       nombre: q<HTMLInputElement>("eqp-nombre").value,
       integrantes: Array.from({ length: MAX_INTEGRANTES }, (_, i) => q<HTMLInputElement>(`eqp-i${i}`).value),
     });
-    if (!hecho.ok) return mensaje(hecho.motivo === "nombre" ? "eqpErrNombre" : hecho.motivo === "pocos" ? "eqpErrPocos" : "eqpErrLargo");
+    if (!hecho.ok) {
+      if (hecho.motivo === "nombre") return pedirEn(q("eqp-nombre"), "eqpErrNombre");
+      if (hecho.motivo === "largo") {
+        const campo = campoQue((v, i) => Array.from(v).length > (i === 0 ? MAX_NOMBRE_EQUIPO : MAX_NOMBRE_INTEGRANTE));
+        return pedirEn(campo, campo.id === "eqp-nombre" ? "eqpErrLargo" : "eqpErrLargoDeUno");
+      }
+      // El primero vacío. Si están los dos, uno está repetido: se cambia el segundo.
+      return pedirEn(campoQue((v, i) => i > 0 && (v === "" || i === MIN_INTEGRANTES)), "eqpErrPocos");
+    }
     // Un enlace no se muestra en la pantalla: se avisa acá y no después, cuando ya no se puede arreglar.
-    const conEnlace = [hecho.equipo.nombre, ...hecho.equipo.integrantes].some((s) => {
-      const v = revisarTexto(s);
-      return v.estado === "descartar";
-    });
-    if (conEnlace) return mensaje("eqpErrEnlace");
+    const esEnlace = (s: string): boolean => revisarTexto(s).estado === "descartar";
+    if ([hecho.equipo.nombre, ...hecho.equipo.integrantes].some(esEnlace)) return pedirEn(campoQue((v) => v !== "" && esEnlace(v)), "eqpErrEnlace");
     // Sin cuenta: una sala que acepta equipos sin cuenta los anota con un nombre provisorio (issue 575), y una de antes la pide.
     if (!cuenta && !sinCuentaEnSala) return pedirCuenta();
     // El nombre provisorio de un equipo nuevo es el que quedó en vuelo si el alta anterior no se supo si entró.
@@ -529,7 +616,7 @@ export function montarRegistro(raiz: HTMLElement, deps: DepsDelRegistro): { dete
     const correccion = cuentaAnterior && !(esCuentaPendiente(quien) && cuentaAnterior !== quien) ? cuentaAnterior : undefined;
     enviando = true;
     q<HTMLButtonElement>("eqp-enviar").disabled = true;
-    mensaje("", false);
+    mandando();
     try {
       const { k, deEquipo } = llavePara(sala.id, correccion ?? quien);
       // Antes de mandar el alta de un equipo nuevo sin cuenta, este celular guarda su nombre provisorio: si la respuesta
@@ -543,9 +630,12 @@ export function montarRegistro(raiz: HTMLElement, deps: DepsDelRegistro): { dete
           conservar = true;
           ver("error");
           ir.focus({ preventScroll: true });
-        }
+          // La página se acortó y quien tocó estaba abajo: sin esto el mensaje quedaba fuera de la pantalla.
+          q("eqp-msg").scrollIntoView?.({ block: "center" });
+        } else contestar();
         return;
       }
+      mensaje("", false);
       // Con el nombre provisorio de un equipo que ya puso su cuenta, la sala contesta con esa cuenta: se sigue con ella.
       const final = r.cuenta ?? quien;
       cuenta = final;
@@ -568,11 +658,13 @@ export function montarRegistro(raiz: HTMLElement, deps: DepsDelRegistro): { dete
         deps.fijarEnlace?.({ cuenta: final, llave: k });
       } else if (esCuentaPendiente(quien)) deps.fijarEnlace?.(null);
       ver("estado");
+      // El título de arriba dice cómo quedó el equipo.
+      llevarA(raiz.querySelector("h1"));
       arrancarReloj();
     } catch (e) {
       // El cifrado o el pedido fallaron de una forma que no es un motivo de la sala: lo escrito queda y se puede probar de nuevo.
       avisarError("eqpErrOtro", "anotarse", e, "#eqp-msg");
-      mensaje("eqpErrOtro");
+      contestar("eqpErrOtro");
     } finally {
       enviando = false;
       q<HTMLButtonElement>("eqp-enviar").disabled = false;
@@ -607,6 +699,7 @@ export function montarRegistro(raiz: HTMLElement, deps: DepsDelRegistro): { dete
       const { k, deEquipo } = llavePara(sala.id, provisoria);
       const r = await deps.anotar(sala.servicio, sala.id, c, "", k, {}, provisoria);
       if (!r.ok) {
+        if (r.motivo === "cerrada") return terminar();
         decirMotivo(r);
         if (r.motivo === "ocupada") {
           // Esa cuenta ya tiene otro equipo de este celular: no se usa sola otra vez. La pantalla de la cuenta deja entrar
@@ -745,7 +838,7 @@ export function montarRegistro(raiz: HTMLElement, deps: DepsDelRegistro): { dete
     if (!cuenta || !esCuentaPendiente(cuenta) || !deps.sala || !deps.compartir) return;
     const equipo = cuenta;
     const salida = await deps.compartir({ cuenta, llave: llavePara(deps.sala.id, cuenta).k });
-    if (cuenta !== equipo || vista !== "estado") return;
+    if (cuenta !== equipo || vista !== "estado" || termino) return;
     sacarElDeMano();
     if (salida === "copy") mensaje("eqpEnlaceCopiado", false);
     else if (salida && typeof salida === "object") {

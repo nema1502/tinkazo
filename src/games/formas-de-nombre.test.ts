@@ -44,6 +44,10 @@ describe("cómo se elige el primer apellido", () => {
     expect(enJuego("Ana María Pérez", "Juan José Rojas", "JUAN CARLOS ARCE")).toEqual(["Ana Pérez", "Juan Rojas", "JUAN ARCE"]);
     for (const dudosa of ["Cruz", "Flores", "Paz", "Martín", "Santos"]) expect(enJuego(`Ana ${dudosa} Rojas`)).toEqual([`Ana ${dudosa}`]);
   });
+  it("Laura y Rosario también son apellidos: a quien se llama así de apellido no se le pierde", () => {
+    expect(enJuego("Juan Laura Mamani", "Beto Rosario Paz")).toEqual(["Juan Laura", "Beto Rosario"]);
+    expect(enJuego("Nora Marcela Paz")).toEqual(["Nora Paz"]);
+  });
   it("una inicial en el medio no es un apellido", () => {
     expect(enJuego("Juan C. Mamani")).toEqual(["Juan Mamani"]);
     expect(una("María Gutiérrez V.").apellido).toBe("María Gutiérrez");
@@ -77,6 +81,13 @@ describe("lo que no es nombre", () => {
     expect(enJuego("🌸 Ana Rojas 🌸", "Nora Arce (Ventas)", "Beto Paz 70000001", "Eva Choque 5to B", 'Luis "Lucho" Vargas')).toEqual([
       "Ana Rojas", "Nora Arce", "Beto Paz", "Eva Choque", "Luis Vargas",
     ]);
+  });
+  it("el apodo de varias palabras entre comillas sale entero, y un apóstrofo no es una comilla", () => {
+    expect(enJuego('Juan "El Toro" Pérez', "Ana «La Flaca» Ruiz Paz", "Luis “El 10” Rojas", '"El Toro" Beto Paz', "Nora 'La Jefa' O'Higgins", "Juan O'Higgins D'Angelo", 'Hugo "El Gran Jefe"')).toEqual([
+      "Juan Pérez", "Ana Ruiz", "Luis Rojas", "Beto Paz", "Nora O'Higgins", "Juan O'Higgins", 'Hugo "El Gran Jefe"',
+    ]);
+    // Vuelve solo si es lo que separa a dos.
+    expect(enJuego('Juan "El Toro" Pérez', 'Juan "El Flaco" Pérez')).toEqual(['Juan Pérez "El Toro"', 'Juan Pérez "El Flaco"']);
   });
   it("con una sola palabra de nombre el número es parte de quién es", () => {
     expect(enJuego("Persona 17", "Mesa 4", "12")).toEqual(["Persona 17", "Mesa 4", "12"]);

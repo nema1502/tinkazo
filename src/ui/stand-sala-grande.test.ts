@@ -38,6 +38,7 @@ vi.mock("../sala/cliente", () => ({
     h.escucha = e;
     return { parar: () => undefined };
   },
+  nombresEnSala: async () => [],
   quitarNombreEnSala: vi.fn(async () => true),
 }));
 vi.mock("./participants", () => ({

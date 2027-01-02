@@ -573,7 +573,7 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
     if (ultimo === undefined || suyo) return suyo;
     if (meMarcaron()) return t("jvNoEstas");
     const quien = r.length > 1 ? `${r.slice(0, -1).join(", ")} ${t("jvY")} ${ultimo}` : ultimo;
-    return t(`${faltanPremios ? "jvNoEsta" : "jvNoEstaba"}${r.length > 1 ? "n" : ""}`).replace("{quien}", () => quien);
+    return t(r.length > 1 ? (faltanPremios ? "jvNoEstan" : "jvNoEstaban") : faltanPremios ? "jvNoEsta" : "jvNoEstaba").replace("{quien}", () => quien);
   };
   /** Lo que salió: lo que la sala ya mostró de este sorteo, y qué sigue. */
   const verLoQueSalio = (s: Sorteo): void => {

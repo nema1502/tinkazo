@@ -21,6 +21,7 @@ import { pintarQr } from "./qr";
 import { seAgranda } from "./qr-tocar";
 import { servicioDeSala } from "../sala/cliente";
 import { nombreLimpio, comprobarNombre } from "../sala/filtro";
+import { guardarMiLugar, miLugarEn } from "../sala/mi-lugar";
 import { acortarSinCortarPalabras, entraEnLaSala, pasaDeLetras, sinSeparadores } from "../sala/nombre-de-sala";
 import {
   anotarseEnSala,
@@ -28,6 +29,7 @@ import {
   ganadoresDe,
   listaEnOrden,
   resultadoPersonal,
+  yaMandoSuNombre,
   type DatosParticipante,
   type RondaViva,
 } from "../sala/participante";
@@ -1535,6 +1537,7 @@ export function abrirParticipante(datos: DatosParticipante | null, lang: Lang = 
   const nombres = new Map<number, string>();
   let miNombre: string | null = null;
   let miNumero: number | null = null;
+  const guardado = miLugarEn(d.id);
   let cerrada = false;
   let ronda: RondaViva | null = null;
   let vencida = false;
@@ -1573,10 +1576,13 @@ export function abrirParticipante(datos: DatosParticipante | null, lang: Lang = 
     marca.className = "sticker ji-p-marca";
     marca.textContent = t("jiPMarcaEjemplo");
     nodo.append(marca);
-    const grande = document.createElement("p");
-    grande.className = "ji-p-resultado";
-    grande.textContent = t(estado === "te-toco" ? "jiPTeToco" : "jiPNoGano");
-    nodo.append(grande);
+    // Sin saber si entró, no se le dice cómo le fue.
+    if (miNombre !== null) {
+      const grande = document.createElement("p");
+      grande.className = "ji-p-resultado";
+      grande.textContent = t(estado === "te-toco" ? "jiPTeToco" : "jiPNoGano");
+      nodo.append(grande);
+    }
     const titulo = document.createElement("p");
     titulo.className = "ji-p-ganadores-t";
     titulo.textContent = t("jiPGanadores");
@@ -1598,8 +1604,12 @@ export function abrirParticipante(datos: DatosParticipante | null, lang: Lang = 
       return;
     }
     if (ronda) {
-      pintarResultado(cuerpo);
-      estadoEl.textContent = miNombre === null ? t("jiPTarde") : "";
+      // Quien llegó tarde no vio la ronda: quién salió no se lo cuenta un texto.
+      // Si ya había mandado su nombre y no se supo si entró, no se le dice que quedó afuera.
+      const tarde = miNombre === null && !yaMandoSuNombre(d.id);
+      if (tarde) cuerpo.replaceChildren();
+      else pintarResultado(cuerpo);
+      estadoEl.textContent = tarde ? t("jiPTarde") : "";
       return;
     }
     if (miNombre !== null) {
@@ -1658,7 +1668,7 @@ export function abrirParticipante(datos: DatosParticipante | null, lang: Lang = 
           // No se corta en silencio: el campo queda con lo que entra, sin partir una palabra, y se dice. El segundo toque lo manda.
           input.value = acortarSinCortarPalabras(nombreLimpio(input.value));
           aviso.textContent = t("jiPNombreAcortado");
-        } else aviso.textContent = t("jiPNombreMalo");
+        } else aviso.textContent = t(revisado.motivo === "vacio" ? "jiPNombreCorto" : "jiPNombreMalo");
         input.focus();
         return;
       }
@@ -1670,6 +1680,7 @@ export function abrirParticipante(datos: DatosParticipante | null, lang: Lang = 
           miNombre = revisado.nombre;
           miNumero = r.n;
           nombres.set(r.n, miNombre);
+          guardarMiLugar(d.id, { n: r.n, nombre: miNombre });
           aviso.textContent = "";
           pintar();
           return;
@@ -1710,6 +1721,12 @@ export function abrirParticipante(datos: DatosParticipante | null, lang: Lang = 
   const vivo = seguirVivo(d.id, d.clave, servicio, {
     alNombre: (n, nombre) => {
       nombres.set(n, nombre);
+      // Recargó la página y la sala dice que sigue en la lista: no vuelve a anotarse, y al final sabe cómo le fue.
+      if (miNumero === null && n === guardado?.n) {
+        miNombre = nombre;
+        miNumero = n;
+        cuerpo?.replaceChildren();
+      }
       pintar();
     },
     alQuitado: (n) => {
@@ -1718,12 +1735,19 @@ export function abrirParticipante(datos: DatosParticipante | null, lang: Lang = 
         // A su propio nombre lo quitaron (lo revisó la pantalla y no pasó): vuelve al formulario.
         miNombre = null;
         miNumero = null;
+        guardarMiLugar(d.id, null);
       }
       pintar();
     },
     alCierre: () => {
       cerrada = true;
       pintar();
+    },
+    alReabre: () => {
+      cerrada = false;
+      pintar();
+      const aviso = cuerpo?.querySelector(".ji-p-aviso");
+      if (aviso) aviso.textContent = t("jiPReabrio");
     },
     alRonda: (r) => {
       ronda = r;

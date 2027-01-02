@@ -157,7 +157,7 @@ describe("main.ts arma la herramienta por etapas y no repite las visuales suelta
       "iniciarLaMarcaSiHay();",
       "montarAvisoDePlata();",
       "initStandSala();",
-      "initOrganizadorInteractivo();",
+      "ponerElBotonDeLosCelulares(enPlenoSorteo);",
       "iniciarFeedback(",
       "installVersionNotice(",
       "iniciarTerminosAlSellar(",

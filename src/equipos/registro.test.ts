@@ -8,7 +8,7 @@ import { generarClave } from "../sala/cifra";
 import { descifrarEquipo } from "./datos";
 import type { SalaDeRegistro } from "./enlace";
 import { type DepsDelRegistro, PREGUNTAR_CADA_MS, montarRegistro } from "./registro";
-import type { ConfigEquipos, EstadoEquipo } from "./modelo";
+import { type ConfigEquipos, type EstadoEquipo, MAX_NOMBRE_EQUIPO, MAX_NOMBRE_INTEGRANTE } from "./modelo";
 import { TEXTOS as TEXTOS_DE_LA_SALA } from "../../workers/sala/src/pagina";
 
 /**
@@ -138,6 +138,89 @@ describe("lo que se lee de los equipos sin cuenta (issue 575)", () => {
     expect(TEXTOS_DE_LA_SALA.en.aviso).not.toMatch(/needs an account|signs in with Google/);
     for (const v of [T.en.eqB, TEXTOS_DE_LA_SALA.en.aviso]) expect(v).toMatch(/^[\x20-\x7e]+$/);
     for (const v of [T.es.eqB, T.en.eqB, TEXTOS_DE_LA_SALA.es.aviso, TEXTOS_DE_LA_SALA.en.aviso]) expect(v).not.toMatch(/;|«|»|·|—/);
+  });
+});
+
+describe("tocar Anotar al equipo siempre contesta (issue 593)", () => {
+  const mandar = async (m: Mundo, nombre: string, ...integrantes: string[]): Promise<void> => {
+    q<HTMLInputElement>(m, "eqp-nombre").value = nombre;
+    integrantes.forEach((x, i) => (q<HTMLInputElement>(m, `eqp-i${i}`).value = x));
+    q<HTMLFormElement>(m, "eqp-form").dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
+    await vi.waitFor(() => expect(!q<HTMLButtonElement>(m, "eqp-enviar").disabled && (mensaje(m) !== "" || !q(m, "eqp-estado").hidden)).toBe(true));
+  };
+  const alLadoDelBoton = (m: Mundo): boolean => q(m, "eqp-enviar").previousElementSibling === q(m, "eqp-msg") && document.activeElement === q(m, "eqp-msg");
+
+  it("lo que falta se lee arriba del campo que hay que llenar, con el cursor adentro", async () => {
+    const m = await montar({ sinCuenta: true, hayGoogle: false });
+    const pide = (id: string): boolean => {
+      const c = q<HTMLInputElement>(m, id), malos = [...m.raiz.querySelectorAll("[aria-invalid], [aria-describedby=eqp-msg]")];
+      return c.previousElementSibling === q(m, "eqp-msg") && document.activeElement === c && malos.length === 1 && malos[0] === c && c.getAttribute("aria-invalid") === "true";
+    };
+    const largo = "y".repeat(31);
+    for (const [campo, clave, nombre, integrantes] of [
+      ["eqp-i0", "eqpErrPocos", "Los Cóndores", []],
+      ["eqp-nombre", "eqpErrNombre", "", ["Ana", "Beto"]],
+      ["eqp-i1", "eqpErrPocos", "Los Cóndores", ["Ana", ""]],
+      // Repetido: es el segundo el que hay que cambiar.
+      ["eqp-i1", "eqpErrPocos", "Los Cóndores", ["Ana", "ana"]],
+      ["eqp-i2", "eqpErrLargoDeUno", "Los Cóndores", ["Ana", "Beto", largo]],
+      ["eqp-nombre", "eqpErrLargo", "x".repeat(41), ["Ana", "Beto", ""]],
+      ["eqp-i1", "eqpErrEnlace", "Los Cóndores", ["Ana", "www.malo.com", ""]],
+      ["eqp-nombre", "eqpErrEnlace", "Mirá www.malo.com", ["Ana", "Beto", ""]],
+    ] as const) {
+      await mandar(m, nombre, ...integrantes);
+      expect([mensaje(m), pide(campo)], `${campo} ${clave}`).toEqual([t(clave), true]);
+    }
+  });
+
+  it("si un nombre no entra, dice hasta cuántas letras", () => {
+    for (const l of ["es", "en"] as const) expect([T[l].eqpErrLargo, T[l].eqpErrLargoDeUno].map((x) => /\d+/.exec(String(x))?.[0])).toEqual([String(MAX_NOMBRE_EQUIPO), String(MAX_NOMBRE_INTEGRANTE)]);
+  });
+
+  it("lo que contesta la sala, o que no hay conexión, también", async () => {
+    const m = await montar({ sinCuenta: true, hayGoogle: false, anotar: async () => ({ ok: false, motivo: "red" }) });
+    await mandar(m, "", "Ana", "Beto");
+    await mandar(m, "Los Cóndores");
+    expect([mensaje(m), alLadoDelBoton(m), m.raiz.querySelector("[aria-invalid], [aria-describedby=eqp-msg]")]).toEqual([t("eqpRed"), true, null]);
+  });
+
+  it("mientras se manda dice que se está mandando, arriba del botón apagado, y al contestar la sala deja de decirlo", async () => {
+    let contesta: ((x: { ok: true; n: number; estado: "aceptado" }) => void) | undefined;
+    const m = await montar({ sinCuenta: true, hayGoogle: false, modo: "cupon", anotar: () => new Promise((r) => (contesta = r)) });
+    const van = mandar(m, "Los Cóndores", "Ana", "Beto");
+    await vi.waitFor(() => expect(mensaje(m)).toBe(t("eqpAnotando")));
+    expect(q(m, "eqp-enviar").previousElementSibling).toBe(q(m, "eqp-msg"));
+    expect([q<HTMLButtonElement>(m, "eqp-enviar").disabled, q(m, "eqp-msg").classList.contains("mal")]).toEqual([true, false]);
+    await vi.waitFor(() => expect(contesta).toBeDefined());
+    contesta?.({ ok: true, n: 1, estado: "aceptado" });
+    await van;
+    expect([vista(m), mensaje(m)]).toEqual(["eqp-estado", ""]);
+  });
+
+  it("al anotarse, la página lleva a la respuesta", async () => {
+    const m = await montar({ sinCuenta: true, hayGoogle: false, modo: "cupon" });
+    await mandar(m, "Los Cóndores", "Ana", "Beto");
+    await vi.waitFor(() => expect(vista(m)).toBe("eqp-estado"));
+    expect(document.activeElement).toBe(m.raiz.querySelector("h1"));
+    expect(document.activeElement?.textContent).toBe(t("eqpListo"));
+    // El título no es una tecla: sin el marco de lo que se toca.
+    expect(readFileSync("src/equipos/equipos.css", "utf8")).toContain(".eqp :is(h1, .eqp-msg):focus { outline: 0; }");
+  });
+
+  it("antes de tocar ya dice cuántos integrantes hacen falta, en los dos idiomas", async () => {
+    const m = await montar({ sinCuenta: true, hayGoogle: false });
+    expect([T.es.eqpIntegrantes, T.en.eqpIntegrantes]).toEqual(["Integrantes (de 2 a 5)", "Members (2 to 5)"]);
+    expect(m.raiz.querySelector("label[for=eqp-i0]")?.textContent).toBe(T.es.eqpIntegrantes);
+    expect([0, 1, 2, 4].map((i) => q<HTMLInputElement>(m, `eqp-i${i}`).placeholder)).toEqual(["Integrante 1", "Integrante 2", "Integrante 3, si hay", "Integrante 5, si hay"]);
+  });
+
+  it("lo que se dice sin haber tocado nada sigue arriba, donde se ve al entrar", async () => {
+    const m = await montar({ sinCuenta: true, hayGoogle: false });
+    await mandar(m, "Los Cóndores", "Ana", "Beto");
+    m.sala.estado = null;
+    m.reloj.f();
+    await vi.waitFor(() => expect(mensaje(m)).toBe(t("eqpQuitado")));
+    expect(q(m, "eqp-datos").contains(q(m, "eqp-msg"))).toBe(false);
   });
 });
 
@@ -554,6 +637,8 @@ describe("anotar al equipo", () => {
     await llenar(m);
     await vi.waitFor(() => expect(vista(m)).toBe("eqp-estado"));
     expect(m.raiz.querySelector("h1")?.textContent).toBe(t("eqpListo"));
+    // Se lee una sola vez: el de la tarjeta dice lo mismo y no se ve.
+    expect([...m.raiz.querySelectorAll<HTMLElement>("h1, h2")].filter((x) => !x.closest("[hidden]") && x.textContent === t("eqpListo"))).toHaveLength(1);
     m.sala.estado = "cupon";
     m.reloj.f();
     await vi.waitFor(() => expect(m.raiz.querySelector("h1")?.textContent).toBe(t("eqpCuponT")));
@@ -578,8 +663,14 @@ describe("anotar al equipo", () => {
     await llenar(m, "Mirá tinkazo.app", ["Ana", "Beto"]);
     expect(mensaje(m)).toBe(t("eqpErrEnlace"));
     await llenar(m, "x".repeat(40), ["y".repeat(31), "Beto"]);
-    expect(mensaje(m)).toBe(t("eqpErrLargo"));
+    expect(mensaje(m)).toBe(t("eqpErrLargoDeUno"));
     expect(m.altas).toEqual([]);
+  });
+
+  it("el campo no corta un nombre largo en silencio: entra entero y se dice que es demasiado largo", async () => {
+    const { m } = await hastaElFormulario();
+    // El navegador descarta lo que pasa del tope del campo sin decir nada.
+    expect(["eqp-nombre", ...Array.from({ length: 5 }, (_, i) => `eqp-i${i}`)].map((id) => q<HTMLInputElement>(m, id).maxLength).filter((x) => x < 200)).toEqual([]);
   });
 
   it("lo que contesta la sala se traduce", async () => {
@@ -600,9 +691,13 @@ describe("anotar al equipo", () => {
   it("si el registro cierra mientras se escribe, no queda un formulario que ya no anota: hay por dónde seguir", async () => {
     for (const [motivo, dice, sinReintento] of [["cerrada", "eqpCerrada", true], ["sin-registro", "eqpSinRegistro", false]] as const) {
       const { m } = await hastaElFormulario({ anotar: async () => ({ ok: false, motivo }) });
+      const aLaVista = vi.fn();
+      q(m, "eqp-msg").scrollIntoView = aLaVista;
       await llenar(m);
       await vi.waitFor(() => expect(mensaje(m)).toBe(t(dice)));
       expect(vista(m)).toBe("ninguna");
+      // Quien tocó estaba abajo, en el botón: la respuesta se trae a la vista.
+      expect(aLaVista).toHaveBeenLastCalledWith({ block: "center" });
       const ir = q<HTMLAnchorElement>(m, "eqp-ir"), otra = q<HTMLButtonElement>(m, "eqp-reintentar");
       expect([ir.hidden, ir.getAttribute("href"), otra.hidden]).toEqual([false, "/", sinReintento]);
       if (sinReintento) continue;
@@ -717,6 +812,105 @@ describe("el camino con sorteo propio", () => {
     m.reloj.f();
     await vi.waitFor(() => expect(vista(m)).toBe("eqp-datos"));
     expect(mensaje(m)).toBe(t("eqpQuitado"));
+  });
+
+  /** Lo que se puede tocar en la pantalla del equipo, y la salida de abajo. */
+  const quedan = (m: Mundo): string[] => [...m.raiz.querySelectorAll<HTMLElement>("#eqp-estado button, #eqp-estado a, #eqp-reintentar, #eqp-ir")].filter((x) => !x.closest("[hidden]")).map((x) => x.id || (x.textContent ?? ""));
+  const cierra = (m: Mundo): void => {
+    m.sala.estado = null;
+    m.deps.leerPublico = async () => ({ ok: false, motivo: "cerrada" });
+    m.reloj.f();
+  };
+  const leido = (m: Mundo): (string | null)[] => [q(m, "eqp-estado-t").textContent, q(m, "eqp-estado-b").textContent];
+
+  it("si el registro entero terminó no dice que lo quitaron: el equipo sigue a la vista y deja de preguntar", async () => {
+    const { m } = await anotado();
+    m.sala.estado = null;
+    // Sin saberlo todavía, no se dice nada.
+    let contesta: Awaited<ReturnType<DepsDelRegistro["leerPublico"]>> = { ok: false, motivo: "red" };
+    m.deps.leerPublico = async () => contesta;
+    m.reloj.f();
+    await new Promise((r) => setTimeout(r, 0));
+    expect([vista(m), mensaje(m), m.reloj.parado]).toEqual(["eqp-estado", "", false]);
+    contesta = { ok: false, motivo: "cerrada" };
+    m.reloj.f();
+    await vi.waitFor(() => expect(leido(m)).toEqual([t("eqpSolicitud"), t("eqpTermino")]));
+    expect([vista(m), m.reloj.parado, mensaje(m)]).toEqual(["eqp-estado", true, ""]);
+    // Lo que queda es salir: lo demás llevaba a un registro que ya no está.
+    expect(quedan(m)).toEqual(["eqp-ir"]);
+    expect([document.activeElement?.tagName, document.activeElement?.textContent]).toEqual(["H1", t("eqpSolicitud")]);
+  });
+
+  it("al terminar el registro, a un equipo sin cuenta no le pide que la ponga ni le ofrece anotar a otro", async () => {
+    for (const modo of ["cupon", "sorteo"] as const) {
+      const m = await montar({ modo, sinCuenta: true, compartir: () => undefined });
+      await vi.waitFor(() => expect(vista(m)).toBe("eqp-datos"));
+      await llenar(m);
+      await vi.waitFor(() => expect(vista(m)).toBe("eqp-estado"));
+      // Con otro equipo de este celular esperando su cuenta, tampoco.
+      q<HTMLButtonElement>(m, "eqp-otro").click();
+      await llenar(m, "Los Cuervos");
+      await vi.waitFor(() => expect(quedan(m)).toEqual(["eqp-poner", "eqp-compartir", t("eqpVerOtro").replace("{nombre}", "Los Cóndores"), "eqp-cambiar", "eqp-otro"]));
+      cierra(m);
+      await vi.waitFor(() => expect(leido(m)).toEqual([t(modo === "sorteo" ? "eqpSolicitud" : "eqpListo"), t("eqpTermino")]));
+      expect(quedan(m)).toEqual(["eqp-ir"]);
+    }
+  });
+
+  it("si terminó mientras elegía su cuenta, se lo dice igual, y cerrar la ventana de Google no le pide probar otra vez", async () => {
+    const ventanas: { entrar: (c: string) => void; cerrarla: (e: Error) => void }[] = [];
+    const m = await montar({ modo: "cupon", sinCuenta: true, entrarConGoogle: () => new Promise((entrar, cerrarla) => void ventanas.push({ entrar, cerrarla })) });
+    await vi.waitFor(() => expect(vista(m)).toBe("eqp-datos"));
+    await llenar(m);
+    await vi.waitFor(() => expect(vista(m)).toBe("eqp-estado"));
+    q<HTMLButtonElement>(m, "eqp-poner").click();
+    await vi.waitFor(() => expect(ventanas).toHaveLength(1));
+    m.deps.anotar = async () => ({ ok: false, motivo: "cerrada" });
+    ventanas[0]?.entrar(cuenta());
+    await vi.waitFor(() => expect(leido(m)).toEqual([t("eqpListo"), t("eqpTermino")]));
+    expect([quedan(m), mensaje(m), m.reloj.parado]).toEqual([["eqp-ir"], "", true]);
+
+    const otro = await montar({ modo: "cupon", sinCuenta: true, entrarConGoogle: m.deps.entrarConGoogle });
+    await vi.waitFor(() => expect(vista(otro)).toBe("eqp-datos"));
+    await llenar(otro);
+    await vi.waitFor(() => expect(vista(otro)).toBe("eqp-estado"));
+    q<HTMLButtonElement>(otro, "eqp-poner").click();
+    await vi.waitFor(() => expect(ventanas).toHaveLength(2));
+    cierra(otro);
+    await vi.waitFor(() => expect(quedan(otro)).toEqual(["eqp-ir"]));
+    ventanas[1]?.cerrarla(new Error("popup-closed"));
+    await vi.waitFor(() => expect(q<HTMLButtonElement>(otro, "eqp-poner").disabled).toBe(false));
+    expect([mensaje(otro), quedan(otro)]).toEqual(["", ["eqp-ir"]]);
+  });
+
+  it("lo que ya consiguió no se le va: con el cupón lo sigue leyendo, y su comprobante queda a un toque", async () => {
+    const { m } = await anotado();
+    m.sala.estado = "sorteo";
+    m.reloj.f();
+    await vi.waitFor(() => expect(q(m, "eqp-estado-t").textContent).toBe(t("eqpSorteoT")));
+    cierra(m);
+    await vi.waitFor(() => expect(leido(m)).toEqual([t("eqpSorteoT"), t("eqpTermino")]));
+    expect(quedan(m)).toEqual(["eqp-comprobante", "eqp-ir"]);
+    const g = cuenta(), local = memoria();
+    let queda: EstadoEquipo | null = "cupon";
+    let volver = (): void => undefined;
+    const con = await montar({ cuentaRecordada: async () => g, modo: "cupon", local, leerEstado: async () => (queda ? { n: 1, estado: queda } : null), cada: (f) => ((volver = f), () => undefined) });
+    await vi.waitFor(() => expect(q(con, "eqp-estado-t").textContent).toBe(t("eqpCuponT")));
+    queda = null;
+    con.deps.leerPublico = async () => ({ ok: false, motivo: "cerrada" });
+    volver();
+    await vi.waitFor(() => expect(quedan(con)).toEqual(["eqp-ir"]));
+    expect(leido(con)).toEqual([t("eqpCuponT"), t("eqpCuponB")]);
+  });
+
+  it("aceptado y sin haber sorteado, al terminar no le pide hacer un sorteo que ya no sirve", async () => {
+    const { m } = await anotado();
+    m.sala.estado = "aceptado";
+    m.reloj.f();
+    await vi.waitFor(() => expect(q<HTMLButtonElement>(m, "eqp-sorteo").hidden).toBe(false));
+    cierra(m);
+    await vi.waitFor(() => expect(leido(m)).toEqual([t("eqpListo"), t("eqpTermino")]));
+    expect(quedan(m)).toEqual(["eqp-ir"]);
   });
 
   it("no pregunta con la página en segundo plano, y un corte de red no cambia lo que se ve", async () => {
