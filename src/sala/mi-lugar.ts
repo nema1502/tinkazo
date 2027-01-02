@@ -19,6 +19,28 @@ export function miLugarEn(sala: string): MiLugar | null {
   }
 }
 
+/** La sala le contestó que no, o sacó su nombre. Vale también después de recargar: no es lo mismo que no haber sabido si entró. */
+export type QueNo = "no-entro" | "sacaron";
+
+export function dijeronQueNo(sala: string): QueNo | null {
+  try {
+    const x = JSON.parse(localStorage.getItem(CLAVE) ?? "null") as { sala?: unknown; no?: unknown } | null;
+    return x?.sala === sala && (x.no === "no-entro" || x.no === "sacaron") ? x.no : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Con `null` vuelve a no saberse: mandó su nombre y todavía no le contestaron. */
+export function guardarQueNo(sala: string, no: QueNo | null): void {
+  try {
+    if (no) localStorage.setItem(CLAVE, JSON.stringify({ sala, no }));
+    else if (dijeronQueNo(sala)) localStorage.removeItem(CLAVE);
+  } catch {
+    /* sin almacenamiento, vale mientras la página está abierta */
+  }
+}
+
 /** Con `null`, la sala lo sacó: se olvida. */
 export function guardarMiLugar(sala: string, lugar: MiLugar | null): void {
   try {

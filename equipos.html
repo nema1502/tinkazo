@@ -64,13 +64,13 @@
         <button class="enlace eqp-suave" type="button" id="eqp-otra-cuenta" data-i="eqpCambiarCuenta">Usar otra cuenta</button>
         <form id="eqp-form" novalidate autocomplete="off">
           <label for="eqp-nombre" data-i="eqpNombre">Nombre del equipo</label>
-          <input id="eqp-nombre" type="text" maxlength="40" autocomplete="off" spellcheck="false" />
-          <label for="eqp-i0" data-i="eqpIntegrantes">Integrantes (hasta 5)</label>
-          <input id="eqp-i0" type="text" maxlength="30" autocomplete="off" spellcheck="false" />
-          <input id="eqp-i1" type="text" maxlength="30" autocomplete="off" spellcheck="false" />
-          <input id="eqp-i2" type="text" maxlength="30" autocomplete="off" spellcheck="false" />
-          <input id="eqp-i3" type="text" maxlength="30" autocomplete="off" spellcheck="false" />
-          <input id="eqp-i4" type="text" maxlength="30" autocomplete="off" spellcheck="false" />
+          <input id="eqp-nombre" type="text" maxlength="200" autocomplete="off" spellcheck="false" />
+          <label for="eqp-i0" data-i="eqpIntegrantes">Integrantes (de 2 a 5)</label>
+          <input id="eqp-i0" type="text" maxlength="200" autocomplete="off" spellcheck="false" />
+          <input id="eqp-i1" type="text" maxlength="200" autocomplete="off" spellcheck="false" />
+          <input id="eqp-i2" type="text" maxlength="200" autocomplete="off" spellcheck="false" />
+          <input id="eqp-i3" type="text" maxlength="200" autocomplete="off" spellcheck="false" />
+          <input id="eqp-i4" type="text" maxlength="200" autocomplete="off" spellcheck="false" />
           <!-- Sin cuenta todavía: para qué es, dicho justo antes de pedirla al tocar Anotar. -->
           <small id="eqp-por-que" hidden></small>
           <button class="primary" type="submit" id="eqp-enviar">Anotar al equipo</button>
@@ -81,7 +81,8 @@
 
       <!-- En qué punto está el equipo. -->
       <section id="eqp-estado" hidden aria-live="polite">
-        <h2 id="eqp-estado-t"></h2>
+        <!-- Lo dice el título de la página, que copia este texto: a la vista se leía dos veces. -->
+        <h2 id="eqp-estado-t" hidden></h2>
         <p id="eqp-estado-b"></p>
         <!-- Anotado sin cuenta: lo que falta para recibir el cupón, y cómo ponerla. -->
         <button class="primary" type="button" id="eqp-poner" hidden></button>

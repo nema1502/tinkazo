@@ -129,19 +129,21 @@ export function memoCupon(evento: string): string {
 /** Una cuenta para mostrar sin ocupar media pantalla: `GABC…WXYZ`. */
 export const cuentaCorta = (cuenta: string): string => (cuenta.length > 12 ? `${cuenta.slice(0, 4)}…${cuenta.slice(-4)}` : cuenta);
 
+/** Un nombre en un solo renglón, sin lo que no se ve ni espacios de más. */
+export const limpiarNombre = (s: string): string => stripInvisibles(s.replace(/[\r\n\t]+/g, " ")).replace(/\s+/g, " ").trim();
+
 /**
  * La parte del registro que se parece a un nombre y viaja a la sala cifrada: el nombre del equipo y los de sus
  * integrantes, sin vacíos ni repetidos y con sus topes. Devuelve el motivo si no alcanza.
  */
 export function limpiarEquipo(entrada: { nombre: string; integrantes: readonly string[] }): { ok: true; equipo: DatosDeEquipo } | { ok: false; motivo: "nombre" | "pocos" | "largo" } {
-  const junta = (s: string): string => stripInvisibles(s.replace(/[\r\n\t]+/g, " ")).replace(/\s+/g, " ").trim();
-  const nombre = junta(entrada.nombre);
+  const nombre = limpiarNombre(entrada.nombre);
   if (!nombre) return { ok: false, motivo: "nombre" };
   if (Array.from(nombre).length > MAX_NOMBRE_EQUIPO) return { ok: false, motivo: "largo" };
   const vistos = new Set<string>();
   const integrantes: string[] = [];
   for (const crudo of entrada.integrantes) {
-    const n = junta(crudo);
+    const n = limpiarNombre(crudo);
     if (!n) continue;
     if (Array.from(n).length > MAX_NOMBRE_INTEGRANTE) return { ok: false, motivo: "largo" };
     const clave = n.toLocaleLowerCase();

@@ -140,6 +140,8 @@ html.con-pantalla-stand { overflow: hidden; }
 .eqp .eqp-suave { min-height: 48px; }
 .eqp [hidden] { display: none !important; }
 .eqp-msg { font-weight: 700; min-height: 1.4em; margin: 10px 0 0; }
+/* El foco va ahí para que el lector siga desde la respuesta. No se toca: con el marco de una tecla parecía una. */
+.eqp :is(h1, .eqp-msg):focus { outline: 0; }
 .eqp-msg.mal { color: var(--bad, #b3261e); }
 .eqp-cuenta { font-size: 15px; overflow-wrap: anywhere; }
 .eqp small { display: block; font-size: 15px; line-height: 1.4; margin-top: 8px; }

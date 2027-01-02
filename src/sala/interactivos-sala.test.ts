@@ -33,6 +33,7 @@ interface Vivo {
   hay: number;
   estado: string;
   ns: number[];
+  reabre?: boolean;
   nombres: { n: number; d: string }[];
 }
 
@@ -77,6 +78,8 @@ describe("la sala de verdad y el celular del participante", () => {
     expect(antes.estado).toBe("abierta");
     expect(antes.hay).toBe(2);
     expect(antes.ns).toEqual([1, 2]);
+    // Esta sala sabe abrir la lista otra vez, y el celular puede decir que en la que sigue hay lugar.
+    expect(antes.reabre).toBe(true);
     expect(antes.nombres.map((x) => x.n)).toEqual([1, 2]);
     await expect(quitarNombreEnSala(sala, 1, { fetch: red })).resolves.toBe(true);
     const despues = await vivo();

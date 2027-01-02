@@ -52,7 +52,7 @@ import { initLumaAyuda } from "./ui/luma-ayuda";
 import { initEnsayo, salirDelEnsayo } from "./ui/ensayo";
 import { initStand, salirDelStand } from "./ui/stand";
 import { haySalaGuardada, initStandSala } from "./ui/stand-sala";
-import { initOrganizadorInteractivo } from "./sala/organizador";
+import { ponerElBotonDeLosCelulares } from "./sala/organizador-boton";
 import { equiposActivo } from "./equipos/bandera";
 import { abreLaHerramienta } from "./modos/bandera";
 import { reponerEtiquetas } from "./equipos/etiquetas";
@@ -337,8 +337,8 @@ alAbrir.escuchando?.();
 initEnsayo();
 // El modo stand, si se recargó en él.
 initStandSala();
-// Los juegos interactivos (botón de la portada: src/sala/organizador.ts).
-initOrganizadorInteractivo();
+// Los juegos interactivos (el panel: src/sala/organizador.ts).
+ponerElBotonDeLosCelulares(enPlenoSorteo);
 // Los equipos con cupón (bandera VITE_EQUIPOS, prendida por defecto desde el cambio 7e414660): sin la bandera no se agrega nada.
 let losEquipos: Promise<void> | null = null;
 if (equiposActivo()) {

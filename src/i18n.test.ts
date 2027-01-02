@@ -476,11 +476,11 @@ describe("el amigo secreto (la mesa de sobres)", () => {
 describe("los juegos interactivos", () => {
   it("sus textos nuevos existen en los dos idiomas", () => {
     for (const k of [
-      "jiLink", "jiT", "jiB", "jiAbrir", "jiQrSub", "jiCerrarLista", "jiListaCerrada", "jiSellar", "jiAnunciando", "jiPocos",
+      "jiLink", "jiT", "jiB", "jiAbrir", "jiAbriendo", "jiQrSub", "jiCerrarLista", "jiListaCerrada", "jiSellar", "jiAnunciando", "jiPocos",
       "jiErrRonda", "jiResultadoT", "jiRondaEjemplo", "jiPRotulo", "jiPEstadoEntra", "jiPNombreEt", "jiPNombrePh", "jiPNombreBtn",
       "jiPListo", "jiPListaAria", "jiPCerrada", "jiPTarde", "jiPNoGano", "jiPGanadores", "jiPNoSePudo", "jiPFin",
       "jiPErrLlena", "jiPErrRed", "jiPErrOtro", "jiPNombreMalo", "jiPEjemplo", "jiPQuienVe", "jiPErrRepetido", "jiErrNoDisponible",
-      "jiPMarcaEjemplo", "jiPNombreTope", "jiPNombreAcortado", "jiPNombrePesado",
+      "jiEntroOtro", "jiPReabrio", "jiPNoEntro", "jiPSiOtra", "jiPSiOtraSumate", "jiPNombreCorto", "jiPMarcaEjemplo", "jiPNombreTope", "jiPNombreAcortado", "jiPNombrePesado",
     ]) {
       expect(typeof T.es[k], `es.${k}`).toBe("string");
       expect(typeof T.en[k], `en.${k}`).toBe("string");

@@ -11,7 +11,7 @@ import { nocheALaVista } from "../noche-bandera";
 import { esLineaDePersona } from "../campana/forma-persona";
 import { etiquetaDe, nombreDeLaLinea, paraMostrar } from "../equipos/etiquetas";
 import { ES_CUENTA } from "../equipos/modelo";
-import { nombresBreves } from "../foto/nombres";
+import { gruposDeApuro, nombresBreves } from "../foto/nombres";
 import { A_LA_VISTA, type Fila } from "../foto/resultado";
 import { type DatosDeFoto, type Empresa, fotoParaBajar, fotoParaHistoria, fotoParaMandar, premiosTarde, traerDibujos } from "./foto";
 import { cadaUnoConLoSuyo, premioDeCadaUno } from "./cada-uno-con-lo-suyo";
@@ -179,13 +179,13 @@ function premiosALaVista(lang: Lang, premios: readonly string[]): string {
 /** Cada persona en su renglón, con la cuenta de las veces que salió («Ana (2 veces)») y su forma breve para cuando no entra. */
 function filasDe(lang: Lang, ganadores: readonly string[], juntar: boolean, cortar: boolean): Fila[] {
   const limpios = juntar ? [...new Set(ganadores)] : [...ganadores];
-  const breves = cortar ? nombresBreves(limpios) : limpios;
+  const breves = cortar ? nombresBreves(limpios) : limpios, apuro = cortar ? gruposDeApuro(limpios) : [];
   const conCuenta = juntar ? withRepeatCounts(lang, ganadores) : limpios;
   return limpios.map((nombre, i) => {
     const visto = conCuenta[i] ?? nombre;
     const cuenta = visto.startsWith(nombre) ? visto.slice(nombre.length) : "";
-    const breve = `${breves[i] ?? nombre}${cuenta}`;
-    return { nombre: visto, breves: breve === visto ? [] : [breve] };
+    const breve = `${breves[i] ?? nombre}${cuenta}`, deApuro = (apuro[i] ?? []).map((x) => `${x}${cuenta}`);
+    return { nombre: visto, breves: breve === visto ? [] : [breve], ...(deApuro.length ? { deApuro } : {}) };
   });
 }
 

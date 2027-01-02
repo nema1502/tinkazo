@@ -204,6 +204,13 @@ describe("anotarse", () => {
     }
   });
 
+  it("de una sola letra no se manda, y dice que le faltan letras", async () => {
+    abrirParticipanteVestido(P);
+    await suma("J");
+    expect(h.anotarse).not.toHaveBeenCalled();
+    expect(linea()).toBe(T.es.jiPNombreCorto);
+  });
+
   it("un nombre con enlace no se manda, y uno muy largo se acorta a la vista: el segundo toque lo manda", async () => {
     abrirParticipanteVestido(P);
     await suma("mira malo.xyz");
@@ -335,12 +342,39 @@ describe("la espera", () => {
     expect(red?.hidden).toBe(true);
   });
 
-  it("si la pantalla quitó su nombre vuelve al campo, con lo que puede probar", async () => {
+  it("si quitaron su nombre vuelve al campo, y solo a quien puso uno para revisar se le dice que pruebe con otro", async () => {
+    for (const [nombre, dice] of [["pendejo", T.es.jiPNombreMalo], ["Ana", T.es.jiPQuitado]] as const) {
+      document.getElementById("vivo")?.remove();
+      localStorage.clear();
+      h.anotarse.mockResolvedValue({ ok: true, n: 101 });
+      abrirParticipanteVestido(P);
+      await suma(nombre);
+      await llego(() => escucha().alQuitado?.(101));
+      expect([cara(), linea()], nombre).toEqual(["quien", dice]);
+    }
+  });
+
+  it("si la lista se abre otra vez sin que haya habido ronda, a quien llegó tarde se le vuelve a ofrecer el campo", async () => {
     abrirParticipanteVestido(P);
-    await suma("Ana");
-    await llego(() => escucha().alQuitado?.(101));
-    expect(cara()).toBe("quien");
-    expect(linea()).toBe(T.es.jiPNombreMalo);
+    await llego(() => (escucha().alNombre(1, "Ana"), escucha().alCierre?.()));
+    expect(cara()).toBe("mira");
+    await llego(() => escucha().alReabre?.());
+    expect([cara(), linea()]).toEqual(["quien", T.es.jiPReabrio]);
+    await suma("Beto");
+    expect(cara()).toBe("hola");
+  });
+
+  it("a quien la pantalla sacó de la lista no se le dice que llegó tarde: su nombre no entró, y a quién avisarle", async () => {
+    abrirParticipanteVestido(P);
+    await suma("Beto");
+    // Antes del sorteo no se afirma que está en la lista: puede estar esperando que alguien mire su nombre.
+    expect(capa().textContent).toContain(T.es.jiPListo);
+    expect(capa().textContent).not.toContain(T.es.vvAdentro);
+    await llego(() => (escucha().alCierre?.(), NOMBRES.forEach((x, i) => escucha().alNombre(i + 1, x)), escucha().alQuitado?.(101)));
+    expect(capa().querySelector("h1.pv-tarde")?.textContent).toBe(T.es.jiPNoEntro);
+    await llego(() => escucha().alRonda?.(ronda(NOMBRES).r));
+    expect(capa().querySelector("h1:not([hidden])")?.textContent).toBe(T.es.jiPNoEntro);
+    expect(capa().textContent).not.toContain(T.es.jiPTarde);
   });
 
   it("la lista se cierra: quien está adentro espera, y quien no llegó lo sabe y mira", async () => {
@@ -349,11 +383,26 @@ describe("la espera", () => {
     await llego(() => escucha().alCierre?.());
     expect(cara()).toBe("hola");
     expect(capa().textContent).toContain(T.es.jiPCerrada);
+    // Otro celular, que nunca se anotó.
     capa().remove();
+    localStorage.clear();
     abrirParticipanteVestido(P);
-    await llego(() => escucha().alCierre?.());
+    await llego(() => escucha().alCierre?.(true));
     expect(cara()).toBe("mira");
     expect(capa().textContent).toContain(T.es.jiPTarde);
+    // Que espere el número es para quien está adentro. A quien no, qué puede hacer, y nada de «Ya vamos».
+    expect(capa().textContent).toContain(T.es.jiPSiOtraSumate);
+    for (const x of [T.es.jiPCerrada, T.es.vvYaVamos]) expect(capa().textContent).not.toContain(x);
+    // Sale la ronda, que no es la suya: lo que lee no cambia ni parpadea.
+    const antes = capa().querySelector("h1.pv-tarde");
+    await llego(() => (NOMBRES.forEach((x, i) => escucha().alNombre(i + 1, x)), escucha().alRonda?.(ronda(NOMBRES).r, true)));
+    expect(capa().querySelector("h1.pv-tarde")).toBe(antes);
+    expect(capa().textContent).not.toContain(T.es.vvYaVamos);
+    // Con una sala que no sabe abrir la lista otra vez, no se le promete.
+    capa().remove();
+    abrirParticipanteVestido(P);
+    await llego(() => escucha().alCierre?.(false));
+    expect(capa().textContent).not.toContain(T.es.jiPSiOtraSumate);
   });
 
   it("si la lista se cierra con su nombre en camino, no le dice que quedó afuera antes de saberlo", async () => {
@@ -436,12 +485,49 @@ describe("al volver a la página", () => {
     vuelve();
     await llego(() => (escucha().alNombre(1, "Ana"), escucha().alCierre?.()));
     expect(cara()).toBe("mira");
-    expect(capa().textContent).toContain(T.es.jiPTarde);
+    expect(capa().textContent).toContain(T.es.jiPNoEntro);
     capa().remove();
     abrirParticipanteVestido({ ...P, id: "ZyXw9876" });
     expect(campo().value).toBe("");
     await llego(() => escucha().alNombre(2, "Beto"));
     expect(cara()).toBe("quien");
+  });
+
+  it.each([["repetido", "jiPTarde"], ["llena", "jiPTarde"], ["quitado", "jiPNoEntro"]] as const)("si la sala le dijo que no (%s) y recarga, no se le pide que espere el número: se le dice que quedó afuera", async (motivo, clave) => {
+    abrirParticipanteVestido(P);
+    localStorage.setItem(`tk-participante:${P.id}`, "k".repeat(22));
+    h.anotarse.mockResolvedValue(motivo === "quitado" ? { ok: true, n: 9 } : { ok: false, motivo });
+    await suma("Ana");
+    if (motivo === "quitado") await llego(() => escucha().alQuitado?.(9));
+    vuelve();
+    await llego(() => (NOMBRES.forEach((x, i) => escucha().alNombre(i + 1, x)), escucha().alCierre?.(true)));
+    expect(capa().querySelector("h1.pv-tarde")?.textContent).toBe(T.es[clave]);
+    expect(capa().textContent).not.toContain(T.es.vvYaVamos);
+    // Prueba otra vez y se queda sin respuesta: ahí vuelve a no saberse.
+    await llego(() => escucha().alReabre?.());
+    h.anotarse.mockResolvedValue({ ok: false, motivo: "red" });
+    await suma("Ana Quispe");
+    vuelve();
+    await llego(() => escucha().alCierre?.(true));
+    expect(capa().querySelector("h1.pv-tarde")?.textContent).toBe(T.es.jiPCerrada);
+  });
+
+  it("a quien quitaron en una ronda, si recarga en la que sigue, no se le vuelve a decir ni se le cuenta quién salió", async () => {
+    for (const como of ["alOtra", "alReabre"] as const) {
+      document.getElementById("vivo")?.remove();
+      localStorage.clear();
+      localStorage.setItem(`tk-participante:${P.id}`, "k".repeat(22));
+      h.anotarse.mockResolvedValue({ ok: true, n: 9 });
+      abrirParticipanteVestido(P);
+      await suma("Hugo Paz");
+      await llego(() => escucha().alQuitado?.(9));
+      await llego(() => escucha()[como]?.());
+      vuelve();
+      const { r: sale, salen } = ronda(NOMBRES);
+      await llego(() => (NOMBRES.forEach((x, i) => escucha().alNombre(i + 1, x)), escucha().alCierre?.(true), escucha().alRonda?.(sale, true)));
+      expect(capa().querySelector("h1.pv-tarde")?.textContent, como).toBe(T.es.jiPTarde);
+      expect(capa().textContent, como).not.toContain(salen[0]);
+    }
   });
 
   it("si mandó su nombre y no supo si entró, no se le dice que quedó afuera", async () => {
@@ -488,13 +574,13 @@ describe("con mucha gente", () => {
 });
 
 describe("cómo le fue", () => {
-  const jugar = async (yo: string, k: number): Promise<string[]> => {
+  const jugar = async (yo: string, k: number, reabre = true): Promise<string[]> => {
     abrirParticipanteVestido(P);
     NOMBRES.forEach((x, i) => x !== yo && escucha().alNombre(i + 1, x));
     h.anotarse.mockResolvedValue({ ok: true, n: NOMBRES.indexOf(yo) + 1 });
     if (NOMBRES.includes(yo)) await suma(yo);
     const { r, salen } = ronda(NOMBRES, k);
-    await llego(() => escucha().alRonda?.(r));
+    await llego(() => escucha().alRonda?.(r, reabre));
     return salen;
   };
 
@@ -514,6 +600,36 @@ describe("cómo le fue", () => {
     escucha().alReconectando?.(1);
     escucha().alVencida?.();
     expect(cara()).toBe("todos");
+  });
+
+  it("en la fiesta no hay ningún renglón de más: la promesa de otra ronda se lee al ver a todos", async () => {
+    const yo = ronda(NOMBRES, 2).salen[0] as string, pie = (): HTMLElement => capa().querySelector(".vv-acciones .jv-sigue") as HTMLElement;
+    await jugar(yo, 2);
+    expect([cara(), pie().hidden]).toEqual(["gano", true]);
+    // Que no haya señal o que la sala se cierre no le cambia nada a quien está mostrando que salió: tampoco se dice en voz alta.
+    const oir = (): string | null | undefined => capa().querySelector(".pv-oir")?.textContent, dicho = oir();
+    escucha().alReconectando?.(1);
+    expect([pie().hidden, oir()]).toEqual([true, dicho]);
+    escucha().alReconecto?.();
+    expect([pie().hidden, oir()]).toEqual([true, dicho]);
+    capa().querySelector<HTMLButtonElement>(".vv-ver-todos")?.click();
+    expect([cara(), pie().hidden, pie().textContent]).toEqual(["todos", false, T.es.jiPSiOtra]);
+  });
+
+  it("si la sala se cierra durante la fiesta no aparece ninguna caja: el botón pasa a ser el grande, y se lee al ver a todos", async () => {
+    const yo = ronda(NOMBRES, 2).salen[0] as string, pie = (): HTMLElement => capa().querySelector(".vv-acciones .jv-sigue") as HTMLElement;
+    await jugar(yo, 2);
+    escucha().alVencida?.();
+    expect([cara(), pie().hidden, capa().querySelector("a.vv-tecla")?.textContent]).toEqual(["gano", true, T.es.espHacerElTuyo]);
+    capa().querySelector<HTMLButtonElement>(".vv-ver-todos")?.click();
+    expect([cara(), pie().hidden, pie().textContent]).toEqual(["todos", false, T.es.jiPFin]);
+  });
+
+  it("si ya empieza otra, eso sí se dice en la fiesta", async () => {
+    const yo = ronda(NOMBRES, 2).salen[0] as string, pie = (): HTMLElement => capa().querySelector(".vv-acciones .jv-sigue") as HTMLElement;
+    await jugar(yo, 2);
+    await llego(() => escucha().alOtra?.());
+    expect([cara(), pie().hidden, pie().textContent, capa().querySelector(".pv-oir")?.textContent]).toEqual(["gano", false, T.es.jiPYaOtra, T.es.jiPYaOtra]);
   });
 
   it("mientras la fiesta baja se lee que le tocó y su nombre, y si llega tarde no tapa a todos", async () => {
@@ -557,7 +673,108 @@ describe("cómo le fue", () => {
     expect(capa().textContent).not.toContain(T.es.jiPTeToco);
     expect(capa().querySelector(".vv-tabla")?.textContent).toContain(salen[0]);
     expect(capa().querySelector(".pv-marca")?.textContent).toBe(T.es.jiPMarcaEjemplo);
-    expect(capa().querySelector("a.vv-tecla")?.textContent).toBe(T.es.espHacerElTuyo);
+    // Se va de la página, así que con la sala abierta no es lo grande.
+    expect([capa().querySelector("a.vv-boton")?.textContent, capa().querySelector(".vv-tecla:not(.pv-entrar)")]).toEqual([T.es.espHacerElTuyo, null]);
+    // Y que si juegan otra ya está adentro: no tiene que hacer nada.
+    expect(capa().textContent).toContain(T.es.jiPSiOtra);
+    expect(capa().querySelector(".pv-oir")?.textContent).toContain(T.es.jiPSiOtra);
+  });
+
+  it("si van a jugar otra, quien ya jugó sigue viendo cómo le fue hasta que sale el que sigue, y quien quedó afuera se puede anotar", async () => {
+    abrirParticipanteVestido(P);
+    await llego(() => NOMBRES.forEach((x, i) => escucha().alNombre(i + 1, x)));
+    const uno = ronda(NOMBRES);
+    await llego(() => (escucha().alCierre?.(), escucha().alRonda?.(uno.r)));
+    expect(cara()).toBe("aviso");
+    await llego(() => escucha().alOtra?.());
+    expect([cara(), linea()]).toEqual(["quien", T.es.jiPOtra]);
+    await suma("Carla");
+    await llego();
+    expect(cara()).toBe("hola");
+    const dos = ronda([...NOMBRES, "Carla"]);
+    await llego(() => (escucha().alCierre?.(), escucha().alRonda?.({ ...dos.r, r: 2 })));
+    const cual = cara(), escrito = (): string => capa().querySelector(".vv-escena")?.textContent ?? "", dice = escrito();
+    expect(["todos", "gano"]).toContain(cual);
+    // La lista vuelve a abrirse y entra alguien más: cómo le fue no se borra, y el pie dice que empieza otra con él adentro.
+    await llego(() => (escucha().alOtra?.(), escucha().alNombre(9, "Zoe")));
+    expect([cara(), escrito()]).toEqual([cual, dice.split(T.es.jiPSiOtra as string).join(T.es.jiPYaOtra as string)]);
+    expect([capa().querySelector<HTMLElement>(".vv-acciones .jv-sigue")?.hidden, capa().querySelector(".pv-oir")?.textContent]).toEqual([false, T.es.jiPYaOtra]);
+  });
+
+  it("a quien lo quitan después de haber jugado, por ejemplo porque ya salió, no le dice que su nombre esté mal", async () => {
+    const yo = ronda(NOMBRES).salen[0] as string;
+    await jugar(yo, 1);
+    await llego(() => (escucha().alOtra?.(), escucha().alQuitado?.(NOMBRES.indexOf(yo) + 1)));
+    expect([cara(), linea()]).toEqual(["quien", T.es.jiPQuitado]);
+  });
+
+  it("sin señal con el resultado a la vista lo dice en el pie, en vez de prometer la ronda que sigue, y al volver lo saca", async () => {
+    const salio = ronda(NOMBRES).salen[0] as string, otra = NOMBRES.find((x) => x !== salio) as string;
+    for (const yo of [salio, otra]) {
+      document.getElementById("vivo")?.remove();
+      localStorage.clear();
+      await jugar(yo, 1);
+      const pie = (): string | null | undefined => capa().querySelector(".vv-acciones .jv-sigue")?.textContent, oir = (): string | null | undefined => capa().querySelector(".pv-oir")?.textContent, promete = pie();
+      expect(promete).toBe(T.es.jiPSiOtra);
+      escucha().alReconectando?.(1);
+      // En la fiesta de quien salió se calla.
+      if (yo === otra) expect([pie(), oir()], yo).toEqual([T.es.jiPReconectando, T.es.jiPReconectando]);
+      else expect(oir(), yo).toContain(T.es.jiPTeToco);
+      // Al volver, el lector de pantalla no repite todo el resultado.
+      escucha().alReconecto?.();
+      expect(pie(), yo).toBe(promete);
+      if (yo === otra) expect(oir()).toBe(promete);
+    }
+    // También mientras abren la lista para otra.
+    document.getElementById("vivo")?.remove();
+    localStorage.clear();
+    await jugar(NOMBRES[0] as string, 1);
+    await llego(() => escucha().alOtra?.());
+    escucha().alReconectando?.(1);
+    expect(capa().querySelector(".vv-acciones .jv-sigue")?.textContent).toBe(T.es.jiPReconectando);
+  });
+
+  it("con una sala que no sabe abrir la lista otra vez, a quien llegó tarde no le promete que se va a poder anotar", async () => {
+    await jugar("nadie", 1, false);
+    expect(capa().textContent).toContain(T.es.jiPTarde);
+    expect([cara(), capa().querySelector("a.vv-tecla")?.textContent]).toEqual(["aviso", T.es.espHacerElTuyo]);
+    expect(capa().textContent).not.toContain(T.es.jiPSiOtraSumate);
+  });
+
+  it("si se cierra la sala deja de prometer otra ronda: lo dice, y hacer el suyo pasa a ser lo grande sin que empiece todo de nuevo", async () => {
+    for (const salio of [true, false]) {
+      document.getElementById("vivo")?.remove();
+      localStorage.clear();
+      const yo = NOMBRES.find((x) => ronda(NOMBRES).salen.includes(x) === salio) as string;
+      await jugar(yo, 1);
+      const cual = cara(), titulo = capa().querySelector(".vv-escena h1"), fiestas = h.escena.mock.calls.length;
+      expect(capa().textContent).toContain(T.es.jiPSiOtra);
+      escucha().alVencida?.();
+      expect([cara(), capa().querySelector(".vv-escena h1"), h.escena.mock.calls.length], yo).toEqual([cual, titulo, fiestas]);
+      expect(capa().textContent).not.toContain(T.es.jiPSiOtra);
+      expect(capa().querySelector(".vv-acciones .jv-sigue")?.textContent).toBe(T.es.jiPFin);
+      expect(capa().querySelector("a.vv-tecla")?.textContent).toBe(T.es.espHacerElTuyo);
+      if (!salio) expect(capa().querySelector(".pv-oir")?.textContent).toBe(T.es.jiPFin);
+    }
+  });
+
+  it("también si se cierra cuando ya habían abierto la lista para otra: sigue viendo cómo le fue, aunque los nombres ya sean los de la que sigue", async () => {
+    const yo = NOMBRES.find((x) => !ronda(NOMBRES).salen.includes(x)) as string, salen = await jugar(yo, 1);
+    await llego(() => (escucha().alOtra?.(), escucha().alNombre(9, "Zoe")));
+    escucha().alVencida?.();
+    expect(cara()).toBe("todos");
+    expect(capa().querySelector(".vv-tabla")?.textContent).toContain(salen[0]);
+    expect(capa().querySelector(".vv-acciones .jv-sigue")?.textContent).toBe(T.es.jiPFin);
+    expect(capa().textContent).not.toContain(T.es.jiPNoSePudo);
+  });
+
+  it("al abrirse el campo para otra ronda, el lector de pantalla no se queda con lo que se dijo de la anterior", async () => {
+    abrirParticipanteVestido(P);
+    await llego(() => (NOMBRES.forEach((x, i) => escucha().alNombre(i + 1, x)), escucha().alCierre?.(), escucha().alRonda?.(ronda(NOMBRES).r)));
+    const oir = capa().querySelector(".pv-oir");
+    expect(oir?.textContent).toContain(T.es.jiPTarde);
+    await llego(() => escucha().alOtra?.());
+    expect([cara(), linea(), oir?.textContent]).toEqual(["quien", T.es.jiPOtra, ""]);
   });
 
   it("si la fiesta no baja, los nombres escritos dicen lo mismo", async () => {
@@ -569,11 +786,23 @@ describe("cómo le fue", () => {
     expect(capa().querySelector(".vv-tabla")?.textContent).toContain(yo);
   });
 
-  it("sin haberse sumado ve igual quiénes salieron, y que quedó afuera", async () => {
-    await jugar("nadie", 1);
-    expect(cara()).toBe("todos");
-    expect(capa().textContent).toContain(T.es.jiPTarde);
-    expect(capa().textContent).toContain(ronda(NOMBRES).salen[0]);
+  it("quien llegó tarde ve a la gente y que puede entrar en la que sigue, sin que ningún texto le diga quién salió", async () => {
+    const salen = await jugar("nadie", 1);
+    expect([cara(), capa().querySelector("h1.pv-tarde")?.textContent]).toEqual(["mira", T.es.jiPTarde]);
+    expect(capa().querySelector(".vv-dice-hola .vv-nota")?.textContent).toBe(T.es.jiPSiOtraSumate);
+    expect(capa().querySelector(".pv-oir")?.textContent).toBe(`${T.es.jiPTarde} ${T.es.jiPSiOtraSumate}`);
+    expect(capa().textContent).not.toContain(salen[0]);
+    expect(capa().textContent).not.toContain(T.es.jiPGanadores);
+    // Sin señal lo sabe, como mientras espera.
+    escucha().alReconectando?.(1);
+    expect([capa().querySelector<HTMLElement>(".jv-red")?.hidden, capa().querySelector(".jv-red")?.textContent]).toEqual([false, T.es.jiPReconectando]);
+    escucha().alReconecto?.();
+    // Van a jugar otra: el campo. Y si la sala se cierra antes, lo dice.
+    await llego(() => escucha().alOtra?.());
+    expect([cara(), linea()]).toEqual(["quien", T.es.jiPOtra]);
+    await llego(() => escucha().alRonda?.(ronda(NOMBRES).r, true));
+    escucha().alVencida?.();
+    expect([cara(), capa().querySelector(".vv-dice-hola h1")?.textContent, capa().textContent?.includes(salen[0] as string)]).toEqual(["aviso", T.es.jiPFin, false]);
   });
 
   it("si la lista del celular no es la que se cerró, no afirma nada", async () => {
