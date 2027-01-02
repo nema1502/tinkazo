@@ -126,7 +126,7 @@ function esperarAlAnuncio(raiz: HTMLElement, deps: DepsDelCelular, memoria: Memo
  * nada. Un bloque ya completado tampoco se toca. Con memoria (la de la página), espera a que termine el anuncio.
  */
 export function completarEnDolares(raiz: HTMLElement, deps: DepsDelCelular, memoria?: MemoriaDelAnuncio): void {
-  if (!deps.persona || deps.campana.premioEnMano !== undefined) return;
+  if (!deps.persona || deps.campana.premioEnMano !== undefined || deps.persona.codigoEnOtro?.()) return;
   const bloque = raiz.querySelector<HTMLElement>(".cmp-gano .cmp-hero");
   if (!bloque) return;
   if (memoria) seguirElCodigo(raiz, bloque, deps, memoria);

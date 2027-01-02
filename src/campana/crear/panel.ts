@@ -50,10 +50,11 @@ import {
   type Accion,
   type FormularioDeCampana,
   type LogoDelFormulario,
+  type HorasDelDia,
   type NumeroDePaso,
   type TipoDeLogo,
 } from "./estado";
-import { hoyEn, instantesDe, nombreCortoDeZona, sumarDias } from "./horas";
+import { fechaYHoraDe, hoyEn, hoyNoAlcanza, instantesDe, nombreCortoDeZona, sumarDias, type InstantesDelEvento } from "./horas";
 import { blobDeLogo, logoConPlaca, logoEsClaro, type LogoAchicado } from "./logo";
 import { guardarElSuelto, leerElSuelto } from "./logo-suelto";
 import {
@@ -1146,6 +1147,24 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     return b;
   }
 
+  /** El día del sorteo si no es el mismo en que abre, o null. */
+  const otroDiaDelSorteo = (t: InstantesDelEvento): string | null =>
+    fechaYHoraDe(t.sorteoMs, f.zona).fecha === fechaYHoraDe(t.abreMs, f.zona).fecha ? null : fechaTexto(t.sorteoMs, f.zona, deps.idioma());
+
+  /** Qué horas cambiaron solas al elegir Hoy: la de abrir, y las tres si también se corrió la de cerrar o la del sorteo. */
+  const avisoDelAjuste = (hoy: FormularioDeCampana, deAntes: HorasDelDia): string =>
+    hoy.cierra === deAntes.cierra && hoy.sorteo === deAntes.sorteo
+      ? fmt("ccHoraAjustada", { hora: hoy.abre })
+      : fmt("ccHorasAjustadas", { hora: hoy.abre, cierra: hoy.cierra, sorteo: hoy.sorteo });
+
+  /** El renglón debajo de las horas: de dónde son, o que hoy ya no alcanza. */
+  function renglonDeLasHoras(mirarHoy: boolean): HTMLElement {
+    const noAlcanza = mirarHoy && hoyNoAlcanza(f, deps.ahora());
+    const p = el("p", "ccp-linea ccp-zona", noAlcanza ? tx("ccHoyNoAlcanza") : fmt("ccZona", { zona: nombreCortoDeZona(f.zona) }));
+    if (noAlcanza) p.setAttribute("role", "alert");
+    return p;
+  }
+
   function paso3(): HTMLElement {
     const b = el("div", "ccp-cuerpo");
     const hoy = hoyEn(deps.ahora(), deps.zona);
@@ -1202,7 +1221,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
       error.setAttribute("role", "alert");
       b.append(error);
     }
-    b.append(el("p", "ccp-linea ccp-zona", fmt("ccZona", { zona: nombreCortoDeZona(f.zona) })));
+    b.append(renglonDeLasHoras(malaHora === null));
     b.append(campo(tx("ccLugar"), "ccp-lugar", entrada("ccp-lugar", f.lugar, MAXIMO_DEL_LUGAR, (v) => cambiar({ t: "lugar", valor: v }, false))));
     if (cobroDelEvento !== null && pagaEvento(f)) b.append(selectorDeTamano(cobroDelEvento));
     return b;
@@ -1418,7 +1437,8 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
         cierra: horaTexto(t.cierraMs, f.zona, idioma),
         sorteo: horaTexto(t.sorteoMs, f.zona, idioma),
       };
-      cuando.append(el("span", "", fmt("ccResumenCuando", valores)));
+      const dia = otroDiaDelSorteo(t);
+      cuando.append(el("span", "", dia ? fmt("ccResumenCuandoOtroDia", { ...valores, dia }) : fmt("ccResumenCuando", valores)));
     }
     const pedidos = f.pasos.length;
     const clavePedidos = pedidos === 0 ? "ccResumenPedidos0" : pedidos === 1 ? "ccResumenPedidos1" : "ccResumenPedidosN";
@@ -2291,7 +2311,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     if (a.t !== "seguir" && a.t !== "ir" && a.t !== "llegar") descargada = null;
     if (f.paso !== antes.paso || a.t === "abrir") pestanaManual = null;
     faltaVisible = null;
-    aviso = a.t === "fecha" && f.abre !== antes.abre ? fmt("ccHoraAjustada", { hora: f.abre }) : "";
+    aviso = a.t === "fecha" && f.horasDeAntes && f.abre !== antes.abre ? avisoDelAjuste(f, f.horasDeAntes) : "";
     if (a.t !== "ir") guardarPronto();
     agendarEnvio();
     if (repintar) pintarTodo();

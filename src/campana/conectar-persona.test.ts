@@ -406,6 +406,27 @@ describe("depsDePersona", () => {
     expect(JSON.parse(String(llamadas.find((l) => l.ruta === "yo")?.init.body))).toEqual({ llave: llaveDelAlta });
   });
 
+  it("si el aviso de No soy yo queda colgado, la consulta de lo propio sale igual a los pocos segundos y el aviso queda para la próxima", async () => {
+    const memoria = almacenFalso();
+    const [una, otra] = ["A".repeat(22), "B".repeat(22)];
+    memoria.setItem(`tinkazo.sueltas.${SALA}`, `${una} ${otra} `);
+    const { deps, llamadas } = montar({ yo: ["colgado", { estado: 200, cuerpo: YO_ANOTADA }] }, { memoria });
+    const contesto = vi.fn();
+    void deps.yo().then(contesto);
+    await vi.advanceTimersByTimeAsync(3_900);
+    expect(contesto).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(contesto).toHaveBeenCalledWith(expect.objectContaining({ anotada: true }));
+    const cuerpos = llamadas.map((l) => JSON.parse(String(l.init.body)) as { llave: string; suelta?: true });
+    // Con la red colgada no se espera una vez por cada llave.
+    expect(cuerpos[0]).toEqual({ llave: una, suelta: true });
+    expect(cuerpos[1]).not.toHaveProperty("suelta");
+    // Con la sala contestando de nuevo, las dos se avisan y ya no queda ninguna.
+    await vi.advanceTimersByTimeAsync(10);
+    expect(llamadas.slice(2).map((l) => JSON.parse(String(l.init.body)) as unknown)).toEqual([una, otra].map((llave) => ({ llave, suelta: true })));
+    expect(memoria.getItem(`tinkazo.sueltas.${SALA}`)).toBe("");
+  });
+
   it("llaveGuardada dice si este celular ya tiene su llave, sin crearla", async () => {
     const memoria = almacenFalso();
     const a = montar({ yo: [{ estado: 200, cuerpo: YO_ANOTADA }] }, { memoria });
