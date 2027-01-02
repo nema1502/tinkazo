@@ -1,0 +1,6 @@
+/* Los packs de eventos en la página de precios (en-precios.ts). */
+.packs-precios { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 14px; margin: 14px 0; padding: 0; list-style: none; }
+.packs-precios > li { display: grid; gap: 2px; align-content: start; padding: 16px; border-radius: 18px; background: var(--f-tono, #f4ead9); color: var(--ink, #191919); font-size: 16px; line-height: 1.35; }
+.packs-precios b { font-size: 20px; font-weight: 900; line-height: 1.2; }
+.packs-precios strong { font-size: 32px; font-weight: 900; line-height: 1.1; letter-spacing: -0.02em; }
+.packs-precios i { font-style: normal; font-weight: 800; }

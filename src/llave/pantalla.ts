@@ -52,6 +52,14 @@ export interface OpcionesDeLaPantalla {
   confiar?: (evento: Event) => boolean;
   /** Lo que arma la página adentro de la pantalla: el dibujo del permiso por horas (issue 850) o la lista de los aparatos (#754). */
   dibujo?: () => HTMLElement;
+  /** Se abrió para otra cosa que sellar (pagar, #486): el título y la línea de preparar el aparato dicen para qué. */
+  para?: ParaQueSePrepara;
+}
+
+/** Para qué se prepara el aparato, ya dicho en el idioma de la página. */
+export interface ParaQueSePrepara {
+  titulo: string;
+  linea: string;
 }
 
 export interface PantallaMontada {
@@ -185,7 +193,8 @@ export function abrirPantalla(inicial: Pantalla, o: OpcionesDeLaPantalla): Panta
     if (cerrada) return;
     const deNuevo = vista !== null && actual === p;
     actual = p;
-    const v = vistaDe(p, idioma(), o.aparato);
+    const deSiempre = vistaDe(p, idioma(), o.aparato);
+    const v = (import.meta.env.VITE_PACKS_QR === "1" || import.meta.env.VITE_PACKS_QR === "piloto") && o.para && p.p === "P0" ? { ...deSiempre, titulo: o.para.titulo, lineas: [o.para.linea] } : deSiempre;
     const habiaFoco = raiz.contains(doc.activeElement) ? doc.activeElement : null;
     const cambioDePantalla = vista?.pantalla !== v.pantalla;
     vista = v;

@@ -101,6 +101,7 @@ export type AccionAdmin =
   | "campanas-devolver"
   | "ordenes-pagada"
   | "ordenes-cerrar"
+  | "packs-quitar"
   | "sueltos-lista"
   | "sueltos-asignar"
   | "ventas-pausar"
@@ -143,6 +144,8 @@ export interface DependenciasAdmin {
   cobros?: Cobros | null;
   /** Quien lee los pagos en Horizon: la lista de sueltos lee antes lo nuevo. Sin él, lista lo que ya se sabía. */
   lector?: LectorDeCobros | null;
+  /** Lo que se pagó en bolivianos por un pack con el QR del banco (`qr-pack/`), o null si esa orden no se pagó así. */
+  bolivianosDe?: (orden: string) => string | null;
   /** La compra con QR, para la lista del piloto. Sin esto, lo del piloto da `503 apagado`. */
   compras?: ComprasQr | null;
 }
@@ -192,6 +195,8 @@ export class Administracion {
         return this.sueltosLista();
       case "ordenes-cerrar":
         return this.cerrarOrden(o);
+      case "packs-quitar":
+        return this.quitarPack(o);
       case "ordenes-pagada":
       case "sueltos-asignar":
       case "ventas-pausar":
@@ -483,6 +488,27 @@ export class Administracion {
     return r(200, { ok: true, repetido: res.repetido, recibido: usdcTexto(res.recibido), devolver: res.devolver.map((p) => ({ operacion: p.operacion, de: p.de, cantidad: usdcTexto(p.monto), tx: p.tx })) });
   }
 
+  /**
+   * `POST /v1/admin/packs/quitar` `{orden, ref}`: quita un pack sin usar para devolver lo pagado, dentro de los 7 días. Va antes de mandar la
+   * plata, que la manda una persona. Contesta cuánto y en qué moneda. Otra vez es `repetido`. `404 orden`, `409 sin-pack` (no se pagó, o no es un
+   * pack), `409 usado` (ya se hizo un sorteo con él) y `409 fuera-de-plazo`.
+   */
+  private quitarPack(o: Record<string, unknown>): Respuesta {
+    const cobros = this.d.cobros;
+    if (!cobros) return r(503, { motivo: "apagado", detalle: "config" });
+    const id = normalizarOrden(o.orden);
+    const { ref } = o;
+    if (!id || typeof ref !== "string" || !FORMA_REF.test(ref)) return r(400, { motivo: "cuerpo" });
+    const orden = cobros.orden(id);
+    if (!orden) return r(404, { motivo: "orden" });
+    const res = this.d.cupos.transaccion(() => this.d.cupos.packs.quitar(id, ref, this.reloj()));
+    if (!res.ok) return r(409, { motivo: res.motivo });
+    if (!res.repetido) this.registrar("admin-pack", { accion: "quitado", producto: orden.producto });
+    const bs = this.d.bolivianosDe?.(id) ?? null;
+    const enDolares = cobros.recibido(id);
+    return r(200, { ok: true, repetido: res.repetido, ...(bs !== null ? { devolver: bs, moneda: "BOB" } : { devolver: enDolares > 0 ? usdcTexto(enDolares) : null, moneda: "USDC" }) });
+  }
+
   /** Las órdenes pagadas por fuera, los pagos sueltos y la venta pausada. */
   private pagos(accion: AccionAdmin, o: Record<string, unknown>): Respuesta {
     const cobros = this.d.cobros;
@@ -560,6 +586,7 @@ const RUTAS: Record<string, { clave: "cupones" | "operar"; metodos: Partial<Reco
   "/v1/admin/campanas/devolver": { clave: "cupones", metodos: { POST: "campanas-devolver" } },
   "/v1/admin/ordenes/pagada": { clave: "cupones", metodos: { POST: "ordenes-pagada" } },
   "/v1/admin/ordenes/cerrar": { clave: "cupones", metodos: { POST: "ordenes-cerrar" } },
+  "/v1/admin/packs/quitar": { clave: "cupones", metodos: { POST: "packs-quitar" } },
   "/v1/admin/sueltos": { clave: "cupones", metodos: { GET: "sueltos-lista" } },
   "/v1/admin/sueltos/asignar": { clave: "cupones", metodos: { POST: "sueltos-asignar" } },
   "/v1/admin/ventas/pausar": { clave: "operar", metodos: { POST: "ventas-pausar" } },
