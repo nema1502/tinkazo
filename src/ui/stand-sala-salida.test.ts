@@ -62,6 +62,7 @@ vi.mock("../sala/cliente", () => ({
     h.escucha = e;
     return { parar: () => undefined };
   },
+  nombresEnSala: async () => [],
   quitarNombreEnSala: h.quitarNombreEnSala,
 }));
 vi.mock("./participants", () => ({
@@ -72,6 +73,7 @@ vi.mock("./participants", () => ({
 }));
 vi.mock("./qr", () => ({ pintarQr: async () => true, precargarQr: async () => undefined }));
 vi.mock("./stand", () => ({
+  alSoltarLaLista: () => undefined,
   alAvisarEnStand: () => undefined,
   alPreguntarPorElQr: () => undefined,
   alSalirDelStand: (f: () => Promise<boolean>) => {
@@ -270,7 +272,7 @@ describe("cerrar o recargar la pestaña con la sala abierta", () => {
     await mostrarQr();
     h.escucha?.alNombre(1, "Ana");
     await vi.waitFor(() => expect(preguntaAlSalir()).toBe(true));
-    h.app.frozen = {};
+    h.app.frozen = { names: ["Ana", "Beto"] };
     h.app.drawn = {};
     expect(preguntaAlSalir()).toBe(false);
   });
@@ -280,7 +282,7 @@ describe("cerrar o recargar la pestaña con la sala abierta", () => {
     await mostrarQr();
     h.escucha?.alNombre(1, "Ana");
     await vi.waitFor(() => expect(preguntaAlSalir()).toBe(true));
-    h.app.frozen = {};
+    h.app.frozen = { names: ["Ana", "Beto"] };
     h.app.drawn = {};
     expect(preguntaAlSalir()).toBe(false);
     h.escucha?.alNombre(2, "Beto");

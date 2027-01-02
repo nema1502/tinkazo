@@ -200,6 +200,52 @@ describe.each(LETRAS)("con %s", (_letra, medir) => {
   });
 });
 
+describe("con grupos de nombre largo", () => {
+  it.each(LETRAS)("se nombran los dos, en las dos fotos, con %s", (_, medir) => {
+    for (const ganadores of [
+      ["Asociación de Artesanas y Artesanos Virgen de Copacabana", "Cooperativa de Ahorro y Crédito Jesús Nazareno del Sur"],
+      ["Fraternidad Folklórica y Cultural Caporales San Simón", "Restaurante y Pensión Familiar Doña Zoila de la Plaza"],
+      ["Asociación de Artesanas y Artesanos Virgen de Copacabana", "Ana Quispe"],
+    ]) for (const premio of ["", "Una mochila", "Una canasta familiar con vino, quesos y un vale de la tienda"]) {
+      const f = medida(fotoDeSorteo("es", { enlace: "", total: 60, premio, fecha: 1_797_400_000, numero: "278", red: "mainnet", gente: ganadores, ganadores }));
+      for (const p of [planCuadrada(medir, f, true), planVertical(medir, f)]) {
+        expect(de(p, "mas"), `${ganadores} ${premio}`).toEqual([]);
+        for (const g of ganadores) expect(leidos(p)).toContain(g.split(" ")[0]);
+        // Dos nombres se leen de lejos: el entero en letra chica no le gana a uno corto que se lee grande.
+        for (const t of de(p, "nombre")) expect(t.tam, `${ganadores} ${premio}`).toBeGreaterThanOrEqual(70);
+      }
+    }
+  });
+});
+
+describe("nadie sale más chico que antes por decir mejor quién es", () => {
+  const medir = medidorDePrueba();
+  const fotos = (ganadores: string[], premio: string): Plan[] => {
+    const f = medida(fotoDeSorteo("es", { enlace: "", total: 60, premio, fecha: 1_797_400_000, numero: "278", red: "mainnet", gente: ganadores, ganadores }));
+    return [planCuadrada(medir, f, true), planVertical(medir, f)];
+  };
+  it("de una empresa se lee su nombre, nunca solo su razón social", () => {
+    for (const empresa of ["Empresa Constructora Los Andes S.R.L.", "Empresa Constructora Los Andes S. R. L.", "Constructora Los Andes Ltda."]) for (const premio of ["", "Una mochila"])
+      for (const p of fotos([empresa, "Ana Paz"], premio)) expect(leidos(p)).toMatch(/Andes/);
+  });
+  it("seis grupos de nombre largo", () => {
+    const seis = ["Restaurante y Pensión Familiar Doña Zoila de la Plaza", "La Fraternidad de los Caporales de San Simón", "Familia Quispe Mamani Condori Flores", "Club Deportivo Social y Cultural Los Tigres de Achumani", "Comunidad de Desarrolladores de Software Libre de Cochabamba", "Unidad Educativa Técnico Humanístico Simón Bolívar"];
+    // Lo que medía el más chico con la regla anterior, en la cuadrada y en la vertical.
+    for (const [premio, ...antes] of [["", 54, 52], ["Una mochila", 48, 48]] as const) fotos(seis, premio).forEach((p, i) => {
+      expect(Math.min(...de(p, "nombre").map((t) => t.tam)), `${premio} ${i}`).toBeGreaterThanOrEqual(antes[i] ?? 0);
+      expect(leidos(p)).toMatch(/Caporales/);
+    });
+  });
+  it("con un apellido que también es nombre en el medio, la letra de los demás no baja", () => {
+    const seis = ["Juan Flores Mamani", "María Gutiérrez Rojas", "Nora Paz Choque", "Ana Laura Quispe", "Maximiliano Cruz Villarroel", "Beto Rojas"];
+    for (const premio of ["", "Una mochila"]) for (const p of fotos(seis, premio)) {
+      const tam = (x: string): number => de(p, "nombre").find((t) => t.texto.startsWith(x))?.tam ?? 0;
+      for (const x of ["Juan Flores", "Nora Paz", "Ana L", "Beto Rojas"]) expect(tam(x), `${x} ${premio}`).toBeGreaterThanOrEqual(60);
+      expect(tam("Maximiliano Cruz"), premio).toBeGreaterThanOrEqual(44);
+    }
+  });
+});
+
 describe("el nombre del evento en la foto de un sorteo (#854)", () => {
   const medir = medidorDePrueba(), casos = casosDeResultado("es", EXTRAS);
   const pie = (p: Plan): Pieza[] => p.piezas.filter((x) => x.tipo === "logo" || (x.tipo === "texto" && x.que === "fecha"));

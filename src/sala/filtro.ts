@@ -119,7 +119,8 @@ export function nombreLimpio(crudo: string): string {
  */
 export function comprobarNombre(crudo: string, holgura = 0): Veredicto {
   const nombre = nombreLimpio(crudo);
-  if (!nombre) return { estado: "descartar", motivo: "vacio" };
+  // De una sola letra tampoco: la lista del sorteo la salta (`canonicalList`), y esa persona creería que está adentro.
+  if (nombre.length < 2) return { estado: "descartar", motivo: "vacio" };
   if (!entraEnLaSala(nombre, holgura)) return { estado: "descartar", motivo: "largo" };
   return clasificar(nombre);
 }

@@ -23,6 +23,7 @@ vi.mock("../../sala/cliente", async (orig) => ({
     return { parar: () => undefined };
   },
   cerrarSala: async () => true,
+  nombresEnSala: async () => [],
   quitarNombreEnSala: async (_: Sala, n: number) => {
     h.quitados.push(n);
     return true;
@@ -106,7 +107,11 @@ async function salio(): Promise<void> {
   await turno();
 }
 
+/** Los oyentes de la página de cada prueba: con los de la anterior, su sala seguía mirando el cuadro y guardando lo suyo. */
+const oyentes: Parameters<typeof document.addEventListener>[] = [], oirEnLaPagina = document.addEventListener.bind(document);
+
 beforeEach(() => {
+  document.addEventListener = (...x: Parameters<typeof document.addEventListener>) => void (oyentes.push(x), oirEnLaPagina(...x));
   ancho = 1366;
   n = 0;
   Object.assign(h, { escucha: null, quitados: [], sinPieza: 0, pedidas: 0 });
@@ -124,6 +129,7 @@ beforeEach(() => {
 afterEach(() => {
   for (const f of soltar) f();
   soltar = [];
+  for (const [tipo, f, op] of oyentes.splice(0)) document.removeEventListener(tipo, f, op);
   if (app) app.frozen = app.drawn = null;
   vi.doUnmock("./stand");
   vi.doUnmock("../draw");
@@ -344,6 +350,35 @@ describe("nada se pierde", () => {
   });
 });
 
+describe("lo que corrigieron a mano, al soltar la ronda", () => {
+  const corregidos = (): unknown => (JSON.parse(sessionStorage.getItem("tinkazo.sala") ?? "null") as { corregidos?: unknown } | null)?.corregidos;
+  // Con `newDraw` y `unfreeze` de verdad: dejan el cuadro vacío un instante y avisan en ese mismo turno.
+  it.each([["stand-otra", true], ["stand-editar", true], ["stand-cambiar", false]] as const)("con %s se sigue sabiendo cuál es el renglón de cada uno, y se lo puede sacar", async (boton, conResultado) => {
+    await armar();
+    // Quien avisa de cada paso, como en la página (`main.ts`): sin eso nadie miraba el cuadro vacío.
+    (await import("../siguiente")).initSiguiente({ segundos: () => 0 });
+    await entrar();
+    await mostrarElQr();
+    await llegan("Juan Perez", "Maria Rojas", "Beto Mamani");
+    await escribir(["Juan Pérez Soto", "Maria Rojas", "Beto Mamani"]);
+    expect(corregidos()).toEqual([[1, "Juan Pérez Soto"]]);
+    await enMarcha();
+    if (conResultado) {
+      await salio();
+      // Lo que `newDraw` lee de una ronda de verdad.
+      Object.assign(app.drawn as object, { beacon: { round: 7 } });
+    }
+    $(boton).click();
+    await turno();
+    expect([app.frozen, app.drawn, lista()]).toEqual([null, null, ["Juan Pérez Soto", "Maria Rojas", "Beto Mamani"]]);
+    expect(corregidos()).toEqual([[1, "Juan Pérez Soto"]]);
+    // La sala lo saca: se va su renglón, corregido y todo.
+    h.escucha?.alQuitado?.(1);
+    await turno();
+    expect(lista()).toEqual(["Maria Rojas", "Beto Mamani"]);
+  });
+});
+
 describe("Otra ronda", () => {
   it("cuenta Arranca en 3 en la tecla, en el mismo lugar, y Cambiar la lista la frena", async () => {
     await armar();
@@ -424,6 +459,126 @@ it("Otra ronda tocada en la escena de quien salió la cierra primero: si no, la 
   $("stand-cambiar").click();
   await turno();
   expect(document.body.dataset.standArrancando).toBeUndefined();
+});
+
+it("en la tele un nombre que se pasa por menos de un píxel se acomoda, y uno de una palabra nunca lleva puntos suspensivos", async () => {
+  const { acomodar } = await import("./stand");
+  // Cada letra mide 8 y el lugar 66: «Carla Ro» mide 64, y con sus bordes se pasa por medio píxel, que el navegador redondea para abajo.
+  const mide = (x: Element): number => Math.max(...(x.classList.contains("mu-dos") ? (x.textContent ?? "").split(/[ -]/) : [x.textContent ?? ""]).map((s) => s.length * 8)) + (x.classList.contains("mu-dos") ? 2 : 6);
+  const deNombre = (x: Element): boolean => x.classList.contains("mu-n");
+  const mock = [
+    vi.spyOn(Element.prototype, "clientWidth", "get").mockImplementation(function (this: Element) { return deNombre(this) ? Math.min(66, mide(this)) : 56; }),
+    vi.spyOn(Element.prototype, "scrollWidth", "get").mockImplementation(function (this: Element) { const m = mide(this); return m > 66 && m <= 66.5 ? 66 : Math.max(66 < m ? m : 0, Math.min(66, m)); }),
+  ];
+  const ul = document.createElement("ul"), van = ["Carla R.", "Constantinopla R.", "Ana", "Bartholomeusz", "Hermenegildas R.", "Hermenegildas P."];
+  ul.append(...van.map((s) => { const li = document.createElement("li"), x = document.createElement("span"); x.className = "mu-n"; x.textContent = s; li.append(x); return li; }));
+  acomodar(ul);
+  const [carla, maxi, ana, barto] = [...ul.querySelectorAll<HTMLElement>(".mu-n")] as [HTMLElement, HTMLElement, HTMLElement, HTMLElement];
+  // «Carla R.» mide 70: baja a otro renglón.
+  expect([carla.textContent, carla.classList.contains("mu-dos")]).toEqual(["Carla R.", true]);
+  // Ni en dos renglones: el nombre solo, con la letra que entra entera.
+  expect([maxi.textContent, maxi.classList.contains("mu-dos"), Number(maxi.style.getPropertyValue("--k")) * 112 <= 66 - 6]).toEqual(["Constantinopla", false, true]);
+  // Si el nombre solo es el de dos, lleva su inicial, y tampoco se corta.
+  const dos = [...ul.querySelectorAll<HTMLElement>(".mu-n")].slice(4);
+  expect(dos.map((x) => [x.textContent, x.classList.contains("mu-dos"), Number(x.style.getPropertyValue("--k")) * 104 <= 66 - 2])).toEqual([["Hermenegildas R.", true, true], ["Hermenegildas P.", true, true]]);
+  expect([ana.textContent, ana.style.getPropertyValue("--k")]).toEqual(["Ana", ""]);
+  expect([barto.textContent, Number(barto.style.getPropertyValue("--k")) * 104 <= 66 - 6]).toEqual(["Bartholomeusz", true]);
+  for (const m of mock) m.mockRestore();
+});
+
+it("con mucha gente se lee el nombre de cada uno, no su tratamiento, un emoji ni un artículo", async () => {
+  const { abreviados } = await import("../../foto/nombres");
+  expect(abreviados(["Dr. José Quispe Mamani", "🎉 Ana Paz", "De la Cruz Nora", "Los Kjarkas", "Familia Quispe Mamani", "Beto"], 60)).toEqual(["José", "Ana", "De la Cruz", "Los Kjarkas", "Familia Quispe", "Beto"]);
+  expect(abreviados(["Dr. José Quispe Mamani", "Familia Quispe Mamani"], 88)).toEqual(["José Q.", "Familia Quispe Mamani"]);
+  // Sin nombre, un apellido con «de la» va entero: «De C.» decía menos que con las figuras más chicas.
+  for (const lado of [56, 88, 220]) expect(abreviados(["De la Cruz", "Beto Paz"], lado)[0]).toBe("De la Cruz");
+  // En árabe, «عبد» solo no es nadie, y serían dos iguales.
+  expect(abreviados(["عبد الرحمن", "عبد الله الشريف", "أبو بكر الشريف"], 60)).toEqual(["عبد الرحمن", "عبد الله", "أبو بكر"]);
+});
+
+it("con las figuras más chicas, dos personas con el mismo nombre no se leen igual", async () => {
+  const { abreviados } = await import("../../foto/nombres");
+  expect(abreviados(["Guadalupe Fernández", "GUADALUPE Hernández", "Rosa Condori", "José Quispe", "José Martín de la Vega", "Ana"], 56)).toEqual(["Guadalupe F.", "GUADALUPE H.", "Rosa", "José Q.", "José Martín V.", "Ana"]);
+  // Si la inicial tampoco las separa, va el apellido.
+  expect(abreviados(["Guadalupe Flores", "Guadalupe Fernández"], 56)).toEqual(["Guadalupe Flores", "Guadalupe Fernández"]);
+});
+
+it("en la pantalla grande nadie pierde el apellido cuando el segundo nombre también puede ser uno", async () => {
+  const { abreviados } = await import("../../foto/nombres");
+  const van = ["Ana Victoria Condori", "José Martín de la Vega", "Juan Laura Mamani", "María José Gutiérrez"];
+  expect(abreviados(van, 220)).toEqual(["Ana Victoria Condori", "José Martín de la Vega", "Juan Laura Mamani", "María Gutiérrez"]);
+  expect(abreviados(van, 108)).toEqual(["Ana Victoria C.", "José Martín V.", "Juan Laura M.", "María G."]);
+  // Dos que se leerían igual van enteros.
+  expect(abreviados(["Ana Victoria Condori", "Ana Victoria Choque"], 108)).toEqual(["Ana Victoria Condori", "Ana Victoria Choque"]);
+});
+
+/** Una lista con lo que mide cada nombre como lo mide el navegador: las mayúsculas ocupan más, se parte por palabras o después de un guion, y nunca una palabra. */
+function enLaLista(van: readonly string[], lugar: number): HTMLElement[] {
+  const lista = document.createElement("ul"), RENGLON = 17;
+  const mide = (s: string): number => [...s].reduce((x, c) => x + (c === " " ? 4 : c === c.toUpperCase() && c !== c.toLowerCase() ? 12 : 8), 0);
+  lista.replaceChildren(...van.map((dice) => {
+    const n = Object.assign(document.createElement("span"), { className: "mu-n", textContent: dice }), dos = (): boolean => n.classList.contains("mu-dos");
+    const trozos = (): string[] => (n.textContent ?? "").split(/ |(?<=-)/);
+    const renglones = (): number => {
+      let son = 1, va = 0;
+      for (const p of trozos()) {
+        if (va && va + 4 + mide(p) > lugar) (son++, (va = 0));
+        va += (va ? 4 : 0) + mide(p);
+      }
+      return son;
+    };
+    Object.defineProperties(n, {
+      clientWidth: { get: () => (dos() ? lugar : Math.min(lugar, mide(n.textContent ?? ""))) },
+      scrollWidth: { get: () => (dos() ? Math.max(lugar, ...trozos().map(mide)) : mide(n.textContent ?? "")) },
+      clientHeight: { get: () => (dos() ? Math.min(2, renglones()) * RENGLON : 26) },
+      scrollHeight: { get: () => (dos() ? renglones() * RENGLON : 26) },
+    });
+    return n;
+  }));
+  // Lo que mide la figura: el nombre puede medir hasta 10 más (stand.css).
+  Object.defineProperty(lista, "clientWidth", { value: lugar - 10 });
+  return [...lista.children] as HTMLElement[];
+}
+
+it("el nombre que no entra baja a otro renglón según lo que mide, y si quiere tres va más corto", async () => {
+  const { acomodar } = await import("./stand"), ns = enLaLista(["Beto", "ROSA CONDORI", "Familia Quispe Mamani", "Fernández-Gutiérrez", "Familia Fernández de la Vega", "Genoveva Victoria Fernández"], 98);
+  acomodar(ns[0]?.parentElement as HTMLElement);
+  expect(ns.map((n) => n.classList.contains("mu-dos"))).toEqual([false, true, true, true, true, true]);
+  expect(ns.map((n) => n.textContent)).toEqual(["Beto", "ROSA CONDORI", "Familia Quispe", "Fernández-Gutiérrez", "Familia Fernández", "Genoveva V. Fernández"]);
+});
+
+it("al acortarse nadie pierde el apellido ni queda igual que otra persona", async () => {
+  const { acomodar } = await import("./stand"), van = ["Guadalupe Victoria Fernández", "Guadalupe Victoria Hernández", "Familia Quispe Mamani", "Familia Quispe Condori", "Alejandra Montenegro (1)", "Alejandra Montenegro (2)", "Guadalupe Fernández"];
+  const ns = enLaLista(van, 104);
+  acomodar(ns[0]?.parentElement as HTMLElement);
+  const dicen = ns.map((n) => n.textContent ?? "");
+  expect(new Set(dicen).size).toBe(van.length);
+  expect(dicen).toEqual(["Guadalupe V. Fernández", "Guadalupe V. Hernández", "Familia Q. Mamani", "Familia Q. Condori", "Alejandra M. (1)", "Alejandra M. (2)", "Guadalupe Fernández"]);
+});
+
+it("una palabra no se parte: si es más ancha que el lugar se achica un poco su letra, y nunca de más", async () => {
+  const { acomodar } = await import("./stand"), ns = enLaLista(["Alejandra", "Ana", "Hermenegilda Paz", "MONTENEGROS"], 66);
+  acomodar(ns[0]?.parentElement as HTMLElement);
+  const letra = ns.map((n) => n.style.getPropertyValue("--k"));
+  // Entera y en un renglón, con la letra un poco más chica. La que ni así entra se achica lo que haga falta: nunca con puntos suspensivos.
+  expect([ns[0]?.textContent, ns[0]?.classList.contains("mu-dos"), Number(letra[0]) >= 0.7 && Number(letra[0]) < 1]).toEqual(["Alejandra", false, true]);
+  expect([letra[1], ns[2]?.textContent, letra[3], ns[3]?.classList.contains("mu-dos")]).toEqual(["", "H. Paz", String(59 / 126), false]);
+  const css = readFileSync(join(process.cwd(), "src/ui/mundo/stand.css"), "utf8"), de = css.split(".mu-llegaron .mu-n").slice(1).map((x) => x.split("}")[0]).join("");
+  expect(de).not.toContain("overflow-wrap");
+  expect(de).toContain("font-size: calc(var(--k, 1) * ");
+});
+
+it("en la tele todas las figuras miden lo mismo, y el segundo renglón de la última fila tiene su lugar", async () => {
+  await armar();
+  await entrar();
+  Object.defineProperties($("mundo-stand-llegaron"), { clientWidth: { value: 900 }, clientHeight: { value: 500 } });
+  await mostrarElQr();
+  await escribir(["Familia Quispe Mamani", "Beto", ...Array.from({ length: 30 }, (_, i) => `Persona ${i}`)]);
+  expect([...document.querySelectorAll<HTMLElement>("#mundo-stand-llegaron .mu-fig")].filter((f) => f.style.height !== "")).toEqual([]);
+  const css = readFileSync(join(process.cwd(), "src/ui/mundo/stand.css"), "utf8"), de = (sel: string): string => css.split(sel)[1]?.split("}")[0] ?? "";
+  // Lo que el segundo renglón baja de su fila es lo que la lista se alarga abajo, afuera de su alto: no entra menos gente ni queda más chica.
+  const baja = /margin-bottom: -(\d+)px/.exec(de(".mu-n.mu-dos {"))?.[1];
+  expect(de("body[data-mundo-tele] .mu-llegaron {")).toContain(`margin: 0 0 -${baja}px; padding: 0 0 ${baja}px;`);
 });
 
 it("cada persona entra lo más grande que se puede, y si no entran todas se dice cuántas más hay", async () => {

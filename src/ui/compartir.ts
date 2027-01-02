@@ -11,7 +11,7 @@ import { nocheALaVista } from "../noche-bandera";
 import { esLineaDePersona } from "../campana/forma-persona";
 import { etiquetaDe, nombreDeLaLinea, paraMostrar } from "../equipos/etiquetas";
 import { ES_CUENTA } from "../equipos/modelo";
-import { nombresBreves } from "../foto/nombres";
+import { brevesDeLaFoto } from "../foto/nombres";
 import { A_LA_VISTA, type Fila } from "../foto/resultado";
 import { type DatosDeFoto, type Empresa, fotoParaBajar, fotoParaHistoria, fotoParaMandar, premiosTarde, traerDibujos } from "./foto";
 import { cadaUnoConLoSuyo, premioDeCadaUno } from "./cada-uno-con-lo-suyo";
@@ -176,16 +176,15 @@ function premiosALaVista(lang: Lang, premios: readonly string[]): string {
   return `${premios.slice(0, PREMIOS_A_LA_VISTA).join(", ")} ${rellenar(cad(lang, "fotoMas"), { n: premios.length - PREMIOS_A_LA_VISTA })}`;
 }
 
-/** Cada persona en su renglón, con la cuenta de las veces que salió («Ana (2 veces)») y su forma breve para cuando no entra. */
+/** Cada persona en su renglón, con la cuenta de las veces que salió («Ana (2 veces)») y sus formas breves para cuando no entra. */
 function filasDe(lang: Lang, ganadores: readonly string[], juntar: boolean, cortar: boolean): Fila[] {
   const limpios = juntar ? [...new Set(ganadores)] : [...ganadores];
-  const breves = cortar ? nombresBreves(limpios) : limpios;
+  const breves = cortar ? brevesDeLaFoto(limpios) : [];
   const conCuenta = juntar ? withRepeatCounts(lang, ganadores) : limpios;
   return limpios.map((nombre, i) => {
     const visto = conCuenta[i] ?? nombre;
     const cuenta = visto.startsWith(nombre) ? visto.slice(nombre.length) : "";
-    const breve = `${breves[i] ?? nombre}${cuenta}`;
-    return { nombre: visto, breves: breve === visto ? [] : [breve] };
+    return { nombre: visto, breves: (breves[i] ?? []).map((x) => `${x}${cuenta}`) };
   });
 }
 
@@ -330,7 +329,7 @@ export function fotoDeEvento(lang: Lang, titulo: string, sorteos: SorteoDelEvent
   /** Quienes ganaron un sorteo, como se nombran: la persona, sin el número de su participación, si la lista se lee así. */
   const quienesDe = (s: SorteoDelEvento): string[] => (s.names && sonParticipaciones(s.names) ? s.ganadores.map(nombreDePersona) : [...s.ganadores]);
   // La forma breve sale de mirar a todos los del evento juntos: dos personas distintas nunca quedan escritas igual.
-  const deTodos = enOrden.filter((s) => personasDelOrden(s) === null).flatMap(quienesDe), cortos = nombresBreves(deTodos), brevesDe = new Map(deTodos.map((nombre, i) => [nombre, cortos[i] ?? nombre]));
+  const deTodos = enOrden.filter((s) => personasDelOrden(s) === null).flatMap(quienesDe), cortos = brevesDeLaFoto(deTodos), brevesDe = new Map(deTodos.map((nombre, i) => [nombre, cortos[i] ?? []]));
   return {
     titulo,
     ...(rotulo ? { rotulo } : {}),
@@ -355,10 +354,10 @@ export function fotoDeEvento(lang: Lang, titulo: string, sorteos: SorteoDelEvent
       const premio = premiosEnLaFoto(s.prize?.trim() ?? "", lang) || cad(lang, "histDraw");
       const etiqueta = esSinSello(s) && !ningunoSellado ? { etiqueta: cad(lang, "fotoSinSello") } : mezcla && s.net === "testnet" ? { etiqueta: cad(lang, "fotoPrueba") } : {};
       if (entranTodos && suyos) return suyos.map(({ lugar, premio: suyo }) => {
-        const nombre = ganadores[lugar] ?? "", breve = brevesDe.get(nombre) ?? nombre;
+        const nombre = ganadores[lugar] ?? "";
         // A cada persona se la dibuja una vez: si ganó dos premios, levanta el de su lugar más alto.
         const mayor = suyos.find((x) => x.lugar === ganadores.indexOf(nombre))?.premio ?? suyo;
-        return { ...dibujada({ nombre, breves: breve === nombre ? [] : [breve] }, nombre, mayor, gente), premio: suyo, ...(mayor === suyo ? {} : { icono: paraDibujar(suyo) }), ...etiqueta };
+        return { ...dibujada({ nombre, breves: brevesDe.get(nombre) ?? [] }, nombre, mayor, gente), premio: suyo, ...(mayor === suyo ? {} : { icono: paraDibujar(suyo) }), ...etiqueta };
       });
       // Si no entran enteros: el primer nombre y el primer apellido de cada uno, y si tampoco, cuántas ganaron.
       // Una sola persona va siempre con el nombre como se anotó.
@@ -369,8 +368,8 @@ export function fotoDeEvento(lang: Lang, titulo: string, sorteos: SorteoDelEvent
       const quienes = personas !== null ? [] : [...new Set(comoSalen)].filter((n) => dibujados.has(n)).map((n) => ({ nombre: etiquetaDe(n), premio: paraDibujar(cosas[ganadores.indexOf(n)] ?? premio), ...(gente ? { gente } : {}) }));
       // La forma breve es la del evento entero, como en un renglón por persona, y la cuenta de quien se repite queda.
       const cadaQuien = mostrados === comoSalen ? comoSalen : [...new Set(comoSalen)];
-      const enBreve = mostrados.map((visto, i) => { const n = cadaQuien[i] ?? visto; return `${brevesDe.get(n) ?? n}${visto.slice(n.length)}`; });
-      const breves = personas !== null || muchas || cuantas < 2 ? [] : [lista(lang, enBreve), cuantasPersonas(cuantas)];
+      const enBreve = (corta: boolean): string => lista(lang, mostrados.map((visto, i) => { const n = cadaQuien[i] ?? visto, suyas = brevesDe.get(n) ?? []; return `${suyas[corta ? suyas.length - 1 : 0] ?? n}${visto.slice(n.length)}`; }));
+      const breves = personas !== null || muchas || cuantas < 2 ? [] : [enBreve(false), enBreve(true), cuantasPersonas(cuantas)];
       return {
         nombre,
         breves: breves.filter((b, i) => b !== nombre && breves.indexOf(b) === i),

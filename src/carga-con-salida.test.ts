@@ -269,6 +269,7 @@ describe("el sitio", () => {
       'marca-de-empresa/en-la-herramienta.ts import("./ventana"',
       'marca-de-empresa/recorrido.ts import("./prueba"',
       'marca-de-empresa/ventana.ts import("../ui/logo-editor"',
+      'sala/organizador-boton.ts import("./organizador"',
       'ui/cuenta-lista-flujo.ts Promise.all([ import("./pago-paquete"',
       'ui/ficha.ts import("./vitrina/vitrina"',
       'ui/logo-ficha.ts import("./logo-ventana"',

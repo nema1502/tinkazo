@@ -825,6 +825,7 @@ describe("el panel del QR del espectador", () => {
 
 describe("la vista del participante", () => {
   beforeEach(() => {
+    localStorage.clear();
     h.anotarseEnSala.mockReset();
     h.seguirVivo.mockReset();
     // Un número distinto por alta, como en la sala de verdad: el 1 ya puede ser de otro nombre.
@@ -905,6 +906,12 @@ describe("la vista del participante", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(h.anotarseEnSala).not.toHaveBeenCalled();
     expect(vista().textContent).toContain(T.es.jiPNombreMalo);
+    // De una sola letra tampoco, y el motivo es otro: le faltan letras.
+    input().value = "J";
+    botonSumarme().click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.anotarseEnSala).not.toHaveBeenCalled();
+    expect(vista().textContent).toContain(T.es.jiPNombreCorto);
   });
 
   it("con el enlace de una pantalla anterior el campo corta en 40, como siempre: esa pantalla borraría lo más largo", () => {
@@ -1015,6 +1022,18 @@ describe("la vista del participante", () => {
     expect(vista().textContent).toContain(T.es.jiPTarde);
   });
 
+  it("si la lista se abre otra vez lo dice, y ya se puede sumar", async () => {
+    abrirParticipante(PARTICIPANTE, "es");
+    escucha().alCierre?.();
+    escucha().alReabre?.();
+    expect(vista().textContent).toContain(T.es.jiPReabrio);
+    expect(vista().textContent).not.toContain(T.es.jiPCerrada);
+    input().value = "Ana";
+    botonSumarme().click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.anotarseEnSala).toHaveBeenCalledTimes(1);
+  });
+
   it("cuando comparten la ronda ve su resultado personal, con los mismos ganadores que la pantalla", async () => {
     const nombres = ["Ana", "Beto"];
     const hash = bytesToHex(listHash(nombres));
@@ -1075,14 +1094,43 @@ describe("la vista del participante", () => {
     expect(vista().textContent).toContain(T.es.jiPGanadores);
   });
 
-  it("sin haberse sumado, la ronda muestra igual quiénes salieron, y dice que quedó afuera", async () => {
+  it("sin haberse sumado, dice que quedó afuera y no le cuenta quién salió", async () => {
     abrirParticipante(PARTICIPANTE, "es");
     escucha().alNombre!(1, "Ana");
     escucha().alNombre!(2, "Beto");
     escucha().alCierre?.();
     escucha().alRonda?.({ r: 1, randomness: "ab".repeat(32), listHash: bytesToHex(listHash(["Ana", "Beto"])), k: 1 });
     expect(vista().textContent).toContain(T.es.jiPTarde);
+    expect(vista().textContent).not.toContain(T.es.jiPGanadores);
+    expect(vista().querySelector(".ji-p-cuerpo")?.textContent).toBe("");
+  });
+
+  it("quien se anotó y recarga la página sigue siendo el mismo: no se anota otra vez y se entera de cómo le fue", async () => {
+    h.anotarseEnSala.mockResolvedValueOnce({ ok: true, n: 2 });
+    abrirParticipante(PARTICIPANTE, "es");
+    input().value = "Beto";
+    botonSumarme().click();
+    await vi.advanceTimersByTimeAsync(0);
+    vista().remove();
+    h.seguirVivo.mockClear();
+    abrirParticipante(PARTICIPANTE, "es");
+    escucha().alNombre(1, "Ana");
+    escucha().alNombre(2, "Beto");
+    expect(vista().textContent).toContain(T.es.jiPListo);
+    expect(vista().querySelector(".ji-p-form")).toBeNull();
+    escucha().alRonda?.({ r: 1, randomness: "ab".repeat(32), listHash: bytesToHex(listHash(["Ana", "Beto"])), k: 1 });
+    expect(vista().textContent).not.toContain(T.es.jiPTarde);
+    expect([T.es.jiPTeToco, T.es.jiPNoGano].some((x) => vista().textContent?.includes(String(x)))).toBe(true);
+  });
+
+  it("si mandó su nombre y no se supo si entró, no le dice que quedó afuera ni cómo le fue", () => {
+    localStorage.setItem(`tk-participante:${PARTICIPANTE.id}`, "k".repeat(22));
+    abrirParticipante(PARTICIPANTE, "es");
+    escucha().alNombre(1, "Ana");
+    escucha().alNombre(2, "Beto");
+    escucha().alRonda?.({ r: 1, randomness: "ab".repeat(32), listHash: bytesToHex(listHash(["Ana", "Beto"])), k: 1 });
     expect(vista().textContent).toContain(T.es.jiPGanadores);
+    for (const x of [T.es.jiPTarde, T.es.jiPTeToco, T.es.jiPNoGano]) expect(vista().textContent).not.toContain(x);
   });
 
   it("si la sala se cierra (o vence), avisa y deja de mirar", () => {

@@ -1,4 +1,5 @@
 import "./stand.css";
+import { abreviados, paraLaTele } from "../../foto/nombres";
 import { getLang, t } from "../../i18n";
 import { app } from "../../state";
 import { enfocarElPrimeroQueSeVe } from "../foco-a-la-vista";
@@ -77,13 +78,28 @@ const TAMANOS = [260, 220, 190, 160, 132, 108, 88, 70, 56], AIRE = 10;
 /** El alto del nombre, que crece con la persona (`.mu-llegaron .mu-n`). */
 const debajo = (lado: number): number => Math.max(28, lado * 0.18);
 
-/** Con menos ancho que estos un nombre y su apellido no se leen enteros: va el nombre con la inicial, y con menos el nombre solo. */
-const ENTRA_ENTERO = 150, ENTRA_LA_INICIAL = 70;
-const abreviado = (nombre: string, lado: number): string => {
-  const p = nombre.split(" ").filter(Boolean), u = [...(p[p.length - 1] ?? "")][0];
-  if (lado >= ENTRA_ENTERO || p.length < 2 || !u) return nombre;
-  return lado < ENTRA_LA_INICIAL ? (p[0] ?? nombre) : `${p[0]} ${u}.`;
-};
+/**
+ * El que no entra debajo de su figura baja a otro renglón, medido como salió: en mayúsculas ocupa más. Una palabra nunca se parte: si es
+ * más ancha que el lugar se achica un poco su letra, hasta siete décimos. Si ni así, va más corto, sin confundirse con nadie de la lista, y
+ * al final el nombre solo.
+ */
+export function acomodar(lista: HTMLElement): void {
+  const todos = [...lista.querySelectorAll<HTMLElement>(".mu-n")];
+  paraLaTele(todos.map((x) => x.textContent as string)).forEach((formas, i) => {
+    const x = todos[i] as HTMLElement;
+    // El navegador redondea lo que mide: por menos de un píxel decía que entraba, y salía con puntos suspensivos. El nombre mide hasta 10 más que su figura (stand.css).
+    if (x.scrollWidth <= x.clientWidth && x.clientWidth < (x.parentElement as HTMLElement).clientWidth + 9) return;
+    let letra = 1;
+    for (const s of formas) {
+      x.textContent = s;
+      x.classList.toggle("mu-dos", /[ -]/.test(s));
+      letra = (x.clientWidth - 7) / (x.scrollWidth - 6);
+      if (letra >= 0.7 && x.scrollHeight <= x.clientHeight + 9) break;
+    }
+    // Ninguna palabra lleva puntos suspensivos: la última que se probó se achica lo que haga falta.
+    x.style.setProperty("--k", String(letra));
+  });
+}
 
 /** Cuánto mide cada persona y cuántas entran en un lugar: todas si se puede, lo más grandes posible. */
 export function comoEntran(cuantas: number, ancho: number, alto: number): { lado: number; entran: number } {
@@ -188,21 +204,23 @@ export function montarStand(op: {
     }
     // Lo último primero: quien recién escaneó se busca arriba.
     const todos = [...esperando.map((e) => ({ dice: e.nombre, clave: claveDeQuienLlega(e.nombre) })), ...leerPersonas()].reverse(), n = todos.length;
-    const { lado, entran } = comoEntran(n, llegaron.clientWidth, llegaron.clientHeight), sobran = n > entran ? n - entran + 1 : 0, van = todos.slice(0, n - sobran);
+    const { lado, entran } = comoEntran(n, llegaron.clientWidth, llegaron.clientHeight - 9), sobran = n > entran ? n - entran + 1 : 0, van = todos.slice(0, n - sobran);
     const dice = n === 0 ? t("standSalaVacia") : n === 1 ? t("standSalaCuenta1") : t("standSalaCuentaN"), ahora = JSON.stringify([dice, lado, sobran, van.map((p) => [p.dice, p.clave])]);
     if (ahora === pintadas) return;
     pintadas = ahora;
     const [antes = "", despues = ""] = n === 0 ? [dice] : dice.split(n === 1 ? "1" : "{n}"), numero = nodo("strong", "", String(n));
     hay.replaceChildren(antes, ...(n === 0 ? [] : [numero, despues]));
     llegaron.style.setProperty("--l", `${lado}px`);
+    const escritos = abreviados(van.map((p) => p.dice), lado);
     llegaron.replaceChildren(...van.map((p, i) => {
       const li = nodo("li"), fig = nodo("span", "mu-fig");
       fig.setAttribute("aria-hidden", "true");
       ponerPersona(fig, p.clave, { lado });
-      li.append(fig, nodo("span", "mu-n", abreviado(p.dice, lado)));
+      li.append(fig, nodo("span", "mu-n", escritos[i]));
       if (habia && !habia.has(p.dice)) void animar(li, [{ transform: "translateY(60px) scale(.3)", opacity: 0 }, { transform: "none", opacity: 1 }], 520, { delay: Math.min(i, 8) * 90, easing: REBOTE });
       return li;
     }), ...(sobran ? [nodo("li", "mu-y-mas", t("standYMas").replace("{n}", String(sobran)))] : []));
+    acomodar(llegaron);
     if (habia && habia.size !== n) pum(numero);
     habia = new Set(todos.map((p) => p.dice));
   }

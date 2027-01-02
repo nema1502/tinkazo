@@ -65,7 +65,7 @@ describe("el sondeo del participante", () => {
     const s = seguirVivo(SALA, "c".repeat(22), SERVICIO, { alNombre: vi.fn(), alRonda, alVencida }, { fetch: f });
     await vi.advanceTimersByTimeAsync(10);
     expect(alRonda).toHaveBeenCalledTimes(1);
-    expect(alRonda).toHaveBeenCalledWith(RONDA);
+    expect(alRonda).toHaveBeenCalledWith(RONDA, false);
     const hastaAca = f.mock.calls.length;
     await vi.advanceTimersByTimeAsync(SONDEO_PARTICIPANTE_MS * 5);
     expect(f.mock.calls.length).toBe(hastaAca);
@@ -198,6 +198,23 @@ describe("el sondeo del participante", () => {
     // Lo que había agendado para dentro de un minuto ya no está: el próximo pedido sale a los 3 s.
     await vi.advanceTimersByTimeAsync(SONDEO_PARTICIPANTE_MS);
     expect(f).toHaveBeenCalledTimes(10);
+    s.parar();
+  });
+
+  it("si la lista se cierra y se abre otra vez sin ninguna ronda, el celular se entera", async () => {
+    let estado = "cerrada";
+    const f = vi.fn(async () => respuesta({ hay: 1, estado, ronda: null, ns: [], nombres: [] }));
+    const alCierre = vi.fn(), alReabre = vi.fn(), alOtra = vi.fn();
+    const s = seguirVivo(SALA, "c".repeat(22), SERVICIO, { alNombre: vi.fn(), alCierre, alReabre, alOtra }, { fetch: f as never });
+    await vi.advanceTimersByTimeAsync(10);
+    expect([alCierre.mock.calls.length, alReabre.mock.calls.length]).toEqual([1, 0]);
+    estado = "abierta";
+    await vi.advanceTimersByTimeAsync(SONDEO_PARTICIPANTE_MS * 2);
+    expect([alReabre.mock.calls.length, alOtra.mock.calls.length]).toEqual([1, 0]);
+    // Y si se cierra de nuevo, también.
+    estado = "cerrada";
+    await vi.advanceTimersByTimeAsync(SONDEO_PARTICIPANTE_MS);
+    expect(alCierre).toHaveBeenCalledTimes(2);
     s.parar();
   });
 

@@ -349,11 +349,24 @@ function pintarCambiar(): void {
   if (boton) boton.hidden = !(enStand() && esperando && app.drawn === null);
 }
 
+/** La sala sigue el renglón de cada uno en el cuadro (`stand-sala.ts`), y al soltar una ronda queda vacío un instante: se le dice cuándo no mirar. */
+let avisarQueSeSuelta: (si: boolean) => void = () => undefined, seSuelta = false;
+export const alSoltarLaLista = (f: (si: boolean) => void): void => void (avisarQueSeSuelta = f);
+function soltando<T>(hacer: () => T): T {
+  if (seSuelta) return hacer();
+  avisarQueSeSuelta((seSuelta = true));
+  try {
+    return hacer();
+  } finally {
+    avisarQueSeSuelta((seSuelta = false));
+  }
+}
+
 /**
  * Otra ronda: la misma lista, con quienes llegaron durante la ronda, y otro juego, sin recargar. Arranca sola. Con el show que sigue aparte
  * (`show-aparte.ts`) la ronda no se suelta, ni acá ni al cambiar la lista: volvería para coronar a alguien de una ronda que ya no está.
  */
-export function otraRonda(): void {
+export const otraRonda = (): void => soltando(() => {
   const f = app.frozen;
   if (!f || !app.drawn || vaAparte()) return;
   // Se marca antes de soltar el resultado: `newDraw` no debe llevar el cuadro a la vista durante esta espera.
@@ -369,10 +382,10 @@ export function otraRonda(): void {
   setList(lista);
   guiar();
   arrancarSola();
-}
+});
 
 /** Suelta un resultado para editar su lista, sin rotar el juego ni arrancar otra ronda. */
-export function soltarResultadoDelStand(): boolean {
+export const soltarResultadoDelStand = (): boolean => soltando(() => {
   const f = app.frozen;
   if (!enStand() || !f || !app.drawn || vaAparte()) return false;
   frenarArranque();
@@ -383,10 +396,10 @@ export function soltarResultadoDelStand(): boolean {
   guiar();
   pintarCambiar();
   return true;
-}
+});
 
 /** Cambiar la lista: frena el arranque o suelta el resultado y vuelve al cuadro, sin arrancar otra ronda. */
-export function cambiarLaLista(): void {
+export const cambiarLaLista = (): void => soltando(() => {
   const f = app.frozen;
   if (!enStand() || vaAparte()) return;
   if (f && app.drawn) {
@@ -401,7 +414,7 @@ export function cambiarLaLista(): void {
   const cuadro = $<HTMLTextAreaElement>("ta");
   cuadro.focus({ preventScroll: true });
   cuadro.scrollIntoView?.({ block: "center" });
-}
+});
 
 /** La lista del stand, guardada en la pestaña al irse la página: recargar sin querer en el celular no la borra. */
 const CLAVE_CUADRO = "tinkazo.stand-cuadro";

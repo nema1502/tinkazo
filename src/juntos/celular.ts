@@ -655,7 +655,7 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
     if (ultimo === undefined || suyo) return suyo;
     if (meMarcaron()) return t("jvNoEstas");
     const quien = r.length > 1 ? `${r.slice(0, -1).join(", ")} ${t("jvY")} ${ultimo}` : ultimo;
-    return t(`${faltanPremios ? "jvNoEsta" : "jvNoEstaba"}${r.length > 1 ? "n" : ""}`).replace("{quien}", () => quien);
+    return t(r.length > 1 ? (faltanPremios ? "jvNoEstan" : "jvNoEstaban") : faltanPremios ? "jvNoEsta" : "jvNoEstaba").replace("{quien}", () => quien);
   };
   /** Los shows de este sorteo que la sala ya mostró, cada uno con sus lugares, en el orden en que los mostró. */
   const mostrados = (s: Sorteo): number[][] => (s.vistos < 1 ? [] : showsVistos(s.datos.w, s.deAUno ? s.vistos : undefined, s.datos.z ?? "", s.juntosDesde ?? undefined));
