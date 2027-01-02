@@ -73,11 +73,12 @@ const CUMPLE: Readonly<Record<string, (px: number, p: Pantalla) => boolean>> = {
   "min-height": (px, p) => p.alto >= px,
   "max-height": (px, p) => p.alto <= px,
   "min-aspect-ratio": (forma, p) => p.ancho / p.alto >= forma,
+  "max-aspect-ratio": (forma, p) => p.ancho / p.alto <= forma,
   "min-resolution": (dppx, p) => (p.dppx ?? 1) >= dppx,
 };
-/** Lo que no es un tamaño (el movimiento, el tema del aparato) acá no se cumple. */
+/** Lo que no es un tamaño (el movimiento, el tema del aparato, lo impreso) acá no se cumple. */
 const vale = (pregunta: string, p: Pantalla): boolean =>
-  cortar(pregunta, ",").some((una) => [...una.matchAll(/\(([^)]*)\)/g)].every(({ 1: x = "" }) => {
+  cortar(pregunta, ",").some((una) => !una.startsWith("print") && [...una.matchAll(/\(([^)]*)\)/g)].every(({ 1: x = "" }) => {
     const [que = "", cuanto = ""] = x.split(":").map((y) => y.trim());
     if (que === "orientation") return (cuanto === "portrait") === (p.alto >= p.ancho);
     const [a = 0, b = 1] = cuanto.split("/").map((n) => Number.parseFloat(n));

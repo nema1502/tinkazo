@@ -222,7 +222,7 @@ export function crearNombre(d: DepsDelNombre): ControlDeNombre {
       `<p class="nom-sabe">${esc(d.sabe ?? tx("nomSabe"))}</p>` +
       // Ya está dicha o mandada: que deja de abrir se lee antes de tocar cualquier cosa, también una de las que se ofrecen.
       (llevaba ? `<p class="nom-sabe" data-nom-cambia>${esc(tx("nomCambia").replace("{dir}", () => `${location.host}/${llevaba}`))}</p>` : "") +
-      `<p class="nom-estado" id="${id}-e" role="status"></p><div class="nom-fila nom-otras"></div>` +
+      `<p class="nom-estado" id="${id}-e" role="status" data-espera="${esc(tx("nomMirando"))}"></p><div class="nom-fila nom-otras"></div>` +
       `<div class="nom-fila"><button class="primary" type="button" data-nom-usar data-ico="listo">${esc(tx("nomUsar"))}</button>` +
       `<button class="ghost" type="button" data-nom-dejar data-ico="cerrar">${esc(tx("salaCerrar"))}</button>` +
       (llevaba ? `<button class="ghost" type="button" data-nom-sacar data-ico="borrar">${esc(tx("nomSacar"))}</button>` : "") +

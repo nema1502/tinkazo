@@ -3,7 +3,7 @@
 .s-pr .s-titulo { grid-row: 1; }
 .s-podios { display: grid; gap: 22px; width: 100%; max-width: 560px; }
 .s-podio { position: relative; display: grid; }
-.s-base { position: relative; z-index: 2; display: grid; justify-items: center; align-content: start; gap: 6px; padding: 22px 20px 24px; border-radius: 26px; background: var(--s-panel); box-shadow: 0 9px 0 var(--s-canto); }
+.s-base { position: relative; z-index: 2; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; align-content: start; gap: 6px; padding: 22px 20px 24px; border-radius: 26px; background: var(--s-panel); box-shadow: 0 9px 0 var(--s-canto); }
 .s-base h2 { font-size: 20px; font-weight: 800; line-height: 1.2; color: var(--ink2); }
 .s-numero { font-size: clamp(48px, 14vw, 66px); font-weight: 900; letter-spacing: -.055em; line-height: .98; text-wrap: balance; }
 .s-linea { max-width: 21em; font-size: 18px; font-weight: 600; line-height: 1.35; color: var(--ink2); }
