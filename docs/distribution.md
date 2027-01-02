@@ -1,6 +1,6 @@
-# Distribución privada del SDK y Comprobalo
+# Distribución del SDK y Comprobalo
 
-Los nombres de los dos `package.json` son locales. No hay nombre, titular de npm ni dominio de distribución confirmados. Antes de quitar `private` o recomendar una instalación, la dirección debe aprobar los tres, comprobar el control del dominio y de cada paquete en la organización de npm y registrar quién puede publicar y retirar versiones. Que un nombre esté libre no alcanza.
+El SDK se publica en npm con el nombre `tinkazo`, desde la cuenta `tinkazo`, que es del proyecto. Lo aprobó la dirección el 1 de enero de 2027. Comprobalo (`tinkazo-check`) y el asistente (`tinkazo-mcp`) siguen privados: sus nombres son locales. Antes de quitarles `private` o recomendar una instalación, la dirección debe aprobar el nombre, el titular y el dominio de distribución, comprobar el control de cada uno y registrar quién puede publicar y retirar versiones. Que un nombre esté libre no alcanza.
 
 ## Comprobar la entrega
 

@@ -21,21 +21,11 @@ Sin cuenta y sin llave: en la red de prueba crea una descartable.
 
 ## Instalarlo
 
-Todavía no está en npm, así que un paquete con este nombre ahí no es nuestro. Armalo desde este repositorio, con Node 24 y pnpm 11:
-
 ```bash
-git clone https://github.com/nema1502/tinkazo.git
-cd tinkazo
-pnpm install
-pnpm --filter "./packages/sdk" build
-cd packages/sdk && npm pack
+npm install tinkazo
 ```
 
-Eso deja un archivo, `tinkazo-0.1.0.tgz`. Copialo a tu proyecto, así tu servidor también lo tiene, y ahí:
-
-```bash
-npm install ./tinkazo-0.1.0.tgz
-```
+Con pnpm es `pnpm add tinkazo`. El único paquete oficial es el que se llama `tinkazo` y lo publica la cuenta `tinkazo`. Para armarlo vos, corré `pnpm install` y `pnpm --filter "./packages/sdk" build` en el [repositorio](https://github.com/nema1502/tinkazo), con Node 24 y pnpm 11.
 
 Tu proyecto necesita Node 22.12 o más nuevo y módulos ES: corré `npm pkg set type=module`, o guardá el ejemplo de arriba como `.mjs`.
 

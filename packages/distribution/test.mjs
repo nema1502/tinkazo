@@ -36,7 +36,8 @@ function installed(pack) {
   const info = JSON.parse(readFileSync(join(dest, "package.json")));
   const lock = JSON.parse(readFileSync(join(project, "package-lock.json")));
   assert.equal(lock.packages[`node_modules/${pack.name}`].integrity, pack.integrity);
-  assert.equal(info.private, true, pack.name);
+  // `tinkazo` se publica en npm. Los demás siguen privados hasta que tengan su nombre aprobado.
+  assert.equal(info.private, pack.name === "tinkazo" ? undefined : true, pack.name);
   assert.equal(readFileSync(join(dest, "LICENSE"), "utf8"), license);
   console.log(pack.filename, pack.integrity);
   return { ...info, dist: join(dest, "dist") };
