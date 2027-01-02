@@ -713,7 +713,7 @@ describe("la bolsa del día", () => {
     expect(masQueAntes).toBeGreaterThan(20);
   });
 
-  /** Lo que se reserva en la red principal por un sello de la llave: el sello y lo guardado para su sorteo, unos 0,244 XLM. */
+  /** Lo que se reserva en la red principal por un sello de la llave: el sello y lo guardado para su sorteo. */
   const DE_VERDAD = { estimado: 1_200_000, reservaSorteo: 1_236_000 };
   const { porDefecto, techo } = TOPES_LLAVE.llave_bolsa_sello;
   it.each([

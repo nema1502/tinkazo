@@ -36,10 +36,19 @@ export interface EventoDeHoy {
   cortesia: number;
   /** En falso, a la bolsa del día del servicio no le queda lugar para otro sello de esta persona. */
   lugar: boolean;
+  /**
+   * Cuántos sorteos más caben hoy en el servicio, solo si son menos que los de un evento. null: queda poco lugar y depende de los demás, así
+   * que no se promete cuántos.
+   */
+  caben?: number | null;
   /** Lo del evento de empresa pagado de esta cuenta, tal como vino: lo lee y lo revisa `eventoDeEmpresa` (`stellar/evento-pagado.ts`). */
   empresa?: unknown;
-  /** Cuántos sellos más deja el tope de la persona, cuántos son y, sin ninguno, cuándo vuelve (ms de este aparato). */
-  tope: { quedan: number; max: number; vuelve: number | null };
+  /**
+   * Cuántos sellos más deja el tope de la persona, cuántos son y, sin ninguno, cuándo vuelve (ms de este aparato). `deRegalo`: es el de
+   * quien solo tiene sorteos gratis y depende del lugar que dejen los demás. Lleno, se puede levantar antes de esa hora, y con alguno, se lo
+   * puede llevar otro: se vuelve a preguntar. `crece`: después de sellar pueden ser más de los que dice, así que no se dice que es el último.
+   */
+  tope: { quedan: number; max: number; vuelve: number | null; deRegalo?: true; crece?: true };
 }
 
 /** Hasta cuántos premios un evento cuenta uno. De ahí al tope, dos: lo mismo que cuenta el servicio. */
@@ -51,6 +60,12 @@ const PREMIOS_MAXIMO = 300;
  * rato. Así, en los últimos minutos se dice que abre otro, y nunca al revés.
  */
 export const MARGEN_DEL_CIERRE_MS = 3 * 60_000;
+
+/**
+ * Cuánto antes del final que dijo el servicio se le vuelve a preguntar. A esa pregunta le contesta a cualquiera, así que redondea el final
+ * hacia abajo a un cuarto de hora (`sinLaHoraJusta`, en el servicio) y lo dice al minuto recién en la última media hora: con esto ya está ahí.
+ */
+const YA_SE_SABE_BIEN_MS = 15 * 60_000;
 
 /** Lo que va a hacer el sello que se está armando. */
 export type QueHace =
@@ -110,8 +125,9 @@ export function leerEvento(x: unknown, ahora: number = Date.now()): EventoDeHoy 
     cortesia: o.cortesia,
     // Un servicio que no lo dice no lo sabe: no frena.
     lugar: o.lugar !== false,
+    ...(o.caben === null || (esNumero(o.caben) && o.caben > 0) ? { caben: o.caben } : {}),
     ...(o.empresa ? { empresa: o.empresa } : {}),
-    tope: { quedan: t.quedan, max: t.max, vuelve: t.faltaMs === null ? null : ahora + t.faltaMs },
+    tope: { quedan: t.quedan, max: t.max, vuelve: t.faltaMs === null ? null : ahora + t.faltaMs, ...(t.deRegalo === true ? { deRegalo: true as const } : {}), ...(t.crece === true ? { crece: true as const } : {}) },
   };
 }
 
@@ -205,17 +221,28 @@ export function proximoCambio(l: { que: QueHace; abierto: EventoDeHoy["abierto"]
 }
 
 /**
+ * Cuándo hay que volver a preguntar por el evento de hoy, si lo que se sabe se leyó en `leidoEn`. null si no hace falta: no hay evento, o ya
+ * se leyó en ese rato. Si esa hora pasó y todavía no se leyó, la devuelve igual: hay que preguntar ahora.
+ */
+export const cuandoPreguntar = (abierto: EventoDeHoy["abierto"], leidoEn: number): number | null =>
+  abierto && abierto.termina - YA_SE_SABE_BIEN_MS > leidoEn ? abierto.termina - YA_SE_SABE_BIEN_MS : null;
+
+/**
  * Cómo queda lo leído después de un sello de `premios` ganadores que acaba de salir, hasta la lectura siguiente: el evento de hoy y
  * cuántos quedan. Sale de lo mismo que dijo la línea antes del toque:
  * - si entró, el evento lleva una tanda más. También si pasó de 50 premios y gastó uno: sigue siendo el mismo.
  * - si fue de cortesía, no cambia lo que entra, y queda una menos.
  * - si abrió uno, ese queda abierto con lo que le sobra.
  *
+ * Un tope que puede crecer con este sello no se da por lleno: cuántos deja lo dice la lectura siguiente.
+ *
  * Acá no va el margen del cierre: el sello ya salió, así que si el evento sigue abierto ahora, lo estaba al sellar. Y si se cerró recién,
  * no se sabe en cuál entró: solo baja el tope, y no se inventa un evento de 12 horas.
  */
-export function despuesDeSellar(evento: EventoDeHoy, quedan: number, premios: number, ahora: number = Date.now()): { evento: EventoDeHoy; quedan: number } {
-  const tope = { ...evento.tope, quedan: Math.max(0, evento.tope.quedan - 1) };
+export function despuesDeSellar(leido: EventoDeHoy, quedan: number, premios: number, ahora: number = Date.now()): { evento: EventoDeHoy; quedan: number } {
+  const { caben, ...resto } = leido;
+  const evento: EventoDeHoy = { ...resto, ...(caben === null ? { caben } : caben !== undefined && caben > 1 ? { caben: caben - 1 } : {}) };
+  const tope = { ...evento.tope, quedan: Math.max(evento.tope.crece ? 1 : 0, evento.tope.quedan - 1) };
   const cerroRecien = evento.abierto !== null && ahora >= evento.abierto.termina && ahora < evento.abierto.termina + MARGEN_DEL_CIERRE_MS;
   if (cerroRecien) return { evento: { ...evento, tope }, quedan };
   // El sello ya salió: ni el tope ni el lugar lo frenaron, digan lo que digan.

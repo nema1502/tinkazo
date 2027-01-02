@@ -69,6 +69,9 @@ export interface Entorno {
   /** El enlace al servicio que junta los errores de la gente (issue 525) y la clave con que se leen. */
   ENLACES?: { fetch(pedido: Request): Promise<Response> };
   ERRORES_TOKEN?: string;
+  /** El puente a Stellar y la clave que deja leer su estado. Sin las dos, no se mira. */
+  PUENTE_URL?: string;
+  PUENTE_CLAVE_LEER?: string;
 }
 
 export interface Dependencias {
@@ -306,7 +309,7 @@ export async function vuelta(env: Entorno, dep: Dependencias): Promise<Resultado
   const bloqueDeCuentas = estadoLeido && typeof estadoLeido === "object" && !Array.isArray(estadoLeido) ? (estadoLeido as Record<string, unknown>).cuentas : undefined;
   if (lectura.ok) {
     m.sinRespuesta = 0;
-    ({ claves, problemas } = revisarPortero(lectura.estado));
+    ({ claves, problemas } = revisarPortero(lectura.estado, recordado.claves));
     // Un conteo que no se pudo hacer vuelta tras vuelta es un problema como el de las firmas: una ola de cuentas no se vería.
     const sinConteo = bloqueDeCuentas !== undefined && cuentasDelEstado({ cuentas: bloqueDeCuentas }) === null;
     m.cuentasSinConteo = sinConteo ? m.cuentasSinConteo + 1 : 0;

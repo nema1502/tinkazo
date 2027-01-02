@@ -215,6 +215,8 @@ describe("el chequeo de fondo con el cobro por uso", () => {
   it("la misma respuesta otra vez no borra nada ni vuelve a mirar sin parar", async () => {
     h.estado = oficial(0, true, 5);
     await hayListaYMira();
+    // Las páginas de las pruebas de antes escuchan lo mismo, y para ellas el tope lleno es nuevo: miran una vez, y se las espera.
+    for (let vistas = -1; vistas !== h.consultas; await new Promise((x) => setTimeout(x, 1200))) vistas = h.consultas;
     const antes = h.consultas;
     document.dispatchEvent(new CustomEvent("tinkazo:patrocinio", { detail: { cuenta: CUENTA, estado: h.estado } }));
     expect(visible()).toBe(true);
@@ -324,5 +326,27 @@ describe("contando el evento entero como uno", () => {
     document.dispatchEvent(new CustomEvent("tinkazo:patrocinio", { detail: { cuenta: CUENTA, estado: h.estado } }));
     await vi.waitFor(() => expect(visible()).toBe(false), { timeout: 4000, interval: 20 });
     expect(r.hayAccionDeRed()).toBe(false);
+  });
+
+  it("si se llena el tope de los sorteos gratis la caja lo dice antes del toque, y si se levanta con la caja puesta, vuelve Sellar", async () => {
+    // Solo cambia el tope: los mismos sorteos, el mismo acceso y el mismo lugar.
+    const conTope = (lleno: boolean): EstadoDelPatrocinio => {
+      const e = conEvento(true) as Extract<EstadoDelPatrocinio, { rige: "portero" }>;
+      const tope = lleno ? { quedan: 0, max: 8, vuelve: Date.now() + 3_600_000, deRegalo: true as const } : { quedan: 1, max: 12, vuelve: null, deRegalo: true as const, crece: true as const };
+      return { ...e, cupo: { ...e.cupo, sellos: { usados: 8, max: 8, quedan: lleno ? 0 : 1 } }, oficial: { ...e.oficial, evento: { ...e.oficial?.evento, tope } } } as EstadoDelPatrocinio;
+    };
+    const llega = (lleno: boolean): void => {
+      h.estado = conTope(lleno);
+      document.dispatchEvent(new CustomEvent("tinkazo:patrocinio", { detail: { cuenta: CUENTA, estado: h.estado } }));
+    };
+    h.estado = conTope(false);
+    await hayListaYMira();
+    expect(r.hayAccionDeRed()).toBe(false);
+    llega(true);
+    await vi.waitFor(() => expect([visible(), r.hayAccionDeRed()]).toEqual([true, true]), { timeout: 4000, interval: 20 });
+    expect(caja().dataset.caso).toBe("sin-patrocinio");
+    llega(false);
+    await vi.waitFor(() => expect([visible(), r.hayAccionDeRed()]).toEqual([false, false]), { timeout: 4000, interval: 20 });
+    expect(r.alApretarSellar()).toBe(false);
   });
 });

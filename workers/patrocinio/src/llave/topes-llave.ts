@@ -11,7 +11,7 @@
  */
 import { AJUSTE_BIENVENIDA_CERRADA, AJUSTE_GRATIS_MES_TOPE, AJUSTE_PAUSA, type Config, TECHO_GRATIS_MES_TOPE, sorteosDelMes } from "../config";
 import type { Bolsa, Limites } from "../cupos";
-import { SELLOS_POR_DIA, SELLOS_POR_MES } from "../eventos";
+import { AJUSTE_PARTE_DEL_REGALO, PARTE_DEL_REGALO, SELLOS_POR_DIA, SELLOS_POR_MES, TECHO_PARTE_DEL_REGALO } from "../eventos";
 import { topeEnCaliente } from "../pagos-uso";
 
 const XLM = 10_000_000;
@@ -165,6 +165,9 @@ export const sellarPorHora = (ajuste: Leer): { persona: number; grupo: number } 
   grupo: enCaliente(AJUSTES_LLAVE.sellarGrupoHora, ajuste),
 });
 
+/** Hasta qué parte de la bolsa se puede pasar hoy de lo que siempre tiene quien solo tiene sorteos de regalo (`Cupos.topeDe`). La misma por los dos caminos. */
+export const parteDelRegalo = (ajuste: Leer): number => topeEnCaliente(ajuste(AJUSTE_PARTE_DEL_REGALO), PARTE_DEL_REGALO, TECHO_PARTE_DEL_REGALO);
+
 /**
  * Los topes de una persona de la llave (`Cupos.reservar` con titular): sus sellos del mes (el ajuste `llave_sellos_mes` o, sin
  * él, el cupo de siempre de una cuenta, nunca por encima del techo), sus sorteos del mes como los de una cuenta, la bolsa de
@@ -178,5 +181,5 @@ export function limitesDeTitular(cfg: Pick<Config, "red" | "maxSellos" | "reserv
   const porDefecto = Math.min(Math.max(1, cfg.maxSellos), TOPES_LLAVE.llave_sellos_mes.techo);
   const maxSellos = enCaliente(AJUSTES_LLAVE.sellosMes, ajuste, porDefecto);
   const deSiempre: Limites = { maxSellos, maxSorteos: sorteosDelMes(cfg.red, maxSellos), topeGeneral: topeDeBolsa("sello", ajuste), reservaSorteo: cfg.reservaSorteo, porSorteos: true };
-  return cfg.eventoCuentaUno ? { ...deSiempre, maxSellos: Math.min(maxSellos, SELLOS_POR_MES), evento: { porDia: SELLOS_POR_DIA } } : deSiempre;
+  return cfg.eventoCuentaUno ? { ...deSiempre, maxSellos: Math.min(maxSellos, SELLOS_POR_MES), evento: { porDia: SELLOS_POR_DIA, parteDelRegalo: parteDelRegalo(ajuste) } } : deSiempre;
 }
