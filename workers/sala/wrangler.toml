@@ -120,8 +120,8 @@ ACTIVAR_AL_PAGAR = "1"
 COMISION_PB = "200"
 COMISION_MINIMO = "1.50"
 COSTO_RETIRO = "0.50"
-COSTO_PREMIO = ""
-COSTO_RETIRO_ANTES = ""
+COSTO_PREMIO = "1.99"
+COSTO_RETIRO_ANTES = "0.50"
 # La cuenta que recibe la comisión: la misma de VITE_COMISION_CUENTA del sitio, que ya es pública en sus páginas. Vacía, la
 # activación queda apagada (503 apagada): nunca mira pagos a una cuenta que no es la que cobra. Escribirla no prende nada por
 # sí sola: sin los secretos CAMPANAS_LLAVE_AUTO y SALA_SECRETO la ruta sigue en 503 sin-llave.
