@@ -437,6 +437,8 @@ const NOMBRES_PERMITIDOS: Record<string, Lista> = {
   // Lo lee la configuración de Vite, que recibe el entorno en un objeto: el sitio lee la bandera derecho, en `flags.ts`.
   "video/en-el-build.ts": ["VITE_VIDEO_DESCARGA"],
   "pedir-eventos-en-el-build.ts": ["VITE_PEDIR_EVENTOS", "VITE_WHATSAPP_EVENTOS"],
+  // El control del armado de los packs de eventos, que lee el entorno de `vite.config.ts` y nombra lo que les falta.
+  "packs/en-el-build.ts": ["VITE_PACKS_QR", "VITE_ALTA", "VITE_PATROCINIO_URL_MAINNET", "VITE_COMPRA_QR", "VITE_LLAVE", "VITE_INGRESO_PROPIO"],
   "campana/cara/en-el-build.ts": ["VITE_ANOTARSE_NUEVO"],
   // Lo importan solo las pruebas: pone el servicio de mentira. `VITE_IDENTIDAD` se lee siempre con su literal.
   "confirmado/ayuda-de-pruebas.ts": ["VITE_PATROCINIO_URL_MAINNET"],

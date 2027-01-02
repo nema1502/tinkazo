@@ -1,0 +1,15 @@
+/* Los packs de eventos en la página de precios (en-precios.ts). Lleva lo suyo: esta página no siempre baja la hoja de los demás recuadros. */
+.packs-panel { padding: 26px 22px 28px; }
+.packs-panel h2 { font-size: 26px; font-weight: 900; letter-spacing: -.03em; line-height: 1.1; }
+.packs-panel > p { margin: 10px 0 18px; color: var(--ink2); }
+@media (min-width: 900px) { .packs-panel { padding: 34px 32px 36px; } .packs-panel h2 { font-size: 32px; } }
+.packs-precios { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 14px; margin: 14px 0; padding: 0; list-style: none; }
+.packs-precios > li { display: grid; gap: 2px; align-content: start; padding: 16px; border-radius: 18px; background: var(--field); color: var(--ink); font-size: 16px; line-height: 1.35; }
+.packs-precios b { font-size: 20px; font-weight: 900; line-height: 1.2; }
+.packs-precios strong { font-size: 32px; font-weight: 900; line-height: 1.1; letter-spacing: -0.02em; }
+.packs-precios i { font-style: normal; font-weight: 800; }
+/* El recomendado y la llama, como en la ventana de comprar (packs.css). */
+.packs-precios > .packs-recomendado { position: relative; padding-top: 22px; background: var(--magenta); color: var(--on-accent); box-shadow: 0 5px 0 var(--magenta-ink); }
+.packs-precios em { position: absolute; inset: -12px auto auto 14px; padding: 3px 12px; border-radius: 99px; background: var(--ink); color: var(--card); font-size: 14px; font-style: normal; font-weight: 800; line-height: 1.35; }
+.packs-panel > .packs-llama { width: clamp(110px, 30vw, 170px); aspect-ratio: 1; margin: 6px auto 10px; }
+.packs-panel .llg-svg { display: block; width: 100%; height: 100%; overflow: visible; }

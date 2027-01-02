@@ -48,6 +48,10 @@ const MIGRACION = Object.freeze({ tag: "texto", new_sqlite_classes: "lista" });
 export const PERMITIDO_EN_EL_PORTERO = Object.freeze({
   "": Object.freeze({ name: "texto", account_id: "texto", main: Object.freeze({ exacto: "src/index.ts" }), compatibility_date: "texto", compatibility_flags: "lista", workers_dev: "falso", routes: "ruta" }),
   "[observability]": Object.freeze({ enabled: "booleano" }),
+  // Los registros de cada pedido guardarían la dirección de red y el país de quien entra: acá solo pueden ir apagados.
+  "[observability.logs]": Object.freeze({ enabled: "booleano", invocation_logs: "falso" }),
+  "[env.mainnet.observability]": Object.freeze({ enabled: "booleano" }),
+  "[env.mainnet.observability.logs]": Object.freeze({ enabled: "booleano", invocation_logs: "falso" }),
   "[[durable_objects.bindings]]": OBJETO,
   "[[migrations]]": MIGRACION,
   "[vars]": "variables",
@@ -90,6 +94,9 @@ export const SECRETOS_DEL_PORTERO = Object.freeze([
   "DIDIT_CLAVE",
   "DIDIT_AVISO_SECRETO",
   "IDENTIDAD_VALE_SECRETO",
+  "PACKS_QR_LLAVE",
+  "PACKS_QR_AVISO_SECRETO",
+  "PACKS_QR_LLAVE_COBRO",
   "PRUEBA_GOOGLE_JWK",
 ]);
 

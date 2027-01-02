@@ -38,6 +38,7 @@ const ES = {
   cdLlegoL: "Lo estamos sumando a tu cuenta.",
   cdListoT: "Listo, tenés {cuantos}.",
   cdListoL: "Lo que sumaste vale hasta el {fecha}.",
+  cdListoSinVencer: "Lo que sumaste no vence.",
   cdListo: "Listo",
   // Lo que salió mal. En todas, primero que no se cobró nada.
   cdCerradaT: "Se cerró Google",
@@ -109,6 +110,7 @@ const EN: Readonly<Record<ClaveDeComprar, string>> = {
   cdLlegoL: "We are adding it to your account.",
   cdListoT: "Done, you have {cuantos}.",
   cdListoL: "What you added is good until {fecha}.",
+  cdListoSinVencer: "What you added never expires.",
   cdListo: "Done",
   cdCerradaT: "Google was closed",
   cdNada: "Nothing was charged.",

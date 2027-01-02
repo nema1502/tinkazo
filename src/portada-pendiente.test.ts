@@ -12,7 +12,7 @@ import { LO_QUE_ATIENDE_AL_ABRIR } from "./portada-carga";
 const NO_HACE_FALTA: Readonly<Record<string, readonly RegExp[]>> = {
   "la portada también baja la herramienta con una sesión guardada, y esto solo cuenta con una": [
     /^tinkazo\.(session\.kind|guest\.secret|billetera|pollar|ingreso|entro-con-correo|terminos|recarga|venta|carga|cl|pago-|llave|logo|nombres|personaje|confirmado|history|volvio|comision|eventos|equipo\.llaves|premio-)/,
-    /^tinkazo\.(cupon\.paso|oficial\.confirmado|sorteo\.camino-de-siempre\.|evento-de-ahora\.|eventos-por-llevar\.|entrar\.de-la-tecla|aviso-plata-cerrado|campana\.pagos)$/,
+    /^tinkazo\.(cupon\.paso|oficial\.confirmado|sorteo\.camino-de-siempre\.|evento-de-ahora\.|eventos-por-llevar\.|entrar\.de-la-tecla|aviso-plata-cerrado|campana\.pagos|packs\.piloto|packs\.compra|packs\.cuenta|packs\.envio|pagar)$/,
   ],
   "es lo que se estaba armando, y se repone cuando se abre la herramienta": [
     /^tinkazo\.(borrador|premios|premios-por-sellar|como-salen|en-un-juego|juego-por-premio|lugares-por-ver\.|marca\.v1|amigoEnviados|ya-ganaron|comas-no|modo|traer|stand-cuadro|stand-terminado|equipos\.etiquetas|equipos\.palabra|espectadores|evento|mundo\.noche)$/,

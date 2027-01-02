@@ -40,6 +40,8 @@ El de Circle es de la segunda clase, y Circle es quien emite el dólar. Por eso 
 
 El permiso no hace falta en cada pase: se pide otra vez cuando el que hay no alcanza. Un pase lleva lo de varias ventas juntas. Sale cuando se juntó lo que dice `PUENTE_JUNTA`, o cuando lo que hay lleva `PUENTE_HORAS` esperando.
 
+A la cuenta de paso los dólares los manda el cobro de los packs (`workers/patrocinio/src/qr-pack/`), desde la cuenta de cada persona que compró.
+
 Nadie espera por un pase: lo que se compra se entrega cuando el dinero cae en la cuenta de paso. El puente no sabe qué ventas hay adentro de lo que mueve.
 
 ## Qué puede firmar y qué no

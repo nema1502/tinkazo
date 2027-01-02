@@ -47,6 +47,8 @@ import { FILA_PRINCIPAL } from "./src/llave/fila-principal";
 import { esModuloDeLaHuella, esModuloDelIngreso, huellaEnElArmado, ingresoEnElArmado, problemasDeLaHuella, problemasDelIngreso } from "./src/ingreso/en-el-build";
 import { problemasDelVideo, videoEnElArmado } from "./src/video/en-el-build";
 import { pedirEnElArmado, pedirQueViajo, problemasDePedir } from "./src/pedir-eventos-en-el-build";
+import { packsEnElArmado, packsQueViajaron, problemasDeLosPacks } from "./src/packs/en-el-build";
+import { conLosPacks, sumarLosPacksAlDiccionario } from "./src/packs/terminos";
 import { BAJAN_CON_LOS_TEXTOS_DE_LA_PAGINA } from "./src/campana/partes-del-celular";
 import { caraNuevaEnElArmado, enLugarDe, paginaConLaCara, problemasDeLaCaraNueva } from "./src/campana/cara/en-el-build";
 import { TEXTOS_DE_LA_NOCHE, TEXTOS_SIN_LA_NOCHE } from "./src/noche-textos";
@@ -118,6 +120,7 @@ function textosPorPagina(): Plugin[] {
       // El diccionario ya lo trae si el entorno llegó a la importación. Si no, se pone acá: aplicarlo dos veces no cambia nada.
       // Primero la compra y después el gratis por mes, en el mismo orden que `i18n.ts`. Sin la venta abierta, nada.
       aplicarCobroAlDiccionario(module.T, entorno);
+      sumarLosPacksAlDiccionario(module.T, entorno);
       if (gratisMes !== null) aplicarGratisMes(module.T, gratisMes);
       ponerElPermisoEnLosTextos(entorno, module.T);
       cache = { cuando, T: module.T };
@@ -220,7 +223,7 @@ function textosPorPagina(): Plugin[] {
         if (resolve(ctx.filename) === resolve(raiz, "index.html")) return;
         // El HTML de origen: en `post` el que llega ya tiene los scripts reescritos.
         const delBlog = idiomaDelBlog(raiz, ctx.filename);
-        const deHoy = delBlog ? await paginaArmadaDelBlog(ctx.filename, entorno, await diccionario()) : readFileSync(leerDe(ctx.filename), "utf8");
+        const deHoy = delBlog ? await paginaArmadaDelBlog(ctx.filename, entorno, await diccionario()) : conLosPacks(entorno, readFileSync(leerDe(ctx.filename), "utf8"));
         // Con el sitio nuevo, las claves y el código salen de la página como quedó escrita. El blog ya vino con la suya.
         const fuente = (!delBlog && sitioNuevoEnElArmado(entorno) ? (await caraDelSitio()).paginaNueva(basename(ctx.filename), deHoy, entorno, (await diccionario()).es) : null) ?? deHoy;
         const entradas = [...fuente.matchAll(/<script[^>]*\bsrc="\/(src\/[^"]+\.ts)"/g)].map((m) => resolve(raiz, m[1] as string));
@@ -672,6 +675,30 @@ function cuentaDelPremioEnTerminos(): Plugin {
       entorno = loadEnv(c.mode, __dirname, ["VITE_"]);
     },
     transformIndexHtml: { order: "pre", handler: (html) => conElPermisoEnLaPagina(entorno, conLaCuentaDelPremio(entorno, html)) },
+  };
+}
+
+/**
+ * Comprar un pack de eventos (`src/packs/`, #486): una bandera mal puesta frena el armado, los Términos lo cuentan solo con ella, y apagada
+ * ningún trozo trae un módulo de esa carpeta.
+ */
+function packsDeEventos(): Plugin {
+  let entorno: Record<string, string> = {};
+  return {
+    name: "tinkazo:packs-de-eventos",
+    config(_config, { mode, command }) {
+      const problemas = command === "build" ? problemasDeLosPacks(loadEnv(mode, __dirname, ["VITE_"])) : [];
+      if (problemas.length) throw new Error(`Los packs de eventos están mal puestos:\n- ${problemas.join("\n- ")}`);
+    },
+    configResolved(c) {
+      entorno = loadEnv(c.mode, __dirname, ["VITE_"]);
+    },
+    transformIndexHtml: { order: "pre", handler: (html) => conLosPacks(entorno, html) },
+    generateBundle(_salida, bundle) {
+      const trozos = Object.values(bundle).flatMap((t) => (t.type === "chunk" ? [{ fileName: t.fileName, modulos: Object.entries(t.modules).map(([id, m]) => ({ id, largo: m.renderedLength })) }] : []));
+      const sueltos = packsQueViajaron(trozos, packsEnElArmado(entorno));
+      if (sueltos.length) this.error(`Los packs de eventos viajaron en un armado sin VITE_PACKS_QR: ${sueltos.slice(0, 3).join(", ")}`);
+    },
   };
 }
 
@@ -1443,6 +1470,7 @@ export default defineConfig({
     sinLaComisionEnLasPaginas(),
     gratisPorMesEnLasPaginas(),
     cuentaDelPremioEnTerminos(),
+    packsDeEventos(),
     ...textosPorPagina(),
     ...caraNueva(),
     versionEnLasPaginas(),

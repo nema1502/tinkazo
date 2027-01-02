@@ -20,6 +20,7 @@ import {
   AJUSTE_CORREO_CERRADO,
   AJUSTE_CORREO_DIA,
   AJUSTE_GRATIS_MES_TOPE,
+  AJUSTE_PACKS_QR_CERRADO,
   AJUSTE_RESERVA_REGALO,
   AJUSTES_BIENVENIDA_TOPE,
   type Config,
@@ -1241,6 +1242,9 @@ export class Portero {
     // El tope del gratis por mes, en personas: de 1 a su techo manda; 0 lo saca y vuelve a valer el de la variable.
     const esTopeMes = clave === AJUSTE_GRATIS_MES_TOPE;
     if (esTopeMes && !(Number.isInteger(valor) && valor >= 0 && valor <= TECHO_GRATIS_MES_TOPE)) return false;
+    // Los packs con el QR del banco: 1 no deja empezar ninguna compra nueva, 0 vuelve a lo que diga la variable.
+    const dePacks = clave === AJUSTE_PACKS_QR_CERRADO;
+    if (dePacks && valor !== 0 && valor !== 1) return false;
     // Hasta qué parte de la bolsa pasa de sus 8 quien solo tiene sorteos de regalo, en por ciento: de 1 a su techo manda, y 0 la saca.
     const esParte = clave === AJUSTE_PARTE_DEL_REGALO;
     if (esParte && !(Number.isInteger(valor) && valor >= 0 && valor <= TECHO_PARTE_DEL_REGALO)) return false;
@@ -1255,7 +1259,7 @@ export class Portero {
     const deEmpresa = this.cfg.apartar !== null && clave === AJUSTE_TOPE_EMPRESA;
     const deLlave = this.cfg.llave.activa && esAjusteDeLlave(clave);
     if (deLlave && !ajusteDeLlaveValido(clave, valor)) return false;
-    if (!deBienvenida && !deGeneral && !esReserva && !esTopeMes && !esParte && !deCorreo && !deLlave && !deEmpresa && !["max_sellos_mes", "tope_general_stroops", "tope_tx_stroops"].includes(clave)) return false;
+    if (!deBienvenida && !deGeneral && !esReserva && !esTopeMes && !esParte && !deCorreo && !dePacks && !deLlave && !deEmpresa && !["max_sellos_mes", "tope_general_stroops", "tope_tx_stroops"].includes(clave)) return false;
     if (!Number.isFinite(valor) || valor < 0) return false;
     // Un techo duro en el código: con la clave de administración filtrada no se sube el tope general a lo que sea.
     if ((clave === "tope_general_stroops" || deEmpresa) && valor > TECHO_TOPE_GENERAL_STROOPS) return false;

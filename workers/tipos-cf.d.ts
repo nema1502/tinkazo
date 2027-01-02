@@ -116,3 +116,8 @@ interface WebSocket {
 interface ResponseInit {
   webSocket?: WebSocket;
 }
+
+/** Lo que la red de Cloudflare sabe de la conexión de un pedido. Solo el país, que es lo único que se mira. */
+interface Request {
+  readonly cf?: { readonly country?: unknown };
+}
