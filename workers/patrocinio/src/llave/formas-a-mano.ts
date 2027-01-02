@@ -4,7 +4,8 @@
  *
  *   POST /v1/admin/llave/formas  {correo}          200 {formas: [{forma, entraCon: "codigo" | "google", desde, deAntes?}]}
  *   POST /v1/admin/llave/soltar  {correo, forma}   200 {ok}   404 forma   409 bloqueada
- *        las dos: 400 cuerpo   503 apagado {detalle: "tablas-llave"}
+ *   POST /v1/admin/llave/borrar-nombre  {correo}   200 {borrados}   el nombre cifrado de quien lo pide desde ese correo (#557)
+ *        las tres: 400 cuerpo   503 apagado {detalle: "tablas-llave"}
  *
  * Hace falta cuando un buzón pasa de una persona a otra: lo que abre el buzón abre la cuenta de quien lo tenía antes.
  *
@@ -16,7 +17,7 @@
  *
  * Si el buzón pasó a otra persona y ella ya sumó su Google a la cuenta de antes, se sueltan los dos, en cualquier orden: después de soltar
  * el código, los Google que siguen abriendo la cuenta de antes salen en la lista con `deAntes`. Cada uno corta las sesiones de las cuentas
- * que abría. El correo no se guarda ni se anota, y el registro lleva solo el resultado. `forma` es un resumen con clave: no dice de quién
+ * que abría, y cada llave de esas cuentas pide Google otra vez para entrar con la huella. El correo no se guarda ni se anota, y el registro lleva solo el resultado. `forma` es un resumen con clave: no dice de quién
  * es.
  */
 import { esCorreo } from "../correo-bienvenida";
@@ -24,14 +25,17 @@ import type { Cupos, Sql } from "../cupos";
 import type { Respuesta } from "../servicio";
 import { anotarCuentaDeCorreo, buzonDeUnaDireccion, cambiarBuzon, crearTablasDeCuentasDeCorreo } from "./cuentas-de-correo";
 import { Formas, personaDelCorreo, sujetoDelCorreo } from "./formas-de-entrar";
+import { olvidarQuien, pedirGoogleEnCadaLlave } from "./quien-entra";
 import { ES_PERSONA, PREFIJO_HUELLA, PREFIJO_PERSONA, Personas, hmacHex, huellaDeCorreo, normalizarCorreo } from "./personas";
 
-export type AccionDeFormas = "llave-formas" | "llave-soltar";
+export type AccionDeFormas = "llave-formas" | "llave-soltar" | "llave-borrar-nombre";
 
 export interface DependenciasDeFormas {
   sql: Sql;
   cupos: Cupos;
   claves: { persona: string; correo: string };
+  /** Si se entra con la huella (`HUELLA_ENTRA`). */
+  huella?: boolean;
   reloj?: () => number;
   registrar?: (evento: string, datos?: Record<string, string | number>) => void;
 }
@@ -60,6 +64,13 @@ export async function formasAMano(accion: AccionDeFormas, d: DependenciasDeForma
     d.registrar?.("admin-llave-formas", { cuantas: lista.length });
     return r(200, { formas: lista.map((f) => ({ forma: f.forma, entraCon: f.forma === delCorreo ? "codigo" : "google", desde: new Date(f.desde).toISOString(), ...(f.deAntes ? { deAntes: true } : {}) })) });
   }
+  if (accion === "llave-borrar-nombre") {
+    // Las cuentas que abre ese correo, con un código o con Google: las mismas que mira soltar.
+    const suyas = new Set([formas.personaQueAbre(delCorreo), ...new Personas(d.sql, d.cupos).conLaHuella(huella)]);
+    const borrados = [...suyas].filter((p) => olvidarQuien(d.sql, p)).length;
+    d.registrar?.("admin-llave-borrar-nombre", { borrados });
+    return r(200, { borrados });
+  }
   // La cuenta que va a abrir el código si se suelta: con la hora, así se puede volver a soltar más adelante.
   const nueva = `${PREFIJO_PERSONA}${await hmacHex(d.claves.persona, `correo-de-otra:${delCorreo}:${ahora}`)}`;
   const sujeto = await sujetoDelCorreo(nueva);
@@ -74,7 +85,10 @@ export async function formasAMano(accion: AccionDeFormas, d: DependenciasDeForma
     const delBuzon = pedido.forma !== delCorreo ? [abre] : [...new Set([abre, ...personas.conLaHuella(huella)])];
     // Una cuenta bloqueada no se deja atrás así: primero se decide qué pasa con ella.
     if (delBuzon.some((p) => (personas.leer(p)?.bloqueada ?? 0) !== 0)) return "bloqueada";
-    for (const p of delBuzon) personas.cortarSesiones(p, ahora + 1);
+    for (const p of delBuzon) {
+      personas.cortarSesiones(p, ahora + 1);
+      pedirGoogleEnCadaLlave(d.sql, p, d.huella === true, d.registrar);
+    }
     formas.soltar(pedido.forma);
     if (pedido.forma === delCorreo) {
       personas.cambiarHuella(huella, enSuLugar);

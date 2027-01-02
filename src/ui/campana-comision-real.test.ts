@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { Account, Asset, Operation, TransactionBuilder } from "@stellar/stellar-sdk";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cuentaDePrueba } from "../campana/cuentas-de-prueba";
@@ -65,7 +66,7 @@ vi.mock("./wallet-ui", () => ({
   currentSession: () => h.billetera,
   entraConGoogle: () => h.conGoogle,
   entrar: async (opciones?: { soloGoogle?: boolean }) => void h.llamadas.push(`entrar:${opciones?.soloGoogle === true ? "soloGoogle" : "todo"}`),
-  openPicker: async () => void h.llamadas.push("selector"),
+  openPicker: async (pedido?: { sinHuella?: boolean }) => void h.llamadas.push(pedido?.sinHuella ? "selector:sinHuella" : "selector"),
 }));
 vi.mock("./pagar-premio", () => ({ cargarEnSaldo: () => void h.llamadas.push("cargar") }));
 vi.mock("../stellar/patrocinio-config", () => ({ configDelPortero: () => ({ url: "https://portero.ejemplo", porDefecto: false }) }));
@@ -420,6 +421,18 @@ describe("el respaldo y la configuración", () => {
     h.conGoogle = false;
     await entrarConGoogleReal();
     expect(h.llamadas).toEqual(["selector"]);
+  });
+
+  it("con la huella a la vista, elegir otra cuenta no la pide: volvería a la de antes. Lo mismo en el panel", async () => {
+    vi.stubEnv("VITE_HUELLA_ENTRA", "1");
+    try {
+      h.billetera = { address: ORIGEN, label: "Varial" };
+      await entrarConGoogleReal();
+      expect(h.llamadas).toEqual(["selector:sinHuella"]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    expect(readFileSync("src/ui/campana-sala.ts", "utf8")).toMatch(/cambiarDeCuenta: .*VITE_HUELLA_ENTRA.*cambiarDeCuentaReal\(\(\) => openPicker\(\{ sinHuella: true \}\)\)/);
   });
 
   it("fuera de la red principal la comisión está apagada", () => {

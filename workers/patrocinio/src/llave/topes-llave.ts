@@ -35,6 +35,7 @@ export const AJUSTES_LLAVE = {
   permiso: "llave_permiso",
   bolsaPermiso: "llave_bolsa_permiso",
   permisosPersonaDia: "llave_permisos_persona_dia",
+  huella: "llave_huella",
 } as const;
 
 export type AjusteDeLlave = (typeof AJUSTES_LLAVE)[keyof typeof AJUSTES_LLAVE];
@@ -72,6 +73,8 @@ export const TOPES_LLAVE: Readonly<Record<AjusteDeLlave, { porDefecto: number; t
   llave_permiso: { porDefecto: 0, techo: 1 },
   llave_bolsa_permiso: { porDefecto: 3 * XLM, techo: 6 * XLM },
   llave_permisos_persona_dia: { porDefecto: 6, techo: 50 },
+  // Entrar con la huella (#557): 1 lo apaga sin desplegar. Quien está adentro sigue, y se entra con Google.
+  llave_huella: { porDefecto: 0, techo: 1 },
 });
 
 /** Si la clave es de un ajuste de la llave. */
@@ -104,6 +107,9 @@ export const unionEnPausa = (ajuste: Leer): boolean => ajuste(AJUSTES_LLAVE.unio
 
 /** Si el permiso por horas está apagado en caliente (`llave_permiso` en 1): no se abre ni se renueva, y se sella con la huella. */
 export const permisoEnPausa = (ajuste: Leer): boolean => ajuste(AJUSTES_LLAVE.permiso) === "1";
+
+/** Si entrar con la huella está apagado en caliente (`llave_huella` en 1). */
+export const huellaEnPausa = (ajuste: Leer): boolean => ajuste(AJUSTES_LLAVE.huella) === "1";
 
 /** Cuántos permisos abre o renueva una persona en 24 horas. */
 export const permisosPorPersonaDia = (ajuste: Leer): number => enCaliente(AJUSTES_LLAVE.permisosPersonaDia, ajuste);

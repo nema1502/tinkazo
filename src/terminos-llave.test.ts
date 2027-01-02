@@ -67,6 +67,33 @@ const faltaDelCorreoPropio = (dice: (l: Idioma, k: string) => string): string[] 
 /** Si el archivo del portero prende entrar con el correo y un código. */
 const correoPropioPrendidoEn = (toml: string): boolean => ["1", "cuentas"].includes(String(variablesDelPorteroEnElToml(toml, ["CORREO_PROPIO"]).CORREO_PROPIO));
 
+/**
+ * Lo que los Términos tienen que decir antes de prender entrar con la huella (#557), en el servicio o en el sitio: desde ese momento el
+ * servicio guarda el nombre y el código de cada persona que entra con Google. Son los textos enteros, para pasarlos en ese cambio. El HTML
+ * de terminos.html cambia en el mismo cambio: `paginas-dicen-lo-de-hoy.test.ts` compara los dos.
+ */
+const DE_LA_HUELLA: ReadonlyArray<readonly [clave: string, es: string, en: string]> = [
+  // También fuera del recuadro: desde ese momento el nombre se guarda de todos los que entran con Google, usen o no la huella.
+  ["tmQ4B", "van a nuestro servicio, que guarda solo tu nombre, cifrado, y no a Pollar", "go to our service, which keeps only your name, encrypted, and not to Pollar"],
+  ["tmLlaveT", "Si entrás o sellás con tu huella, tu cara o tu PIN", "If you sign in or seal with your fingerprint, face or PIN"],
+  ["tmLlaveA", "Con esa misma llave también podés entrar: al tocar Entrar, el sitio te puede pedir la huella, la cara o el PIN en lugar de Google.", "You can also sign in with that same key: when you tap Sign in, the site may ask for your fingerprint, face or PIN instead of Google."],
+  ["tmLlavePerdido", "Quien lo pueda desbloquear también puede entrar a tu cuenta, aunque hayas cerrado sesión. Si preparaste un aparato que no es tuyo, sacalo de tus aparatos antes de irte: la llave puede quedar también en la cuenta de Google de su dueño. Si solo abriste tu Google en una compu ajena, cerrá tu Google en ese navegador. Sacar cerraría también tu celular.", "Anyone who can unlock it can also sign in to your account, even if you signed out. If you set up a device that isn't yours, remove it from your devices before you leave: the key may also stay in its owner's Google account. If you only opened your Google on someone else's computer, sign out of Google in that browser. Remove would also close your phone."],
+  ["tmLlaveOtro", "Si tu sistema copió tu llave a otro aparato, ahí entrás con tu huella, tu cara o tu PIN, y ya queda listo para sellar.", "If your system copied your key to another device, you sign in there with your fingerprint, face or PIN, and it is ready to seal."],
+  ["tmLlaveDatos", "los recibe en ese momento. Guarda solo tu nombre, cifrado, para reconocerte cuando entrás con tu huella, tu cara o tu PIN. El correo, la foto y el identificador no los guarda.", "receives them at that moment. It keeps only your name, encrypted, to recognize you when you sign in with your fingerprint, face or PIN. It doesn't keep the email, the photo or the identifier."],
+  ["tmLlaveDatos", "Guarda también, cifrado, el código con que tu navegador sabe qué es tuyo.", "It also keeps, encrypted, the code your browser uses to know what is yours."],
+  ["tmLlaveSesion", "Entrar con la huella, la cara o el PIN también vale 30 días, y ahí queda solo tu nombre. Después de cerrar sesión, tu navegador recuerda qué llaves abren, sin tu nombre, para ofrecerte entrar así la próxima vez.", "Signing in with your fingerprint, face or PIN also works for 30 days, and only your name stays there. After you sign out, your browser remembers which keys open, without your name, so it can offer you that way in next time."],
+];
+const faltaDeLaHuella = (dice: (l: Idioma, k: string) => string): string[] => [
+  ...DE_LA_HUELLA.flatMap(([k, es, en]) => [...(dice("es", k).includes(es) ? [] : [`es ${k}`]), ...(dice("en", k).includes(en) ? [] : [`en ${k}`])]),
+  // Lo que deja de ser cierto.
+  ...(dice("es", "tmLlaveDatos").includes("no guarda ninguno") ? ["es no guarda ninguno"] : []),
+  ...(dice("en", "tmLlaveDatos").includes("keeps none of them") ? ["en keeps none"] : []),
+  ...(dice("es", "tmQ4B").includes("que no los guarda") ? ["es tmQ4B no los guarda"] : []),
+  ...(dice("en", "tmQ4B").includes("which doesn't store them") ? ["en tmQ4B doesn't store them"] : []),
+];
+/** Si el servicio o el sitio publicado entran con la huella. Una fila que no está o no se entiende cuenta como prendida. */
+const huellaPrendidaEn = (toml: string, tabla: string): boolean => !toml.includes('\nHUELLA_ENTRA = "0"') || !/^\| `VITE_HUELLA_ENTRA` \|[^|]*\| `(sin definir|0)` \|/mu.test(tabla);
+
 const A_LA_VISTA = ["tmLlaveA", "tmLlaveB", "tmLlavePerdido", "tmLlaveOtro", "tmLlaveBorraste"];
 /** Los que nombran un botón van con su nombre en negrita, así que en el HTML llevan `data-i-html`. */
 const CON_UN_BOTON = ["tmLlavePerdido", "tmLlaveBorraste"];
@@ -173,6 +200,24 @@ describe("los Términos: el recuadro de quien prepara su aparato para sellar", (
     if (!correoPropioPrendidoEn(toml)) expect(faltaDelCorreoPropio(texto).length).toBeGreaterThan(0);
     expect(toml).toContain('CORREO_PROPIO = "0"');
     for (const valor of ["1", "cuentas"]) expect(correoPropioPrendidoEn(toml.replace('CORREO_PROPIO = "0"', `CORREO_PROPIO = "${valor}"`)), valor).toBe(true);
+  });
+
+  it("entrar con la huella no se prende, ni en el servicio ni en el sitio, sin que los Términos digan qué se guarda y quién puede entrar", () => {
+    const toml = leer("workers/patrocinio/wrangler.toml").replace(/\r\n/gu, "\n");
+    const tabla = leer(TABLA_DE_BANDERAS);
+    if (huellaPrendidaEn(toml, tabla)) expect(faltaDeLaHuella(texto)).toEqual([]);
+    expect(columnas("quien_entra", "quien-entra.ts")).toEqual(["persona", "quien", "cuando"]);
+    // La guarda frena de verdad: con los textos de antes no pasa, y se entera de las dos maneras de prenderla.
+    expect(faltaDeLaHuella((l) => (l === "es" ? "no guarda ninguno" : "keeps none of them"))).toHaveLength(DE_LA_HUELLA.length * 2 + 2);
+    // Hoy los dos lugares que lo dicen de otra manera están en la lista de lo que falta.
+    if (!huellaPrendidaEn(toml, tabla)) expect(faltaDeLaHuella(texto)).toEqual(expect.arrayContaining(["es tmQ4B", "en tmQ4B", "es tmQ4B no los guarda", "en tmQ4B doesn't store them", "es no guarda ninguno", "en keeps none"]));
+    const apagado: [string, string] = ['\nHUELLA_ENTRA = "0"\n', "| `VITE_HUELLA_ENTRA` | apagada | `sin definir` | algo |"];
+    expect(huellaPrendidaEn(...apagado)).toBe(false);
+    expect(huellaPrendidaEn(apagado[0].replace("0", "1"), apagado[1])).toBe(true);
+    for (const valor of ["definida", "1"]) expect(huellaPrendidaEn(apagado[0], apagado[1].replace("sin definir", valor)), valor).toBe(true);
+    expect(huellaPrendidaEn(apagado[0], "")).toBe(true);
+    for (const [k, , en] of DE_LA_HUELLA) expect(en, k).toMatch(/^[\x20-\x7e]+$/u);
+    for (const [k, es] of DE_LA_HUELLA) expect(es, k).not.toMatch(/[;«»–—·→]/u);
   });
 
   it("lo que guarda entrar con el correo está nombrado, tabla por tabla, en los pasos para prenderlo: una nueva o una columna más se dice en el mismo cambio", () => {
