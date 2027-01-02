@@ -70,6 +70,10 @@ describe("compartir el evento", () => {
     expect(mensajeDelEvento("Feria", "https://tinkazo.app/evento.html#x", "es")).toContain("https://tinkazo.app/evento.html#x");
     expect(mensajeDelEvento("", "https://tinkazo.app/evento.html#x", "en")).toContain("https://tinkazo.app/evento.html#x");
     expect(mensajeDelEvento("", "u", "es")).not.toContain("{titulo}");
+    // Cuántos van sin guardar, si hay alguno.
+    expect([mensajeDelEvento("Feria", "u", "es", { de: 3, sin: 1 }), mensajeDelEvento("", "u", "es", { de: 2, sin: 2 })]).toEqual(["Mirá cómo salió. Feria, 1 sin guardar: u", "Mirá cómo salió el evento, sin guardar: u"]);
+    expect([mensajeDelEvento("Feria", "u", "en", { de: 3, sin: 1 }), mensajeDelEvento("", "u", "en", { de: 2, sin: 2 })]).toEqual(["See how it turned out. Feria, 1 unsaved: u", "See how the event turned out, unsaved: u"]);
+    expect(mensajeDelEvento("Feria", "u", "es", { de: 3, sin: 0 })).toBe(mensajeDelEvento("Feria", "u", "es"));
     // En un orden de turnos nadie gana: el mensaje sirve para los dos.
     for (const l of ["es", "en"] as const) for (const x of ["Feria", ""]) expect(mensajeDelEvento(x, "u", l)).not.toMatch(/gan[óo]|\bwon\b/i);
   });

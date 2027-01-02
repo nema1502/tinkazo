@@ -14,7 +14,7 @@ import { sinFlecha } from "./textos";
 const $ = (id: string): HTMLElement | null => document.getElementById(id);
 const ESTADOS = ["bad", "sin-red", "pending", "working", "ok"] as const;
 
-/** La lista, el número y el resultado se rehacen siempre. La cuarta es la de la cadena, y falta en un sorteo sin sellar. */
+/** La lista, el número y el resultado se rehacen siempre. La cuarta es la de la cadena. En uno sin guardar son tres, y la última dice que falta. */
 const CON_TESTIGO = 4;
 
 /**
@@ -37,7 +37,7 @@ function vestir(tarjeta: HTMLElement, lugar: number): void {
   const lista = cuerpo.querySelector(":scope > .checks"), avisos = [...cuerpo.querySelectorAll(":scope > .note[style]")];
   // El mismo sorteo dos veces en el enlace pone el veredicto en rojo: su tarjeta lo dice igual, así se encuentra cuál es.
   const repetido = avisos.some((a) => a.textContent?.includes(texto("evRepetido")));
-  const estado = repetido ? "bad" : estadoDeLaTarjeta([...(lista?.children ?? [])].map((li) => li.className), avisos.length > 0 || cuerpo.querySelector(":scope > .sin-sello") !== null);
+  const estado = repetido ? "bad" : estadoDeLaTarjeta([...(lista?.children ?? [])].map((li) => li.className), avisos.length > 0);
   tarjeta.dataset.estado = estado;
   // Se dibujan tres. Con un premio por persona los renglones van del último lugar al primero: los que se ven son los tres primeros lugares.
   // Quien ganó más de uno se dibuja una vez, con el de su lugar más alto, que es su último renglón.

@@ -49,6 +49,7 @@ import { fijarVersionDelEnlace, precargarEsperaViva } from "../../ui/espera-viva
 import { olvidarElReloj } from "../../reloj-de-la-ronda";
 import { abrirJuntos, cerrarJuntos, type Opciones } from "../celular";
 import type { ParaComprobar } from "../../campana/comprobar-panel";
+import { cadenaDeLaNoche } from "../ayuda-de-pruebas";
 import { huellaDeLaLista, marcaDeQuitado, type Leida, type Pizarra } from "../pizarra";
 import { vestir } from "./cara";
 import { abrirVestibulo } from "./vestibulo";
@@ -64,8 +65,10 @@ const primero = salen[lugarRecienVisto(2, 1, PREMIOS) ?? 0] as string, segundo =
 let pizarra: Pizarra, contador = 0, red = true, esta = true, seEntiende = true, lista = NOMBRES;
 const base = (): Pizarra => ({ x: "e", q: NOMBRES.length, w: 2, g: "race", p: "normal", z: PREMIOS, l: L });
 const sellada = (extra: Partial<Pizarra> = {}): Pizarra => ({ ...base(), x: "s", o: 1, d: { r: R, net: "testnet", k: "CDNWNY26VWXM7ISXJD2OFWDUAPIOAJTR5TMAXFFHWWUHZWGCEWDKYV3A", i: "7" }, ...extra });
+const cadena = cadenaDeLaNoche((h) => (h === L.h ? NOMBRES.length : undefined));
 const escribe = (p: Pizarra): void => {
   pizarra = p;
+  cadena.escribe(p);
   contador++;
 };
 const irse = vi.fn(), recargar = vi.fn();
@@ -87,7 +90,7 @@ const abrir = (soy?: string | null, mas: Partial<Opciones> = {}, porNombre = fal
   if (soy !== undefined) localStorage.setItem("tinkazo.juntos.soy", JSON.stringify({ noche: "Noche001", nombre: soy, t: Date.now() }));
   abrirJuntos({ id: "Noche001", clave: "B".repeat(22), ...(porNombre ? { porNombre: true as const } : {}) }, "es", {
     leer, show, azar: () => 0.5, medir: async () => undefined, comprobado: () => true,
-    cadena: async () => { throw new Error("sin cadena"); },
+    cadena: (...a) => cadena.leer(...a),
     traer: async (round) => ({ round, randomness: bytesToHex(randomnessOf(h.firma)), signature: h.firma }),
     vestido: vestir(abrirVestibulo(), { irse, recargar }),
     ...mas,
@@ -132,6 +135,7 @@ beforeEach(() => {
   vi.setSystemTime(NACE - 60_000);
   localStorage.clear();
   ponerLaPagina();
+  cadena.vaciar();
   h.shows.length = 0;
   for (const f of [h.vibro, h.escena, h.foto, h.compartir, h.otraVez, irse, recargar]) f.mockReset();
   olvidarElReloj();

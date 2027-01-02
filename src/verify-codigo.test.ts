@@ -3,6 +3,7 @@
 import { readFileSync } from "node:fs";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { roundAt } from "./protocol/quicknet";
+import { contratosOficiales } from "./stellar/oficiales";
 
 const h = vi.hoisted(() => ({ revision: {} as Record<string, unknown>, avisarError: vi.fn() }));
 // El show se da por visto: acá se mira lo que la página dice después (`siempre-el-show.test.ts` cuida lo de antes).
@@ -30,8 +31,8 @@ beforeEach(() => {
 
 async function abrir(round: number, revision: Record<string, unknown> = {}): Promise<string> {
   h.revision = revision;
-  // Un enlace sin comprimir: jsdom no sabe descomprimir.
-  history.replaceState(null, "", `/verificar.html?lang=es#r${btoa(JSON.stringify({ v: 2, names: ["Ana", "Beto", "Nora"], round }))}`);
+  // Un enlace sin comprimir: jsdom no sabe descomprimir. Dice dónde quedó guardado, como todos.
+  history.replaceState(null, "", `/verificar.html?lang=es#r${btoa(JSON.stringify({ v: 2, names: ["Ana", "Beto", "Nora"], round, net: "testnet", contract: contratosOficiales("testnet")[0]?.contractId, id: "7" }))}`);
   await import("./i18n");
   const { texto } = await import("./idioma");
   await import("./verify");
@@ -42,12 +43,12 @@ async function abrir(round: number, revision: Record<string, unknown> = {}): Pro
 
 describe("el código cuando no se pudo comprobar", () => {
   it("el número del sorteo ya salió y no llega", async () => {
-    expect(await abrir(1000)).toBe("No pude terminar de revisar");
+    expect(await abrir(1000, { falta: "sin-ronda" })).toBe("No pude terminar de revisar");
     expect(h.avisarError.mock.calls).toEqual([["drandDown", "verificar", undefined, "#verdict-detail"]]);
   });
 
   it("el número todavía no salió: es una espera y no avisa", async () => {
-    await abrir(roundAt(Math.floor(Date.now() / 1000)) + 5000);
+    await abrir(roundAt(Math.floor(Date.now() / 1000)) + 5000, { falta: "sin-ronda" });
     expect(h.avisarError).not.toHaveBeenCalled();
   });
 

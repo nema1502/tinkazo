@@ -31,6 +31,8 @@
  *   corre en cada pedido (`.github/workflows/ci.yml`). V8 se corre a mano.
  * - Lo mismo en la página de un evento: E7, E8 y E9 la abren sin saltear nada, con las mismas cabeceras. E7 mira que no nombre a nadie antes
  *   de su show, y E9 lo recorre entero. Los dos corren en cada pedido.
+ * - Un sorteo de antes que no quedó guardado, con una lista que no es la del ejemplo: V9 y E10. Lo primero que dice es que no se puede comprobar,
+ *   sin show y sin nombrar a nadie. V9 toca además Ver igual y mira que el aviso esté de punta a punta. También corren en cada pedido.
  *
  * Testnet se borra entera cada tanto: después de un reinicio el #165 y el #299 ya
  * no se pueden leer y su caso pasa a "no está en la cadena". Cuando eso pase
@@ -49,7 +51,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { inflateRawSync } from "node:zlib";
 import { launch, sleep } from "./lib/browser.mjs";
-import { LO_QUE_MUESTRA_EL_SHOW, verUnEventoConSuShow } from "./lib/evento-con-show.mjs";
+import { LO_QUE_MUESTRA_EL_SHOW, verIgualUnoSinGuardar, verUnEventoConSuShow } from "./lib/evento-con-show.mjs";
 import { CALLADOS, CAMBIOS } from "./lib/noche-v3/recibo.mjs";
 import { leerVercel } from "./lib/politica-de-guiones.mjs";
 import { emitirJson } from "./lib/resumen.mjs";
@@ -125,8 +127,10 @@ const DE_DOS_PREMIOS = {
   show: "1:trompo.1:pinata.0",
 };
 
-/** Sin anclar: la lista de ejemplo con la ronda de los vectores. */
+/** Sin anclar: la lista de ejemplo con la ronda de los vectores. Un ejemplo corre su show como siempre. */
 const LIBRE = { v: 2, names: EJEMPLO, round: RONDA, signature: FIRMA };
+/** Lo mismo con otra gente: es un sorteo que no quedó guardado. */
+const SIN_GUARDAR = { ...LIBRE, names: [...Array.from({ length: 20 }, (_, i) => `Persona ${i + 1}`), "Persona 26"], prize: "Una bici" };
 
 const sinAncla = (p) => {
   const { net: _n, contract: _c, id: _i, ...resto } = p;
@@ -138,6 +142,7 @@ const sinAncla = (p) => {
 const GANA_FALSO = ["Prueba Falsa 07"];
 const GANA_165 = ["Ana Vargas"];
 const GANA_LIBRE = ["Ana Vargas"];
+const GANA_SIN_GUARDAR = ["Persona 7"];
 const GANAN_299 = ["Diego Rojas", "Sofía Aguilar"];
 
 const evento = (titulo, sorteos) => frag({ v: 1, kind: "evento", titulo, sorteos });
@@ -242,6 +247,13 @@ const CASOS = [
     juegos: 2,
   },
   {
+    id: "V9",
+    que: "verificar: uno de antes que no quedó guardado lo dice primero, sin show ni nombres hasta Ver igual, y con el aviso de punta a punta",
+    url: `/verificar.html?lang=es#${frag({ ...SIN_GUARDAR, show: "1:race.0" })}`,
+    espera: "partial",
+    verIgual: GANA_SIN_GUARDAR,
+  },
+  {
     id: "E1",
     que: "evento: un ancla en un contrato ajeno",
     url: `/evento.html?instant=1#${evento("Evento de prueba", [{ ...FALSO, ganadores: GANA_FALSO }])}`,
@@ -298,6 +310,13 @@ const CASOS = [
     url: `/evento.html?lang=es#${evento("Evento de prueba", [{ ...sinAncla(LIBRE), ganadores: GANA_LIBRE, show: "1:race.0" }])}`,
     espera: "partial",
     conShow: GANA_LIBRE,
+  },
+  {
+    id: "E10",
+    que: "evento: de uno que no quedó guardado no se ofrece el show ni se dice quién ganó",
+    url: `/evento.html?lang=es#${evento("Evento de prueba", [{ ...SIN_GUARDAR, ganadores: GANA_SIN_GUARDAR, show: "1:race.0" }])}`,
+    espera: "partial",
+    sinVer: { shows: 0, calla: GANA_SIN_GUARDAR },
   },
   ...DEL_EVENTO,
 ];
@@ -405,7 +424,7 @@ try {
     await cdp.send("Storage.clearDataForOrigin", { origin: destino.origin, storageTypes: "local_storage" });
     await cdp.send("Page.navigate", { url: destino.href });
     const pagina = c.url.startsWith("/verificar") ? "verificar" : "evento";
-    const problemas = c.show ? await verElShow(cdp, c.show, c.juegos ?? 1) : [];
+    const problemas = c.show ? await verElShow(cdp, c.show, c.juegos ?? 1) : c.verIgual ? await verIgualUnoSinGuardar(cdp, c.verIgual) : [];
     const v = await veredicto(cdp, pagina);
     if (v.estado !== c.espera) problemas.push(`dio ${v.estado}, se esperaba ${c.espera}`);
     // Nunca una tarjeta de ganador (que se comparte sola) en lo que no se pudo atestiguar.

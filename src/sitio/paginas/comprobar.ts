@@ -30,7 +30,6 @@ export const comprobar: Pagina = ({ t }) => {
         <h1 id="verdict-title">Revisando el sorteo</h1>
         <p class="lead" id="verdict-detail"></p>
         <noscript>${tx(t, "p", "sAunNada", "lead")}<p class="lead" lang="en">${TEXTOS_COMPROBAR.en.sAunNada}</p></noscript>
-        <p class="note sin-sello" id="verdict-sin-sello" role="note" style="display:none"></p>
         <details class="tecnico" id="verdict-tech" style="display:none">${tx(t, "summary", "tecnicoT")}<p class="entity" id="verdict-tech-body" style="white-space:pre-line"></p></details>
         <div class="row" id="finish-box" style="display:none">${tx(t, "button", "vFinish", "primary s-tecla", ' id="btn-finish"')}<span class="note" id="finish-note"></span></div>
         ${tx(t, "a", "sPegarOtro", "s-tecla", ' id="s-pegar-otro" href="/sorteo-verificable.html#comprobar" hidden')}

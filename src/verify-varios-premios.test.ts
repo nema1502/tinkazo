@@ -7,7 +7,7 @@ import type { Proof } from "./protocol/proof";
 import { TEXTOS_SITIO } from "./sitio/textos";
 
 /**
- * Comprobar de verdad (`verify.ts`) con un sorteo de varios premios sin sello: sin contrato, cuántos ganaron lo dice el
+ * Comprobar de verdad (`verify.ts`) con un sorteo de varios premios que no quedó guardado: sin contrato, cuántos ganaron lo dice el
  * comprobante (`numWinners`) y, en los de antes, el texto del premio. La página mostraba a una sola persona con los tres premios. Lo único de mentira es la cuenta de la firma, que acá se da por buena.
  */
 const jugar = vi.hoisted(() => vi.fn());
@@ -32,9 +32,14 @@ async function abrir(mas: Partial<Proof> & { show?: unknown }): Promise<string[]
   textos.textContent = JSON.stringify({ es: { ...T.es, ...TEXTOS_SITIO.es }, en: { ...T.en, ...TEXTOS_SITIO.en } });
   document.body.replaceChildren(...Array.from(leida.body.childNodes, (n) => document.importNode(n, true)), textos);
   await import("./verify");
+  // La lista de ejemplo se ve de una. Una de otra gente, recién cuando la persona elige Ver igual (`sin-guardar-pagina.test.ts`).
+  await vi.waitFor(() => expect(document.querySelector("#v-ver-igual, #v-winners .winner-card")).not.toBeNull(), { timeout: 20_000 });
+  document.getElementById("v-ver-igual")?.click();
   await vi.waitFor(() => expect(document.querySelectorAll("#v-winners .winner-card").length).toBeGreaterThan(0), { timeout: 20_000 });
   return [...document.querySelectorAll("#v-winners .winner-card")].map((c) => `${c.querySelector(".winner-name")?.textContent}: ${c.querySelector(".winner-prize")?.textContent ?? "nada"}`);
 }
+/** La lista de los vectores es la del ejemplo del sitio, que no es un sorteo. */
+const ES_EL_EJEMPLO = ["verdict partial", T.es.ensFinT];
 const veredicto = (): (string | null | undefined)[] => [document.getElementById("verdict")?.className, document.getElementById("verdict-title")?.textContent];
 
 beforeEach(() => {
@@ -48,7 +53,7 @@ beforeEach(() => {
 
 vi.mock("./ui/reproducir-show", () => ({ reproducir: jugar, adelantar: () => undefined }));
 
-describe("un sorteo sin sello en Comprobar", () => {
+describe("un sorteo sin guardar en Comprobar", () => {
   it.each([
     { names: ["Ana", "Beto"], numWinners: 2, show: "1:race.0:wheel.1" },
     { names: Array.from({ length: 201 }, (_, i) => `Persona ${i}`), numWinners: 1, show: "1:wheel.0" },
@@ -60,7 +65,7 @@ describe("un sorteo sin sello en Comprobar", () => {
 
   it.each([undefined, "9:race.0", "1:wheel.0", "1:race.0"])("la presentación %s no decide el ganador ni el veredicto", async show => {
     expect(await abrir({ prize: "Una mochila", show })).toEqual([`${salen(1)[0]}: Se lleva: Una mochila`]);
-    expect(veredicto()).toEqual(["verdict partial", T.es.vVerdictPartial]);
+    expect(veredicto()).toEqual(ES_EL_EJEMPLO);
     // Se vio una vez al abrir, y se puede ver de nuevo.
     expect(jugar).toHaveBeenCalledTimes(1);
     expect((jugar.mock.calls[0]?.[0] as { elegido?: boolean }[])[0]?.elegido).toBe(show?.startsWith("1:") ? undefined : true);
@@ -73,13 +78,12 @@ describe("un sorteo sin sello en Comprobar", () => {
   it("con un premio por lugar salen todas las personas que ganaron, cada una con el suyo", async () => {
     const [a, b, c] = salen(3);
     expect(await abrir({ sinSello: true, prize: "1.er premio: Bici, 2.º premio: Polera, 3.er premio: Termo" })).toEqual([`${a}: Se lleva: Bici`, `${b}: Se lleva: Polera`, `${c}: Se lleva: Termo`]);
-    // Sigue sin testigo: nadie selló esa lista.
-    expect(veredicto()).toEqual(["verdict partial", T.es.vVerdictPartial]);
+    expect(veredicto()).toEqual(ES_EL_EJEMPLO);
   });
 
   it("con un solo premio para varias personas salen todas las que dice el comprobante", async () => {
     expect(await abrir({ sinSello: true, prize: "Polera", numWinners: 3 })).toEqual(salen(3).map((n) => `${n}: Se lleva: Polera`));
-    expect(veredicto()).toEqual(["verdict partial", T.es.vVerdictPartial]);
+    expect(veredicto()).toEqual(ES_EL_EJEMPLO);
   });
 
   it("un premio escrito como lista para una sola persona no inventa ganadores, y el de antes sin el dato muestra una", async () => {
@@ -93,8 +97,8 @@ describe("un sorteo sin sello en Comprobar", () => {
     expect(await abrir({ sinSello: true, prize: "Polera", numWinners: k as number })).toHaveLength(1);
   });
 
-  it("con un solo premio se comprueba igual que siempre: una persona, sin testigo", async () => {
+  it("con un solo premio sale una sola persona", async () => {
     expect(await abrir({ prize: "Una mochila" })).toEqual([`${salen(1)[0]}: Se lleva: Una mochila`]);
-    expect(veredicto()).toEqual(["verdict partial", T.es.vVerdictPartial]);
+    expect(veredicto()).toEqual(ES_EL_EJEMPLO);
   });
 });

@@ -16,6 +16,8 @@ vi.mock("../errores/aviso", () => ({ avisarError: () => undefined }));
 const enlace = "https://tinkazo.app/verificar.html#rEJEMPLO";
 const corto = "https://tinkazo.app/c/Ab3dE6gH#AAAAAAAAAAAAAAAAAAAAAA";
 const BASE = "https://tinkazo.app";
+/** Dónde quedó guardado un sorteo. De uno que no lo dice, la foto de un evento no nombra a nadie (`compartir-sin-sello.test.ts`). */
+const guardado = (id: number): Pick<Proof, "net" | "contract" | "id"> => ({ net: "mainnet", contract: "CDNWNY26VWXM7ISXJD2OFWDUAPIOAJTR5TMAXFFHWWUHZWGCEWDKYV3A", id: String(id) });
 const lista = (lang: "es" | "en", nombres: string[]): string =>
   new Intl.ListFormat(lang === "es" ? "es" : "en", { type: "conjunction" }).format(nombres);
 
@@ -87,7 +89,7 @@ describe("lo que se dibuja en la foto", () => {
 });
 
 describe("desde la página de un evento ya abierto", () => {
-  const uno: SorteoDelEvento = { v: PROOF_VERSION, names: ["Ana", "Beto"], round: 32_000_000, prize: "Una bici", signature: "ab".repeat(48), ganadores: ["Ana"] };
+  const uno: SorteoDelEvento = { v: PROOF_VERSION, names: ["Ana", "Beto"], round: 32_000_000, prize: "Una bici", signature: "ab".repeat(48), ganadores: ["Ana"], ...guardado(1) };
 
   it("manda el mismo enlace, sin armar otro", async () => {
     const abierto = `${BASE}/evento.html#rABIERTO`, l = await prepararEvento("Meetup", [uno], "es", { corto: false, base: BASE, enlace: abierto });
@@ -211,7 +213,7 @@ function sorteoGrande(i: number, personas: number): SorteoDelEvento {
     return "abcdefghijklmnopqrstuvwxyz"[(x >>> 16) % 26] as string;
   };
   const names = Array.from({ length: personas }, () => Array.from({ length: 12 }, letra).join(""));
-  const comprobante: Proof = { v: PROOF_VERSION, names, round: 32_000_000 + i, prize: `Premio ${i}`, signature: "ab".repeat(48), sealedAt: 1_792_500_000 + i };
+  const comprobante: Proof = { v: PROOF_VERSION, names, round: 32_000_000 + i, prize: `Premio ${i}`, signature: "ab".repeat(48), sealedAt: 1_792_500_000 + i, ...guardado(i) };
   return { ...comprobante, ganadores: [names[0] as string] };
 }
 

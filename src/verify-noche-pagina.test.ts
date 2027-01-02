@@ -60,6 +60,9 @@ vi.mock("./stellar/seals", async (orig) => ({
     await h.demora;
     return { raffles: h.sellos, truncated: false, elsewhere: h.deOtra, cercanos: h.cercanos, despues: h.despues };
   },
+  // En la otra red no hay ninguno con esa lista (`otra-red.ts`).
+  sealsOnChain: async (...x: Parameters<typeof import("./stellar/seals")["sealsOnChain"]>) =>
+    h.deVerdad ? (await orig<typeof import("./stellar/seals")>()).sealsOnChain(...x) : { raffles: [], truncated: false, elsewhere: [], cercanos: [], despues: [] },
   sealsDelHistorial: async (...x: unknown[]) => {
     h.preguntados.push(x);
     await h.demora;
@@ -694,7 +697,8 @@ describe("otro sorteo con la misma lista", () => {
       for (const lang of ["en", "es"] as const) {
         setLang(lang);
         const dicen = TEXTOS_DE_OTRO_SORTEO[lang];
-        expect(cartel()).toEqual(["verdict working", expect.stringContaining(String(T[lang].vWorkingKicker)), dicen.otroBuscando, dicen.otroBuscandoDetalle]);
+        // Es de Prueba, y eso lo dice el rótulo en cualquier estado. Que todavía se busca lo dicen el titular y el detalle.
+        expect(cartel()).toEqual(["verdict working", T[lang].msgPrueba, dicen.otroBuscando, dicen.otroBuscandoDetalle]);
       }
       soltar();
       await vi.waitFor(() => expect(clase()).toBe("verdict partial"));

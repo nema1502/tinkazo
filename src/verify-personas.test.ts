@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { cuentaDePrueba, lineaDePrueba } from "./campana/cuentas-de-prueba";
+import { revisionGuardada } from "./revision-de-prueba";
 
 /**
  * El comprobante con líneas de persona (`renderList`, `renderResult` y las comprobaciones de `verify.ts`): cada línea de
@@ -50,9 +51,6 @@ const premios = (): string[] => tarjetas().map((c) => c.querySelector(".winner-p
 const lineas = [1, 2, 3, 4, 5].map((n) => lineaDePrueba(n));
 const ES = "No se puede mostrar el nombre de algunas personas. Se muestran como su lugar en la lista.";
 const EN = "Some people's names can't be shown. They appear as their spot on the list.";
-
-const revision = (names: string[], ganadores: number[]): never =>
-  ({ ronda: 7, firma: "ab", semilla: "cd", ganadores, nombres: names, ancla: { tipo: "libre" } }) as never;
 
 describe("el comprobante: el renglón de la lista de personas", () => {
   it("el markup lo trae oculto por defecto, debajo del encabezado de la lista, con su clave y su texto en español", () => {
@@ -243,7 +241,7 @@ describe("el comprobante: el renglón de la lista de personas", () => {
 describe("el comprobante: las ganadoras de una lista de personas", () => {
   it("cada tarjeta dice Lugar n de la lista, con el premio, y no aparece ninguna línea", async () => {
     const { renderResult } = await montar();
-    renderResult({ names: lineas, prize: "Auriculares" } as never, revision(lineas, [2, 0]), "Auriculares", { fromChain: false });
+    renderResult({ names: lineas, prize: "Auriculares" } as never, revisionGuardada(lineas, [2, 0]), "Auriculares", { fromChain: false });
     expect(nombres()).toEqual(["Lugar 3 de la lista", "Lugar 1 de la lista"]);
     expect(premios()).toEqual(["Se lleva: Auriculares", "Se lleva: Auriculares"]);
     const html = document.getElementById("v-winners")?.innerHTML ?? "";
@@ -255,28 +253,28 @@ describe("el comprobante: las ganadoras de una lista de personas", () => {
   it("en inglés dice Spot n on the list", async () => {
     history.replaceState(null, "", "/verificar.html?lang=en");
     const { renderResult } = await montar();
-    renderResult({ names: lineas, prize: "Headphones" } as never, revision(lineas, [4]), "Headphones", { fromChain: false });
+    renderResult({ names: lineas, prize: "Headphones" } as never, revisionGuardada(lineas, [4]), "Headphones", { fromChain: false });
     expect(nombres()).toEqual(["Spot 5 on the list"]);
     expect(premios()).toEqual(["Takes home: Headphones"]);
   });
 
   it("sin premio, la tarjeta lleva solo el lugar", async () => {
     const { renderResult } = await montar();
-    renderResult({ names: lineas, prize: "" } as never, revision(lineas, [1]), "", { fromChain: false });
+    renderResult({ names: lineas, prize: "" } as never, revisionGuardada(lineas, [1]), "", { fromChain: false });
     expect(nombres()).toEqual(["Lugar 2 de la lista"]);
     expect(premios()).toEqual([""]);
   });
 
   it("aunque la lista sellada sea un orden de turnos, no se muestra ninguna línea", async () => {
     const { renderResult } = await montar();
-    renderResult({ names: lineas, prize: "Turnos" } as never, revision(lineas, [1, 0, 2, 4, 3]), "Turnos", { fromChain: false });
+    renderResult({ names: lineas, prize: "Turnos" } as never, revisionGuardada(lineas, [1, 0, 2, 4, 3]), "Turnos", { fromChain: false });
     expect(document.getElementById("v-winners")?.innerHTML).not.toContain("p1:");
     expect(nombres()).toEqual(["Lugar 2 de la lista", "Lugar 1 de la lista", "Lugar 3 de la lista", "Lugar 5 de la lista", "Lugar 4 de la lista"]);
   });
 
   it("el mensaje de compartir lleva el lugar de cada ganadora, no la línea", async () => {
     const { renderResult } = await montar();
-    renderResult({ names: lineas, prize: "Auriculares" } as never, revision(lineas, [3, 1]), "Auriculares", { fromChain: false });
+    renderResult({ names: lineas, prize: "Auriculares" } as never, revisionGuardada(lineas, [3, 1]), "Auriculares", { fromChain: false });
     (document.getElementById("btn-compartir") as HTMLButtonElement).click();
     expect(abrirSorteo).toHaveBeenCalledTimes(1);
     const datos = abrirSorteo.mock.calls[0]?.[0] as { ganadores: string[]; total: number; personas: number };
@@ -287,17 +285,7 @@ describe("el comprobante: las ganadoras de una lista de personas", () => {
 
   it("la comprobación del ganador tampoco muestra la línea", async () => {
     const { pintarComprobaciones } = await montar();
-    pintarComprobaciones({ names: lineas, prize: "Auriculares" } as never, {
-      ancla: { tipo: "libre" },
-      firma: "ab",
-      firmaOk: true,
-      semilla: "cd",
-      ganadores: [2, 0],
-      nombres: lineas,
-      motivos: [],
-      veredicto: "libre",
-      huella: "00".repeat(32),
-    } as never);
+    pintarComprobaciones({ names: lineas, prize: "Auriculares" } as never, revisionGuardada(lineas, [2, 0]));
     const texto = document.getElementById("checks")?.textContent ?? "";
     expect(texto).toContain("El ganador, calculado de nuevo");
     expect(texto).toContain("Lugar 3 de la lista, Lugar 1 de la lista");
@@ -309,7 +297,7 @@ describe("el comprobante de una lista que no es de personas, igual que siempre",
   it("cuentas: la tarjeta lleva la cuenta tal cual", async () => {
     const { renderResult } = await montar();
     const cuentas = [cuentaDePrueba(1), cuentaDePrueba(2), cuentaDePrueba(3)];
-    renderResult({ names: cuentas, prize: "Auriculares" } as never, revision(cuentas, [1]), "Auriculares", { fromChain: false });
+    renderResult({ names: cuentas, prize: "Auriculares" } as never, revisionGuardada(cuentas, [1]), "Auriculares", { fromChain: false });
     expect(nombres()).toEqual([cuentaDePrueba(2)]);
     expect(premios()).toEqual(["Se lleva: Auriculares"]);
     (document.getElementById("btn-compartir") as HTMLButtonElement).click();
@@ -319,7 +307,7 @@ describe("el comprobante de una lista que no es de personas, igual que siempre",
   it("nombres libres: la tarjeta lleva el nombre y el mensaje también", async () => {
     const { renderResult } = await montar();
     const names = ["Ana", "Beto", "Carla"];
-    renderResult({ names, prize: "Un libro" } as never, revision(names, [2]), "Un libro", { fromChain: false });
+    renderResult({ names, prize: "Un libro" } as never, revisionGuardada(names, [2]), "Un libro", { fromChain: false });
     expect(nombres()).toEqual(["Carla"]);
     (document.getElementById("btn-compartir") as HTMLButtonElement).click();
     expect((abrirSorteo.mock.calls[0]?.[0] as { ganadores: string[] }).ganadores).toEqual(["Carla"]);
@@ -329,19 +317,19 @@ describe("el comprobante de una lista que no es de personas, igual que siempre",
     const { renderResult } = await montar();
     const names = ["Ana", "Beto", "Carla", "Nora"];
     const boton = (): string => (document.getElementById("btn-compartir") as HTMLElement).style.display;
-    renderResult({ names, prize: "Amigo secreto" } as never, revision(names, [2, 0, 3, 1]), "Amigo secreto", { fromChain: false });
+    renderResult({ names, prize: "Amigo secreto" } as never, revisionGuardada(names, [2, 0, 3, 1]), "Amigo secreto", { fromChain: false });
     expect(boton()).toBe("none");
     // Con el mismo nombre y un solo ganador es un sorteo común.
-    renderResult({ names, prize: "Amigo secreto" } as never, revision(names, [2]), "Amigo secreto", { fromChain: false });
+    renderResult({ names, prize: "Amigo secreto" } as never, revisionGuardada(names, [2]), "Amigo secreto", { fromChain: false });
     expect(boton()).toBe("");
-    renderResult({ names, prize: "Turnos" } as never, revision(names, [2, 0, 3, 1]), "Turnos", { fromChain: false });
+    renderResult({ names, prize: "Turnos" } as never, revisionGuardada(names, [2, 0, 3, 1]), "Turnos", { fromChain: false });
     expect(boton()).toBe("");
   });
 
   it("una lista mezclada de líneas y nombres: la línea es su lugar y el nombre sigue siendo el nombre", async () => {
     const { renderResult } = await montar();
     const mezcla = [lineas[0] as string, "Ana", lineas[1] as string];
-    renderResult({ names: mezcla, prize: "Un libro" } as never, revision(mezcla, [0, 1, 2]), "Un libro", { fromChain: false });
+    renderResult({ names: mezcla, prize: "Un libro" } as never, revisionGuardada(mezcla, [0, 1, 2]), "Un libro", { fromChain: false });
     expect(nombres()).toEqual(["Lugar 1 de la lista", "Ana", "Lugar 3 de la lista"]);
     expect(document.getElementById("v-winners")?.innerHTML).not.toContain("p1:");
     (document.getElementById("btn-compartir") as HTMLButtonElement).click();
@@ -351,17 +339,7 @@ describe("el comprobante de una lista que no es de personas, igual que siempre",
   it("la comprobación del ganador de una lista mezclada tampoco muestra la línea", async () => {
     const { pintarComprobaciones } = await montar();
     const mezcla = [lineas[0] as string, "Ana", lineas[1] as string];
-    pintarComprobaciones({ names: mezcla, prize: "Un libro" } as never, {
-      ancla: { tipo: "libre" },
-      firma: "ab",
-      firmaOk: true,
-      semilla: "cd",
-      ganadores: [2, 1],
-      nombres: mezcla,
-      motivos: [],
-      veredicto: "libre",
-      huella: "00".repeat(32),
-    } as never);
+    pintarComprobaciones({ names: mezcla, prize: "Un libro" } as never, revisionGuardada(mezcla, [2, 1]));
     const texto = document.getElementById("checks")?.textContent ?? "";
     expect(texto).toContain("Lugar 3 de la lista, Ana");
     expect(texto).not.toContain("p1:");
@@ -370,14 +348,14 @@ describe("el comprobante de una lista que no es de personas, igual que siempre",
   it("una línea de persona que sale dos veces no deja su línea en el aviso", async () => {
     const { renderResult } = await montar();
     const repetida = [lineas[0] as string, lineas[0] as string, lineas[1] as string];
-    renderResult({ names: repetida, prize: "Un libro" } as never, revision(repetida, [0, 1]), "Un libro", { fromChain: false });
+    renderResult({ names: repetida, prize: "Un libro" } as never, revisionGuardada(repetida, [0, 1]), "Un libro", { fromChain: false });
     expect(document.getElementById("v-winners")?.innerHTML).not.toContain("p1:");
   });
 
   it("un orden de turnos de nombres sigue siendo una lista de turnos", async () => {
     const { renderResult } = await montar();
     const names = ["Ana", "Beto", "Carla"];
-    renderResult({ names, prize: "Turnos" } as never, revision(names, [2, 0, 1]), "Turnos", { fromChain: false });
+    renderResult({ names, prize: "Turnos" } as never, revisionGuardada(names, [2, 0, 1]), "Turnos", { fromChain: false });
     expect(nombres()).toEqual(["Carla", "Ana", "Beto"]);
   });
 });

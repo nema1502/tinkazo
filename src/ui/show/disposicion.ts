@@ -141,11 +141,12 @@ export function renglonesDelNombre(nombre: string, ancho: number, alto: number, 
   return { renglones: mejor.renglones, px: mejor.px };
 }
 
-/** Un texto chico en los renglones que haga falta para que entre a `px`, parejos y sin cortar palabras. Tres como mucho. */
+/** Un texto chico en los renglones que haga falta para que entre a `px`, parejos y sin cortar palabras. Tres como mucho. Si son dos frases y entran, una en cada renglón. */
 function renglonesDelPie(texto: string, ancho: number, px: number, medir: Medir): string[] {
   const mayor = (r: readonly string[]): number => Math.max(...r.map((x) => medir(x, px)));
   const todas = particiones(texto.split(" "), 3).sort((a, b) => a.length - b.length || mayor(a) - mayor(b));
-  return todas.find((r) => mayor(r) <= ancho) ?? (todas[todas.length - 1] as string[]);
+  const entran = todas.filter((r) => mayor(r) <= ancho), porFrase = entran.find((r) => r.length === entran[0]?.length && r.slice(0, -1).every((x) => x.endsWith(".")));
+  return porFrase ?? entran[0] ?? (todas[todas.length - 1] as string[]);
 }
 
 /** Lo que baja cada renglón del pie, contra su letra. */

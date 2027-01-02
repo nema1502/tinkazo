@@ -98,6 +98,21 @@ export function leerLoQueHay(reg: Registro, s: SorteoDelEnlace, calculado?: LoCa
   return reg.sello ? "sellado" : "nada";
 }
 
+/**
+ * El sorteo de antes que cuenta la pizarra de la noche es el que quedó guardado: su ronda, cuántos premios, cuánta gente, el premio y
+ * que los lugares que dice ganados existan. Lanza `NoCoincide` con lo primero que no da. Los nombres no se comprueban: la pizarra no trae la
+ * lista de ese sorteo, así quien entra después no lee a los demás, y el nombre lo dice la sala (docs/amenazas.md).
+ */
+export function revisarElDeAntes(sello: Sello, ganadores: readonly number[] | null, d: { i: string; r: number; w: number; q: number; z?: string; g: readonly (readonly [number, string])[] }): void {
+  if (sello.id !== d.i) throw new NoCoincide("número");
+  if (sello.round !== d.r) throw new NoCoincide("ronda");
+  if (sello.numWinners !== d.w || (ganadores && ganadores.length !== d.w)) throw new NoCoincide("premios");
+  if (sello.count < d.q) throw new NoCoincide("personas");
+  if (d.z && sello.meta !== d.z.slice(0, 160)) throw new NoCoincide("premio");
+  if (new Set(d.g.map(([k]) => k)).size !== d.g.length || (ganadores && d.g.some(([k]) => ganadores[k] === undefined))) throw new NoCoincide("lugares");
+  if (isSecretSanta(sello.count, sello.numWinners, sello.meta)) throw new EsAmigoSecreto();
+}
+
 /** Los RPC de la red del contrato, empezando por el suyo: si uno no contesta, la vuelta siguiente pregunta al otro. */
 export function rpcsDe(contrato: ContratoOficial): string[] {
   return [contrato.rpcUrl, ...RPC_LISTAS[contrato.red].filter((u) => u !== contrato.rpcUrl)];
@@ -137,7 +152,7 @@ export interface Opciones {
   noAntesDe?: number;
   /**
    * Si está, una cadena que no contesta no termina la espera: pasado el tope se avisa una vez con esto y se sigue mirando
-   * hasta verlo grabado. Lo usa el celular a la par, que no suelta su final sin ver lo grabado (`espectador.ts`).
+   * hasta verlo grabado. Lo usa la vista de espectador, que no muestra quién ganó sin ver lo grabado (`espectador.ts`).
    */
   alNoContestar?: () => void;
   /** Se llama una vez, la primera vez que la cadena muestra el sello de este sorteo con lo que trae el enlace. */
@@ -179,6 +194,66 @@ export async function mirarUnaVez(s: SorteoDelEnlace, leer: Leer = leerDeVerdad)
   return leerLoQueHay(reg, s);
 }
 
+/** Cuántas veces contesta la red que ese sorteo no está antes de mandar a mirar la sala: un servidor puede ir atrás del que lo guardó. */
+export const NO_ESTA_VECES = 4;
+
+/** La red contesta que ese sorteo no está. No prueba tanto como un sello que no coincide: un show que ya corre no se corta por esto. */
+export class NoEsta extends NoCoincide {
+  constructor() {
+    super("sello");
+    this.name = "NoEsta";
+  }
+}
+
+/**
+ * Pregunta por un sorteo hasta que lo leído alcanza (`sirve`), y devuelve eso. La usa la noche en vivo (`juntos/celular.ts`) antes de mostrar a
+ * quien ganó algo que acá no se siguió. Lanza lo que lance `sirve`, y `NoEsta` si todos los servidores contestan que no está durante el mismo
+ * tope que espera la vista de espectador (`largaIgualTrasMs`). Una red que no contesta no prueba nada, y que no esté todavía tampoco: se
+ * avisa una vez y se sigue. Null si ya no hacía falta.
+ */
+export async function buscarGuardado(
+  contrato: ContratoOficial,
+  id: string,
+  sirve: (r: Registro) => boolean,
+  op: { leer?: Leer | undefined; azar: () => number; sigue: () => boolean; alNoContestar: () => void },
+): Promise<Registro | null> {
+  const rpcs = rpcsDe(contrato), tope = reglaDelShow(true).largaIgualTrasMs;
+  /** Quiénes dicen que no está, cuántas veces y desde cuándo. Con el sello visto una vez, el que dice que no va atrás. */
+  const dicenQueNo = new Set<string>();
+  let noEsta = 0, noEstaDesde = 0, mudas = 0, freno = 1, lleva = 0, avisado = false;
+  const avisar = (): void => {
+    if (avisado || !op.sigue()) return;
+    avisado = true;
+    op.alNoContestar();
+  };
+  for (let vuelta = 0; op.sigue(); vuelta++) {
+    const rpcUrl = rpcs[vuelta % rpcs.length] ?? contrato.rpcUrl;
+    let reg: Registro | null = null;
+    try {
+      reg = await (op.leer ?? leerDeVerdad)({ ...contrato, rpcUrl }, id);
+      freno = 1;
+      mudas = 0;
+    } catch (e) {
+      if (esLimiteDelRpc(e)) freno = Math.min(freno * 2, FRENO_MAX);
+      if (++mudas >= 2) avisar();
+    }
+    if (reg && sirve(reg)) return reg;
+    if (reg?.sello) {
+      noEsta = 0;
+      dicenQueNo.clear();
+    } else if (reg) {
+      if (!noEsta++) noEstaDesde = lleva;
+      dicenQueNo.add(rpcUrl);
+      if (lleva - noEstaDesde >= tope && dicenQueNo.size === rpcs.length) throw new NoEsta();
+      if (noEsta >= NO_ESTA_VECES) avisar();
+    }
+    const ms = pausaTras(lleva, op.azar) * freno;
+    lleva += ms;
+    await dormirDeVerdad(ms);
+  }
+  return null;
+}
+
 /**
  * Espera a que el sorteo quede grabado y comprueba que es el que calculó el celular. Termina con `grabado` cuando lo
  * ve. Lanza `NoCoincide` si lo que hay no es este sorteo. Un RPC que no contesta no corta nada: se pregunta de nuevo en
@@ -189,8 +264,8 @@ export async function mirarUnaVez(s: SorteoDelEnlace, leer: Leer = leerDeVerdad)
  *   la página). Se sigue esperando, sin tope, y pasado `avisoTardeMs` se avisa: jugar ahora sería coronar antes que la
  *   sala.
  * - No contesta: pasado el tope sin ninguna respuesta, termina con `sin-confirmar` y el celular juega igual con lo que
- *   calculó (los mismos ganadores que va a grabar el contrato). No se queda colgado. Con `alNoContestar` (el celular a
- *   la par, que ya jugó hasta su momento decisivo) no termina: avisa una vez y sigue mirando. Un RPC que dice que son
+ *   calculó (los mismos ganadores que va a grabar el contrato). Con `alNoContestar`, que es lo que usa la vista de
+ *   espectador, no termina: avisa una vez y sigue mirando. Un RPC que dice que son
  *   demasiados pedidos (429) sí contestó: la cadena está viva, y con cien celulares en el mismo wifi es lo esperable.
  * - Contesta, pero el sello de este número nunca aparece: pasado el tope, el enlace no es de un sorteo sellado
  *   (`NoCoincide`). Un servicio que va un ledger atrás lo muestra en segundos.

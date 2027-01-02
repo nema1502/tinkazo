@@ -41,6 +41,9 @@ const laListaEstaBien = (leidas: ReadonlyMap<string, Estado>): boolean =>
  */
 const A_MEDIAS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   vVerdictSealedAgain: { "s-p1": "sP1Otra" },
+  otraRedOficial: { "s-p1": "sP1Otra" },
+  // Uno sin guardar, ya visto: el azar es el público, y ni la lista ni quién ganó se pueden comprobar.
+  vVerdictPartial: { "s-p1": "sP1Nadie", "s-p3": "sP3Mal" },
   otroNoEsElPrimero: { "s-p1": "sP1Antes" },
   vVerdictPending: { "s-p3": "sP3Falta" },
   vVerdictWaiting: { "s-p2": "sP2Falta", "s-p3": "sP3Espera" },
@@ -111,7 +114,8 @@ function pintar(): void {
   if (escena.dataset.estado !== "working" && evento() !== "mirando") anunciarVeredicto();
   // Un enlace que no trae ningún sorteo no tiene lista donde buscarse ni nada que marcar: queda lo que pasó y por dónde seguir.
   // Tampoco uno que este navegador no puede abrir (`verify-v3.ts`): no se miró nada, y su cartel dice cómo seguir.
-  const cortado = estado === "partial" && !evento(), otroNavegador = !!$("verdict")?.hasAttribute("data-otro-navegador");
+  // Uno de antes sin guardar está entero: lo que se ofrece es verlo igual. De uno que no es de acá no queda nada que mirar, como de uno cortado.
+  const cortado = estado === "partial" && !evento() && document.body.dataset.sinGuardar !== "viejo", otroNavegador = !!$("verdict")?.hasAttribute("data-otro-navegador");
   const sinSorteo = termino && (estado === "bad" || cortado || otroNavegador) && !$("v-names")?.childElementCount && !leidas.size;
   document.body.classList.toggle("s-sin-sorteo", sinSorteo);
   // Un enlace que llegó cortado: se puede pegar otro ahí nomás.

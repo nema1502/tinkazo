@@ -420,9 +420,9 @@ describe("de lejos se lee quién ganó", () => {
 
 describe("el amarillo es solo de quien ganó", () => {
   const medir = medidorDePrueba();
-  it("un orden de turnos y un Amigo secreto van en crema, y los demás en amarillo", () => {
+  it("un orden de turnos, un Amigo secreto y lo que no quedó guardado van en crema, y los demás en amarillo", () => {
     for (const [caso, c] of Object.entries(casosDeResultado("es", EXTRAS))) {
-      const f = medida(c.foto), nadie = /turnos|amigo/.test(caso);
+      const f = medida(c.foto), nadie = /turnos|amigo|sin-guardar/.test(caso);
       for (const p of [planCuadrada(medir, f, false), planVertical(medir, f)]) {
         expect(placaDe(p).color, caso).toBe(nadie ? COLOR.crema : COLOR.oro);
         expect(new Set(protagonistas(p).map((g) => g.tono)), caso).toEqual(new Set([nadie ? "claro" : "gana"]));
@@ -508,14 +508,14 @@ describe("lo que se lee en chiquito", () => {
   });
 
   it("quien ganó dos premios en un evento lleva en cada renglón el dibujo de ese premio", () => {
-    const names = ["Ana (1/2)", "Ana (2/2)", "Beto (1/2)", "Beto (2/2)"], foto = medida(fotoDeEvento("es", "Meetup", [{ v: 2, names, ganadores: ["Ana (1/2)", "Beto (1/2)", "Ana (2/2)"], prize: "1.er premio: Bici, 2.º premio: Libro, 3.er premio: Termo", round: 100 }]));
+    const names = ["Ana (1/2)", "Ana (2/2)", "Beto (1/2)", "Beto (2/2)"], foto = medida(fotoDeEvento("es", "Meetup", [{ v: 2, names, ganadores: ["Ana (1/2)", "Beto (1/2)", "Ana (2/2)"], prize: "1.er premio: Bici, 2.º premio: Libro, 3.er premio: Termo", round: 100, net: "mainnet", contract: "C", id: "1" }]));
     for (const [, medir] of LETRAS) for (const p of [planCuadrada(medir, foto, false), planVertical(medir, foto)]) {
       expect(p.piezas.flatMap((x) => (x.tipo === "premio" ? [x.premio] : []))).toEqual(["Termo", "Libro", "Bici"]);
     }
   });
 
-  it("el sorteo de un evento hecho sin sello lleva la etiqueta adelante de su premio, en el mismo renglón", () => {
-    for (const [lang, chica] of [["es", "Sin sello"], ["en", "No seal"]] as const) {
+  it("el sorteo de un evento que no quedó guardado lleva la etiqueta adelante de su premio, en el mismo renglón", () => {
+    for (const [lang, chica] of [["es", "Sin guardar"], ["en", "Not saved"]] as const) {
       for (const p of fotos(lang, "evento-largo")) {
         const [etiqueta] = de(p, "etiqueta").filter((t) => t.texto === chica);
         const premio = de(p, "premio").find((t) => t.texto === "Mochila");
@@ -525,6 +525,14 @@ describe("lo que se lee en chiquito", () => {
         // Arriba de todo, De prueba.
         expect(de(p, "etiqueta").map((t) => t.texto), lang).toContain(lang === "es" ? "De prueba" : "Test");
       }
+    }
+  });
+
+  it("un evento del que no quedó guardado ningún sorteo lo dice arriba, y no nombra a nadie", () => {
+    for (const [lang, dice, cuantas] of [["es", "No se puede comprobar", "10 personas"], ["en", "Can't be checked", "10 people"]] as const) for (const p of fotos(lang, "evento-sin-guardar")) {
+      expect(de(p, "etiqueta").map((t) => t.texto), lang).toEqual([dice]);
+      expect(new Set(de(p, "nombre").map((t) => t.texto)), lang).toEqual(new Set([cuantas]));
+      expect(textos(p).filter((t) => /Gabriela|Ganaron|Winners/.test(t.texto)), lang).toEqual([]);
     }
   });
 

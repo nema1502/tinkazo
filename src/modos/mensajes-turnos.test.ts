@@ -32,8 +32,8 @@ describe("el mensaje para el grupo", () => {
 
   it("sin sello no hay enlace que lo muestre: el orden entero va en el mensaje, y dice que es sin sello", () => {
     // La verificación de un sorteo sin sello no lleva la cantidad de turnos y mostraría uno solo: el enlace no se ofrece.
-    expect(mensajeDeSorteo("es", { ...d, sinSello: true })).toBe("Orden de los turnos, sin sello: 1. Ana, 2. Beto, 3. Carla");
-    expect(mensajeDeSorteo("en", { ...d, sinSello: true })).toBe("Turn order, unsealed draw: 1. Ana, 2. Beto, 3. Carla");
+    expect(mensajeDeSorteo("es", { ...d, sinSello: true })).toBe("Orden de los turnos, sin guardar: 1. Ana, 2. Beto, 3. Carla");
+    expect(mensajeDeSorteo("en", { ...d, sinSello: true })).toBe("Turn order, unsaved draw: 1. Ana, 2. Beto, 3. Carla");
   });
 
   it("sin las palabras de ganar, en los dos idiomas", () => {
@@ -48,8 +48,8 @@ describe("el aviso a cada persona", () => {
   });
 
   it("sin sello lo dice y no lleva enlace; ningún aviso usa palabras de ganar", () => {
-    expect(turnNotice("es", { turn: 1, of: 2, enlace: ENLACE, sinSello: true })).toBe("Te toca el turno 1 de 2, sin sello");
-    expect(turnNotice("en", { turn: 1, of: 2, enlace: ENLACE, sinSello: true })).toBe("Your turn is 1 of 2, unsealed draw");
+    expect(turnNotice("es", { turn: 1, of: 2, enlace: ENLACE, sinSello: true })).toBe("Te toca el turno 1 de 2, sin guardar");
+    expect(turnNotice("en", { turn: 1, of: 2, enlace: ENLACE, sinSello: true })).toBe("Your turn is 1 of 2, unsaved draw");
     for (const lang of ["es", "en"] as const) {
       for (const sinSello of [false, true]) expect(turnNotice(lang, { turn: 7, of: 300, enlace: ENLACE, sinSello }), `${lang} ${sinSello}`).not.toMatch(PROHIBIDAS);
     }
@@ -116,7 +116,7 @@ describe("lo que se comparte", () => {
     for (const lang of ["es", "en"] as const) {
       const sin = mensajeDeSorteo(lang, { ...d, sinSello: true });
       expect(sin, lang).not.toContain(ENLACE);
-      expect(sin, lang).toMatch(/, sin sello: 1\. |, unsealed draw: 1\. /);
+      expect(sin, lang).toMatch(/, sin guardar: 1\. |, unsaved draw: 1\. /);
       expect(sin, lang).not.toMatch(PROHIBIDAS);
       expect(fotoDeSorteo(lang, { ...d, sinSello: true }).etiqueta, lang).toBe(T[lang].fotoSinSello);
       // Con sello, todo como siempre.

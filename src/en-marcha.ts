@@ -49,6 +49,35 @@ export function noHayShow(): void {
   sacarElTelon();
   document.body.classList.add("s-sin-show");
 }
+/** La persona eligió ver uno que no lo mostraba solo: vuelve el telón, con su gente. */
+export function alFinalHayShow(): void {
+  document.body.classList.remove("s-sin-show");
+  ponerElTelon();
+}
+
+/** Lo que este sorteo tiene que decir todo el tiempo (`sin-guardar.ts`), con la línea que lo explica. */
+let queEs: { readonly clave: string; readonly linea?: string } | null = null;
+const conSuTexto = (que: string, clave: string): HTMLElement => {
+  const e = document.createElement(que);
+  e.dataset.i = clave;
+  e.textContent = t(clave);
+  return e;
+};
+/**
+ * El rótulo de un sorteo de prueba, de un ejemplo o de uno que no se puede comprobar, puesto desde antes del show: va en el telón, en el mismo
+ * lugar donde después lo lleva el show (`ui/reproducir-show.ts`), y en la página mientras el show sigue en chico.
+ */
+export function decirQueEs(clave: string, linea?: string): void {
+  queEs = { clave, ...(linea ? { linea } : {}) };
+  const capa = elTelon();
+  if (!capa) return;
+  capa.querySelector(".s-que-es")?.remove();
+  const caja = document.createElement("div");
+  caja.className = "s-que-es";
+  caja.append(conSuTexto("span", clave), ...(linea ? [conSuTexto("em", linea)] : []));
+  // Al final: las luces del telón se reconocen por ser lo primero.
+  capa.append(caja);
+}
 function decirEnElTelon(dice: HTMLElement, clave: string): void {
   dice.dataset.i = clave;
   dice.textContent = t(clave);
@@ -208,6 +237,11 @@ function ponerElCartel(dice: string, tecla: string, alTocar: () => void, clase =
   };
   decirlo();
   document.body.classList.add("s-en-marcha");
+  if (queEs && titulo) {
+    const rotulo = conSuTexto("p", queEs.clave);
+    rotulo.className = "s-que-es";
+    titulo.before(rotulo);
+  }
   cartel?.append(boton, ...(otra ? [otra] : []));
   const donde = document.querySelector(".s-quien");
   if (donde) donde.prepend(hueco);
@@ -225,7 +259,7 @@ export function dejarDeDecirlo(): boolean {
   document.body.classList.remove("s-en-marcha", "s-con-salida");
   const publico = document.querySelector(".s-hueco > .s-publico");
   if (publico) document.querySelector(".s-cara-gente")?.append(publico);
-  document.querySelectorAll("#v-volver, #v-ver-quien, .s-hueco").forEach((e) => e.remove());
+  document.querySelectorAll("#v-volver, #v-ver-quien, .s-hueco, .verdict > .s-que-es").forEach((e) => e.remove());
   return estaba;
 }
 

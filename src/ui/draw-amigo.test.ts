@@ -355,11 +355,11 @@ describe("el resultado de un Amigo secreto no ofrece el comprobante por QR", () 
     await resultado({ sinSello: true });
     const nota = $("sin-sello-nota");
     expect(nota.style.display).toBe("block");
-    expect(nota.textContent).toBe("Sin sello: este amigo secreto no se puede comprobar.");
+    expect(nota.textContent).toBe("No quedó guardado: este amigo secreto no se puede comprobar.");
     expect($("amigo-aviso").style.display).toBe("none");
     const { setLang } = await import("../i18n");
     setLang("en");
-    expect(nota.textContent).toBe("No seal: this Secret Santa can't be checked.");
+    expect(nota.textContent).toBe("Not saved: this Secret Santa can't be checked.");
   });
 });
 

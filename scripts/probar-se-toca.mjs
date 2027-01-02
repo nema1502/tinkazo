@@ -270,6 +270,8 @@ async function laLista() {
     await medida(p, ancho, alto);
     await p.send("Page.navigate", { url: "about:blank" });
     await p.send("Page.navigate", { url: `${base}/verificar.html?instant=1&lang=es&theme=${tema}#${COMPROBANTE}` });
+    // Este comprobante no quedó guardado: la lista está recién después de Ver igual.
+    await esperar(p, "Ver igual", () => { const b = document.getElementById("v-ver-igual"); if (!b?.checkVisibility()) return false; b.click(); return true; });
     await esperar(p, "la lista sellada", () => document.querySelectorAll("#v-names i").length === 8);
     await enLaPagina(p, () => {
       for (let e = document.getElementById("v-names"); e; e = e.parentElement) if (e.matches("details")) e.open = true;

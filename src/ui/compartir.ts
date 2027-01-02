@@ -4,7 +4,8 @@ import { amigoMessage, lineaDeMiFoto, mensajeDeEvento, mensajeDeSorteo, mensajeP
 import { isSecretSanta } from "../modos/amigo";
 import { isTurnOrder, ordenSinComprobante } from "../modos/turnos";
 import type { Logo } from "../logo";
-import { decodeProof, esSinSello, type Proof } from "../protocol/proof";
+import { decodeProof, type Proof } from "../protocol/proof";
+import { noDiceEstarGuardado } from "../sin-guardar";
 import { EVENTO_PRESUPUESTO_CARACTERES, encodeEvento, eventoUrl, otrasPartesDe, partirEvento, type SorteoDelEvento } from "../protocol/evento";
 import type { SorteoDeOtraParte } from "../protocol/noche";
 import { nocheALaVista } from "../noche-bandera";
@@ -110,9 +111,6 @@ export interface DatosSorteo extends SorteoDelMensaje {
   ausentes?: readonly number[];
 }
 
-/** Lo que hace falta de un sorteo del evento para saber si se hizo sin sello (`esSinSello`). */
-type ConMarca = Parameters<typeof esSinSello>[0];
-
 /**
  * Si el sorteo del evento es un orden de turnos, cuántas personas hay en el
  * orden; si no, null. En un orden de turnos salen tantas personas como hay en
@@ -134,11 +132,14 @@ const soloQuienesGanaron = (s: SorteoDelEvento): SorteoDelEvento => {
   return suplentes.length && personasDelOrden(s) === null ? { ...s, ganadores: ganan.map((i) => s.ganadores[i] ?? "") } : s;
 };
 
+/** Cuántas personas hay en la lista de un sorteo del evento, sin contar dos veces a quien tiene varias participaciones. */
+const cuantasSon = (s: SorteoDelEvento): number => contarPersonas(s.names, sonParticipaciones(s.names)).personas;
+
 /** Si el evento lleva la marca de Prueba: solo con el modo Oficial a la vista (sin él, todo es de Prueba y no hay qué distinguir). */
 const marcaDePrueba = (sorteos: readonly { net?: string | undefined }[]): boolean => hayModoOficial && eventoEsDePrueba(sorteos);
 
-/** Cuántos de estos sorteos se hicieron sin sello. */
-const cuantosSinSello = (sorteos: readonly ConMarca[]): number => sorteos.filter((s) => esSinSello(s)).length;
+/** Cuántos de estos sorteos no quedaron guardados. */
+const cuantosSinGuardar = (sorteos: readonly SorteoDelEvento[]): number => sorteos.filter(noDiceEstarGuardado).length;
 
 /* --------------------------------------------------------------------- la foto */
 
@@ -304,9 +305,9 @@ export function fotoDeSorteo(lang: Lang, d: DatosSorteo): DatosDeFoto {
  * mensaje: sin él, el nombre de un evento y una lista de nombres se leen como un programa. Un evento que es solo órdenes de turnos
  * no lo lleva, porque ahí nadie ganó.
  *
- * El sorteo hecho sin sello lleva la etiqueta Sin sello adelante de su premio, como la foto de un sorteo solo. Si todos se hicieron
- * sin sello, la lleva el rótulo. Lo mismo con De prueba (`prueba`): si el evento junta los dos modos, la lleva cada sorteo de
- * Prueba y no el rótulo.
+ * De un sorteo que no quedó guardado no se nombra a nadie, como en la página del evento: dice entre cuántas personas fue, con la etiqueta Sin
+ * guardar adelante de su premio. Si ninguno quedó guardado, arriba de todo dice que no se puede comprobar. Con De prueba (`prueba`), si el
+ * evento junta los dos modos, la etiqueta la lleva cada sorteo de Prueba y no el rótulo.
  *
  * Un sorteo con una o dos personas las nombra. Con más dice cuántas fueron, debajo de Ganaron: una ristra de nombres con comas no
  * se lee en chiquito, y achica a todos los renglones. Los sorteos que no entran se cuentan al pie como sorteos: y 6 sorteos más.
@@ -319,26 +320,28 @@ export function fotoDeSorteo(lang: Lang, d: DatosSorteo): DatosDeFoto {
 export function fotoDeEvento(lang: Lang, titulo: string, sorteos: SorteoDelEvento[], logo?: Logo | null, prueba = false, cadaUna = true): DatosDeFoto {
   const n = sorteos.length;
   const enOrden = enOrdenDeSalida(sorteos).map(soloQuienesGanaron);
-  const ningunoSellado = n > 0 && cuantosSinSello(sorteos) === n;
+  const ningunoGuardado = n > 0 && cuantosSinGuardar(sorteos) === n;
   const mezcla = prueba && deLosDosModos(sorteos);
-  const deTurnos = enOrden.map((s) => personasDelOrden(s) !== null);
+  /** Cuántas personas hay, en un sorteo del que no se nombra a nadie. En los demás, null. */
+  const sinNombrar = (s: SorteoDelEvento): number | null => personasDelOrden(s) ?? (noDiceEstarGuardado(s) ? cuantasSon(s) : null);
+  const deTurnos = enOrden.map((s) => sinNombrar(s) !== null);
   // Ganó solo si hay un sorteo y salió una sola persona. Con alguno que no es un orden de turnos, Ganaron.
   const solo = n === 1 && !deTurnos[0] && new Set(enOrden[0]?.ganadores ?? []).size === 1;
   const rotulo = deTurnos.every(Boolean) ? "" : cad(lang, solo ? "imgGano" : "imgGanaron");
-  const suyosDe = (s: SorteoDelEvento): ReturnType<typeof cadaUnoConLoSuyo> => (personasDelOrden(s) === null ? cadaUnoConLoSuyo(s.prize ?? "", s.ganadores.length) : null);
+  const suyosDe = (s: SorteoDelEvento): ReturnType<typeof cadaUnoConLoSuyo> => (sinNombrar(s) === null ? cadaUnoConLoSuyo(s.prize ?? "", s.ganadores.length) : null);
   const entranTodos = cadaUna && enOrden.reduce((van, s) => van + (suyosDe(s)?.length ?? 1), 0) <= A_LA_VISTA;
   /** Quienes ganaron un sorteo, como se nombran: la persona, sin el número de su participación, si la lista se lee así. */
   const quienesDe = (s: SorteoDelEvento): string[] => (s.names && sonParticipaciones(s.names) ? s.ganadores.map(nombreDePersona) : [...s.ganadores]);
   // La forma breve sale de mirar a todos los del evento juntos: dos personas distintas nunca quedan escritas igual.
-  const deTodos = enOrden.filter((s) => personasDelOrden(s) === null).flatMap(quienesDe), cortos = nombresBreves(deTodos), brevesDe = new Map(deTodos.map((nombre, i) => [nombre, cortos[i] ?? nombre]));
+  const deTodos = enOrden.filter((s) => sinNombrar(s) === null).flatMap(quienesDe), cortos = nombresBreves(deTodos), brevesDe = new Map(deTodos.map((nombre, i) => [nombre, cortos[i] ?? nombre]));
   return {
     titulo,
     ...(rotulo ? { rotulo } : {}),
-    ...(ningunoSellado ? { etiqueta: cad(lang, "fotoSinSello") } : prueba && !mezcla ? { etiqueta: cad(lang, "fotoPrueba") } : {}),
+    ...(ningunoGuardado ? { etiqueta: cad(lang, "fotoSinSello") } : prueba && !mezcla ? { etiqueta: cad(lang, "fotoPrueba") } : {}),
     ...(logo ? { logo } : {}),
     filas: enOrden.flatMap((s) => {
-      // Un orden de turnos no lista a nadie: dice cuántas personas hay, como el mensaje del evento.
-      const personas = personasDelOrden(s);
+      // Un orden de turnos no lista a nadie: dice cuántas personas hay, como el mensaje del evento. Uno sin guardar, tampoco.
+      const personas = sinNombrar(s);
       const porPersona = !!(s.names && sonParticipaciones(s.names));
       const ganadores = quienesDe(s);
       const gente = s.names && comoSeLeyo(s.names, porPersona);
@@ -353,7 +356,7 @@ export function fotoDeEvento(lang: Lang, titulo: string, sorteos: SorteoDelEvent
       const cuantasPersonas = (k: number): string => rellenar(cad(lang, "evPersonas"), { n: k });
       const nombre = personas !== null ? cuantasPersonas(personas) : muchas ? cuantasPersonas(cuantas) : lista(lang, mostrados);
       const premio = premiosEnLaFoto(s.prize?.trim() ?? "", lang) || cad(lang, "histDraw");
-      const etiqueta = esSinSello(s) && !ningunoSellado ? { etiqueta: cad(lang, "fotoSinSello") } : mezcla && s.net === "testnet" ? { etiqueta: cad(lang, "fotoPrueba") } : {};
+      const etiqueta = noDiceEstarGuardado(s) && !ningunoGuardado ? { etiqueta: cad(lang, "fotoSinGuardar") } : mezcla && s.net === "testnet" ? { etiqueta: cad(lang, "fotoPrueba") } : {};
       if (entranTodos && suyos) return suyos.map(({ lugar, premio: suyo }) => {
         const nombre = ganadores[lugar] ?? "", breve = brevesDe.get(nombre) ?? nombre;
         // A cada persona se la dibuja una vez: si ganó dos premios, levanta el de su lugar más alto.
@@ -366,7 +369,9 @@ export function fotoDeEvento(lang: Lang, titulo: string, sorteos: SorteoDelEvent
       const cosas = premioDeCadaUno(s.prize?.trim() || premio, ganadores.length);
       // Se dibuja a quienes tienen los primeros lugares, parados en el orden del renglón.
       const dibujados = new Set([...new Set(ganadores)].slice(0, DIBUJADOS_POR_SORTEO));
-      const quienes = personas !== null ? [] : [...new Set(comoSalen)].filter((n) => dibujados.has(n)).map((n) => ({ nombre: etiquetaDe(n), premio: paraDibujar(cosas[ganadores.indexOf(n)] ?? premio), ...(gente ? { gente } : {}) }));
+      // Si ninguno quedó guardado, saluda la gente de la lista: la foto no queda vacía, y no parece que alguien haya ganado.
+      const saludan = ningunoGuardado && s === enOrden[0] && gente ? [...new Set(gente)].slice(0, DIBUJADOS_POR_SORTEO).map((n) => ({ nombre: etiquetaDe(n), gente })) : [];
+      const quienes = personas !== null ? saludan : [...new Set(comoSalen)].filter((n) => dibujados.has(n)).map((n) => ({ nombre: etiquetaDe(n), premio: paraDibujar(cosas[ganadores.indexOf(n)] ?? premio), ...(gente ? { gente } : {}) }));
       // La forma breve es la del evento entero, como en un renglón por persona, y la cuenta de quien se repite queda.
       const cadaQuien = mostrados === comoSalen ? comoSalen : [...new Set(comoSalen)];
       const enBreve = mostrados.map((visto, i) => { const n = cadaQuien[i] ?? visto; return `${brevesDe.get(n) ?? n}${visto.slice(n.length)}`; });
@@ -592,8 +597,8 @@ export function abrirSorteo(d: DatosSorteo, lang: Lang = getLang(), op: Opciones
 
 /**
  * Lo que se sabe de un sorteo por su comprobante: el número de personas, el premio,
- * la fecha, el número del sorteo y, si el comprobante lleva la marca, que se hizo
- * sin sello (el mensaje y la foto lo dicen, y no prometen que se pueda comprobar).
+ * la fecha, el número del sorteo y, si no dice estar guardado, que no quedó
+ * guardado (el mensaje y la foto lo dicen, y no prometen que se pueda comprobar).
  */
 export function datosDeComprobante(comprobante: Proof, enlace: string, ganadores: string[]): DatosSorteo {
   // La regla de todos (`seCuentaPorPersona`) con el modo que trae el enlace del comprobante: lo mismo que cuenta la
@@ -609,7 +614,7 @@ export function datosDeComprobante(comprobante: Proof, enlace: string, ganadores
     ...(comprobante.sealedAt ? { fecha: comprobante.sealedAt } : {}),
     ...(comprobante.id ? { numero: comprobante.id } : {}),
     ...(comprobante.net ? { red: comprobante.net } : {}),
-    ...(esSinSello(comprobante) ? { sinSello: true } : {}),
+    ...(noDiceEstarGuardado(comprobante) ? { sinSello: true } : {}),
     // Para el contador (`src/contar.ts`): la referencia, solo si el comprobante la trae entera.
     ref: refDe(comprobante),
   };
@@ -750,7 +755,7 @@ const mensajeDelEvento = (lang: Lang, titulo: string, sorteos: SorteoDelEvento[]
     titulo,
     sorteos: sorteos.length,
     enlaces,
-    sinSello: cuantosSinSello(sorteos),
+    sinSello: cuantosSinGuardar(sorteos),
     prueba: marcaDePrueba(sorteos),
     ...(marcaDePrueba(sorteos) && deLosDosModos(sorteos) ? { algunosDePrueba: cuantosDePrueba(sorteos) } : {}),
   });
@@ -785,7 +790,7 @@ export async function prepararEvento(
   };
   // Lo que se dibuja en la foto baja mientras se arma el enlace, como en un sorteo.
   void traerDibujos(comun.foto);
-  const conQr = cuantosSinSello(sorteos) < sorteos.length;
+  const conQr = cuantosSinGuardar(sorteos) < sorteos.length;
   // Una página de evento ya abierta es un solo enlace, y si es una parte, nombra los sorteos de las otras: no se vuelve a partir.
   const abierto = op.enlace ?? (op.otras?.length ? await eventoUrl(titulo, sorteos, op.base, op.otras) : "");
   if (op.corto !== false) {

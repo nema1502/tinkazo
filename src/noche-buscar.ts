@@ -4,6 +4,7 @@ import type { Revision } from "./protocol/verificacion";
 import type { NetworkName } from "./stellar/config";
 import type { SelloDelHistorial } from "./stellar/historial";
 import type { LecturaDeLaNoche } from "./stellar/historial-noche";
+import { RETENCION_DEL_CONTRATO_S } from "./stellar/retencion";
 import type { ChainRaffle } from "./stellar/seals";
 
 /**
@@ -91,12 +92,8 @@ export interface LectoresDeLaNoche {
   porHash?: (red: NetworkName, stx: string) => Promise<SelloDeLaNoche | null>;
 }
 
-/**
- * Cuánto guarda el contrato cada sorteo: 7 días en la red de prueba y 120 en la principal. Pasado eso, un sello de la
- * noche puede no estar más en él aunque el del evento siga (el escondido se selló antes y vence antes). Un día de
- * margen: el sorteo alarga la vida de lo que escribe y la hora del cierre no es exacta.
- */
-export const RETENCION_DEL_CONTRATO_S: Record<NetworkName, number> = { testnet: 7 * 86_400, mainnet: 120 * 86_400 };
+export { RETENCION_DEL_CONTRATO_S };
+/** Un día de margen: el sorteo alarga la vida de lo que escribe y la hora del cierre no es exacta. */
 const MARGEN_DE_RETENCION_S = 86_400;
 /**
  * Hasta dónde una tanda hermana que nombra el enlace estira la noche en Comprobar: dos días a cada lado del sello del

@@ -8,6 +8,7 @@ import { clave, type Clave } from "./personajes/clave";
 import { SOMBRA } from "./personajes/sombra";
 import { figuraSvg } from "./personajes/svg";
 import { clavesDeLasLineas, quienEsQuien } from "./quien-es-quien";
+import { revisionGuardada } from "./revision-de-prueba";
 import { paginaNueva } from "./sitio/en-el-build";
 import { conPremio } from "./sitio/piezas";
 import { conLaLista } from "./sitio/figuras";
@@ -23,7 +24,6 @@ const comoEnLaPagina = (svg: string): string => {
 };
 const cara = (k: Clave | null): string => comoEnLaPagina(figuraSvg(k, "chico"));
 const caras = (): string[] => [...document.querySelectorAll("#v-names .s-carita")].map((c) => c.innerHTML);
-const revision = (names: readonly string[], ganadores: readonly number[]): never => ({ ronda: 7, firma: "ab", semilla: "cd", ganadores, nombres: names, ancla: { tipo: "libre" } }) as never;
 
 async function abrir(archivo: string): Promise<void> {
   const { T } = await import("./i18n"), { textosDeLaPagina } = await import("./idioma");
@@ -70,7 +70,7 @@ describe("la página de comprobar", () => {
   it("quien ganó, arriba, es la misma persona que en la lista", async () => {
     const i = LISTA.findIndex((n) => cara(clave(n)) !== cara(quienEsQuien(LISTA).clave(n)));
     expect(i).toBeGreaterThanOrEqual(0);
-    verify.renderResult({ names: LISTA } as never, revision(LISTA, [i]), "", { fromChain: false });
+    verify.renderResult({ names: LISTA } as never, revisionGuardada(LISTA, [i]), "", { fromChain: false });
     expect(document.querySelector("#v-winners img")).toBeNull();
     const suya = comoEnLaPagina(conPremio(null, "sorpresa", { de: quienEsQuien(LISTA).clave(LISTA[i] as string) }));
     await vi.waitFor(() => expect(document.querySelector("#s-ganadores")?.innerHTML).toBe(suya));

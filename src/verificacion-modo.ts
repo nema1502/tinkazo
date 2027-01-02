@@ -23,13 +23,13 @@ export function rotuloDelModo(ancla: Ancla, net: unknown, resto: string, hayModo
 }
 
 /**
- * El rótulo chico de arriba del titular de la verificación. El de un sorteo de Prueba empieza con el nombre del modo y lleva la
- * ficha naranja, en cualquier color, como el de un evento (`evento-modo.ts`): el titular dice que cuadra, y quien lo lee tiene que
- * ver ahí mismo que es de prueba. `ancla` es null mientras no se leyó el comprobante.
+ * El rótulo chico de arriba del titular de la verificación. El de Prueba dice que es un sorteo de prueba, en cualquier color: si cuadra o no lo
+ * dice el titular, y quien lo lee tiene que ver ahí mismo qué sorteo es. Son las mismas palabras que lleva su show de punta a punta
+ * (`sin-guardar.ts`). `ancla` es null mientras no se leyó el comprobante.
  */
 export function rotuloDelVeredicto(ancla: Ancla | null, rotulo: string, hayModoOficial: boolean, t: Texto): { texto: string; marca: boolean } {
   const marca = hayModoOficial && ancla?.tipo === "oficial" && ancla.contrato.red === "testnet";
-  return { texto: marca ? `${nombreDeLaRed("testnet", t)}, ${rotulo}` : rotulo, marca };
+  return { texto: marca ? t("msgPrueba") : rotulo, marca };
 }
 
 /**

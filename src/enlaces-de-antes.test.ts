@@ -173,6 +173,14 @@ describe("los enlaces de antes abren igual", () => {
 
   it("el largo sin comprimir, en verificar.html", async () => {
     await abrirEnlace(`/verificar.html#${DEL_RESULTADO_CRUDO}`);
+    // No quedó guardado: se abre igual, y quién ganó se ve cuando la persona lo elige.
+    const verIgual = await vi.waitFor(() => {
+      const b = document.getElementById("v-ver-igual");
+      if (!b) throw new Error("todavía no ofrece verlo");
+      return b;
+    }, ESPERA);
+    expect([texto("v-winners"), texto("v-names")]).toEqual(["", ""]);
+    verIgual.click();
     await seLeeElResultado("Ana", 3);
   }, 60_000);
 

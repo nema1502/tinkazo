@@ -1,3 +1,6 @@
+import type { Registro } from "../protocol/verificacion";
+import type { Leer } from "../ui/espectador-cadena";
+import type { Pizarra } from "./pizarra";
 import { REESCRITURAS_MAX, REESCRIBIR_HORAS, decidirReescritura, etiqueta, type FilaQueCambia } from "../../workers/enlaces/src/reescribir";
 
 /**
@@ -91,6 +94,32 @@ export function servicioDeMentira(): {
     quedan: () => [...filas.keys()],
     cupo: (n) => (porHora = n),
     topeDelDia: (si) => (lleno = si),
+  };
+}
+
+/**
+ * La cadena de una noche de verdad: guarda los sorteos que la sala fue diciendo en su pizarra, y de otro contesta que no está. `escribe` va con
+ * cada pizarra nueva, y `vaciar` antes de cada prueba. `personas`: cuántas hay en la lista de esa huella, si no son las que dice la pizarra.
+ */
+export function cadenaDeLaNoche(personas: (huella: string) => number | undefined = () => undefined): { leer: Leer; escribe: (p: Pizarra) => void; vaciar: () => void } {
+  const hay = new Map<string, Registro>(), seguidos = new Set<string>();
+  const poner = (d: { r: number; i: string }, count: number, w: number, z: string | undefined, listHash: string): void => {
+    const sello = { id: d.i, organizer: "G", listHash, count, numWinners: w, round: d.r, sealedAt: 0, meta: z ?? "", drawn: true };
+    hay.set(d.i, { sello, resultado: { raffleId: d.i, round: d.r, signature: "", randomness: "", winners: Array.from({ length: w }, (_, k) => k), drawnAt: 0 } } as unknown as Registro);
+  };
+  return {
+    leer: async (_, id) => hay.get(id) ?? ({ sello: null, resultado: null } as unknown as Registro),
+    escribe(p) {
+      // El que ya se siguió está guardado con su lista, que lo de antes no dice.
+      if (p.t && !seguidos.has(p.t.i)) poner(p.t, p.t.q, p.t.w, p.t.z, "");
+      if (!p.d || !p.l) return;
+      seguidos.add(p.d.i);
+      poner(p.d, personas(p.l.h) ?? p.q, p.w, p.z, p.l.h);
+    },
+    vaciar() {
+      hay.clear();
+      seguidos.clear();
+    },
   };
 }
 

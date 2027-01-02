@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
 import { beforeEach, expect, it, vi } from "vitest";
 import type { Revision } from "../protocol/verificacion";
+import { roundAt } from "../protocol/quicknet";
+import { revisionGuardada } from "../revision-de-prueba";
+import { CORTE_SIN_GUARDAR } from "../sin-guardar";
 
 const h = vi.hoisted(() => ({ bajo: Promise.resolve(), reproducir: vi.fn(), cerrar: vi.fn() }));
 vi.mock("./reproducir-show", async () => (await h.bajo, { reproducir: h.reproducir }));
@@ -74,9 +77,9 @@ it("si no se abrió lo dice, y otro toque lo vuelve a pedir", async () => {
 
 it.each([[2, 1], [14, 1], [14, 3], [30, 30], [300, 1], [300, 40], [2000, 12]])("con %i personas y %i premios, un enlace sin juego tiene su show, y siempre el mismo", async (n, k) => {
   const { elShowDeLaCasa } = await import("./ofrecer-repeticion"), { playableGame } = await import("../state");
-  const uno = { veredicto: "verde", firmaOk: true, firma: "ab", semilla: "cd", nombres: Array.from({ length: n }, (_, i) => `Persona ${i}`), ganadores: Array.from({ length: k }, (_, i) => i) };
+  const uno = revisionGuardada(Array.from({ length: n }, (_, i) => `Persona ${i}`), Array.from({ length: k }, (_, i) => i));
   const juegos = Array.from({ length: 24 }, (_, i) => {
-    const r = { ...uno, huella: `${(i * 0x1234567).toString(16).padStart(8, "0")}${"0".repeat(56)}` } as unknown as Revision, show = elShowDeLaCasa(r, "Termo");
+    const r = { ...uno, huella: `${(i * 0x1234567).toString(16).padStart(8, "0")}${"0".repeat(56)}` }, show = elShowDeLaCasa(r, "Termo");
     expect(show).toMatchObject({ elegido: true, plan: [{ puestos: uno.ganadores }] });
     expect(elShowDeLaCasa(r, "Termo")).toEqual(show);
     const juego = show!.plan[0]!.juego;
@@ -84,4 +87,13 @@ it.each([[2, 1], [14, 1], [14, 3], [30, 30], [300, 1], [300, 40], [2000, 12]])("
     return juego;
   });
   expect(new Set(juegos).size).toBeGreaterThan(1);
+});
+
+it("el show de uno de Prueba lleva su rótulo, el de uno sin guardar el aviso, y el de Oficial nada. Uno sin guardar de después del corte no tiene show", async () => {
+  const { elShowDe } = await import("./ofrecer-repeticion");
+  const oficial = revisionGuardada(["Ana", "Beto", "Nora"], [1]), { ancla } = oficial;
+  if (ancla.tipo !== "oficial") throw new Error("sin ancla");
+  const sinGuardar = (ronda: number): Revision => ({ ...oficial, veredicto: "libre", ancla: { tipo: "libre" }, registro: null, ronda }), corte = roundAt(CORTE_SIN_GUARDAR);
+  const es = (r: Revision): unknown => { const show = elShowDe(r, "1:race.0", "Termo"); return show && (show.es ?? "nada"); };
+  expect([es(oficial), es({ ...oficial, ancla: { ...ancla, contrato: { ...ancla.contrato, red: "testnet" } } }), es(sinGuardar(corte - 1)), es(sinGuardar(corte + 1))]).toEqual(["nada", "prueba", "sin-guardar", null]);
 });
