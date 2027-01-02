@@ -1,11 +1,14 @@
 {
   "name": "tinkazo",
-  "private": true,
   "version": "0.1.0",
   "description": "Draws anyone can check: seal a list on Stellar before the number that decides exists, draw the winners, and get a receipt.",
   "license": "MIT",
   "type": "module",
   "homepage": "https://tinkazo.app",
+  "bugs": "https://github.com/nema1502/tinkazo/issues",
+  "publishConfig": {
+    "access": "public"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/nema1502/tinkazo.git",

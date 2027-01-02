@@ -58,4 +58,4 @@ not trust state supplied by a browser as the server's campaign record.
 From the repository root, run
 `pnpm exec vitest run packages/sdk/examples/community/community.test.mjs`.
 The test uses the project's simulated network. No live HTTP API is required.
-Nothing here is published: the packages are not on npm yet.
+This example is not published. The `tinkazo` package is on npm.

@@ -21,21 +21,11 @@ No account and no key: on the test network it creates a throwaway one.
 
 ## Install
 
-It is not on npm yet, so a package with this name there is not ours. Build it from this repository, with Node 24 and pnpm 11:
-
 ```bash
-git clone https://github.com/nema1502/tinkazo.git
-cd tinkazo
-pnpm install
-pnpm --filter "./packages/sdk" build
-cd packages/sdk && npm pack
+npm install tinkazo
 ```
 
-That leaves a file, `tinkazo-0.1.0.tgz`. Copy it into your project, so your server has it too, and there:
-
-```bash
-npm install ./tinkazo-0.1.0.tgz
-```
+With pnpm it is `pnpm add tinkazo`. The only official package is the one called `tinkazo`, published by the `tinkazo` account. To build it yourself, run `pnpm install` and `pnpm --filter "./packages/sdk" build` in the [repository](https://github.com/nema1502/tinkazo), with Node 24 and pnpm 11.
 
 Your project needs Node 22.12 or later and ES modules: run `npm pkg set type=module`, or save the example above as `.mjs`.
 

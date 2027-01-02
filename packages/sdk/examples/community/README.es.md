@@ -62,4 +62,4 @@ tomes como registro del servidor lo que mande un navegador.
 Desde la raíz del repositorio, corré
 `pnpm exec vitest run packages/sdk/examples/community/community.test.mjs`.
 La prueba usa la red simulada del proyecto y no necesita ninguna API HTTP.
-Nada de esto se publica: los paquetes todavía no están en npm.
+Este ejemplo no se publica. El paquete `tinkazo` está en npm.
