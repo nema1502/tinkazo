@@ -3,8 +3,9 @@
  * Corre `probar.mjs` contra el Worker de la sala levantado en esta máquina con `wrangler dev`, con todo lo de afuera imitado
  * (ver `entrada.mjs`): sin red, sin secretos reales, sin tocar la nube.
  *
- *   node workers/sala/prueba-local/correr.mjs                lo de Tus campañas y el lugar del día (unos 4 minutos)
- *   node workers/sala/prueba-local/correr.mjs --completo     la prueba de siempre y además todo lo anterior (unos 7 minutos)
+ *   node workers/sala/prueba-local/correr.mjs                lo de Tus campañas, una campaña de personas y el lugar del día (unos 5 minutos)
+ *   node workers/sala/prueba-local/correr.mjs --completo     la prueba de siempre y además todo lo anterior (unos 8 minutos)
+ *   node workers/sala/prueba-local/correr.mjs --solo-personas  solo la campaña de personas (`personas.mjs`, un minuto)
  *   node workers/sala/prueba-local/correr.mjs --solo-lugar   solo el lugar del día y la activación (`lugar.mjs`, un minuto)
  *
  * Las llaves salen al azar en cada corrida y no se guardan: la de firmar queda en el entorno de la prueba y la pública en la
@@ -16,10 +17,12 @@ import { join } from "node:path";
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { Keypair } from "@stellar/stellar-sdk/base";
 import { POR_DIA, losDeLaPrueba, probarApagado, probarPrendido } from "./lugar.mjs";
+import { CLIENTE, VIDA_MS, probarPersonas } from "./personas.mjs";
 import { AQUI, RAIZ, SALA, levantar } from "./servidor.mjs";
 
 const completo = process.argv.includes("--completo");
 const soloLugar = process.argv.includes("--solo-lugar");
+const soloPersonas = process.argv.includes("--solo-personas");
 const hexa = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 const secreta = ed25519.utils.randomSecretKey();
 const publica = hexa(ed25519.getPublicKey(secreta));
@@ -63,16 +66,39 @@ async function probarLaSala() {
   return codigo;
 }
 
+/** Cuenta las fallas de una parte. */
+function contador() {
+  const c = { fallas: 0 };
+  return Object.assign(c, {
+    check: (nombre, ok, detalle = "") => {
+      if (!ok) c.fallas++;
+      console.log(`${ok ? "OK   " : "FALLA"} ${nombre}${!ok && detalle ? ` (${detalle})` : ""}`);
+    },
+  });
+}
+
+/** Una campaña de personas, con la vida de la sala acortada para ver su alarma. Devuelve cuántas fallaron. */
+async function probarLasPersonas() {
+  const cuenta = contador();
+  console.log("\n== Una campaña de personas");
+  servidor = await levantar({
+    main: join(AQUI, "entrada.mjs"),
+    persistir: join(carpeta, "almacen-personas"),
+    carpeta,
+    etiqueta: "personas",
+    extra: { VIDA_PRUEBA_MS: String(VIDA_MS), LLAVE_CAMPANAS_PRUEBA: publica, GOOGLE_CLIENT_ID: CLIENTE, POLLAR_SECRETO: `prueba-local-${hexa(crypto.getRandomValues(new Uint8Array(12)))}` },
+  });
+  await probarPersonas(servidor.base, { organiza: Keypair.random().publicKey(), secreta }, cuenta.check);
+  await apagar();
+  return cuenta.fallas;
+}
+
 /** El lugar del día y la activación: primero apagado, como se publica, y después prendido sobre el mismo almacén. Devuelve cuántas fallaron. */
 async function probarElLugar() {
   // Los lugares se cuentan por día UTC: cerca de la medianoche se espera al día nuevo.
   const queda = 86_400_000 - (Date.now() % 86_400_000);
   if (queda < 180_000) await new Promise((r) => setTimeout(r, queda + 1_000));
-  let fallas = 0;
-  const check = (nombre, ok, detalle = "") => {
-    if (!ok) fallas++;
-    console.log(`${ok ? "OK   " : "FALLA"} ${nombre}${!ok && detalle ? ` (${detalle})` : ""}`);
-  };
+  const cuenta = contador();
   const x = losDeLaPrueba([Keypair.random().publicKey(), Keypair.random().publicKey()]);
   const secretos = {
     POLLAR_SECRETO: `prueba-local-${hexa(crypto.getRandomValues(new Uint8Array(12)))}`,
@@ -86,17 +112,17 @@ async function probarElLugar() {
   for (const [etiqueta, probar, variables] of partes) {
     console.log(`\n== El lugar del día, ${etiqueta}`);
     servidor = await levantar({ main: join(AQUI, "entrada.mjs"), persistir: join(carpeta, "almacen-lugar"), carpeta, etiqueta, extra: { ...secretos, ...variables } });
-    await probar(servidor.base, x, check);
+    await probar(servidor.base, x, cuenta.check);
     // El segundo arranque abre el mismo almacén: se espera a que el primero lo suelte.
     await apagar();
   }
-  return fallas;
+  return cuenta.fallas;
 }
 
 try {
-  const codigo = soloLugar ? 0 : await probarLaSala();
-  const fallas = await probarElLugar();
-  console.log(fallas ? `\n${fallas} FALLAS en el lugar del día` : "\nEl lugar del día, todo en verde");
+  const codigo = soloLugar || soloPersonas ? 0 : await probarLaSala();
+  const fallas = (soloLugar ? 0 : await probarLasPersonas()) + (soloPersonas ? 0 : await probarElLugar());
+  console.log(fallas ? `\n${fallas} FALLAS en la campaña de personas o el lugar del día` : "\nLa campaña de personas y el lugar del día, todo en verde");
   process.exit(codigo || (fallas ? 1 : 0));
 } catch (e) {
   await apagar();

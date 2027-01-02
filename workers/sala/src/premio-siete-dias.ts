@@ -28,6 +28,7 @@
 import { roundTime } from "../../../src/protocol/quicknet-hora";
 import type { Ejecutar } from "./registro";
 import { crearTabla as crearTablaDePremios } from "./premios";
+import { crearTablaDeCelulares } from "./volver";
 
 export interface VariablesDelPremioDeLaPersona {
   /**
@@ -123,7 +124,7 @@ const DATOS_QUE_QUEDAN = [
   CLAVE_REGLA, "vida", "sorteada_ms", "id", "duenos", "total", "comprobante",
 ];
 /** De qué tablas quedan filas, y por qué columna se sabe de quién es cada una. */
-const FILAS_QUE_QUEDAN: Record<string, string> = { equipos: "cuenta", personas: "cuenta", campana_llaves: "linea" };
+const FILAS_QUE_QUEDAN: Record<string, string> = { equipos: "cuenta", personas: "cuenta", campana_llaves: "linea", campana_celulares: "linea" };
 
 /** Lo que se borra de la fila de un premio que ya salió: las cuentas de los dos lados y todo lo del pago armado menos su huella. */
 const DEL_QUE_YA_SALIO_SE_VA = ["cuenta", "dejada", "letras", "quien", "destino", "origen", "secuencia", "vence", "limite_tx", "dicho"];
@@ -131,12 +132,15 @@ const DEL_QUE_YA_SALIO_SE_VA = ["cuenta", "dejada", "letras", "quien", "destino"
 /**
  * La llave que figura en más de una persona, anotada o quitada, no dice de quién es el celular (`estadoDeCelularPorLlave`): se le saca a sus
  * filas antes de borrar las demás. Si no, al quedar una sola, ese celular pasaría a ser el de quien ganó. Lo mismo si después del cierre
- * entró ahí otra persona. Quien volvió a entrar con su Google sigue atada a su celular por `campana_llaves`.
+ * entró ahí otra persona, o si la última que lo usó salió de la lista (`volver.ts`). Quien volvió a entrar con su Google sigue atada a su
+ * celular por `campana_llaves`.
  */
 function soltarLosCompartidos(sql: Ejecutar): void {
+  crearTablaDeCelulares(sql);
   sql(
     "UPDATE equipos SET llave = '' WHERE llave IN (SELECT llave FROM (SELECT llave FROM equipos UNION ALL SELECT llave FROM campana_quitadas) GROUP BY llave HAVING COUNT(*) > 1) " +
-      "OR EXISTS (SELECT 1 FROM campana_llaves c WHERE c.llave = equipos.llave AND c.linea <> equipos.cuenta)",
+      "OR EXISTS (SELECT 1 FROM campana_llaves c WHERE c.llave = equipos.llave AND c.linea <> equipos.cuenta) " +
+      "OR EXISTS (SELECT 1 FROM campana_celulares c WHERE c.llave = equipos.llave AND c.linea <> equipos.cuenta)",
   );
 }
 

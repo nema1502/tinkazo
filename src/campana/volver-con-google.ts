@@ -79,6 +79,8 @@ export interface PiezasDeVolver extends PiezasDeSacar {
   /** La lista ya se borró: vuelve solo quien ganó y no recibió. */
   soloPremios: () => boolean;
   montar: BotonDeGoogleDeVerdad["montar"];
+  /** Este celular ya dice lo de alguien, aunque también se ofrezca entrar: el botón para sacarlo no lo nombra aparte. */
+  diceLoSuyo?: () => boolean;
   /** Le pasa a la sala el token que entregó Google. */
   entrar: (token: string) => Promise<ResultadoDelAlta>;
   /** La sala la reconoció: se olvida lo de quien estaba antes y la página empieza de nuevo. */
@@ -288,7 +290,7 @@ export function crearVolver(p: PiezasDeVolver): (raiz: HTMLElement, lugar: Lugar
       raiz.append(nueva);
       if (p.enApp) elDeAfuera(entrada, p.enApp.enlace);
       else elBoton(entrada, aviso);
-      if (lugar === "abajo-y-sacar") ponerSacar(nueva, p, true);
+      if (lugar === "abajo-y-sacar") ponerSacar(nueva, p, !p.diceLoSuyo?.());
       if (typeof ResizeObserver === "function") {
         medida = new ResizeObserver(() => dejarLugar(raiz, lugar));
         medida.observe(nueva);

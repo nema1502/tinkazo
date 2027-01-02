@@ -86,7 +86,7 @@ function montar(o: { enApp?: boolean } = {}) {
         pedidos.push({ url: String(url), cuerpo });
         if (sinRed) throw new Error("sin red");
         if (String(url).includes("/estado")) return new Response(JSON.stringify({ fase, total: 3, cierraMs: AHORA, pase: "vencido", perfil: true, ...(vuelve ? { vuelve } : {}) }));
-        if (String(url).endsWith("/yo")) return new Response(JSON.stringify({ fase, total: 3, cierraMs: AHORA, anotada: false, ...yo }));
+        if (new URL(String(url)).pathname.endsWith("/yo")) return new Response(JSON.stringify({ fase, total: 3, cierraMs: AHORA, anotada: false, ...yo }));
         if (String(url).endsWith("/resultado")) return new Response(JSON.stringify({ sorteo: "1", ganadoras: [], comprobante }));
         return alta();
       },
@@ -547,7 +547,9 @@ describe("volver a lo suyo con la lista cerrada", () => {
     expect(despues.recargar).toHaveBeenCalledOnce();
     expect(JSON.parse(localStorage.getItem("tinkazo.equipo.llaves") as string)).toEqual([["OTRASALA", "llave-de-otra-sala"], [SALA, deEste]]);
     expect(localStorage.getItem(claveDeMemoria(SALA))).toBeNull();
-    expect(JSON.stringify({ ...localStorage })).not.toContain(suya);
+    // La sala se entera de que esa llave ya no es de nadie, y recién ahí se borra del todo.
+    await vi.waitFor(() => expect(JSON.stringify({ ...localStorage })).not.toContain(suya));
+    expect(pedidos.filter((x) => x.cuerpo.suelta === true).map((x) => x.cuerpo.llave)).toEqual([suya]);
     // Ya no ofrece sacar a nadie. En otra pestaña, para no esperar el anuncio.
     raiz.querySelector("#cmp-volver")?.remove();
     sessionStorage.clear();
