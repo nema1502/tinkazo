@@ -18,7 +18,7 @@ const CON_COMPRA = { VITE_ALTA: "1", VITE_ALTA_PAGO: "1", VITE_VENTA_ABIERTA: "1
 
 const HOY = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 /** La portada como quedaría en el commit que prende el costo: la respuesta cambiada por la del costo. */
-const prendida = (stroops: bigint): string => HOY.replace(/(data-i="faq3a">)[^<]*(<)/, `$1${textoDeLaPortadaConRetiro(stroops).es}$2`);
+const prendida = (stroops: bigint): string => HOY.replace(/(data-i="faq3a">)[^<]*(<)/, (_todo, antes: string, despues: string) => antes + textoDeLaPortadaConRetiro(stroops).es + despues);
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -42,7 +42,7 @@ describe("lo que dice la portada", () => {
     const precios = readFileSync(new URL("../precios.html", import.meta.url), "utf8");
     const regaloEs = "Organizá tus primeros 3 sorteos oficiales gratis. Para más, usá un cupón.";
     expect(precios).toContain(regaloEs);
-    for (const comision of [null, { pb: 200n, minimo: 15_000_000n }]) {
+    for (const comision of [null, 69_900_000n]) {
       const t = textoDeLaPortadaConRetiro(5_000_000n, comision);
       expect(t.es.startsWith(regaloEs)).toBe(true);
       expect(t.en.startsWith("Run your first 3 Live draws for free. For more, use a coupon.")).toBe(true);
@@ -106,13 +106,12 @@ describe("cuándo va encima del diccionario", () => {
   });
 
   it("con la compra, dice lo que se paga en lugar del cupón, y lo demás igual", () => {
-    const comision = { pb: 200n, minimo: 15_000_000n };
-    const con = textoDeLaPortadaConRetiro(5_000_000n, comision, true);
+    const con = textoDeLaPortadaConRetiro(5_000_000n, 69_900_000n, true, 19_900_000n);
     expect(con.es).toBe(
-      "Organizá tus primeros 3 sorteos oficiales gratis. Para más, pagás cada sorteo que organizás. Si tu empresa sortea premios en dólares digitales, paga 2 % de los premios, con un mínimo de 1,50 dólares digitales, y 50 centavos por cada premio que se manda desde Tinkazo a quien gana. Participar, comprobar y recibir un premio son gratis siempre. Retirar cuesta 50 centavos.",
+      "Organizá tus primeros 3 sorteos oficiales gratis. Para más, pagás cada sorteo que organizás. Si tu gente se anota sola, con un QR y tu marca, pagás US$ 6,99, siempre lo mismo. Mandar cada premio en dólares cuesta US$ 1,99 más. Participar, comprobar y recibir un premio son gratis siempre. Retirar cuesta US$ 0,50.",
     );
     expect(con.en).toBe(
-      "Run your first 3 Live draws for free. For more, you pay for each draw you run. If your company gives away prizes in digital dollars, it pays 2% of the prizes, with a minimum of 1.50 digital dollars, and 50 cents for each prize sent to a winner from Tinkazo. Taking part, checking and receiving a prize are always free. Withdrawing costs 50 cents.",
+      "Run your first 3 Live draws for free. For more, you pay for each draw you run. If people sign up on their own, with a QR code and your brand, you pay US$ 6.99, always the same. Sending each prize in dollars costs US$ 1.99 more. Taking part, checking and receiving a prize are always free. Withdrawing costs US$ 0.50.",
     );
     for (const t of [con, textoDeLaPortadaConRetiro(5_000_000n, null, true)]) {
       expect(t.es).not.toMatch(/cup[oó]n/);
@@ -162,7 +161,7 @@ describe("el diccionario del sitio", () => {
 
 describe("la publicación de producción", () => {
   it("la portada de hoy dice lo que cobra Tinkazo y lo que cuesta retirar", () => {
-    expect(HOY).toContain("data-i=\"faq3a\">Organizá tus primeros 3 sorteos oficiales gratis. Para más, usá un cupón. Si tu empresa sortea premios en dólares digitales, paga 2 % de los premios, con un mínimo de 1,50 dólares digitales, y 50 centavos por cada premio que se manda desde Tinkazo a quien gana. Participar, comprobar y recibir un premio son gratis siempre. Retirar cuesta 50 centavos.<");
+    expect(HOY).toContain("data-i=\"faq3a\">Organizá tus primeros 3 sorteos oficiales gratis. Para más, usá un cupón. Si tu gente se anota sola, con un QR y tu marca, pagás US$ 6,99, siempre lo mismo. Mandar cada premio en dólares cuesta US$ 1,99 más. Participar, comprobar y recibir un premio son gratis siempre. Retirar cuesta US$ 0,50.<");
   });
 
   it("con el costo prendido y la portada de hoy, no sale", () => {
@@ -205,7 +204,7 @@ describe("la publicación de producción", () => {
   it("con la compra abierta a todos y el costo prendido, pide la respuesta de la compra con el costo", () => {
     const env = { ...PRODUCCION, ...CON_COMPRA };
     expect(problemasDeLaPortadaConRetiro(env, { "index.html": prendida(5_000_000n) })).toHaveLength(1);
-    const conCompra = HOY.replace(/(data-i="faq3a">)[^<]*(<)/, `$1${textoDeLaPortadaConRetiro(5_000_000n, null, true).es}$2`);
+    const conCompra = HOY.replace(/(data-i="faq3a">)[^<]*(<)/, (_todo, antes: string, despues: string) => antes + textoDeLaPortadaConRetiro(5_000_000n, null, true).es + despues);
     expect(problemasDeLaPortadaConRetiro(env, { "index.html": conCompra })).toEqual([]);
   });
 
@@ -234,24 +233,23 @@ describe("la publicación de producción", () => {
 });
 
 describe("con lo que cobra Tinkazo a una campaña de empresa", () => {
-  const CON_COMISION = { ...CON_COSTO, VITE_COMISION_PB: "200", VITE_COMISION_MINIMO: "1.50", VITE_COMISION_CUENTA: cuentaDePrueba(2) };
-  const COMISION = { pb: 200n, minimo: 15_000_000n };
-  const frase = textoDeLaPortadaConRetiro(5_000_000n, COMISION);
-  const conFrase = (): string => HOY.replace(/(data-i="faq3a">)[^<]*(<)/, `$1${frase.es}$2`);
+  const CON_COMISION = { ...CON_COSTO, VITE_EVENTO_EMPRESA_PRECIO: "6.99", VITE_EVENTO_EMPRESA_PERSONAS: "250", VITE_PREMIO_COSTO: "1.99", VITE_COMISION_CUENTA: cuentaDePrueba(2) };
+  const frase = textoDeLaPortadaConRetiro(5_000_000n, 69_900_000n, false, 19_900_000n);
+  const conFrase = (): string => HOY.replace(/(data-i="faq3a">)[^<]*(<)/, (_todo, antes: string, despues: string) => antes + frase.es + despues);
 
   it("la respuesta dice los sorteos oficiales gratis, lo que paga una empresa y lo que cuesta retirar, en español", () => {
     expect(frase.es).toBe(
       "Organizá tus primeros 3 sorteos oficiales gratis. Para más, usá un cupón. " +
-        "Si tu empresa sortea premios en dólares digitales, paga 2 % de los premios, con un mínimo de 1,50 dólares digitales, y 50 centavos por cada premio que se manda desde Tinkazo a quien gana. " +
-        "Participar, comprobar y recibir un premio son gratis siempre. Retirar cuesta 50 centavos.",
+        "Si tu gente se anota sola, con un QR y tu marca, pagás US$ 6,99, siempre lo mismo. Mandar cada premio en dólares cuesta US$ 1,99 más. " +
+        "Participar, comprobar y recibir un premio son gratis siempre. Retirar cuesta US$ 0,50.",
     );
   });
 
   it("y en inglés", () => {
     expect(frase.en).toBe(
       "Run your first 3 Live draws for free. For more, use a coupon. " +
-        "If your company gives away prizes in digital dollars, it pays 2% of the prizes, with a minimum of 1.50 digital dollars, and 50 cents for each prize sent to a winner from Tinkazo. " +
-        "Taking part, checking and receiving a prize are always free. Withdrawing costs 50 cents.",
+        "If people sign up on their own, with a QR code and your brand, you pay US$ 6.99, always the same. Sending each prize in dollars costs US$ 1.99 more. " +
+        "Taking part, checking and receiving a prize are always free. Withdrawing costs US$ 0.50.",
     );
   });
 
@@ -262,7 +260,7 @@ describe("con lo que cobra Tinkazo a una campaña de empresa", () => {
 
   it("nunca deja un marcador a la vista, ni signos que no van", () => {
     for (const t of [frase.es, frase.en]) {
-      expect(t).not.toMatch(/{[pmc]}/);
+      expect(t).not.toMatch(/{[pec]}/);
       expect(t).not.toMatch(/[«»;·—!¡"]/);
     }
   });

@@ -50,6 +50,12 @@ export function destinoDeLaLista(raffleId: string, puesto: number): string | nul
 
 /** El panel a la vista, y de qué resultado es. */
 let elPanel: { drawn: typeof app.drawn; panel: PanelDeGanadores } | null = null;
+/** Los puestos con cuenta de ese resultado que todavía no tienen su pago. Uno en duda, o que no se pudo mirar, cuenta como que falta. */
+export function puestosSinPagar(frozen: NonNullable<typeof app.frozen>, drawn: NonNullable<typeof app.drawn>): number[] {
+  const panel = elPanel?.drawn === drawn ? elPanel.panel : null;
+  const falta = (i: number, k: number): boolean => esDireccionG(frozen.names[i] ?? "") && !noEsta(k) && drawn.pagos?.[k] !== "pagado" && panel?.pagado(k) !== true;
+  return drawn.winners.flatMap((i, k) => (falta(i, k) ? [k] : []));
+}
 // Y al revés: un premio con su pago no se sortea de nuevo.
 mirarLosPagos((k) => elPanel !== null && elPanel.drawn === app.drawn && elPanel.panel.conPago(k));
 /**
@@ -138,7 +144,7 @@ export function mostrarPagosDelResultado(): void {
     desde,
     pagadoras,
     lector,
-    ...(sesion && !yaSalio ? { pagar: pagarPremioEn({ red: network.name, raffleId, premio: frozen.prize, activo, pagadoras, desde, destinoDe }) } : {}),
+    ...(sesion && !yaSalio ? { pagar: pagarPremioEn({ red: network.name, raffleId, premio: frozen.prize, activo, pagadoras, desde, destinoDe, faltan: () => puestosSinPagar(frozen, drawn) }) } : {}),
   });
   elPanel = { drawn, panel };
   // Un typo en la lista de cuentas que pagan no se paga solo: si la bandera está prendida y la
@@ -491,7 +497,7 @@ function pagosConLaSesionPropia(caja: HTMLElement): void {
       if (alEntrarLaQuePaga === alEntrar) alEntrarLaQuePaga = null;
       pagadoras.add(cuenta);
       const destinoDe = (puesto: number): string | null => destinoDeLaLista(String(raffleId), puesto);
-      real ??= pagarPremioEn({ red: network.name, raffleId: String(raffleId), premio: frozen.prize, activo, pagadoras, desde, destinoDe });
+      real ??= pagarPremioEn({ red: network.name, raffleId: String(raffleId), premio: frozen.prize, activo, pagadoras, desde, destinoDe, faltan: () => puestosSinPagar(frozen, drawn) });
       cajaDeLaFila.replaceChildren();
       abrirElPago(real);
     };

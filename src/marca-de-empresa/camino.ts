@@ -21,10 +21,14 @@ export interface Avance {
   sigue: Estacion;
 }
 
-/** Cuánto se paga al abrir la campaña, ya escrito. `desde`: todavía falta elegir algo que lo cambia. */
+/**
+ * Cuánto pone la empresa, ya escrito: lo de organizar (`servicio`), siempre igual, y el `total` desde que se sabe el premio. Antes de
+ * elegir de cuánto es un premio en dólares trae `envio`, lo de mandar cada uno.
+ */
 export interface LoQueCuesta {
   servicio: string;
-  desde: boolean;
+  total?: string;
+  envio?: string;
 }
 
 /** Lo que el mapa sabe de la campaña que se arma. */

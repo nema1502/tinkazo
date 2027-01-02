@@ -32,6 +32,8 @@ export interface BusquedaDeComision {
   nota: string;
   /** Los pagos anteriores a este instante (segundos Unix) no cuentan y la búsqueda no baja más. */
   desde: number;
+  /** Con esto, tampoco cuentan los posteriores: se busca lo que se pagó con el precio de antes (`precio-de-antes.ts`). */
+  hasta?: number;
   /** La cuenta de quien organiza: con ella se miran sus propios pagos. Sin ella, lo que recibió la cuenta de Tinkazo. */
   origen?: string | null;
   /** Los hash de los pagos que mandó esta compu (`comision-pagos.ts`): se leen esas transacciones antes que ninguna historia. */
@@ -153,6 +155,7 @@ async function recorrer(
       // Un registro sin fecha no se puede ubicar: no cuenta, pero tampoco corta la mirada.
       if (creado === null || !esObjeto(rec)) continue;
       if (creado < b.desde) return "fin";
+      if (b.hasta !== undefined && creado > b.hasta) continue;
       const monto = cuenta(rec, b);
       if (monto !== null && ver(rec, monto)) return "cortado";
     }
@@ -207,6 +210,37 @@ export async function listarLosPagosDeLaComision(
     return false;
   });
   return { pagos, completa: fin === "fin" };
+}
+
+/**
+ * Lo que la misma transacción de cada pago mandó, desde la misma cuenta y con la misma nota, a la cuenta de cobros: el costo del camino por
+ * el que viaja. Quien pagó 6,99 mandó 6,49 a una cuenta y 0,50 a la otra, y para devolverle entero hay que contar los dos. Lo usa
+ * `scripts/devolver-inscripcion.mjs`. Devuelve los mismos pagos con su `costo`, o `null` si alguna transacción no se pudo leer. Dos pagos de
+ * la misma transacción no lo cuentan dos veces. Van de a uno: lo usa una persona y son pocos.
+ */
+export async function conElCostoDeCadaPago(
+  pagos: readonly PagoDeLaComision[],
+  b: Pick<BusquedaDeComision, "nota" | "desde">,
+  cobros: string,
+  op: OpcionesDeLectura = {},
+): Promise<(PagoDeLaComision & { costo: bigint })[] | null> {
+  const base = op.horizon ?? HORIZON_URLS.mainnet;
+  const opciones: OpcionesDeLectura = { ...op, tiempoMs: op.tiempoMs ?? TIEMPO_PEDIDO_MS, maxBytes: op.maxBytes ?? MAX_BYTES };
+  const contados = new Set<string>();
+  const salida: (PagoDeLaComision & { costo: bigint })[] = [];
+  for (const p of pagos) {
+    const clave = `${p.hash}:${p.de}`;
+    if (contados.has(clave)) {
+      salida.push({ ...p, costo: 0n });
+      continue;
+    }
+    contados.add(clave);
+    const r = await pedir(`${base}/transactions/${p.hash}/payments?join=transactions&limit=${POR_PAGINA}`, undefined, opciones);
+    if (r.tipo !== "ok" || !esObjeto(r.json) || !esObjeto(r.json._embedded) || !Array.isArray(r.json._embedded.records)) return null;
+    const registros = r.json._embedded.records as unknown[];
+    salida.push({ ...p, costo: registros.reduce<bigint>((a, rec) => a + (pagoDeLaComision(rec, { ...b, cuenta: cobros, origen: p.de }) ?? 0n), 0n) });
+  }
+  return salida;
 }
 
 /** Una salida de la cuenta que cobra. `devueltos` lleva la nota del evento y `salidasSinNota` reúne las demás. */
@@ -285,7 +319,7 @@ async function sumarLosPagosDeEstaCompu(b: BusquedaDeComision, op: OpcionesDeLec
       if (!esObjeto(rec) || typeof rec.id !== "string" || vistas.has(rec.id)) continue;
       vistas.add(rec.id);
       const creado = hora(rec.created_at);
-      if (creado !== null && creado >= b.desde) suma += pagoDeLaComision(rec, b) ?? 0n;
+      if (creado !== null && creado >= b.desde && (b.hasta === undefined || creado <= b.hasta)) suma += pagoDeLaComision(rec, b) ?? 0n;
     }
   }
   return suma;

@@ -34,7 +34,7 @@ export function claveDe(html: string, marca: string): string {
  */
 export function abrirMoldes(html: string, c: Contexto): string {
   let salida = html;
-  for (const [marca, cual] of [["data-con-comision", c.comision], ["data-con-retiro", c.retiro], ["data-con-evento", c.evento]] as const) {
+  for (const [marca, cual] of [["data-con-comision", c.comision], ["data-con-retiro", c.retiro]] as const) {
     const abre = `<template ${marca}>`, cierra = "</template>";
     for (let a = salida.indexOf(abre); a >= 0; a = salida.indexOf(abre)) {
       const b = salida.indexOf(cierra, a);

@@ -35,8 +35,8 @@ describe("los costos del sitio", () => {
   });
 
   it("el cobro de una campaña lleva las dos claves nuevas solo si cambian algo", () => {
-    const comision = { VITE_COMISION_PB: "200", VITE_COMISION_MINIMO: "1.50", VITE_COMISION_CUENTA: cuentaDePrueba(2) };
-    expect(comisionDelBuild({ ...HOY, ...comision })).toEqual({ pb: 200n, minimo: 15_000_000n, cuenta: cuentaDePrueba(2), costo: 5_000_000n, cobros: cuentaDePrueba(1) });
+    const comision = { VITE_EVENTO_EMPRESA_PRECIO: "7", VITE_EVENTO_EMPRESA_PERSONAS: "250", VITE_COMISION_CUENTA: cuentaDePrueba(2) };
+    expect(comisionDelBuild({ ...HOY, ...comision })).toEqual({ precio: 70_000_000n, personas: 250, cuenta: cuentaDePrueba(2), costo: 5_000_000n, cobros: cuentaDePrueba(1) });
     expect(comisionDelBuild({ ...NUEVO, ...comision })).toMatchObject({ costo: 3_000_000n, costoPremio: 12_000_000n, costoAntes: 5_000_000n, costoPremioAntes: 5_000_000n });
     // Cambia uno solo: el costo de antes queda anotado donde de verdad cambió.
     const soloPremio = comisionDelBuild({ ...NUEVO, ...comision, VITE_RETIRO_COSTO: "0.50" });

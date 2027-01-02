@@ -38,7 +38,7 @@ const VENTANA: Record<Pantalla["ventana"], Bil> = {
 const PAGAS: Bil = { es: "Pagás", en: "You pay" };
 
 const PANTALLAS: Record<string, Pantalla> = {
-  "CL-OFERTA": { ventana: "compra", titulo: { es: "Activar tu cuenta", en: "Activate your account" }, linea: { es: "Tres sorteos oficiales por 5 dólares.", en: "Three official draws for 5 dollars." }, boton: { es: "Empezar", en: "Start" } },
+  "CL-OFERTA": { ventana: "compra", titulo: { es: "Activar tu cuenta", en: "Activate your account" }, linea: { es: "Tres sorteos oficiales más.", en: "Three more Live draws." }, boton: { es: "Empezar", en: "Start" } },
   "CQ-VERIF": { ventana: "compra", titulo: { es: "Verificá tu identidad", en: "Verify your identity" }, linea: { es: "Tené a mano tu carnet.", en: "Have your ID card ready." }, boton: { es: "Seguir", en: "Continue" } },
   "CQ-ID": { ventana: "compra", titulo: { es: "Tu carnet y tu cara", en: "Your ID card and face" }, linea: { es: "Se abre otra pestaña. Cuando termines, volvé a esta.", en: "Another tab opens. When you finish, come back to this one." }, boton: { es: "Abrir la verificación", en: "Open the verification" } },
   "CQ-ID-ESPERA": { ventana: "compra", titulo: { es: "Tu carnet y tu cara", en: "Your ID card and face" }, linea: { es: "Esperando que termines en la otra pestaña.", en: "Waiting for you to finish in the other tab." }, boton: { es: "Ya terminé", en: "I'm done" } },

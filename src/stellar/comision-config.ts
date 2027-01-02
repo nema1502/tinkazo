@@ -1,66 +1,34 @@
-import { CENTAVO, DOLAR, LLEGA_MINIMO_DEL_RETIRO } from "../campana/comision-cuenta";
+import type { CobroDelEvento } from "../campana/cobro-evento";
+import { DOLAR } from "../campana/comision-cuenta";
 import { costoDeAntes, costoDelPremio } from "./costos-config";
+import { leerBolivianos, leerElCobroDelEvento } from "./evento-config";
 import { costoDelRetiro, cuentaDelRetiro, leerLaCuenta } from "./retiro-config";
 
 /**
- * La configuración de lo que Tinkazo cobra a una campaña de empresa antes de abrir la inscripción. Son tres variables del
+ * La configuración de lo que Tinkazo le cobra a una empresa por su sorteo, antes de abrir la inscripción. Son tres variables del
  * build y van juntas:
  *
- * - `VITE_COMISION_PB`: los puntos básicos del total de los premios, un entero de 1 a 1.000 (200 es el 2 %).
- * - `VITE_COMISION_MINIMO`: lo menos que se cobra, en dólares digitales con punto y hasta dos decimales (centavos justos).
+ * - `VITE_EVENTO_EMPRESA_PRECIO` y `VITE_EVENTO_EMPRESA_PERSONAS`: lo que cuesta, siempre lo mismo, y hasta cuántas personas
+ *   (`evento-config.ts`). Los mismos números que la sala.
  * - `VITE_COMISION_CUENTA`: la cuenta de Tinkazo que recibe el cobro. Una cuenta común que no es la de cobros del portero
  *   ni ninguna otra suya. Su dirección no se escribe en el código: sale solo de esta variable.
  *
- * El cobro viaja por el camino del retiro (`VITE_RETIRO_COSTO`, `retiro-config.ts`): una transacción con dos pagos. Por eso
- * el mínimo no puede bajar de lo que el retiro permite (el costo más 1 dólar), y sin el costo del retiro configurado no hay
- * cobro. Sin las tres variables, la comisión está apagada y nada cambia en ninguna pantalla.
+ * El cobro viaja por el camino del retiro (`VITE_RETIRO_COSTO`, `retiro-config.ts`): una transacción con dos pagos. Por eso el precio
+ * no puede bajar de lo que el retiro permite (el costo más 1 dólar), y sin el costo del retiro configurado no hay cobro. Sin las tres
+ * variables no se cobra y nada cambia en ninguna pantalla.
  *
  * Es un archivo sin nada del navegador a propósito: lo lee también `vite.config.ts`.
  */
 
 type Entorno = Record<string, unknown>;
 
-/** Los puntos básicos y el mínimo leídos del entorno: sin poner, mal escritos, o un valor bueno. */
-export type LecturaDeNumero = { tipo: "vacio" } | { tipo: "mal-escrito" } | { tipo: "valido"; valor: bigint };
-
-const FORMA_DEL_PB = /^\d{1,4}$/;
-const FORMA_DEL_MINIMO = /^\d{1,3}(\.\d{1,2})?$/;
-
-/** Los puntos básicos más altos que se aceptan: 1.000 son el 10 %. Arriba de eso es un error de escritura. */
-export const TOPE_DE_PB = 1_000n;
-
-const texto = (crudo: unknown): string | null | undefined => {
-  if (crudo === undefined || crudo === null) return undefined;
-  if (typeof crudo !== "string") return null;
-  return crudo.trim();
-};
-
-/** Lee `VITE_COMISION_PB`. Fuera de 1 a 1.000 es mal escrito: el build no deja salir ese valor. */
-export function leerPb(crudo: unknown): LecturaDeNumero {
-  const s = texto(crudo);
-  if (s === undefined || s === "") return { tipo: "vacio" };
-  if (s === null || !FORMA_DEL_PB.test(s)) return { tipo: "mal-escrito" };
-  const pb = BigInt(s);
-  return pb >= 1n && pb <= TOPE_DE_PB ? { tipo: "valido", valor: pb } : { tipo: "mal-escrito" };
-}
-
-/** Lee `VITE_COMISION_MINIMO` a stroops, en centavos justos y sin redondear. Cero es mal escrito. */
-export function leerMinimo(crudo: unknown): LecturaDeNumero {
-  const s = texto(crudo);
-  if (s === undefined || s === "") return { tipo: "vacio" };
-  if (s === null || !FORMA_DEL_MINIMO.test(s)) return { tipo: "mal-escrito" };
-  const [enteros = "0", decimales = ""] = s.split(".");
-  const stroops = BigInt(enteros) * DOLAR + BigInt(decimales.padEnd(2, "0")) * CENTAVO;
-  return stroops > 0n ? { tipo: "valido", valor: stroops } : { tipo: "mal-escrito" };
-}
-
-/** Lo que el sitio necesita para cobrar: el porcentaje, el mínimo, la cuenta que recibe, el costo del retiro y la cuenta de cobros. */
-export interface ConfigDeComision {
-  pb: bigint;
-  minimo: bigint;
+/** Lo que el sitio necesita para cobrar: el precio y su tope de personas, la cuenta que recibe, el costo del retiro y la cuenta de cobros. */
+export interface ConfigDeComision extends CobroDelEvento {
   cuenta: string;
   costo: bigint;
   cobros: string;
+  /** El mismo precio en bolivianos, si se dice (`VITE_EVENTO_EMPRESA_BS`). Nada se cobra con este número. */
+  bolivianos?: number;
   /** Lo que cuesta mandar cada premio, si no es lo mismo que retirar (`costos-config.ts`). */
   costoPremio?: bigint;
   /** El costo del retiro que había antes de un cambio, mientras dura: un evento que se pagó con él también está pagado. */
@@ -69,30 +37,27 @@ export interface ConfigDeComision {
   costoPremioAntes?: bigint;
 }
 
-/** Lo menos que puede valer el mínimo: el costo del retiro más lo que tiene que llegar. */
-export const minimoPosible = (costo: bigint): bigint => costo + LLEGA_MINIMO_DEL_RETIRO;
-
 /**
  * La configuración del cobro, o `null` si está apagada: sin alguna de las tres variables, con una fuera de forma, sin el costo
- * del retiro, con la cuenta igual a la de cobros o con un mínimo que el camino del retiro no puede pagar. Con cualquier cosa
+ * del retiro, con la cuenta igual a la de cobros o con un precio que el camino del retiro no puede pagar. Con cualquier cosa
  * rara devuelve `null` y el panel queda como hoy: lo que el build no deja salir, tampoco prende acá.
  */
 export function comisionDelBuild(env: Entorno): ConfigDeComision | null {
-  const pb = leerPb(env.VITE_COMISION_PB);
-  const minimo = leerMinimo(env.VITE_COMISION_MINIMO);
   const cuenta = leerLaCuenta(env.VITE_COMISION_CUENTA);
-  if (pb.tipo !== "valido" || minimo.tipo !== "valido" || cuenta.tipo !== "valida") return null;
+  if (cuenta.tipo !== "valida") return null;
   const costo = costoDelRetiro(env);
   const cobros = cuentaDelRetiro(env);
   if (costo === null || cobros === null || cuenta.cuenta === cobros) return null;
-  if (minimo.valor < minimoPosible(costo)) return null;
+  const cobro = leerElCobroDelEvento({ precio: env.VITE_EVENTO_EMPRESA_PRECIO, personas: env.VITE_EVENTO_EMPRESA_PERSONAS }, costo);
+  if (cobro === null) return null;
   const premio = costoDelPremio(env);
   // Mandar un premio con un costo que no se entiende: el cobro queda apagado, como con cualquier otra cosa rara.
   if (premio === null) return null;
   const antes = costoDeAntes(env);
+  const bolivianos = leerBolivianos(env.VITE_EVENTO_EMPRESA_BS);
   return {
-    pb: pb.valor,
-    minimo: minimo.valor,
+    ...cobro,
+    ...(bolivianos === null ? {} : { bolivianos }),
     cuenta: cuenta.cuenta,
     costo,
     cobros,
@@ -100,6 +65,12 @@ export function comisionDelBuild(env: Entorno): ConfigDeComision | null {
     ...(antes !== null && antes !== costo ? { costoAntes: antes } : {}),
     ...(antes !== null && antes !== premio ? { costoPremioAntes: antes } : {}),
   };
+}
+
+/** Lo que paga cada sorteo y hasta cuántas personas, de la misma configuración, o `null` si no se cobra. */
+export function eventoDelBuild(env: Entorno): CobroDelEvento | null {
+  const c = comisionDelBuild(env);
+  return c === null ? null : { precio: c.precio, personas: c.personas };
 }
 
 /**

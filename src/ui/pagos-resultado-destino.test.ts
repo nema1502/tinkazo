@@ -85,6 +85,10 @@ describe("lo que recibe Pagar premio al armar el panel", () => {
     const ctx = pagarPremioEn.mock.calls[0]?.[0] as ContextoDePago;
     expect(ctx.raffleId).toBe("777");
     expect(ctx.destinoDe?.(0)).toBe(b);
+    // Ninguno tiene su pago todavía. Uno que ya lo tiene deja de contar.
+    expect(ctx.faltan?.()).toEqual([0, 1]);
+    (app.drawn as NonNullable<typeof app.drawn>).pagos = { 1: "pagado" };
+    expect(ctx.faltan?.()).toEqual([0]);
     // La lista cambia después de armar el panel: se lee lo de ahora, no lo de cuando se pintó.
     const otra = cuenta();
     (app.frozen as { names: string[] }).names = [a, otra];

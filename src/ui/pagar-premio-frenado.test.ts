@@ -445,7 +445,7 @@ describe("mientras se pregunta cuánto cuesta el envío", () => {
     let contestar: (c: typeof NUEVO | null) => void = () => undefined;
     let fallar: () => void = () => undefined;
     const confirmarCosto = vi.fn(
-      () =>
+      (_quedan?: unknown) =>
         new Promise<typeof NUEVO | null>((si, no) => {
           contestar = si;
           fallar = () => no(new Error("corte"));
@@ -487,6 +487,22 @@ describe("mientras se pregunta cuánto cuesta el envío", () => {
     // Lo que se arma lleva el costo que se vio, aunque la billetera se haya leído de nuevo con el otro.
     expect(x.dep.preparar.mock.calls[0]?.[0]).toMatchObject({ costo: COSTO_ENVIO });
     expect(x.preguntas()).toBe(1);
+  });
+
+  it("pregunta con los premios de ese sorteo que faltan pagar, y sin el monto de alguno no dice cuánto suman", async () => {
+    const con = async (extra: Partial<ContextoDePago>): Promise<unknown> => {
+      const { dep } = preguntando();
+      abrir(dep, extra);
+      const lector = dep.deps.billetera?.mandaSola?.confirmarCosto as ReturnType<typeof vi.fn>;
+      await vi.waitFor(() => expect(lector).toHaveBeenCalledTimes(1));
+      return lector.mock.calls[0]?.[0];
+    };
+    expect(await con({})).toEqual({ total: 500_000_000n, cuantos: 1 });
+    // La propia fila no se cuenta dos veces.
+    expect(await con({ faltan: () => [0, 1, 2] })).toEqual({ total: 1_500_000_000n, cuantos: 3 });
+    expect(await con({ faltan: () => [0, 1], premio: "1.er premio: 50 USDC, 2.º premio: 20 USDC" })).toEqual({ total: 700_000_000n, cuantos: 2 });
+    expect(await con({ faltan: () => [0, 1], premio: "1.er premio: 50 USDC, 2.º premio: Una torta" })).toBeUndefined();
+    expect(await con({ premio: "Una torta" })).toBeUndefined();
   });
 
   it("si no se pudo preguntar, vale el de ahora y se puede pagar", async () => {
